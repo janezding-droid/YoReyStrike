@@ -1,5 +1,5 @@
 /** 純公式模組：所有輸入皆先消毒，保證不產生 NaN / Infinity / 負冷卻。 */
-import { AREA, ARMOR, CHEST, COOLDOWN, CRIT, KNOCKBACK, MOVE, OVERLEVEL, SCALING as S, XP } from '../config/balance';
+import { AREA, ARMOR, CHEST, COOLDOWN, CRIT, EARLY_EASE, KNOCKBACK, MOVE, OVERLEVEL, SCALING as S, XP } from '../config/balance';
 
 const BIG = 1e15;
 export const fin = (v: number, d = 0): number => (Number.isFinite(v) ? v : v === Infinity ? BIG : d);
@@ -21,15 +21,17 @@ export function xpToNextLevel(level: number): number {
   return Math.floor(cap(l.base + l.lin * (L - 20) + l.mul * Math.pow(L - 20, l.pow)));
 }
 export const xpValueMult = (min: number): number => { const m = pos(min); return cap(1 + XP.valuePerMin * m + XP.valueQuad * m * m); };
+/** 前期緩和倍率：from → 1 */
+export const earlyEase = (min: number, from: number): number => from + (1 - from) * Math.min(1, pos(min) / EARLY_EASE.minutes);
 export function hpMult(min: number): number {
   const m = Math.min(5000, pos(min));
-  return cap((1 + S.hpLin * m + S.hpQuad * m * m) * Math.pow(S.hpExp, Math.max(0, m - S.hpExpFrom)));
+  return cap(earlyEase(m, EARLY_EASE.hp) * (1 + S.hpLin * m + S.hpQuad * m * m) * Math.pow(S.hpExp, Math.max(0, m - S.hpExpFrom)));
 }
-export const dmgMult = (min: number): number => { const m = pos(min); return cap(1 + S.dmgLin * m + S.dmgPow * Math.pow(m, S.dmgExp)); };
+export const dmgMult = (min: number): number => { const m = pos(min); return cap(earlyEase(m, EARLY_EASE.dmg) * (1 + S.dmgLin * m + S.dmgPow * Math.pow(m, S.dmgExp))); };
 export const spdMult = (min: number): number => 1 + S.spdMax * (1 - Math.exp(-pos(min) / S.spdTau));
 export const spawnRate = (min: number): number => {
   const m = pos(min);
-  return Math.min(S.spawnMax, S.spawnBase + S.spawnLin * m + S.spawnPow * Math.pow(m, S.spawnExp));
+  return Math.min(S.spawnMax, earlyEase(m, EARLY_EASE.spawn) * (S.spawnBase + S.spawnLin * m + S.spawnPow * Math.pow(m, S.spawnExp)));
 };
 /** k：第幾位首領（1-based） */
 export function bossHp(k: number, min: number): number {

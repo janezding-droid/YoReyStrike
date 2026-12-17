@@ -15,6 +15,10 @@ describe('公式防護', () => {
       ok(M.knockbackImpulse(a, b, 0)); ok(M.knockbackImpulse(a, b, -5));
     }
   });
+  it('前期緩和：開局較弱，緩和期結束後回到原曲線且全程遞增', () => {
+    expect(M.earlyEase(0, 0.7)).toBeCloseTo(0.7); expect(M.earlyEase(7, 0.7)).toBe(1); expect(M.earlyEase(1e9, 0.7)).toBe(1);
+    for (const f of [M.hpMult, M.dmgMult, M.spawnRate]) for (let m = 0; m < 15; m += 0.25) expect(f(m + 0.25)).toBeGreaterThan(f(m));
+  });
   it('經驗曲線嚴格遞增', () => { for (let l = 1; l < 400; l++) expect(M.xpToNextLevel(l + 1)).toBeGreaterThan(M.xpToNextLevel(l)); });
   it('護甲：負護甲有上限、正護甲遞減、最低 1 傷', () => {
     expect(M.mitigate(100, -1e9)).toBeCloseTo(250); expect(M.mitigate(100, 0)).toBeCloseTo(100);

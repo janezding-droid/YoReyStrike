@@ -2,7 +2,7 @@
  * npm run sim                → 壓測 + 20 分鐘平衡模擬
  * npm run sim -- stress      → 只跑壓測
  * npm run sim -- balance 20 [seed]  → 指定分鐘數與種子
- * npm run sim -- survive 10  → 不開無敵，統計 bot 的自然存活時間
+ * npm run sim -- survive 10  → 不開無敵，統計 bot 的自然存活時間（上限 20 分鐘）
  */
 import { performance } from 'node:perf_hooks';
 import { CAPS, POOL } from '../src/config/balance';
@@ -113,8 +113,8 @@ function weapons(): void {
 function survive(n: number): void {
   console.log(`\n■ 自然存活（不復活，bot 操作）× ${n}`);
   const r: number[] = [];
-  for (let s = 1; s <= n; s++) { const w = play(s * 101, 40, false, false); r.push(w.time / 60); console.log(`  種子 ${s * 101}: ${(w.time / 60).toFixed(1)} 分 Lv.${w.level} 擊殺 ${w.stats.kills} 王 ${w.stats.bossKills}`); }
-  r.sort((a, b) => a - b); console.log(`  中位數 ${r[n >> 1].toFixed(1)} 分`);
+  for (let s = 1; s <= n; s++) { const w = play(s * 101, 20, false, false); r.push(w.time / 60); console.log(`  種子 ${s * 101}: ${(w.time / 60).toFixed(1)} 分 Lv.${w.level} 擊殺 ${w.stats.kills} 王 ${w.stats.bossKills}`); }
+  r.sort((a, b) => a - b); console.log(`  中位數 ${r[n >> 1].toFixed(1)} 分｜6 分鐘內陣亡 ${r.filter((t) => t < 6).length}/${n}｜撐滿 20 分 ${r.filter((t) => t >= 20).length}/${n}`);
 }
 const [mode = 'all', a1, a2] = process.argv.slice(2);
 if (mode === 'all' || mode === 'stress') stress();

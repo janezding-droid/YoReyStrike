@@ -3,7 +3,7 @@
 先讀 `DESIGN.md`。回覆與介面文字使用繁體中文。
 
 ## 指令
-- `npm install`、`npm run dev`、`npm run build`（輸出單檔 `dist/index.html`，可直接雙擊開啟）
+- `npm install`、`npm run dev`、`npm run build`（輸出單檔 `docs/index.html`，可直接雙擊開啟）
 - `npm run typecheck`、`npm test`
 - `npm run sim`：壓測＋20 分鐘平衡。另有 `npm run sim -- weapons`（武器 DPS 對比）、`-- survive 10`（bot 存活）、`-- balance 25 <seed>`
 
@@ -20,3 +20,4 @@
 - 新武器：`config/weapons.ts` 加資料 → `sim/weapons/*` 加行為器 → `render/glyphs.ts` 加圖形。
 - 新首領：只需在 `config/bosses.ts` 加一筆；新招式類型在 `sim/bossAI.ts` 的 `runSkill` 加 case。
 - 改平衡後必跑 `npm run sim` 與 `npm test`。
+- 發布：`npm run build` 更新 `docs/` 後一起提交，GitHub Pages 從 main 分支的 `/docs` 發布。

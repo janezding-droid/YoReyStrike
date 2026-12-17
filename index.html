@@ -10,6 +10,7 @@
 <body>
 <canvas id="game"></canvas>
 <div id="ui"></div>
-<script type="module" src="/src/main.ts"></script>
+<!-- 本檔是開發入口（npm run dev）。若被直接開啟或部署，原始碼無法執行，會自動轉到可玩的 docs/ 版本 -->
+<script type="module" src="/src/main.ts" onerror="location.replace('docs/index.html')"></script>
 </body>
 </html>

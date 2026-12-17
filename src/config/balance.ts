@@ -44,6 +44,9 @@ export const SCALING = {
   exEliteHp: 1.15, exGruntHp: 2.0,
 };
 
+/** 前期緩和：開局乘上這些倍率，於 minutes 分鐘時線性回到 1（之後的曲線完全不變） */
+export const EARLY_EASE = { minutes: 7, hp: 0.85, dmg: 0.7, spawn: 0.85 };
+
 export const ARMOR = { k: 100, minDenom: 40 };
 export const COOLDOWN = { floorAbs: 0.08, floorPct: 0.25 };
 export const CRIT = { overflowToMult: 1.5, tier2: 1.0, tier3: 2.0 };
