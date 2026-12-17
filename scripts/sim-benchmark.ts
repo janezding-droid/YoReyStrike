@@ -2,10 +2,11 @@
  * npm run sim                → 壓測 + 20 分鐘平衡模擬
  * npm run sim -- stress      → 只跑壓測
  * npm run sim -- balance 20 [seed]  → 指定分鐘數與種子
- * npm run sim -- survive 10  → 不開無敵，統計 bot 的自然存活時間（上限 20 分鐘）
+ * npm run sim -- survive 10 [normal|hell|ultra]  → bot 自然存活時間（上限 30 分鐘）
  */
 import { performance } from 'node:perf_hooks';
 import { CAPS, POOL } from '../src/config/balance';
+import { DIFFICULTY_MAP, type DifficultyId } from '../src/config/difficulty';
 import { WEAPONS } from '../src/config/weapons';
 import { Motion } from '../src/sim/contracts';
 import { Bot } from '../src/sim/bot';
@@ -56,8 +57,8 @@ function stress(): void {
   check(pct(T, 0.95) < 12, `P95 < 12ms（${pct(T, 0.95).toFixed(2)}）`);
 }
 
-function play(seed: number, mins: number, god: boolean, log: boolean): World {
-  const w = createWorld(seed), bot = new Bot();
+function play(seed: number, mins: number, god: boolean, log: boolean, diff: DifficultyId = 'ultra'): World {
+  const w = createWorld(seed, undefined, diff), bot = new Bot();
   let k0 = 0, d0 = 0, next = 60, deaths = 0, maxMs = 0, sum = 0, n = 0;
   const total = (): number => damageRows(w).reduce((a, r) => a + r.dmg, 0);
   if (log) console.log('  分 | 等級 | 擊殺/s |     DPS | 敵數 | 密度 | HP%  | 受創/min | 武器(超武) | 合併 | 王存活 | 王擊破 | 菁英/雜兵舊王');
@@ -110,16 +111,16 @@ function weapons(): void {
   };
   for (const d of WEAPONS) console.log(`  ${d.name.padEnd(6, '　')} ${run(d.id, false).toFixed(0).padStart(6)} → ${d.fusesInto ? '  —' : run(d.id, true).toFixed(0).padStart(6)}`);
 }
-function survive(n: number): void {
-  console.log(`\n■ 自然存活（不復活，bot 操作）× ${n}`);
-  const r: number[] = [];
-  for (let s = 1; s <= n; s++) { const w = play(s * 101, 20, false, false); r.push(w.time / 60); console.log(`  種子 ${s * 101}: ${(w.time / 60).toFixed(1)} 分 Lv.${w.level} 擊殺 ${w.stats.kills} 王 ${w.stats.bossKills}`); }
-  r.sort((a, b) => a - b); console.log(`  中位數 ${r[n >> 1].toFixed(1)} 分｜6 分鐘內陣亡 ${r.filter((t) => t < 6).length}/${n}｜撐滿 20 分 ${r.filter((t) => t >= 20).length}/${n}`);
+function survive(n: number, diffs: DifficultyId[]): void {
+  for (const d of diffs) {
+    const r = Array.from({ length: n }, (_, i) => play((i + 1) * 101, 30, false, false, d)), t = r.map((w) => w.time / 60).sort((a, b) => a - b), k = r.map((w) => w.wave.bossOrder).sort((a, b) => a - b);
+    console.log(`  ${DIFFICULTY_MAP[d].name}：中位數 ${t[n >> 1].toFixed(1)} 分（${t[0].toFixed(1)}–${t[n - 1].toFixed(1)}）｜6 分內陣亡 ${t.filter((x) => x < 6).length}/${n}｜撐滿 30 分 ${t.filter((x) => x >= 30).length}/${n}｜見到首領中位數 ${k[n >> 1]} 位、最多 ${k[n - 1]} 位｜每分鐘升級 ${(r.reduce((a, w) => a + w.level, 0) / t.reduce((a, b) => a + b, 0)).toFixed(1)}`);
+  }
 }
 const [mode = 'all', a1, a2] = process.argv.slice(2);
 if (mode === 'all' || mode === 'stress') stress();
 if (mode === 'all' || mode === 'balance') balance(Number(a1 ?? 20), Number(a2 ?? 31337));
 if (mode === 'weapons') weapons();
-if (mode === 'survive') survive(Number(a1 ?? 10));
+if (mode === 'survive') survive(Number(a1 ?? 10), a2 ? [a2 as DifficultyId] : ['normal', 'hell', 'ultra']);
 console.log(fails.length ? `\n✗ ${fails.length} 項未通過` : '\n✓ 全部通過');
 process.exit(fails.length ? 1 : 0);

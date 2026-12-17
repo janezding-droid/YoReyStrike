@@ -4,8 +4,9 @@ import { BOSS, BOSSES } from '../config/bosses';
 import { ELITE, ENEMIES, EX_BOSS, type EnemyId } from '../config/enemies';
 import type { Enemy, EnemyRole, EnemyShot, Hazard, Motion, Projectile, Telegraph, TeleShape, WeaponInst, Zone, ZoneKind } from './contracts';
 import { EState } from './contracts';
-import { bossHp, dmgMult, hpMult, spdMult, TAU } from './math';
-import { minutes, type World } from './world';
+import { TAU } from './math';
+import { foeBossHp, foeDmg, foeHp, foeSpeed } from './threat';
+import type { World } from './world';
 
 export function spawnProjectile(w: World, vis: string, motion: Motion, x: number, y: number, vx: number, vy: number, src: WeaponInst): Projectile | null {
   const p = w.projectiles.acquire();
@@ -39,7 +40,7 @@ export function spawnEnemy(w: World, id: EnemyId, x: number, y: number, role: En
   const e = w.enemies.acquire();
   if (!e) return null;
   resetEnemy(w, e, x, y);
-  const m = minutes(w), d = ENEMIES[id], HP = hpMult(m), DM = dmgMult(m), SP = spdMult(m);
+  const d = ENEMIES[id], HP = foeHp(w), DM = foeDmg(w), SP = foeSpeed(w);
   e.def = d; e.role = role; e.density = density; e.boss = boss;
   e.hp = d.hp * HP * (1 + density); e.dmg = d.dmg * DM; e.r = d.r; e.mass = d.mass; e.kbResist = d.kbResist; e.armor = d.armor; e.xp = d.xp;
   e.speed = d.speed * SP * w.rng.range(0.92, 1.08);
@@ -61,12 +62,12 @@ export function spawnBoss(w: World, order: number, x: number, y: number): Enemy 
   const e = w.enemies.acquire();
   if (!e) return null;
   resetEnemy(w, e, x, y);
-  const m = minutes(w), n = BOSSES.length, B = BOSSES[order % n], cycle = Math.floor(order / n);
+  const n = BOSSES.length, B = BOSSES[order % n], cycle = Math.floor(order / n);
   e.def = ENEMIES.heavy; e.role = 'boss'; e.boss = order; e.density = 0;
-  e.hp = e.maxHp = bossHp(order + 1, m) * B.hpMul * (1 + cycle * BOSS.cyclePower);
-  e.dmg = BOSS.touchDmg * B.dmg * dmgMult(m); e.r = B.r; e.mass = BOSS.mass; e.kbResist = BOSS.kbResist; e.armor = BOSS.armor + cycle * 10;
-  e.xp = 90 + order * 22; e.speed = B.speed * Math.min(1.35, spdMult(m));
-  e.bossRt = { def: B, cycle, order, phase: 1, enraging: 0, skillIdx: 0, gapT: 1.2, skill: null, step: 0, stepT: 0, skillT: 0, ang: 0, guardT: 0, guardShotT: 0 };
+  e.hp = e.maxHp = foeBossHp(w, order) * B.hpMul * (1 + cycle * BOSS.cyclePower);
+  e.dmg = BOSS.touchDmg * B.dmg * foeDmg(w); e.r = B.r; e.mass = BOSS.mass; e.kbResist = BOSS.kbResist; e.armor = BOSS.armor + cycle * 10;
+  e.xp = 90 + order * 22; e.speed = B.speed * Math.min(1.35, foeSpeed(w));
+  e.bossRt = { def: B, cycle, order, phase: 1, enraging: 0, skillIdx: 0, gapT: 1.2, skill: null, step: 0, stepT: 0, skillT: 0, ang: 0, guardT: 0, guardShotT: 0, offT: 0 };
   w.grid.insert(e.idx, x, y, e.r);
   w.wave.bossesAlive++;
   return e;

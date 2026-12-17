@@ -3,9 +3,10 @@ import { PLAYER } from '../config/balance';
 import { BOSS } from '../config/bosses';
 import type { Enemy, Telegraph } from './contracts';
 import { hurtPlayer } from './combat';
-import { angDiff, dmgMult } from './math';
+import { angDiff } from './math';
+import { foeDmg } from './threat';
 import { shotRing, spawnHazard } from './spawn';
-import { emit, minutes, type World } from './world';
+import { emit, type World } from './world';
 
 const HURT_R = PLAYER.radius - 3;
 export function ownerAlive(w: World, idx: number, uid: number): Enemy | null {
@@ -42,7 +43,7 @@ export function updateTelegraphs(w: World, dt: number): void {
       p.pushX += (dx / d) * t.pull; p.pushY += (dy / d) * t.pull;
     }
     if (t.burstN > 0) shotRing(w, 'fire', t.x, t.y, t.burstN, t.burstSpd, t.dmg * 0.5, own);
-    if (t.hazard > 0) spawnHazard(w, 'pool', t.x, t.y, t.r * 0.9, t.hazard, BOSS.hazardDmg * dmgMult(minutes(w)), own);
+    if (t.hazard > 0) spawnHazard(w, 'pool', t.x, t.y, t.r * 0.9, t.hazard, BOSS.hazardDmg * foeDmg(w), own);
   }
 }
 export function updateShots(w: World, dt: number): void {

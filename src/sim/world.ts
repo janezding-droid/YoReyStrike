@@ -2,6 +2,7 @@
 import { GRID, PLAYER, POOL, SLOTS, LEVELUP } from '../config/balance';
 import type { RawBonus } from '../config/passives';
 import { STARTERS, type WeaponId } from '../config/weapons';
+import { DIFFICULTY_MAP, type DifficultyDef } from '../config/difficulty';
 import { ENEMIES } from '../config/enemies';
 import type {
   Choice, Companion, DamageRow, Enemy, EnemyShot, Gem, Hazard, PassiveInst, Phase, Pickup, Player, PlayerStats,
@@ -23,7 +24,7 @@ export interface WaveState {
   archers: number; cavalry: number; bossesAlive: number; lastBossAt: number; nextChest: number;
 }
 export interface World {
-  seed: number; rng: SeededRng; map: WorldMap;
+  seed: number; diff: DifficultyDef; rng: SeededRng; map: WorldMap;
   tick: number; time: number; phase: Phase;
   player: Player; input: SimInput;
   weapons: WeaponInst[]; passives: PassiveInst[]; blessings: Map<string, number>;
@@ -79,10 +80,10 @@ export function baseStats(): PlayerStats {
   };
 }
 
-export function createWorldState(seed: number): World {
+export function createWorldState(seed: number, diff: DifficultyDef = DIFFICULTY_MAP.ultra): World {
   const s = seed >>> 0;
   return {
-    seed: s, rng: new SeededRng(s ^ 0xa5a5a5a5), map: new WorldMap(s), tick: 0, time: 0, phase: 'playing',
+    seed: s, diff, rng: new SeededRng(s ^ 0xa5a5a5a5), map: new WorldMap(s), tick: 0, time: 0, phase: 'playing',
     player: {
       x: 0, y: 0, px: 0, py: 0, fx: 1, fy: 0, moving: false, hp: PLAYER.hp, iframe: 0, hurtFlash: 0, leechCd: 0,
       pushX: 0, pushY: 0, slowT: 0, slowMul: 1, stats: baseStats(),

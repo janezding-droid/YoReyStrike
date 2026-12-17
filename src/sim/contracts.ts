@@ -76,6 +76,8 @@ export interface BossRuntime {
   skillIdx: number; gapT: number;
   skill: SkillSpec | null; step: number; stepT: number; skillT: number;
   ang: number; guardT: number; guardShotT: number;
+  /** 連續落在畫面外的秒數 */
+  offT: number;
 }
 
 // ── 投射物 ────────────────────────────────────────────────

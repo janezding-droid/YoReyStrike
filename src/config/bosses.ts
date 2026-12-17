@@ -33,6 +33,8 @@ export const BOSS = {
   gapP1: 1.7, gapP2: 1.0, enrageTime: 1.2, enrageAt: 0.5, kbResist: 0.9, armor: 20, mass: 12,
   touchDmg: 14, shotDmg: 11, slamDmg: 22, chargeDmg: 24, hazardDmg: 9, minTele: 0.55,
   rageSpeed: 1.18, guardReduce: 0.7, cyclePower: 0.25, retreatDist: 1500,
+  /** 畫面外追獵：速度為玩家移速的倍數；超過秒數仍追不上則自玩家前進方向重新殺入 */
+  huntSpeed: 1.3, huntMax: 3.5, huntMargin: 20, entryGap: 0.9,
 };
 
 export const BOSSES: readonly BossDef[] = [

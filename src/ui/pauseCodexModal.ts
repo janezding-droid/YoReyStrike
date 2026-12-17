@@ -21,7 +21,7 @@ export class PauseModal extends Modal {
   }
   private state(): HTMLElement {
     const w = this.w!, s = w.player.stats, d = el('div', 'state'), pc = (v: number): string => `${Math.round(v * 100)}%`;
-    const rows: [string, string][] = [['存活', clock(w.time)], ['等級', String(w.level)], ['生命', `${Math.ceil(w.player.hp)} / ${Math.round(s.maxHp)}`], ['傷害', pc(s.dmgMult)], ['暴擊率', pc(s.critRate)], ['攻速', `+${pc(s.haste)}`], ['範圍', pc(s.areaMult)], ['護甲', s.armor.toFixed(0)], ['移速', s.moveSpeed.toFixed(0)], ['幸運', s.luck.toFixed(0)], ['經驗', pc(s.xpMult)], ['回復／秒', (s.regenFlat + s.regenPct * s.maxHp).toFixed(1)]];
+    const rows: [string, string][] = [['難度', w.diff.name], ['存活', clock(w.time)], ['等級', String(w.level)], ['生命', `${Math.ceil(w.player.hp)} / ${Math.round(s.maxHp)}`], ['傷害', pc(s.dmgMult)], ['暴擊率', pc(s.critRate)], ['攻速', `+${pc(s.haste)}`], ['範圍', pc(s.areaMult)], ['護甲', s.armor.toFixed(0)], ['移速', s.moveSpeed.toFixed(0)], ['幸運', s.luck.toFixed(0)], ['經驗', pc(s.xpMult)], ['回復／秒', (s.regenFlat + s.regenPct * s.maxHp).toFixed(1)]];
     const dl = el('dl', 'stats'); for (const [a, b] of rows) { const r = el('div'); r.append(el('dt', '', a), el('dd', '', b)); dl.append(r); }
     const list = el('div', 'owned'); for (const i of w.weapons) { const r = el('div', 'own'); r.append(iconEl(i.id, i.evolved), el('b', '', weaponName(i)), el('span', '', i.level > WEAPON_MAX ? `超限 +${i.level - WEAPON_MAX}` : `Lv.${i.level}`)); list.append(r); }
     for (const i of w.passives) { const r = el('div', 'own'); r.append(iconEl(i.id), el('b', '', PASSIVE_MAP[i.id].name), el('span', '', i.level > PASSIVE_MAX ? `超限 +${i.level - PASSIVE_MAX}` : `Lv.${i.level}`)); list.append(r); }

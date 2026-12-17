@@ -4,7 +4,8 @@ import { bossName } from '../config/bosses';
 import { ENEMIES, type EnemyId } from '../config/enemies';
 import { WAVES } from '../config/waves';
 import type { EnemyRole } from './contracts';
-import { clamp, spawnRate, TAU } from './math';
+import { clamp, TAU } from './math';
+import { foeSpawnRate } from './threat';
 import { spawnBoss, spawnEnemy } from './spawn';
 import { emit, minutes, type World } from './world';
 
@@ -72,15 +73,15 @@ function spawnOne(w: World, id: EnemyId, role: EnemyRole, boss = -1, ang = -1): 
 }
 export function updateWaves(w: World, dt: number): void {
   if (w.cheats.noSpawn) return;
-  const v = w.wave, m = minutes(w), t = w.time, rate = spawnRate(m);
-  const room = (): number => CAPS.maxActiveEnemies - w.enemies.count;
+  const v = w.wave, m = minutes(w), t = w.time, rate = foeSpawnRate(w);
+  const room = (): number => w.diff.cap - w.enemies.count;
   // ── 首領
   if (t >= v.nextBoss && (v.bossesAlive < 3 || t - v.lastBossAt >= WAVES.bossMax)) {
     pickSpawnPos(w, 50);
     const k = v.bossOrder;
     if (spawnBoss(w, k, spawnPos.x, spawnPos.y)) {
       v.bossOrder++; v.lastBossAt = t; w.stats.bossTimes.push(t);
-      v.nextBoss = t + clamp(WAVES.bossInterval + w.rng.range(-WAVES.bossJitter, WAVES.bossJitter), 60, WAVES.bossMax);
+      v.nextBoss = t + clamp(w.diff.bossEvery + w.rng.range(-WAVES.bossJitter, WAVES.bossJitter), 60, WAVES.bossMax);
       emit(w, 'bossSpawn', spawnPos.x, spawnPos.y, k, 0, 0, 0, bossName(k));
     }
   }
@@ -119,7 +120,7 @@ export function updateWaves(w: World, dt: number): void {
     v.nextExElite = t + E.every;
     if (pool.length) {
       const k = pool[w.rng.int(pool.length)], c = E.min + w.rng.int(E.max - E.min + 1), a = w.rng.angle();
-      for (let i = 0; i < c && w.enemies.count < CAPS.maxActiveEnemies + CAPS.eventSlack; i++) if (spawnOne(w, 'heavy', 'exElite', k, (a + i * 0.12) % TAU)) w.stats.exEliteSpawned++;
+      for (let i = 0; i < c && w.enemies.count < w.diff.cap + CAPS.eventSlack; i++) if (spawnOne(w, 'heavy', 'exElite', k, (a + i * 0.12) % TAU)) w.stats.exEliteSpawned++;
       announce(w, k, false);
     }
   }
@@ -128,7 +129,7 @@ export function updateWaves(w: World, dt: number): void {
 export function jumpToMinute(w: World, min: number): void {
   const t = Math.max(0, min) * 60, v = w.wave;
   if (t > w.time) {
-    const due = Math.max(v.bossOrder, t < WAVES.firstBoss ? 0 : Math.floor((t - WAVES.firstBoss) / WAVES.bossInterval) + 1);
+    const due = Math.max(v.bossOrder, t < WAVES.firstBoss ? 0 : Math.floor((t - WAVES.firstBoss) / w.diff.bossEvery) + 1);
     for (let k = v.bossOrder; k < due; k++) v.defeated.push(k);
     v.bossOrder = due;
   }

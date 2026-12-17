@@ -20,4 +20,5 @@
 - 新武器：`config/weapons.ts` 加資料 → `sim/weapons/*` 加行為器 → `render/glyphs.ts` 加圖形。
 - 新首領：只需在 `config/bosses.ts` 加一筆；新招式類型在 `sim/bossAI.ts` 的 `runSkill` 加 case。
 - 改平衡後必跑 `npm run sim` 與 `npm test`。
+- 調難度：改 `config/difficulty.ts`，再跑 `npm run sim -- survive 12`（三段難度各跑一次）。
 - 發布：`npm run build` 更新 `docs/` 後一起提交，GitHub Pages 從 main 分支的 `/docs` 發布。

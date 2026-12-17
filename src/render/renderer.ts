@@ -1,6 +1,7 @@
 /** 渲染協調器：固定圖層順序，確保敵方預警永遠在我方特效之上。 */
 import { PAL } from '../config/palette';
 import type { World } from '../sim/world';
+import { drawBossCompass } from './bossCompass';
 import { Camera } from './camera';
 import { makeCanvas, rgba, type Ctx } from './draw';
 import { EntityRenderer } from './entityRenderer';
@@ -44,6 +45,7 @@ export class Renderer {
     this.fx.drawShapes(c, cam, dense);
     this.fx.drawParticles(c, cam);
     this.tele.drawEdge(c, w, cam, this.sprites, alpha);
+    drawBossCompass(c, w, cam, this.sprites, 92 / cam.scale);
     this.fx.drawTexts(c, cam);
     c.setTransform(1, 0, 0, 1, 0, 0);
     const W = this.canvas.width, H = this.canvas.height;

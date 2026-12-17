@@ -130,12 +130,16 @@ header{text-align:center} header p{color:var(--ash)}
 .names{font-family:var(--serif);font-weight:700;color:#d8c8a8}.seedrow{display:flex;gap:12px;align-items:center;margin-top:14px;color:var(--ash);user-select:text;-webkit-user-select:text}
 /* ── 標題 ── */
 .title{background:radial-gradient(ellipse at 50% 34%,#2c1519 0,#120d12 46%,#08070a 100%)}
-.titlebox{display:grid;justify-items:center;gap:14px;text-align:center;max-width:560px}
+.titlebox{display:grid;justify-items:center;align-content:safe center;max-height:100%;overflow:auto;gap:12px;text-align:center;max-width:560px}
 h1{font:900 clamp(58px,13vmin,112px)/1 var(--serif);display:flex;gap:.12em;color:var(--bone);text-shadow:0 4px 0 #4a0e16,0 8px 26px #000}h1 span+span{color:#d8394a;text-shadow:0 4px 0 #3a0a10,0 8px 26px #000}
 .desc{color:#cfc5b4;min-height:1.5em}.best{color:var(--ash)}
 .starters{display:flex;gap:10px}.starter{width:112px;padding:10px 8px;background:rgba(23,21,27,.85);border:1px solid var(--line);display:grid;justify-items:center;gap:6px}.starter .ico{width:62px;height:62px}.starter.on{border-color:var(--gold);background:#2a2118}
 .seedin{background:transparent;border:0;border-bottom:1px solid var(--line);color:var(--bone);font:inherit;text-align:center;padding:6px;width:190px;user-select:text;-webkit-user-select:text}.seedin::placeholder{color:#8a8178}
+.diffs{display:flex;gap:8px}.dbtn{min-width:96px;min-height:46px;padding:6px 14px;font:900 18px/1 var(--serif);background:rgba(23,21,27,.85);border:1px solid var(--line);color:#b8afa2}.dbtn.on{color:#fff;border-color:var(--dc);box-shadow:inset 0 -4px 0 var(--dc)}
+.titlebox .dd{margin-top:-6px;font-size:13.5px}
+.diff{font:900 14px/1.2 var(--serif);color:#e6cfa4}
 .hist{color:var(--ash);font-size:13px;pointer-events:auto}.hist summary{cursor:pointer}
+@media (max-height:440px){.titlebox{gap:7px}h1{font-size:46px}.starter{padding:5px 8px;gap:2px}.starter .ico{width:44px;height:44px}.dbtn{min-height:40px}.btn.big{min-height:46px}.titlebox .dd{margin-top:-2px}}
 /* ── 除錯 ── */
 .debug{position:absolute;left:calc(var(--sl) + 8px);bottom:calc(var(--sb) + 8px);pointer-events:auto;background:rgba(8,8,12,.88);border:1px solid #333a4a;padding:8px;font:12px/1.45 ui-monospace,Consolas,monospace;display:grid;gap:5px;max-width:min(390px,94vw);z-index:1}
 .debug pre{white-space:pre-wrap;font:inherit;color:#b8e0c0}.drw{display:flex;gap:4px;flex-wrap:wrap;align-items:center}.debug button,.debug input,.debug select{background:#1c2230;border:1px solid #39445c;color:#dfe6f4;padding:3px 8px;font:inherit}.debug button.on{background:#7a2430}.debug input{width:56px}

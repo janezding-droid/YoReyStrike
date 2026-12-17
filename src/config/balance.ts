@@ -60,7 +60,7 @@ export const AREA = { softMax: 1.4, tau: 1.4, overflowToDmg: 0.5 };
 export const KNOCKBACK = { maxResist: 0.95, minMass: 0.25, decay: 9, maxSpeed: 900 };
 
 export const CAPS = {
-  maxActiveEnemies: 500,
+  maxActiveEnemies: 500, // 超地獄基準；各難度實際值見 difficulty.ts 的 cap
   /** 首領召喚與舊王編隊可短暫超過軟上限的餘裕 */
   eventSlack: 15,
   /** 溢出產怪預算 → 密度：每隻新怪最多攜帶的額外份量 */

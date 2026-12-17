@@ -39,7 +39,7 @@ export function onEnemyKilled(w: World, e: Enemy, src: WeaponInst | null): void 
   st.score += Math.round(10 * (1 + e.density) * (e.role === 'normal' ? 1 : e.role === 'boss' ? 100 : 5));
   const kindCode = e.role === 'boss' ? 2 : e.role === 'normal' || e.role === 'exGrunt' ? 0 : 1;
   emit(w, 'kill', e.x, e.y, kindCode, e.r, e.boss, st.streak, e.def.id);
-  const value = e.xp * xpValueMult(m) * (1 + e.density);
+  const value = e.xp * w.diff.xp * xpValueMult(m) * (1 + e.density);
   if (e.role === 'boss') {
     const k = e.bossRt?.order ?? 0;
     st.bossKills++; st.defeated.push(bossName(k)); w.wave.defeated.push(k); w.wave.bossesAlive--;

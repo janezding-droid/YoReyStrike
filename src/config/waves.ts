@@ -1,8 +1,8 @@
 import type { EnemyId } from './enemies';
 
 export const WAVES = {
-  /** 首位首領登場秒數與後續間隔（動態 60–120 秒，預設中心 90） */
-  firstBoss: 80, bossInterval: 90, bossJitter: 8,
+  /** 首位首領登場秒數與隨機抖動；間隔中心值見 difficulty.ts 的 bossEvery */
+  firstBoss: 80, bossJitter: 8,
   /** 首領存活過久時，下一位最多延後到間隔的此倍數（避免無限堆疊，也不會拖過 120 秒） */
   bossMax: 118,
   startBurst: 22,

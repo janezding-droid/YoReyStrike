@@ -1,5 +1,6 @@
 /** 固定步長引擎：組裝各系統、凍結規則、頓幀、快照。 */
 import { FIXED_DT, MAX_FRAME_DT } from '../config/balance';
+import { DIFFICULTY_MAP, type DifficultyId } from '../config/difficulty';
 import type { WeaponId } from '../config/weapons';
 import type { SimInput, WorldSnapshot } from './contracts';
 import { updateEnemies } from './enemyAI';
@@ -15,8 +16,8 @@ import { updateWeapons } from './weaponsSystem';
 import { createWorldState, DEFAULT_START, type World } from './world';
 import { updateZones } from './zoneSystem';
 
-export function createWorld(seed: number, start: WeaponId = DEFAULT_START): World {
-  const w = createWorldState(seed);
+export function createWorld(seed: number, start: WeaponId = DEFAULT_START, diff: DifficultyId = 'ultra'): World {
+  const w = createWorldState(seed, DIFFICULTY_MAP[diff]);
   w.xpNext = xpToNextLevel(1);
   refreshStats(w);
   grantWeapon(w, start);

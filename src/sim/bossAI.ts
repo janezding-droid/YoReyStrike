@@ -4,9 +4,11 @@ import { BOSS, BOSSES, type SkillSpec } from '../config/bosses';
 import type { BossRuntime, Enemy } from './contracts';
 import { EState } from './contracts';
 import { cancelTelegraphs } from './enemyAttacks';
-import { dmgMult, TAU } from './math';
+import { TAU } from './math';
+import { foeDmg } from './threat';
 import { shotRing, spawnEnemy, spawnHazard, spawnShot, spawnTelegraph } from './spawn';
-import { emit, minutes, type World } from './world';
+import { pickSpawnPos, spawnPos } from './waveDirector';
+import { emit, type World } from './world';
 
 interface Vec { x: number; y: number }
 
@@ -21,6 +23,7 @@ export function updateBoss(w: World, e: Enemy, nx: number, ny: number, d: number
   if (rt.enraging > 0) { rt.enraging -= dt; if (rt.enraging <= 0) e.state = EState.Chase; return; }
   if (!rt.skill) {
     e.state = EState.Chase; e.face = Math.atan2(ny, nx);
+    if (hunt(w, e, rt, nx, ny, dt, want)) return;
     const keep = rt.def.mini === 'shot' ? 230 : 70, k = d > keep ? 1 : rt.def.mini === 'shot' && d < 150 ? -0.6 : 0;
     const sp = e.speed * (rt.phase === 2 ? BOSS.rageSpeed : 1);
     want.x = nx * sp * k; want.y = ny * sp * k;
@@ -34,6 +37,22 @@ export function updateBoss(w: World, e: Enemy, nx: number, ny: number, d: number
   rt.skillT += dt; rt.stepT += dt;
   if (runSkill(w, e, rt, rt.skill, nx, ny, d, dt, want)) { rt.skill = null; rt.gapT = rt.phase === 2 ? BOSS.gapP2 : BOSS.gapP1; e.state = EState.Chase; }
 }
+/** 首領離開畫面時不空放招式，改為全速追獵；太久追不上就從玩家前方重新登場。回傳 true 表示追獵中 */
+function hunt(w: World, e: Enemy, rt: BossRuntime, nx: number, ny: number, dt: number, want: Vec): boolean {
+  const p = w.player, m = BOSS.huntMargin;
+  if (Math.abs(e.x - p.x) < w.view.hw - m && Math.abs(e.y - p.y) < w.view.hh - m) { rt.offT = 0; return false; }
+  rt.offT += dt;
+  if (rt.offT > BOSS.huntMax) {
+    rt.offT = 0;
+    pickSpawnPos(w, e.r, (Math.atan2(p.fy, p.fx) + w.rng.range(-0.5, 0.5) + TAU) % TAU);
+    e.x = e.px = spawnPos.x; e.y = e.py = spawnPos.y; e.vx = e.vy = e.kbx = e.kby = 0;
+    w.grid.update(e.idx, e.x, e.y, e.r);
+  }
+  const sp = Math.max(e.speed, p.stats.moveSpeed * BOSS.huntSpeed);
+  want.x = nx * sp; want.y = ny * sp;
+  rt.gapT = Math.max(rt.gapT, BOSS.entryGap);
+  return true;
+}
 function nextSkill(rt: BossRuntime): SkillSpec {
   const { p1, p2 } = rt.def, i = rt.skillIdx++;
   if (rt.phase === 1) { if (rt.cycle === 0) return p1[i % p1.length]; const all = i % 3 === 2 ? p2 : p1; return all[i % all.length]; }
@@ -45,7 +64,7 @@ const scaleN = (rt: BossRuntime, n: number): number => Math.round(n * (1 + BOSS.
 
 /** 回傳 true 表示招式結束 */
 function runSkill(w: World, e: Enemy, rt: BossRuntime, s: SkillSpec, nx: number, ny: number, d: number, dt: number, want: Vec): boolean {
-  const p = w.player, D = rt.def.dmg * dmgMult(minutes(w)), tele = Math.max(BOSS.minTele, s.tele ?? 0.8), ang = Math.atan2(ny, nx);
+  const p = w.player, D = rt.def.dmg * foeDmg(w), tele = Math.max(BOSS.minTele, s.tele ?? 0.8), ang = Math.atan2(ny, nx);
   const slamD = BOSS.slamDmg * D, shotD = BOSS.shotDmg * D * (s.dmg ?? 1), n = s.n ?? 1;
   /** 只在進入第 k 步的首個 tick 執行 */
   const enter = rt.step;
@@ -209,7 +228,7 @@ function runSkill(w: World, e: Enemy, rt: BossRuntime, s: SkillSpec, nx: number,
       if (enter === 0) { spawnTelegraph(w, 'circle', e.x, e.y, 0, e.r + 60, 0, tele, 0, e); fire(1); }
       else if (enter === 1 && rt.stepT >= tele) {
         const pool = w.wave.defeated;
-        for (let i = 0; i < n && w.enemies.count < CAPS.maxActiveEnemies + CAPS.eventSlack; i++) {
+        for (let i = 0; i < n && w.enemies.count < w.diff.cap + CAPS.eventSlack; i++) {
           const a = ang + Math.PI / 2 + (i / n) * TAU, x = e.x + Math.cos(a) * 90, y = e.y + Math.sin(a) * 90;
           if (s.who === 'exBoss') spawnEnemy(w, 'heavy', x, y, 'exElite', 0, (pool.length ? pool[w.rng.int(pool.length)] : w.rng.int(Math.max(1, rt.order))) % BOSSES.length);
           else spawnEnemy(w, s.who ?? 'shield', x, y, 'normal', 0);

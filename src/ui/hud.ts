@@ -2,13 +2,14 @@
 import { BOSSES, bossName } from '../config/bosses';
 import { PASSIVE_MAX } from '../config/passives';
 import { WEAPON_MAX } from '../config/weapons';
+import type { Enemy } from '../sim/contracts';
 import type { World } from '../sim/world';
 import { btn, clock, el, iconEl } from './dom';
 
 interface BossBar { root: HTMLElement; name: HTMLElement; fill: HTMLElement; tag: HTMLElement }
 export class Hud {
   readonly root: HTMLElement;
-  private xp = el('i'); private lv = el('b', 'lv'); private time = el('div', 'time'); private kills = el('div', 'kills'); private streak = el('div', 'streak');
+  private xp = el('i'); private lv = el('b', 'lv'); private time = el('div', 'time'); private diff = el('div', 'diff'); private kills = el('div', 'kills'); private streak = el('div', 'streak');
   private hp = el('i'); private hpT = el('span'); private ws = el('div', 'slots'); private ps = el('div', 'slots p'); private bosses = el('div', 'bosses'); private banners = el('div', 'banners');
   private bars: BossBar[] = []; private memo: Record<string, string> = {}; private sig = ''; private queue: { t: string; c: string }[] = []; private busy = 0;
   constructor(host: HTMLElement, onPause: () => void) {
@@ -16,7 +17,7 @@ export class Hud {
     const xp = el('div', 'xpbar'); xp.append(this.xp);
     const hp = el('div', 'hpbar'); hp.append(this.hp, this.hpT);
     const left = el('div', 'hud-l'); const row = el('div', 'hud-row'); row.append(this.lv, hp); left.append(row, this.ws, this.ps);
-    const right = el('div', 'hud-r'); right.append(btn('暫停', 'pausebtn', onPause), this.kills, this.streak);
+    const right = el('div', 'hud-r'); right.append(btn('暫停', 'pausebtn', onPause), this.diff, this.kills, this.streak);
     this.root.append(xp, left, this.time, right, this.bosses, this.banners); host.append(this.root);
   }
   private set(k: string, e: HTMLElement, v: string): void { if (this.memo[k] !== v) { this.memo[k] = v; e.textContent = v; } }
@@ -25,7 +26,7 @@ export class Hud {
   update(w: World, dt: number): void {
     const p = w.player, s = w.stats;
     this.style('xp', this.xp, `scaleX(${Math.min(1, w.xp / w.xpNext).toFixed(3)})`); this.set('lv', this.lv, `Lv.${w.level}`);
-    this.set('t', this.time, clock(w.time)); this.set('k', this.kills, `擊殺 ${s.kills.toLocaleString()}`);
+    this.set('d', this.diff, w.diff.name); this.set('t', this.time, clock(w.time)); this.set('k', this.kills, `擊殺 ${s.kills.toLocaleString()}`);
     this.set('s', this.streak, s.streak >= 15 ? `${s.streak} 連殺` : '');
     const big = s.streak >= 100 ? 'streak hot' : 'streak'; if (this.memo.sc !== big) { this.memo.sc = big; this.streak.className = big; }
     this.style('hp', this.hp, `scaleX(${Math.max(0, p.hp / p.stats.maxHp).toFixed(3)})`); this.set('hpt', this.hpT, `${Math.ceil(p.hp)} / ${Math.round(p.stats.maxHp)}`);
@@ -42,9 +43,13 @@ export class Hud {
     this.ps.replaceChildren(...w.passives.map((i) => mk(i.id, i.level, PASSIVE_MAX, false)), ...pad(w.slotsP - w.passives.length));
   }
   private bossBars(w: World): void {
-    let n = 0;
-    for (const e of w.enemies.live) {
-      if (e.role !== 'boss' || !e.alive || n >= 3) continue;
+    let n = 0, below = Infinity;
+    // 最多三條，最新登場者在最上
+    for (let pass = 0; pass < 3; pass++) {
+      let e: Enemy | null = null;
+      for (const x of w.enemies.live) if (x.role === 'boss' && x.alive && x.boss < below && (!e || x.boss > e.boss)) e = x;
+      if (!e) break;
+      below = e.boss;
       let b = this.bars[n];
       if (!b) { b = { root: el('div', 'boss'), name: el('span', 'bn'), fill: el('i'), tag: el('span', 'bt') }; const bar = el('div', 'bossbar'); bar.append(b.fill); const top = el('div', 'bosstop'); top.append(b.name, b.tag); b.root.append(top, bar); this.bosses.append(b.root); this.bars[n] = b; }
       const k = `b${n}`, rage = e.bossRt?.phase === 2;
