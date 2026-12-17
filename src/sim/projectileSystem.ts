@@ -1,0 +1,209 @@
+/** 我方投射物：13 種運動模式 + 命中效果。 */
+import type { Enemy, Projectile } from './contracts';
+import { EState, Motion } from './contracts';
+import {
+  F_CLEARSHOT, F_PARTIAL_SHIELD, F_PIERCE_SHIELD, F_PROJ, F_WALLSTOP, clearShots, hitCrates, hurtEnemy, shred, slow, strikeCircle, stun,
+} from './combat';
+import { angDiff, clamp, TAU } from './math';
+import { separateCircleBox, sep } from './movement';
+import { spawnProjectile, spawnZone } from './spawn';
+import { nearestEnemy } from './targeting';
+import { emit, popBuf, pushBuf, type World } from './world';
+
+function seen(p: Projectile, uid: number): boolean {
+  const n = Math.min(p.hitN, p.hits.length);
+  for (let i = 0; i < n; i++) if (p.hits[i] === uid) return true;
+  return false;
+}
+export function remember(p: Projectile, uid: number): void { p.hits[p.hitN % p.hits.length] = uid; p.hitN++; }
+
+function steer(w: World, p: Projectile, dt: number): void {
+  let t: Enemy | null = p.targetIdx >= 0 ? w.enemies.items[p.targetIdx] : null;
+  if (!t || !t.alive || t.uid !== p.targetUid || seen(p, t.uid)) {
+    t = nearestEnemy(w, p.x, p.y, 420, p.hitN ? p.hits[(p.hitN - 1) % p.hits.length] : 0);
+    if (t && seen(p, t.uid)) t = null;
+    p.targetIdx = t ? t.idx : -1; p.targetUid = t ? t.uid : 0;
+  }
+  if (!t) return;
+  const sp = Math.hypot(p.vx, p.vy), cur = Math.atan2(p.vy, p.vx), d = angDiff(Math.atan2(t.y - p.y, t.x - p.x), cur);
+  const a = cur + clamp(d, -p.a * dt, p.a * dt);
+  p.vx = Math.cos(a) * sp; p.vy = Math.sin(a) * sp; p.ang = a;
+}
+
+/** 命中特效（依視覺種類／武器） */
+function onHit(w: World, p: Projectile, e: Enemy): void {
+  const i = p.src;
+  switch (p.vis) {
+    case 'bone_hammer': shred(w, e, i.p.shred, 40, 4); break;
+    case 'raven_swarm': if (p.evolved) { slow(e, i.p.slow, 1.2); e.silenceT = Math.max(e.silenceT, i.p.silence); } break;
+    case 'ice_shard': slow(e, 0.6, 1); break;
+    case 'flail_chain':
+      if (p.evolved && i.t - i.n >= i.p.blastCd) { i.n = i.t; blast(w, e.x, e.y, i.p.blastR, p.dmg * i.p.blast, p); }
+      break;
+    case 'bastion_wave': e.shoveT = 0.45; e.shoveDmg = p.dmg * i.p.wall; e.shoveSrc = i; break;
+  }
+}
+function blast(w: World, x: number, y: number, r: number, dmg: number, p: Projectile): void {
+  emit(w, 'burst', x, y, r, 0, 0, 0, 'rock');
+  strikeCircle(w, x, y, r, dmg, p.src, 60);
+}
+function collide(w: World, p: Projectile): void {
+  const buf = pushBuf(w);
+  const n = w.grid.query(p.x, p.y, p.r, buf);
+  const sp = Math.hypot(p.vx, p.vy);
+  for (let i = 0; i < n && p.alive; i++) {
+    const e = w.enemies.items[buf[i]];
+    if (!e.alive || seen(p, e.uid)) continue;
+    let dx: number, dy: number;
+    const c = Math.cos(p.ang), s = Math.sin(p.ang);
+    if (p.motion === Motion.Wall) {
+      const along = (e.x - p.x) * c + (e.y - p.y) * s;
+      if (Math.abs(along) > 18 + e.r) continue;
+      dx = c; dy = s;
+    } else if (p.motion === Motion.Orbit || p.motion === Motion.Flail || p.motion === Motion.Spiral) {
+      const ox = e.x - w.player.x, oy = e.y - w.player.y, d = Math.hypot(ox, oy) || 1; dx = ox / d; dy = oy / d;
+    } else if (sp > 1) { dx = p.vx / sp; dy = p.vy / sp; } else { dx = 0; dy = 0; }
+    remember(p, e.uid);
+    onHit(w, p, e);
+    hurtEnemy(w, e, p.dmg, p.src, p.kb, dx, dy, p.flags);
+    if (p.motion === Motion.Bounce) { bounceOff(p, e.x, e.y); break; }
+    if (p.pierce-- <= 0 && p.rehit <= 0) { p.alive = false; end(w, p); }
+  }
+  popBuf(w);
+}
+function bounceOff(p: Projectile, x: number, y: number): void {
+  const dx = p.x - x, dy = p.y - y, d = Math.hypot(dx, dy) || 1, nx = dx / d, ny = dy / d, vn = p.vx * nx + p.vy * ny;
+  if (vn < 0) { p.vx -= 2 * vn * nx; p.vy -= 2 * vn * ny; }
+  ramp(p);
+}
+function ramp(p: Projectile): void {
+  p.bounces++;
+  if (p.evolved && p.b < p.src.p.rampMax) { const k = p.src.p.ramp; p.dmg *= (1 + p.b + k) / (1 + p.b); p.b += k; }
+}
+/** 壽命結束／耗盡 */
+function end(w: World, p: Projectile): void {
+  const i = p.src;
+  switch (p.vis) {
+    case 'ballista_bolt': if (p.evolved) { emit(w, 'burst', p.x, p.y, i.p.blastR, 0, 0, 0, 'fire'); strikeCircle(w, p.x, p.y, i.p.blastR, p.dmg * i.p.blast, i, 160); } break;
+    case 'fire_pot': {
+      const z = spawnZone(w, 'fire', p.tx, p.ty, i.s.radius, i.s.dur, i.s.dmg, i);
+      if (z) z.r1 = z.r0 * (i.p.grow ?? 1);
+      emit(w, 'burst', p.tx, p.ty, i.s.radius, 0, 0, 0, 'fire');
+      hitCrates(w, p.tx, p.ty, i.s.radius, 99);
+      break;
+    }
+    case 'acid_mortar': { const z = spawnZone(w, 'acid', p.tx, p.ty, i.s.radius, i.s.dur, i.s.dmg, i); if (z) emit(w, 'burst', p.tx, p.ty, i.s.radius * 0.7, 0, 0, 0, 'acid'); break; }
+    case 'trebuchet_rock': {
+      const r = i.s.radius * i.p.impact;
+      emit(w, 'burst', p.tx, p.ty, r, 1, 0, 0, 'rock');
+      strikeCircle(w, p.tx, p.ty, r, i.s.dmg, i, i.s.kb);
+      const q = spawnProjectile(w, 'rock_roll', Motion.Roll, p.tx, p.ty, Math.cos(p.ang) * i.s.speed, Math.sin(p.ang) * i.s.speed, i);
+      if (q) { q.dmg = i.s.dmg * i.p.rollDmg; q.life = i.s.dur; q.ang = p.ang; q.rehit = 0.5; q.rehitT = 0.5; }
+      break;
+    }
+    case 'rock_roll':
+      if (p.evolved) for (let k = 0; k < i.p.split; k++) {
+        const a = p.ang + (k / i.p.split) * TAU;
+        const q = spawnProjectile(w, 'rock_bit', Motion.Linear, p.x, p.y, Math.cos(a) * 300, Math.sin(a) * 300, i);
+        if (q) { q.r = i.s.radius * 0.5; q.dmg = i.s.dmg * 0.4; q.life = 0.6; q.pierce = 6; q.ang = a; }
+      }
+      break;
+  }
+}
+
+export function updateProjectiles(w: World, dt: number): void {
+  const pl = w.player, n = w.projectiles.live.length;
+  for (let k = 0; k < n; k++) {
+    const p = w.projectiles.live[k];
+    if (!p.alive) continue;
+    p.px = p.x; p.py = p.y; p.age += dt;
+    if (p.rehit > 0 && (p.rehitT -= dt) <= 0) { p.rehitT = p.rehit; p.hitN = 0; }
+    let hits = true;
+    switch (p.motion) {
+      case Motion.Linear: p.x += p.vx * dt; p.y += p.vy * dt; break;
+      case Motion.Homing: steer(w, p, dt); p.x += p.vx * dt; p.y += p.vy * dt; break;
+      case Motion.Arc: p.vy += p.a * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.spin += dt * 14; break;
+      case Motion.Boomerang: {
+        const t = Math.min(1, p.age / p.life);
+        if (t > 0.5 && p.b === 0) { p.b = 1; p.hitN = 0; }
+        p.ang += p.angV * dt; p.spin += dt * 16;
+        const R = p.a * Math.sin(Math.PI * t);
+        p.x = pl.x + Math.cos(p.ang) * R; p.y = pl.y + Math.sin(p.ang) * R;
+        break;
+      }
+      case Motion.Orbit: p.ang += p.angV * dt; { const g = Math.min(1, p.age / 0.25); p.x = pl.x + Math.cos(p.ang) * p.a * g; p.y = pl.y + Math.sin(p.ang) * p.a * g; } break;
+      case Motion.Lob: { hits = false; const t = Math.min(1, p.age / p.life); p.x = p.ox + (p.tx - p.ox) * t; p.y = p.oy + (p.ty - p.oy) * t; p.z = Math.sin(Math.PI * t) * p.a; p.spin += dt * 9; break; }
+      case Motion.Spiral: { const t = Math.min(1, p.age / p.life); p.ang += p.angV * dt; p.spin += dt * 18 * Math.sign(p.angV); const R = p.a * Math.sin(Math.PI * t); p.x = pl.x + Math.cos(p.ang) * R; p.y = pl.y + Math.sin(p.ang) * R; break; }
+      case Motion.Sine: {
+        const c = Math.cos(p.ang), s = Math.sin(p.ang);
+        if (p.c === 1 && p.age > p.life / 2) { p.c = 2; p.hitN = 0; }
+        const adv = p.c === 2 ? p.life - p.age : p.age, o = Math.sin(p.age * p.b + p.targetIdx) * p.a;
+        p.x = p.ox + c * p.vx * adv - s * o; p.y = p.oy + s * p.vx * adv + c * o;
+        break;
+      }
+      case Motion.Bounce: {
+        p.x += p.vx * dt; p.y += p.vy * dt; p.spin += dt * 20;
+        const o = w.map.hitsObstacle(p.x, p.y, p.r);
+        if (o && separateCircleBox(p.x, p.y, p.r, o)) { p.x = sep.x; p.y = sep.y; const vn = p.vx * sep.nx + p.vy * sep.ny; if (vn < 0) { p.vx -= 2 * vn * sep.nx; p.vy -= 2 * vn * sep.ny; ramp(p); } }
+        const L = pl.x - w.view.hw, R = pl.x + w.view.hw, T = pl.y - w.view.hh, B = pl.y + w.view.hh;
+        if (p.x < L + p.r) { p.x = L + p.r; if (p.vx < 0) { p.vx = -p.vx; ramp(p); } } else if (p.x > R - p.r) { p.x = R - p.r; if (p.vx > 0) { p.vx = -p.vx; ramp(p); } }
+        if (p.y < T + p.r) { p.y = T + p.r; if (p.vy < 0) { p.vy = -p.vy; ramp(p); } } else if (p.y > B - p.r) { p.y = B - p.r; if (p.vy > 0) { p.vy = -p.vy; ramp(p); } }
+        break;
+      }
+      case Motion.Roll:
+        p.x += p.vx * dt; p.y += p.vy * dt; p.spin += dt * 8;
+        if (p.evolved && (p.b += dt) >= p.src.p.trail) { p.b = 0; const z = spawnZone(w, 'ember', p.x, p.y, p.r * 1.1, p.src.p.trailDur, p.src.s.dmg * 0.12, p.src); if (z) z.tick = 0.4; }
+        break;
+      case Motion.Flail: {
+        // 角速度以正弦調變模擬鏈球慣性：快甩時半徑外張、慢擺時收回
+        const osc = Math.sin(p.age * 2.1 + p.c);
+        p.ang += p.angV * (1 + p.b * osc) * dt;
+        const R = p.a * (0.72 + 0.28 * (0.5 + 0.5 * osc)) * Math.min(1, p.age / 0.3);
+        p.x = pl.x + Math.cos(p.ang) * R; p.y = pl.y + Math.sin(p.ang) * R;
+        break;
+      }
+      case Motion.Wall: p.x += p.vx * dt; p.y += p.vy * dt; break;
+      case Motion.SpikeLine: hits = false; spikes(w, p, dt); break;
+    }
+    if (!p.alive) continue;
+    if (hits) {
+      if (p.flags & F_WALLSTOP && w.map.hitsObstacle(p.x, p.y, p.r * 0.5)) { p.alive = false; end(w, p); continue; }
+      hitCrates(w, p.x, p.y, p.r, p.dmg);
+      collide(w, p);
+      if (p.flags & F_CLEARSHOT) shield(w, p);
+    }
+    if (p.alive && p.age >= p.life) { p.alive = false; end(w, p); }
+  }
+}
+/** 聖盾／聖劍環：摧毀敵彈；超武反彈為飛劍 */
+function shield(w: World, p: Projectile): void {
+  const rf = p.src.p.reflect ?? 0;
+  if (rf <= 0) { clearShots(w, p.x, p.y, p.r + 4); return; }
+  clearShots(w, p.x, p.y, p.r + 6, (sx, sy, vx, vy) => {
+    const t = nearestEnemy(w, sx, sy, 520), a = t ? Math.atan2(t.y - sy, t.x - sx) : Math.atan2(-vy, -vx);
+    const q = spawnProjectile(w, 'holy_sword', Motion.Homing, sx, sy, Math.cos(a) * 560, Math.sin(a) * 560, p.src);
+    if (q) { q.r = 10; q.dmg = p.dmg * rf; q.pierce = 3; q.life = 1.2; q.a = 6; q.kb = 90; q.flags = F_PROJ | F_PIERCE_SHIELD; }
+  });
+}
+function spikes(w: World, p: Projectile, dt: number): void {
+  const P = p.src.p;
+  p.b -= dt;
+  while (p.b <= 0 && p.c < P.steps) {
+    p.b += P.stepGap; p.c++;
+    p.x = p.ox + Math.cos(p.ang) * P.stepDist * p.c; p.y = p.oy + Math.sin(p.ang) * P.stepDist * p.c;
+    emit(w, 'burst', p.x, p.y, p.r, p.c, 0, 0, 'spike');
+    const buf = pushBuf(w), n = w.grid.query(p.x, p.y, p.r, buf);
+    for (let i = 0; i < n; i++) {
+      const e = w.enemies.items[buf[i]];
+      if (!e.alive || seen(p, e.uid)) continue;
+      remember(p, e.uid);
+      const rush = e.state === EState.Dash || e.state === EState.Windup;
+      if (rush && P.stop && e.role !== 'boss') stun(e, 0.6);
+      hurtEnemy(w, e, p.dmg * (rush ? P.interrupt : 1), p.src, p.kb, Math.cos(p.ang), Math.sin(p.ang), F_PIERCE_SHIELD);
+    }
+    popBuf(w);
+    hitCrates(w, p.x, p.y, p.r, p.dmg);
+  }
+  if (p.c >= P.steps) p.alive = false;
+}
+export const LANCE_FLAGS = F_PROJ | F_PARTIAL_SHIELD;

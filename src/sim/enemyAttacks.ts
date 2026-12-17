@@ -1,0 +1,94 @@
+/** 敵方預警、敵彈、持續危險區。所有傷害都在預警讀條完成後才結算。 */
+import { PLAYER } from '../config/balance';
+import { BOSS } from '../config/bosses';
+import type { Enemy, Telegraph } from './contracts';
+import { hurtPlayer } from './combat';
+import { angDiff, dmgMult } from './math';
+import { shotRing, spawnHazard } from './spawn';
+import { emit, minutes, type World } from './world';
+
+const HURT_R = PLAYER.radius - 3;
+export function ownerAlive(w: World, idx: number, uid: number): Enemy | null {
+  if (idx < 0) return null;
+  const e = w.enemies.items[idx];
+  return e.alive && e.uid === uid ? e : null;
+}
+export function inTelegraph(t: Telegraph, x: number, y: number, pad: number): boolean {
+  const dx = x - t.x, dy = y - t.y, d = Math.hypot(dx, dy);
+  switch (t.shape) {
+    case 'circle': return d < t.r + pad;
+    case 'donut': return d < t.r + pad && d > t.w - pad;
+    case 'sector': return d < t.r + pad && Math.abs(angDiff(Math.atan2(dy, dx), t.ang)) < t.w / 2 + Math.min(1, pad / (d + 1));
+    case 'line': {
+      const c = Math.cos(t.ang), s = Math.sin(t.ang), along = dx * c + dy * s, side = Math.abs(-dx * s + dy * c);
+      return along > -pad && along < t.r + pad && side < t.w / 2 + pad;
+    }
+  }
+}
+export function updateTelegraphs(w: World, dt: number): void {
+  const p = w.player, n = w.telegraphs.live.length;
+  for (let i = 0; i < n; i++) {
+    const t = w.telegraphs.live[i];
+    if (!t.alive) continue;
+    const own = ownerAlive(w, t.owner, t.ownerUid);
+    if (t.owner >= 0 && !own) { t.alive = false; continue; }
+    t.t += dt;
+    if (t.t < t.dur) continue;
+    t.alive = false;
+    if (t.dmg <= 0) continue;
+    emit(w, 'slam', t.x, t.y, t.r, t.shape === 'circle' ? 0 : t.shape === 'line' ? 1 : t.shape === 'sector' ? 2 : 3, t.ang, t.w);
+    if (inTelegraph(t, p.x, p.y, HURT_R) && hurtPlayer(w, t.dmg, t.x, t.y) && t.pull !== 0) {
+      const dx = t.x - p.x, dy = t.y - p.y, d = Math.hypot(dx, dy) || 1;
+      p.pushX += (dx / d) * t.pull; p.pushY += (dy / d) * t.pull;
+    }
+    if (t.burstN > 0) shotRing(w, 'fire', t.x, t.y, t.burstN, t.burstSpd, t.dmg * 0.5, own);
+    if (t.hazard > 0) spawnHazard(w, 'pool', t.x, t.y, t.r * 0.9, t.hazard, BOSS.hazardDmg * dmgMult(minutes(w)), own);
+  }
+}
+export function updateShots(w: World, dt: number): void {
+  const p = w.player;
+  for (const s of w.shots.live) {
+    if (!s.alive) continue;
+    s.px = s.x; s.py = s.y; s.age += dt;
+    if (s.age >= s.life) { s.alive = false; continue; }
+    if (s.orbitR > 0) {
+      const o = ownerAlive(w, s.owner, s.ownerUid);
+      if (!o) { s.alive = false; continue; }
+      s.orbitA += s.turn * dt;
+      const grow = Math.min(1, s.age / 0.6);
+      s.x = o.x + Math.cos(s.orbitA) * s.orbitR * grow; s.y = o.y + Math.sin(s.orbitA) * s.orbitR * grow;
+    } else {
+      if (s.homing > 0 && s.age < 2.6) {
+        const want = Math.atan2(p.y - s.y, p.x - s.x), cur = Math.atan2(s.vy, s.vx), sp = Math.hypot(s.vx, s.vy);
+        const d = angDiff(want, cur), na = cur + Math.max(-s.homing * dt, Math.min(s.homing * dt, d));
+        s.vx = Math.cos(na) * sp; s.vy = Math.sin(na) * sp;
+      }
+      s.x += s.vx * dt; s.y += s.vy * dt;
+      if ((s.vis === 'bolt' || s.vis === 'stone') && w.map.hitsObstacle(s.x, s.y, s.r * 0.5)) { s.alive = false; continue; }
+    }
+    const dx = p.x - s.x, dy = p.y - s.y, d2 = dx * dx + dy * dy;
+    if (d2 > 1500 * 1500) { s.alive = false; continue; }
+    if (d2 < (s.r + HURT_R) ** 2) { if (hurtPlayer(w, s.dmg, s.x, s.y) && s.orbitR <= 0) { s.alive = false; continue; } }
+    w.shotGrid.update(s.idx, s.x, s.y, s.r);
+  }
+}
+export function updateHazards(w: World, dt: number): void {
+  const p = w.player;
+  for (const h of w.hazards.live) {
+    if (!h.alive) continue;
+    h.t += dt;
+    const o = ownerAlive(w, h.owner, h.ownerUid);
+    if (h.t >= h.dur || (h.owner >= 0 && !o)) { h.alive = false; continue; }
+    if (h.kind === 'beam') {
+      h.ang += h.spin * dt;
+      if (o) { h.x = o.x; h.y = o.y; }
+      const dx = p.x - h.x, dy = p.y - h.y, c = Math.cos(h.ang), s = Math.sin(h.ang);
+      const along = dx * c + dy * s, side = Math.abs(-dx * s + dy * c);
+      if (along > 0 && along < h.len && side < h.r + HURT_R * 0.6) hurtPlayer(w, h.dmg, h.x, h.y);
+    } else {
+      if (h.spin !== 0 && o) { h.x = o.x; h.y = o.y; }
+      if ((p.x - h.x) ** 2 + (p.y - h.y) ** 2 < (h.r + 2) ** 2) hurtPlayer(w, h.dmg, h.x, h.y);
+    }
+  }
+}
+export function cancelTelegraphs(w: World, uid: number): void { for (const t of w.telegraphs.live) if (t.ownerUid === uid) t.alive = false; }

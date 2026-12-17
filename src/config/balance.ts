@@ -1,0 +1,104 @@
+/** 全域平衡常數。數值皆為可調參數；調整後請跑 `npm run sim` 驗證。 */
+export const FIXED_DT = 1 / 60;
+export const MAX_FRAME_DT = 0.05;
+
+export type SlotMode = 'CLASSIC_THEN_EXPAND' | 'UNLIMITED';
+export const SLOT_MODE: SlotMode = 'CLASSIC_THEN_EXPAND';
+export const SLOTS = {
+  weapons: 6, passives: 6,
+  /** 每 N 級軍械槽突破 +1 */
+  everyLevels: 25,
+  /** 擊敗第 N 位首領時突破 +1 */
+  bossMilestones: [6, 12, 18],
+};
+
+export const POOL = {
+  enemies: 640, projectiles: 900, zones: 320, shots: 700, telegraphs: 160, hazards: 48,
+  gems: 420, pickups: 64, events: 1024,
+  particles: 900, texts: 160,
+};
+
+export const GRID = { enemyCell: 64, gemCell: 48, shotCell: 96, buckets: 4096 };
+
+export const PLAYER = {
+  radius: 13, hp: 100, speed: 185, pickup: 78, critRate: 0.05, critMult: 1.6,
+  iframe: 0.6, pushDecay: 7,
+};
+
+export const XP = {
+  /** 前期／中期／後期分段係數，見 math.xpToNextLevel */
+  early: { base: 14, step: 11 }, mid: { base: 64, lin: 26, quad: 2.6 },
+  late: { base: 1050, lin: 110, mul: 12, pow: 1.45 },
+  /** 敵人寶石價值隨分鐘微升 */
+  valuePerMin: 0.05, valueQuad: 0.002,
+};
+
+export const SCALING = {
+  hpLin: 0.24, hpQuad: 0.085, hpExp: 1.09, hpExpFrom: 8,
+  dmgLin: 0.16, dmgPow: 0.015, dmgExp: 1.6,
+  spdMax: 0.45, spdTau: 18,
+  spawnBase: 2.8, spawnLin: 1.5, spawnPow: 0.32, spawnExp: 1.5, spawnMax: 60,
+  bossBase: 480, bossPer: 440, bossGrow: 1.08, bossGrowFrom: 3,
+  /** 首領血量的指數成長也有起點偏移，避免第一位過硬 */
+  firstBossEase: 0.8,
+  exEliteHp: 1.15, exGruntHp: 2.0,
+};
+
+export const ARMOR = { k: 100, minDenom: 40 };
+export const COOLDOWN = { floorAbs: 0.08, floorPct: 0.25 };
+export const CRIT = { overflowToMult: 1.5, tier2: 1.0, tier3: 2.0 };
+export const OVERLEVEL = {
+  dmgPer: 0.18, milestone: 5,
+  areaPerMilestone: 0.05, areaMilestones: 6,
+  countPerMilestone: 1, countMilestones: 3,
+};
+export const MOVE = { gain: 0.85, tau: 0.85 };
+export const AREA = { softMax: 1.4, tau: 1.4, overflowToDmg: 0.5 };
+export const KNOCKBACK = { maxResist: 0.95, minMass: 0.25, decay: 9, maxSpeed: 900 };
+
+export const CAPS = {
+  maxActiveEnemies: 500,
+  /** 首領召喚與舊王編隊可短暫超過軟上限的餘裕 */
+  eventSlack: 15,
+  /** 溢出產怪預算 → 密度：每隻新怪最多攜帶的額外份量 */
+  densityCarryMax: 6, densitySpread: 260,
+  gemsSoft: 180, gemCellMerge: 6,
+  leechIcd: 0.25,
+};
+
+export const ENEMY = {
+  separation: 260, separationRadiusMul: 1.05, steer: 7,
+  recycleDist: 1.35, spawnPad: 70, spawnRetries: 8,
+  hitIframeTouch: 0.5, obstacleIgnoreR: 30,
+  flash: 0.075, flashGap: 0.2, dmgTextWindow: 0.07, statusTick: 0.5,
+  bossStunMul: 0.15, bossSlowMul: 0.35, eliteStunMul: 0.5,
+  shieldArc: (120 * Math.PI) / 180, shieldReduce: 0.75,
+};
+
+export const LEVELUP = {
+  choices: 3, rerolls: 3, banishes: 3, rerollEveryLevels: 10,
+  skipHealPct: 0.15, skipScore: 250,
+  /** newWeapon/newPassive 為「整組」總權重，均分給所有新候選，避免 30 把武器稀釋選牌池 */
+  weight: {
+    ownedWeapon: 9, ownedPassive: 6, evoPassiveBoost: 1.5, evoMissing: 15, newWeaponGroup: 15, newPassiveGroup: 12, pairedWeapon: 4,
+    overEvolved: 5, overPassive: 3, unevolvedOver: 1.2, blessing: 2,
+  },
+};
+
+export const CHEST = { one: [79, -2.0, 15], three: [18, 2.5], five: [3, 1.8] } as const;
+
+export const HITSTOP = { execute: 0.03, bomb: 0.05, bossKill: 0.06, max: 0.06, executeIcd: 1.2 };
+
+export const STREAK = { window: 2.2 };
+
+export const MAP = {
+  chunk: 512, slots: 4, safeRadius: 240,
+  obstacleChance: 0.2, crateChance: 0.12, slotMargin: 30, crateHp: 18,
+  cacheChunks: 120,
+};
+
+export const VIEW = {
+  landscapeArea: 1180 * 664, portraitArea: 560 * 1080, maxDpr: 2,
+};
+
+export const LOD = { window: 30, up: 22, down: 18.5, holdFrames: 90, particleRates: [1, 0.5, 0.25, 0.25], maxLevel: 3 };

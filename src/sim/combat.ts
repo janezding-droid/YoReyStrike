@@ -1,0 +1,236 @@
+/** 傷害結算：命中、爆擊、盾弧、破甲、吸血、異常狀態、範圍打擊、玩家受傷。 */
+import { CAPS, ENEMY, HITSTOP, KNOCKBACK, MAP, PLAYER } from '../config/balance';
+import { BOSS } from '../config/bosses';
+import type { Enemy, WeaponInst } from './contracts';
+import { EState } from './contracts';
+import { crateBroken, onEnemyKilled } from './loot';
+import { angDiff, critMultOf, critRateOf, critTierOf, knockbackImpulse, mitigate } from './math';
+import { emit, popBuf, pushBuf, type World } from './world';
+
+export const F_PROJ = 1, F_PIERCE_SHIELD = 2, F_NOCRIT = 4, F_DOT = 8, F_PARTIAL_SHIELD = 16, F_WALLSTOP = 32, F_CLEARSHOT = 64, F_CRATE = 128, F_NOFLASH = 256;
+
+export const isBig = (e: Enemy): boolean => e.role === 'boss' || e.role === 'exElite' || e.role === 'elite';
+
+/**
+ * 對敵人造成傷害。(dx,dy) 為受力方向單位向量（攻擊來源 → 敵人）。
+ * 回傳是否擊殺。
+ */
+export function hurtEnemy(w: World, e: Enemy, raw: number, src: WeaponInst | null, kb: number, dx: number, dy: number, flags: number): boolean {
+  if (!e.alive || !(raw > 0)) return false;
+  const st = w.player.stats;
+  let dmg = raw, tier = 0;
+  if (!(flags & F_NOCRIT)) {
+    const cr = st.critRate + w.buffCrit;
+    if (w.rng.next() < critRateOf(cr)) { dmg *= critMultOf(cr, st.critMult); tier = critTierOf(cr); }
+  }
+  if (e.vulnT > 0) dmg *= 1 + e.vuln;
+  if (e.markT > 0) dmg *= 1 + e.mark;
+  if (e.def.ai === 'shield' && e.role !== 'boss' && e.stunT <= 0 && (flags & F_PROJ) && !(flags & F_PIERCE_SHIELD)) {
+    const incoming = Math.atan2(-dy, -dx);
+    if (Math.abs(angDiff(incoming, e.face)) < ENEMY.shieldArc / 2) {
+      dmg *= 1 - ENEMY.shieldReduce * (flags & F_PARTIAL_SHIELD ? 0.4 : 1);
+      kb *= 0.4;
+      if (w.rng.next() < 0.25) emit(w, 'block', e.x, e.y);
+    }
+  }
+  if (e.bossRt && e.bossRt.guardT > 0) dmg *= 1 - BOSS.guardReduce;
+  dmg = mitigate(dmg, e.armor - (e.shredT > 0 ? e.shred : 0));
+  const dealt = Math.min(dmg, e.hp);
+  e.hp -= dmg;
+  if (src) src.dmgDone += dealt;
+  e.dmgAcc += dmg;
+  if (tier > e.dmgTier) e.dmgTier = tier;
+  if (e.dmgT <= 0) e.dmgT = ENEMY.dmgTextWindow;
+  if (!(flags & F_DOT)) {
+    // 同一敵人的閃白有最短間隔，避免多武器連擊時整片敵群持續全白
+    if (e.flash <= -ENEMY.flashGap && !(flags & F_NOFLASH)) e.flash = ENEMY.flash;
+    if (kb > 0 && (dx !== 0 || dy !== 0)) {
+      const k = knockbackImpulse(kb * st.kbMult, e.kbResist, e.mass);
+      e.kbx += dx * k; e.kby += dy * k;
+      const s = Math.hypot(e.kbx, e.kby);
+      if (s > KNOCKBACK.maxSpeed) { e.kbx *= KNOCKBACK.maxSpeed / s; e.kby *= KNOCKBACK.maxSpeed / s; }
+    }
+    leech(w, st.leech + (src?.p.leech ?? 0));
+  }
+  if (e.hp <= 0) {
+    e.hp = 0; e.alive = false;
+    flushDamageText(w, e);
+    if (src) src.kills++;
+    onEnemyKilled(w, e, src);
+    return true;
+  }
+  return false;
+}
+export function flushDamageText(w: World, e: Enemy): void {
+  if (e.dmgAcc >= 0.5) emit(w, 'dmg', e.x, e.y - e.r, e.dmgAcc, e.dmgTier, e.uid, e.shredT > 0 ? 1 : 0);
+  e.dmgAcc = 0; e.dmgTier = 0; e.dmgT = 0;
+}
+function leech(w: World, amount: number): void {
+  const p = w.player;
+  if (amount <= 0 || p.leechCd > 0 || p.hp >= p.stats.maxHp) return;
+  p.leechCd = CAPS.leechIcd;
+  heal(w, amount, true);
+}
+export function heal(w: World, v: number, quiet = false): void {
+  const p = w.player, h = Math.min(v, p.stats.maxHp - p.hp);
+  if (h <= 0) return;
+  p.hp += h; w.stats.healed += h;
+  if (!quiet) emit(w, 'heal', p.x, p.y, h);
+}
+
+// ── 異常狀態 ──────────────────────────────────────────────
+export function stun(e: Enemy, t: number, freeze = false): void {
+  const m = e.role === 'boss' ? ENEMY.bossStunMul : isBig(e) ? ENEMY.eliteStunMul : 1;
+  // 首領施放中不可被打斷，保證預警與實際傷害一致
+  if (e.role === 'boss' && e.state !== EState.Chase) return;
+  if (t * m > e.stunT) e.stunT = t * m;
+  if (freeze) e.frozen = true;
+}
+export function slow(e: Enemy, mul: number, t: number): void {
+  const m = e.role === 'boss' ? 1 - (1 - mul) * ENEMY.bossSlowMul : mul;
+  if (e.slowT <= 0 || m <= e.slowMul) { e.slowMul = m; e.slowT = Math.max(e.slowT, t); }
+}
+export function vulnerable(e: Enemy, v: number, t: number): void { if (e.vulnT <= 0 || v >= e.vuln) { e.vuln = v; e.vulnT = t; } }
+export function mark(e: Enemy, v: number, t: number): void { if (e.markT <= 0 || v >= e.mark) { e.mark = v; e.markT = t; } }
+export function shred(w: World, e: Enemy, v: number, max: number, t: number): void {
+  e.shred = e.shredT > 0 ? Math.max(e.shred, Math.min(max, e.shred + v)) : Math.min(max, v);
+  e.shredT = t * w.player.stats.durMult;
+}
+export function burn(w: World, e: Enemy, dps: number, t: number, src: WeaponInst): void {
+  if (e.burnT <= 0 || dps >= e.burnDps) { e.burnDps = dps; e.burnSrc = src; }
+  e.burnT = Math.max(e.burnT, t * w.player.stats.durMult);
+}
+export function poison(w: World, e: Enemy, dps: number, max: number, t: number, src: WeaponInst): void {
+  if (e.poisonT <= 0) e.poisonN = 0;
+  e.poisonN = Math.min(max, e.poisonN + 1);
+  e.poisonDps = dps; e.poisonSrc = src; e.poisonT = t * w.player.stats.durMult;
+}
+export function bleed(w: World, e: Enemy, dps: number, t: number, src: WeaponInst): void {
+  if (e.bleedT <= 0) e.bleedN = 0;
+  e.bleedN = Math.min(6, e.bleedN + 1);
+  e.bleedDps = dps; e.bleedSrc = src; e.bleedT = t * w.player.stats.durMult;
+}
+/** 逐敵狀態更新（由 enemyAI 的單一迴圈呼叫） */
+export function tickStatus(w: World, e: Enemy, dt: number): void {
+  if (e.slowT > 0 && (e.slowT -= dt) <= 0) e.slowMul = 1;
+  if (e.stunT > 0 && (e.stunT -= dt) <= 0) e.frozen = false;
+  if (e.vulnT > 0) e.vulnT -= dt;
+  if (e.markT > 0) e.markT -= dt;
+  if (e.shredT > 0) e.shredT -= dt;
+  if (e.silenceT > 0) e.silenceT -= dt;
+  if (e.flash > -1) e.flash -= dt;
+  if (e.touchCd > 0) e.touchCd -= dt;
+  if (e.burnT > 0 || e.poisonT > 0 || e.bleedT > 0) {
+    e.statusT -= dt;
+    if (e.statusT <= 0) {
+      const T = ENEMY.statusTick;
+      e.statusT += T;
+      if (e.burnT > 0) hurtEnemy(w, e, e.burnDps * T, e.burnSrc, 0, 0, 0, F_DOT | F_NOCRIT);
+      if (e.alive && e.poisonT > 0) hurtEnemy(w, e, e.poisonDps * e.poisonN * T, e.poisonSrc, 0, 0, 0, F_DOT | F_NOCRIT);
+      if (e.alive && e.bleedT > 0) hurtEnemy(w, e, e.bleedDps * e.bleedN * T, e.bleedSrc, 0, 0, 0, F_DOT | F_NOCRIT);
+      if (!e.alive) return;
+    }
+    e.burnT -= dt; e.poisonT -= dt; e.bleedT -= dt;
+  }
+  if (e.dmgT > 0 && (e.dmgT -= dt) <= 0) flushDamageText(w, e);
+}
+
+// ── 範圍打擊 ──────────────────────────────────────────────
+export type HitFn = (w: World, e: Enemy, src: WeaponInst) => void;
+/** 圓形打擊；ox/oy 為擊退原點（預設圓心） */
+export function strikeCircle(w: World, x: number, y: number, r: number, dmg: number, src: WeaponInst, kb: number, flags = 0, fn?: HitFn, ox = x, oy = y): number {
+  const buf = pushBuf(w);
+  const n = w.grid.query(x, y, r, buf);
+  let hits = 0;
+  for (let i = 0; i < n; i++) {
+    const e = w.enemies.items[buf[i]];
+    if (!e.alive) continue;
+    const dx = e.x - ox, dy = e.y - oy, d = Math.hypot(dx, dy) || 1;
+    hits++;
+    fn?.(w, e, src);
+    hurtEnemy(w, e, dmg, src, kb, dx / d, dy / d, flags);
+  }
+  popBuf(w);
+  hitCrates(w, x, y, r, dmg);
+  return hits;
+}
+export function strikeArc(w: World, x: number, y: number, r: number, ang: number, arc: number, dmg: number, src: WeaponInst, kb: number, fn?: HitFn): number {
+  const buf = pushBuf(w);
+  const n = w.grid.query(x, y, r, buf);
+  let hits = 0;
+  for (let i = 0; i < n; i++) {
+    const e = w.enemies.items[buf[i]];
+    if (!e.alive) continue;
+    const dx = e.x - x, dy = e.y - y, d = Math.hypot(dx, dy) || 1;
+    // 近身敵人放寬角度（以敵人半徑換算視角）
+    const pad = Math.min(1.2, e.r / d);
+    if (Math.abs(angDiff(Math.atan2(dy, dx), ang)) > arc / 2 + pad) continue;
+    hits++;
+    fn?.(w, e, src);
+    hurtEnemy(w, e, dmg, src, kb, dx / d, dy / d, 0);
+  }
+  popBuf(w);
+  hitCrates(w, x + Math.cos(ang) * r * 0.5, y + Math.sin(ang) * r * 0.5, r * 0.55, dmg);
+  return hits;
+}
+/** 線段打擊：自 (x,y) 沿 ang 長 len、半寬 hw；kbSide 為 true 時往兩側推 */
+export function strikeLine(w: World, x: number, y: number, ang: number, len: number, hw: number, dmg: number, src: WeaponInst, kb: number, fn?: HitFn, flags = 0): number {
+  const c = Math.cos(ang), s = Math.sin(ang);
+  const buf = pushBuf(w);
+  const n = w.grid.query(x + c * len / 2, y + s * len / 2, len / 2 + hw, buf);
+  let hits = 0;
+  for (let i = 0; i < n; i++) {
+    const e = w.enemies.items[buf[i]];
+    if (!e.alive) continue;
+    const dx = e.x - x, dy = e.y - y, along = dx * c + dy * s, side = Math.abs(-dx * s + dy * c);
+    if (along < -e.r || along > len + e.r || side > hw + e.r) continue;
+    hits++;
+    fn?.(w, e, src);
+    hurtEnemy(w, e, dmg, src, kb, c, s, flags);
+  }
+  popBuf(w);
+  const steps = Math.ceil(len / 60);
+  for (let k = 1; k <= steps; k++) hitCrates(w, x + c * (len * k) / steps, y + s * (len * k) / steps, hw + 10, dmg);
+  return hits;
+}
+export function hitCrates(w: World, x: number, y: number, r: number, dmg: number): void {
+  const C = MAP.chunk;
+  const x0 = Math.floor((x - r - 16) / C), x1 = Math.floor((x + r + 16) / C), y0 = Math.floor((y - r - 16) / C), y1 = Math.floor((y + r + 16) / C);
+  for (let cy = y0; cy <= y1; cy++) for (let cx = x0; cx <= x1; cx++) {
+    const ch = w.map.chunk(cx, cy);
+    for (let i = 0; i < ch.crates.length; i++) {
+      const k = ch.crates[i];
+      if (k.broken || (k.x - x) ** 2 + (k.y - y) ** 2 > (r + k.r) ** 2) continue;
+      k.hp -= dmg; k.flash = 0.08;
+      if (k.hp <= 0) { w.map.breakCrate(ch, k); crateBroken(w, k); }
+    }
+  }
+}
+/** 清除圓內敵彈，回傳數量；reflect 時由呼叫端自行生成反彈彈 */
+export function clearShots(w: World, x: number, y: number, r: number, fn?: (sx: number, sy: number, vx: number, vy: number, dmg: number) => void): number {
+  const buf = pushBuf(w);
+  const n = w.shotGrid.query(x, y, r, buf);
+  let c = 0;
+  for (let i = 0; i < n; i++) {
+    const s = w.shots.items[buf[i]];
+    if (!s.alive) continue;
+    s.alive = false; c++;
+    fn?.(s.x, s.y, s.vx, s.vy, s.dmg);
+    emit(w, 'block', s.x, s.y, 1);
+  }
+  popBuf(w);
+  return c;
+}
+
+// ── 玩家受傷 ──────────────────────────────────────────────
+export function hurtPlayer(w: World, raw: number, fromX: number, fromY: number): boolean {
+  const p = w.player;
+  if (p.iframe > 0 || w.cheats.god || w.phase !== 'playing' || !(raw > 0)) return false;
+  const d = mitigate(raw, p.stats.armor);
+  p.hp -= d; p.iframe = PLAYER.iframe; p.hurtFlash = 0.25;
+  w.stats.damageTaken += d;
+  emit(w, 'playerHurt', p.x, p.y, d, fromX, fromY);
+  if (p.hp <= 0) { p.hp = 0; w.phase = 'gameover'; emit(w, 'gameover', p.x, p.y); }
+  return true;
+}
+export function requestHitStop(w: World, t: number): void { w.hitStop = Math.min(HITSTOP.max, Math.max(w.hitStop, t)); }

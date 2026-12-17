@@ -1,0 +1,137 @@
+/** 單位層：障礙、木箱、掉落物、敵人、玩家、召喚物依 y 排序繪製；我方投射物另層。 */
+import { BOSSES } from '../config/bosses';
+import { CYCLE_COLORS, PAL } from '../config/palette';
+import { EX_BOSS } from '../config/enemies';
+import { MAP } from '../config/balance';
+import type { Companion, Crate, Enemy, Gem, Obstacle, Pickup, Projectile } from '../sim/contracts';
+import { EState, Motion } from '../sim/contracts';
+import type { World } from '../sim/world';
+import type { Camera } from './camera';
+import { arcLine, INK, line, rgba, TAU, type Ctx } from './draw';
+import type { MapRenderer } from './mapRenderer';
+import { blit, blitRot, type Sprite, type SpriteCache } from './spriteCache';
+
+const enum K { Obstacle, Crate, Enemy, Player, Companion }
+interface Item { y: number; k: K; ref: unknown }
+const FRAME_RATE = 7;
+
+export class EntityRenderer {
+  private items: Item[] = []; private n = 0; private order: Item[] = [];
+  drawn = 0;
+  constructor(private sp: SpriteCache, private map: MapRenderer) {}
+  private push(y: number, k: K, ref: unknown): void { const it = this.items[this.n] ?? (this.items[this.n] = { y: 0, k, ref }); it.y = y; it.k = k; it.ref = ref; this.n++; }
+
+  drawLoot(c: Ctx, w: World, cam: Camera, a: number, t: number): void {
+    for (const g of w.gems.live) if (cam.visible(g.x, g.y, 20)) this.gem(c, g, a, t);
+    for (const p of w.pickups.live) if (cam.visible(p.x, p.y, 40)) this.pickup(c, p, t);
+  }
+  private gem(c: Ctx, g: Gem, a: number, t: number): void { blit(c, this.sp.gem(g.tier), g.px + (g.x - g.px) * a, g.py + (g.y - g.py) * a + (g.state ? 0 : Math.sin(t * 3 + g.idx) * 1.8)); }
+  private pickup(c: Ctx, p: Pickup, t: number): void {
+    const col = p.kind === 'chest' ? PAL.gold : p.kind === 'meat' ? '#ff9a6a' : p.kind === 'bomb' ? PAL.holy : p.kind === 'magnet' ? '#ff6a7a' : PAL.gold;
+    c.globalAlpha = 0.5 + 0.2 * Math.sin(t * 5); blit(c, this.sp.disc('pk' + p.kind, col, 0.55, 0), p.x, p.y, p.kind === 'chest' ? 0.75 : 0.45); c.globalAlpha = 1;
+    if (p.kind === 'chest') { c.globalAlpha = 0.6; blitRot(c, this.sp.runeRing(PAL.gold), p.x, p.y + 4, 0.5, t * 0.6); c.globalAlpha = 1; }
+    blit(c, this.sp.glyph(p.kind, '#fff'), p.x, p.y + Math.sin(t * 3.5 + p.idx) * 3 - 3, p.kind === 'chest' ? 0.72 : 0.55);
+  }
+  drawUnits(c: Ctx, w: World, cam: Camera, a: number, t: number): void {
+    this.n = 0;
+    const C = MAP.chunk, x0 = Math.floor((cam.x - cam.hw - 90) / C), x1 = Math.floor((cam.x + cam.hw + 90) / C), y0 = Math.floor((cam.y - cam.hh - 60) / C), y1 = Math.floor((cam.y + cam.hh + 100) / C);
+    for (let cy = y0; cy <= y1; cy++) for (let cx = x0; cx <= x1; cx++) {
+      const ch = w.map.chunk(cx, cy);
+      for (const o of ch.obstacles) if (cam.visible(o.x, o.y, 90)) this.push(o.y + o.hh, K.Obstacle, o);
+      for (const k of ch.crates) if (!k.broken && cam.visible(k.x, k.y, 40)) this.push(k.y + 8, K.Crate, k);
+    }
+    for (const e of w.enemies.live) if (cam.visible(e.x, e.y, 100)) this.push(e.y + e.r * 0.5, K.Enemy, e);
+    for (const m of w.companions) this.push(m.kind === 'falcon' ? m.y + 60 : m.y + 8, K.Companion, m);
+    this.push(w.player.y + 8, K.Player, null);
+    const L = this.order; L.length = this.n;
+    for (let i = 0; i < this.n; i++) L[i] = this.items[i];
+    L.sort((p, q) => p.y - q.y);
+    this.drawn = this.n;
+    for (let i = 0; i < L.length; i++) {
+      const it = L[i];
+      if (it.k === K.Enemy) this.enemy(c, it.ref as Enemy, a, t);
+      else if (it.k === K.Obstacle) this.map.obstacle(c, it.ref as Obstacle);
+      else if (it.k === K.Crate) { const k = it.ref as Crate, s = this.sp.crate(k.kind); blit(c, k.flash > 0 ? this.sp.white('crate:' + k.kind, s) : s, k.x, k.y); k.flash = Math.max(0, k.flash - 1 / 60); }
+      else if (it.k === K.Companion) this.companion(c, it.ref as Companion, a, t);
+      else this.player(c, w, a, t);
+    }
+  }
+  private enemy(c: Ctx, e: Enemy, a: number, t: number): void {
+    const x = e.px + (e.x - e.px) * a, y = e.py + (e.y - e.py) * a, mirror = Math.cos(e.face) < 0, ex = e.role === 'exElite' || e.role === 'exGrunt', boss = e.role === 'boss';
+    const moving = e.stunT <= 0 && e.state !== EState.Cast, f = moving ? Math.floor(t * FRAME_RATE * (0.7 + e.speed / 160) + e.idx) & 3 : 1;
+    const feet = y + e.r * 0.75;
+    let s: Sprite, key: string, k: number;
+    if (e.boss >= 0) { const bi = e.boss % BOSSES.length; s = this.sp.boss(bi, f, mirror); key = `boss:${bi}:${f}${mirror ? 'm' : ''}`; k = boss ? (e.r / BOSSES[bi].look.bulk / 38) * 1.75 : e.role === 'exElite' ? 1.75 * EX_BOSS.elite.scale : 1.75 * EX_BOSS.grunt.scale * 1.08; }
+    else { s = this.sp.enemy(e.def.id, f, mirror); key = `enemy:${e.def.id}:${f}${mirror ? 'm' : ''}`; k = (e.r / e.def.r) * (e.def.id === 'heavy' ? 1.12 : e.def.id === 'cavalry' ? 0.8 : e.def.id === 'shield' ? 0.82 : 0.74); }
+    if (boss) {
+      const rt = e.bossRt, col = CYCLE_COLORS[Math.min(CYCLE_COLORS.length - 1, rt?.cycle ?? 0)];
+      c.globalAlpha = 0.75; blitRot(c, this.sp.runeRing(rt?.phase === 2 ? PAL.danger : col), x, feet - 4, (e.r * 3.1) / 128, t * (rt?.phase === 2 ? 1.6 : 0.6)); c.globalAlpha = 1;
+    } else if (e.role === 'elite') { c.globalAlpha = 0.55; arcLine(c, x, feet - 2, e.r * 1.25, 0, TAU, PAL.gold, 2.5); c.globalAlpha = 1; }
+    else if (e.role === 'exElite') { c.globalAlpha = 0.6; arcLine(c, x, feet - 2, e.r * 1.2, 0, TAU, '#a07a4a', 3); c.globalAlpha = 1; }
+    if (e.state === EState.Dash) { for (let g = 1; g <= 3; g++) { c.globalAlpha = 0.24 / g; blit(c, s, x - e.dashX * g * 22, feet - e.dashY * g * 22, k); } c.globalAlpha = 1; }
+    blit(c, e.flash > 0 ? this.sp.white(key, s) : s, x, feet, k);
+    const top = feet - 58 * k;
+    if (e.frozen && e.stunT > 0) { c.globalAlpha = 0.5; c.fillStyle = PAL.ice; c.beginPath(); c.moveTo(x - e.r, feet); c.lineTo(x - e.r * 1.1, feet - e.r * 2); c.lineTo(x, feet - e.r * 2.9); c.lineTo(x + e.r * 1.1, feet - e.r * 2.1); c.lineTo(x + e.r, feet); c.closePath(); c.fill(); c.globalAlpha = 0.9; c.strokeStyle = '#e8f8ff'; c.lineWidth = 1.5; c.stroke(); c.globalAlpha = 1; }
+    if (e.def.ai === 'shield' && !boss && !ex) { const q = e.r + 5; arcLine(c, x, y, q, e.face - 0.85, e.face + 0.85, INK, 8); arcLine(c, x, y, q, e.face - 0.85, e.face + 0.85, e.shredT > 0 ? '#9aa84a' : '#aab6cc', 4.5); }
+    // 狀態點
+    let o = 0; const dot = (col: string): void => { c.fillStyle = col; c.fillRect(x - 8 + o * 6, feet + 3, 4, 4); o++; };
+    if (e.burnT > 0) dot(PAL.fire); if (e.poisonT > 0) dot(PAL.venom); if (e.bleedT > 0) dot(PAL.blood); if (e.markT > 0 || e.vulnT > 0) dot(PAL.soul);
+    if (boss) { const col = CYCLE_COLORS[Math.min(CYCLE_COLORS.length - 1, e.bossRt?.cycle ?? 0)]; blit(c, this.sp.crown(col), x, top - 6 + Math.sin(t * 2.5) * 2, 1.05); if ((e.bossRt?.guardT ?? 0) > 0) { c.globalAlpha = 0.55; arcLine(c, x, y - e.r * 0.5, e.r * 1.6, 0, TAU, '#bcd0ff', 4); c.globalAlpha = 1; } }
+    if (e.role === 'exElite' || e.role === 'elite' || (e.def.ai === 'heavy' && !boss && !ex)) this.bar(c, x, top - 2, Math.max(30, e.r * 2), e.hp / e.maxHp);
+    if (ex) this.tag(c, e.boss % BOSSES.length, x, top - (e.role === 'exElite' ? 9 : 1), e.role === 'exElite');
+  }
+  private bar(c: Ctx, x: number, y: number, w: number, k: number): void { c.fillStyle = '#0c0a0c'; c.fillRect(x - w / 2 - 1.5, y - 1.5, w + 3, 6); c.fillStyle = '#c8323c'; c.fillRect(x - w / 2, y, w * Math.max(0, k), 3); }
+  private tag(c: Ctx, bi: number, x: number, y: number, elite: boolean): void {
+    const s = this.sp.get(`tag:${bi}:${elite ? 1 : 0}`, 64, 22, 0.5, 1, (g) => { g.font = '700 15px "Noto Serif TC", "Songti TC", "PMingLiU", serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.strokeStyle = '#0c0a0c'; g.lineWidth = 4; g.strokeText(BOSSES[bi].name, 0, -11); g.fillStyle = elite ? '#d8b888' : '#a89c8a'; g.fillText(BOSSES[bi].name, 0, -11); });
+    c.globalAlpha = elite ? 1 : 0.72; blit(c, s, x, y, elite ? 0.95 : 0.72); c.globalAlpha = 1;
+  }
+  private player(c: Ctx, w: World, a: number, t: number): void {
+    const p = w.player, x = p.px + (p.x - p.px) * a, y = p.py + (p.y - p.py) * a, mirror = p.fx < 0, f = p.moving ? Math.floor(t * 9) & 3 : 1;
+    c.globalAlpha = 0.5; arcLine(c, x, y + 9, 17, 0, TAU, '#8fd8ff', 2); c.globalAlpha = 1;
+    { const q = Math.atan2(p.fy, p.fx), cx = x + Math.cos(q) * 25, cy = y + 9 + Math.sin(q) * 25; c.fillStyle = '#8fd8ff'; c.beginPath(); c.moveTo(cx + Math.cos(q) * 6, cy + Math.sin(q) * 6); c.lineTo(cx + Math.cos(q + 2.3) * 6, cy + Math.sin(q + 2.3) * 6); c.lineTo(cx + Math.cos(q - 2.3) * 6, cy + Math.sin(q - 2.3) * 6); c.fill(); }
+    if (p.iframe > 0 && Math.floor(t * 22) % 2 === 0) c.globalAlpha = 0.35;
+    const s = this.sp.player(f, mirror);
+    blit(c, p.hurtFlash > 0.16 ? this.sp.white(`player:${f}${mirror ? 'm' : ''}`, s) : s, x, y + 11, 0.86);
+    c.globalAlpha = 1;
+    const k = p.hp / p.stats.maxHp; c.fillStyle = '#0c0a0c'; c.fillRect(x - 19, y + 18, 38, 6); c.fillStyle = k > 0.35 ? '#5fce6a' : '#ff4b3c'; c.fillRect(x - 17.5, y + 19.5, 35 * Math.max(0, k), 3);
+  }
+  private companion(c: Ctx, m: Companion, a: number, t: number): void {
+    const x = m.px + (m.x - m.px) * a, y = m.py + (m.y - m.py) * a, gold = m.src.evolved, col = gold ? m.src.def.evoColor : m.src.def.color;
+    if (m.kind === 'falcon') { c.fillStyle = 'rgba(0,0,0,0.3)'; c.beginPath(); c.ellipse(x, y + 26, 9, 4, 0, 0, TAU); c.fill(); const flap = 0.62 + Math.sin(t * 16 + m.slot) * 0.1; c.save(); c.translate(x, y); c.rotate(m.ang); c.scale(0.72, flap * 1.05); blit(c, this.sp.glyph('scout_falcon', col), 0, 0); c.restore(); }
+    else if (m.kind === 'knight') { c.globalAlpha = 0.82; blit(c, this.sp.ghost(Math.cos(m.ang) < 0, gold), x, y + 12 + Math.sin(t * 3 + m.slot) * 2, 0.84); c.globalAlpha = 1; }
+    else { blit(c, this.sp.disc('lan' + gold, col, 0.5, 0), x, y, 0.7 + Math.sin(t * 6) * 0.05); blitRot(c, this.sp.glyph('soul_lantern', col), x, y + Math.sin(t * 3 + m.slot) * 4, 0.62, Math.sin(t * 2.2) * 0.14); }
+  }
+  /** 我方投射物 */
+  drawProjectiles(c: Ctx, w: World, cam: Camera, a: number, dense: number): void {
+    const P = w.player, plx = P.px + (P.x - P.px) * a, ply = P.py + (P.y - P.py) * a;
+    for (const p of w.projectiles.live) {
+      if (p.motion === Motion.SpikeLine) continue;
+      const x = p.px + (p.x - p.px) * a, y = p.py + (p.y - p.py) * a;
+      if (!cam.visible(x, y, 90)) continue;
+      this.projectile(c, p, x, y, plx, ply, dense);
+    }
+    c.globalAlpha = 1;
+  }
+  private projectile(c: Ctx, p: Projectile, x: number, y: number, plx: number, ply: number, dense: number): void {
+    const col = p.evolved ? p.src.def.evoColor : p.src.def.color;
+    if (p.motion === Motion.Wall) {
+      const f = Math.min(1, (p.life - p.age) * 5), n = 9; c.save(); c.translate(x, y); c.rotate(p.ang); c.globalAlpha = 0.3 * f; c.fillStyle = col; c.beginPath(); c.moveTo(-30, -p.r); c.quadraticCurveTo(22, 0, -30, p.r); c.lineTo(-52, p.r * 0.8); c.quadraticCurveTo(-18, 0, -52, -p.r * 0.8); c.closePath(); c.fill();
+      c.globalAlpha = 0.95 * f; c.beginPath(); c.moveTo(-30, -p.r); c.quadraticCurveTo(22, 0, -30, p.r); c.strokeStyle = col; c.lineWidth = 6; c.stroke(); c.strokeStyle = '#fff'; c.lineWidth = 2; c.stroke();
+      for (let i = 1; i < n; i++) { const v = (i / n) * 2 - 1, xx = -4 - 26 * v * v; line(c, [xx, v * p.r, xx - 14, v * p.r], rgba(col, 0.8), 2); } c.restore(); return;
+    }
+    const s = this.sp.shot(p.vis, p.evolved, p.src.id);
+    if (p.motion === Motion.Flail) { const dx = x - plx, dy = y - ply, n = Math.max(2, Math.floor(Math.hypot(dx, dy) / 11)); for (let i = 1; i < n; i++) { c.fillStyle = i & 1 ? '#8d929c' : '#4c505a'; c.fillRect(plx + (dx * i) / n - 3, ply + (dy * i) / n - 3, 6, 6); } }
+    if (p.motion === Motion.Lob) { const k = 1 - p.z / 400; c.globalAlpha = 0.35; c.fillStyle = '#000'; c.beginPath(); c.ellipse(x, y, 12 * k, 5 * k, 0, 0, TAU); c.fill(); c.globalAlpha = 1; blitRot(c, s, x, y - p.z, p.vis === 'trebuchet_rock' ? 1 : 0.55, p.spin); return; }
+    const spinny = p.motion === Motion.Arc || p.motion === Motion.Boomerang || p.motion === Motion.Bounce || p.motion === Motion.Roll || p.motion === Motion.Spiral || p.vis === 'rock_bit' || p.vis === 'flail_chain';
+    // 依碰撞半徑決定視覺尺寸；細長彈體給最小可見尺寸
+    const slim = p.vis === 'throwing_dagger' || p.vis === 'holy_nails' || p.vis === 'hunter_bolt' || p.vis === 'ice_shard' || p.vis === 'ghost_bolt' || p.vis === 'holy_sword';
+    const k = p.vis === 'cavalry_lance' ? p.r / 10 : p.vis === 'ballista_bolt' ? p.r / 13 : slim ? Math.max(0.46, p.r / 17) : p.r / 23;
+    let ang = p.ang;
+    if (p.motion === Motion.Orbit) ang = p.vis === 'holy_sword' ? p.ang + Math.PI / 2 * Math.sign(p.angV) : 0;
+    else if (spinny) ang = p.spin; else if (p.motion === Motion.Sine && p.c === 2) ang += Math.PI;
+    if (p.vis === 'raven_swarm' && Math.cos(ang) < 0) { c.save(); c.translate(x, y); c.rotate(ang); c.scale(k, -k); blit(c, s, 0, 0); c.restore(); return; }
+    c.globalAlpha = dense;
+    if ((p.motion === Motion.Linear || p.motion === Motion.Homing) && !p.vis.endsWith('wave') && p.vis !== 'rock_bit') { const L = 16 + p.r * 2.4, u = Math.cos(ang), v = Math.sin(ang); c.strokeStyle = rgba(col, 0.35); c.lineWidth = Math.max(3, p.r * 0.7); c.beginPath(); c.moveTo(x - u * L, y - v * L); c.lineTo(x, y); c.stroke(); }
+    blitRot(c, s, x, y, k, ang);
+  }
+}

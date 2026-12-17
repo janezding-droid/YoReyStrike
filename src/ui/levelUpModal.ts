@@ -1,0 +1,45 @@
+/** 升級三選一：1/2/3 選牌、R 重抽、X 排除模式、C 跳過。 */
+import type { Choice } from '../sim/contracts';
+import { banishChoice, chooseLevelUp, rerollChoices, skipLevelUp } from '../sim/progression';
+import type { World } from '../sim/world';
+import { btn, el, iconEl, Modal } from './dom';
+
+export function choiceCard(c: Choice, evolved: boolean): HTMLElement {
+  const d = el('div', `card k-${c.kind}${c.enablesEvo || c.kind === 'evolve' ? ' hot' : ''}${c.isNew ? ' new' : ''}`);
+  const body = el('div', 'card-b'); body.append(el('span', 'tag', c.tag), el('h3', '', c.name), el('p', '', c.desc));
+  if (c.enablesEvo) body.append(el('span', 'evo-hint', `湊齊配方 → ${c.enablesEvo}`));
+  d.append(iconEl(c.id, evolved || c.kind === 'evolve', 'card-i'), body);
+  return d;
+}
+export class LevelUpModal extends Modal {
+  private w: World | null = null; private banish = false; private openedAt = 0;
+  constructor(host: HTMLElement, private done: () => void, private sfx: () => void) { super(host, 'levelup'); }
+  present(w: World): void { this.w = w; this.banish = false; this.openedAt = performance.now(); this.render(); this.show(); }
+  private render(): void {
+    const w = this.w!, cards = el('div', 'cards' + (this.banish ? ' banishing' : ''));
+    w.choices.forEach((c, i) => {
+      const k = choiceCard(c, !!w.weapons.find((x) => x.id === c.id)?.evolved); k.tabIndex = 0; k.setAttribute('role', 'button'); k.prepend(el('span', 'key', String(i + 1)));
+      if (this.banish && !c.isNew) k.classList.add('dim');
+      k.addEventListener('click', () => this.pick(i)); cards.append(k);
+    });
+    const r = btn(`重抽（${w.rerolls}）`, 'btn', () => { if (rerollChoices(w)) { this.sfx(); this.render(); } }), b = btn(this.banish ? '取消排除' : `排除（${w.banishes}）`, 'btn' + (this.banish ? ' on' : ''), () => { if (w.banishes > 0) { this.banish = !this.banish; this.render(); } }), s = btn('跳過，回復 15% 生命', 'btn', () => { if (skipLevelUp(w)) this.finish(); });
+    r.disabled = w.rerolls <= 0; b.disabled = w.banishes <= 0 || !w.choices.some((c) => c.isNew);
+    const bar = el('div', 'bar'); bar.append(r, b, s);
+    const head = el('header'); head.append(el('h2', '', `等級 ${w.level - w.pendingLevels}`), el('p', '', this.banish ? '點選一張「新」牌，本局不再出現' : w.pendingLevels > 0 ? `還有 ${w.pendingLevels} 次升級` : '選擇一項強化'));
+    const panel = el('div', 'panel'); panel.append(head, cards, bar); this.root.replaceChildren(panel);
+  }
+  private pick(i: number): void {
+    // 防誤觸：剛彈出的 180ms 內忽略點擊
+    if (!this.w || performance.now() - this.openedAt < 180) return;
+    this.sfx();
+    if (this.banish) { if (banishChoice(this.w, i)) { this.banish = false; this.render(); } return; }
+    if (chooseLevelUp(this.w, i)) this.finish();
+  }
+  private finish(): void { const w = this.w!; if (w.phase === 'levelup') this.present(w); else { this.hide(); this.done(); } }
+  key(code: string): boolean {
+    if (!this.open || !this.w) return false;
+    const n = ['Digit1', 'Digit2', 'Digit3', 'Numpad1', 'Numpad2', 'Numpad3'].indexOf(code);
+    if (n >= 0) this.pick(n % 3); else if (code === 'KeyR') { if (rerollChoices(this.w)) { this.sfx(); this.render(); } } else if (code === 'KeyX') { if (this.w.banishes > 0) { this.banish = !this.banish; this.render(); } } else if (code === 'KeyC') { if (skipLevelUp(this.w)) this.finish(); } else return false;
+    return true;
+  }
+}

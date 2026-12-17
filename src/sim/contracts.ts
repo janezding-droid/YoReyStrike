@@ -1,0 +1,236 @@
+/** 核心資料契約：模擬層輸出、渲染／UI 層只讀。此檔不得依賴 DOM。 */
+import type { PassiveId } from '../config/passives';
+import type { WeaponId, WeaponDef } from '../config/weapons';
+import type { BossDef, SkillSpec } from '../config/bosses';
+import type { EnemyDef } from '../config/enemies';
+
+// ── 物件池 ────────────────────────────────────────────────
+export interface Poolable {
+  /** 在池中的固定槽位，亦作為空間網格的實體 id */
+  idx: number;
+  /** 在 live 陣列中的位置（swap-remove 用） */
+  livePos: number;
+  alive: boolean;
+}
+
+// ── 玩家 ──────────────────────────────────────────────────
+export interface PlayerStats {
+  maxHp: number; armor: number; regenFlat: number; regenPct: number;
+  moveSpeed: number; pickupRadius: number;
+  dmgMult: number; critRate: number; critMult: number; projSpeed: number;
+  amount: number; pierce: number; durMult: number; haste: number;
+  kbMult: number; leech: number; areaMult: number; luck: number; xpMult: number;
+}
+export interface Player {
+  x: number; y: number; px: number; py: number;
+  /** 面向（單位向量） */
+  fx: number; fy: number;
+  moving: boolean;
+  hp: number; iframe: number; hurtFlash: number;
+  leechCd: number;
+  /** 外力位移（Boss 拉拽、震退） */
+  pushX: number; pushY: number;
+  slowT: number; slowMul: number;
+  stats: PlayerStats;
+}
+
+// ── 敵人 ──────────────────────────────────────────────────
+export type EnemyRole = 'normal' | 'elite' | 'boss' | 'exElite' | 'exGrunt';
+export const enum EState { Chase = 0, Windup = 1, Dash = 2, Recover = 3, Cast = 4 }
+
+export interface Enemy extends Poolable {
+  uid: number;
+  def: EnemyDef;
+  role: EnemyRole;
+  /** 首領索引（0-based，對應 BOSSES）；-1 表示一般兵種 */
+  boss: number;
+  x: number; y: number; px: number; py: number;
+  vx: number; vy: number;
+  kbx: number; kby: number;
+  /** 面向角（盾兵前弧、渲染鏡像） */
+  face: number;
+  r: number; mass: number; kbResist: number;
+  hp: number; maxHp: number; armor: number; speed: number; dmg: number; xp: number;
+  density: number;
+  state: EState; stateT: number; atkCd: number;
+  dashX: number; dashY: number; dashSpd: number;
+  touchCd: number;
+  // 異常狀態
+  slowT: number; slowMul: number; stunT: number; frozen: boolean;
+  vulnT: number; vuln: number; markT: number; mark: number;
+  shredT: number; shred: number; silenceT: number;
+  burnT: number; burnDps: number; burnSrc: WeaponInst | null;
+  poisonT: number; poisonN: number; poisonDps: number; poisonSrc: WeaponInst | null;
+  bleedT: number; bleedN: number; bleedDps: number; bleedSrc: WeaponInst | null;
+  statusT: number;
+  /** 被能量盾牆推擠的剩餘時間與撞牆傷害 */
+  shoveT: number; shoveDmg: number; shoveSrc: WeaponInst | null;
+  // 視覺回饋
+  flash: number; dmgAcc: number; dmgTier: number; dmgT: number;
+  bossRt: BossRuntime | null;
+}
+
+export interface BossRuntime {
+  def: BossDef; cycle: number; order: number;
+  phase: 1 | 2; enraging: number;
+  skillIdx: number; gapT: number;
+  skill: SkillSpec | null; step: number; stepT: number; skillT: number;
+  ang: number; guardT: number; guardShotT: number;
+}
+
+// ── 投射物 ────────────────────────────────────────────────
+export const enum Motion {
+  Linear, Homing, Arc, Boomerang, Orbit, Lob, Spiral, Sine, Bounce, Roll, Flail, Wall, SpikeLine,
+}
+export interface Projectile extends Poolable {
+  /** 視覺種類：通常為武器 id 或子彈名 */
+  vis: string;
+  evolved: boolean;
+  motion: Motion;
+  x: number; y: number; px: number; py: number;
+  vx: number; vy: number;
+  ox: number; oy: number; tx: number; ty: number;
+  ang: number; angV: number; spin: number;
+  r: number; z: number;
+  dmg: number; kb: number; flags: number;
+  pierce: number; bounces: number;
+  life: number; age: number;
+  rehit: number; rehitT: number;
+  a: number; b: number; c: number;
+  targetUid: number; targetIdx: number;
+  src: WeaponInst;
+  hits: Int32Array; hitN: number;
+}
+
+// ── 地面區域 ──────────────────────────────────────────────
+export type ZoneKind =
+  | 'fire' | 'ember' | 'poison' | 'thunder' | 'shock' | 'frost' | 'mine' | 'banner'
+  | 'chrono' | 'acid' | 'ring' | 'blast' | 'net' | 'windup' | 'ghostfire';
+export interface Zone extends Poolable {
+  kind: ZoneKind; evolved: boolean;
+  x: number; y: number; r: number; r0: number; r1: number;
+  age: number; life: number; delay: number;
+  tick: number; tickT: number;
+  dmg: number; kb: number; src: WeaponInst;
+  a: number; b: number; c: number;
+  fired: boolean;
+  /** 聖銀鎖鏈網的節點座標 [x0,y0,x1,y1…] */
+  nodes: Float32Array; nodeN: number;
+}
+
+// ── 召喚物 ────────────────────────────────────────────────
+export type CompanionKind = 'falcon' | 'knight' | 'lantern';
+export interface Companion {
+  kind: CompanionKind; src: WeaponInst; slot: number;
+  x: number; y: number; px: number; py: number; ang: number;
+  state: number; t: number; cd: number;
+  tx: number; ty: number; targetIdx: number; targetUid: number;
+}
+
+// ── 敵方攻擊 ──────────────────────────────────────────────
+export type TeleShape = 'circle' | 'line' | 'sector' | 'donut';
+export interface Telegraph extends Poolable {
+  shape: TeleShape;
+  x: number; y: number; ang: number;
+  /** circle/sector: 半徑；donut: 外徑；line: 長度 */
+  r: number;
+  /** line: 寬度；sector: 弧角；donut: 內徑 */
+  w: number;
+  t: number; dur: number;
+  /** 0 = 純預警（實際傷害由衝撞本體造成） */
+  dmg: number;
+  owner: number; ownerUid: number;
+  arrow: boolean;
+  /** 引爆後附帶：n 枚環形彈、持續危險區秒數 */
+  burstN: number; burstSpd: number; hazard: number;
+  /** 命中時拉拽玩家的力道 */
+  pull: number;
+}
+export interface EnemyShot extends Poolable {
+  vis: 'bolt' | 'orb' | 'fire' | 'stone';
+  x: number; y: number; px: number; py: number; vx: number; vy: number;
+  r: number; dmg: number; life: number; age: number;
+  turn: number; homing: number;
+  owner: number; ownerUid: number; orbitR: number; orbitA: number;
+}
+/** 敵方持續危險區／旋轉光束 */
+export interface Hazard extends Poolable {
+  kind: 'pool' | 'beam';
+  x: number; y: number; r: number; ang: number; spin: number; len: number;
+  dmg: number; t: number; dur: number; owner: number; ownerUid: number;
+}
+
+// ── 掉落物 ────────────────────────────────────────────────
+export interface Gem extends Poolable {
+  x: number; y: number; px: number; py: number;
+  value: number; tier: number;
+  /** 0 靜置、1 回彈、2 加速吸附 */
+  state: number; t: number; vx: number; vy: number; spd: number;
+}
+export type PickupKind = 'meat' | 'magnet' | 'bomb' | 'coin' | 'chest';
+export interface Pickup extends Poolable {
+  kind: PickupKind; x: number; y: number; t: number; value: number;
+}
+
+// ── 武器執行期 ────────────────────────────────────────────
+export interface WStat {
+  dmg: number; cd: number; count: number; pierce: number; speed: number;
+  radius: number; range: number; dur: number; kb: number; tick: number;
+}
+export interface WeaponInst {
+  def: WeaponDef; id: WeaponId;
+  level: number; evolved: boolean;
+  cdT: number; t: number; seq: number; n: number;
+  s: WStat; p: Record<string, number>;
+  dmgDone: number; kills: number; gotAt: number;
+}
+export interface PassiveInst { id: PassiveId; level: number }
+
+// ── 升級／寶箱 ────────────────────────────────────────────
+export type ChoiceKind = 'weapon' | 'passive' | 'blessing' | 'evolve';
+export interface Choice {
+  kind: ChoiceKind; id: string;
+  name: string; desc: string; tag: string;
+  isNew: boolean; toLevel: number;
+  /** 選下去即可湊齊某超武配方 */
+  enablesEvo: string | null;
+}
+export type Phase = 'playing' | 'levelup' | 'chest' | 'gameover';
+
+// ── 地圖 ──────────────────────────────────────────────────
+export interface Obstacle { x: number; y: number; hw: number; hh: number; kind: 'pillar' | 'wall'; v: number }
+export interface Crate { x: number; y: number; r: number; hp: number; broken: boolean; kind: 'crate' | 'jar'; bit: number; flash: number }
+export interface Chunk { cx: number; cy: number; key: number; biome: number; seed: number; obstacles: Obstacle[]; crates: Crate[] }
+
+// ── 事件（模擬 → 渲染／音效／UI） ─────────────────────────
+export type SimEventType =
+  | 'dmg' | 'kill' | 'bossKill' | 'playerHurt' | 'heal' | 'gem' | 'levelup' | 'pickup' | 'shot'
+  | 'arc' | 'line' | 'burst' | 'ring' | 'chain' | 'crate' | 'bomb' | 'bossSpawn' | 'bossRage'
+  | 'exBoss' | 'slam' | 'evolve' | 'slot' | 'gameover' | 'block' | 'execute' | 'chestOpen' | 'toast' | 'dash';
+export interface SimEvent {
+  type: SimEventType; x: number; y: number;
+  a: number; b: number; c: number; d: number; s: string;
+}
+
+// ── 輸入 ──────────────────────────────────────────────────
+export interface SimInput {
+  mx: number; my: number;
+  /** 滑鼠導向：aim=true 時 ax/ay 為單位向量 */
+  aim: boolean; ax: number; ay: number;
+}
+
+// ── 統計 ──────────────────────────────────────────────────
+export interface RunStats {
+  kills: number; streak: number; streakT: number; bestStreak: number;
+  bossKills: number; defeated: string[]; topEx: number; score: number;
+  damageTaken: number; healed: number; gemMerges: number; xpGained: number; chests: number;
+  bossTimes: number[]; exEliteSpawned: number; exGruntSpawned: number; evolutions: number;
+}
+/** 已退場武器（合體素材）的傷害帳本，避免結算遺失 */
+export interface DamageRow { id: WeaponId; name: string; evolved: boolean; level: number; dmg: number; dps: number; kills: number }
+
+/** 自動化驗證用的精簡快照 */
+export interface WorldSnapshot {
+  tick: number; time: number; x: number; y: number; hp: number; level: number; xp: number;
+  kills: number; enemies: number; rng: number; hash: number;
+}

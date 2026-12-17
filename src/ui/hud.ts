@@ -1,0 +1,69 @@
+/** 局內 HUD：僅在數值變動時寫入 DOM。 */
+import { BOSSES, bossName } from '../config/bosses';
+import { PASSIVE_MAX } from '../config/passives';
+import { WEAPON_MAX } from '../config/weapons';
+import type { World } from '../sim/world';
+import { btn, clock, el, iconEl } from './dom';
+
+interface BossBar { root: HTMLElement; name: HTMLElement; fill: HTMLElement; tag: HTMLElement }
+export class Hud {
+  readonly root: HTMLElement;
+  private xp = el('i'); private lv = el('b', 'lv'); private time = el('div', 'time'); private kills = el('div', 'kills'); private streak = el('div', 'streak');
+  private hp = el('i'); private hpT = el('span'); private ws = el('div', 'slots'); private ps = el('div', 'slots p'); private bosses = el('div', 'bosses'); private banners = el('div', 'banners');
+  private bars: BossBar[] = []; private memo: Record<string, string> = {}; private sig = ''; private queue: { t: string; c: string }[] = []; private busy = 0;
+  constructor(host: HTMLElement, onPause: () => void) {
+    this.root = el('div', 'hud'); this.root.hidden = true;
+    const xp = el('div', 'xpbar'); xp.append(this.xp);
+    const hp = el('div', 'hpbar'); hp.append(this.hp, this.hpT);
+    const left = el('div', 'hud-l'); const row = el('div', 'hud-row'); row.append(this.lv, hp); left.append(row, this.ws, this.ps);
+    const right = el('div', 'hud-r'); right.append(btn('暫停', 'pausebtn', onPause), this.kills, this.streak);
+    this.root.append(xp, left, this.time, right, this.bosses, this.banners); host.append(this.root);
+  }
+  private set(k: string, e: HTMLElement, v: string): void { if (this.memo[k] !== v) { this.memo[k] = v; e.textContent = v; } }
+  private style(k: string, e: HTMLElement, v: string): void { if (this.memo[k] !== v) { this.memo[k] = v; e.style.transform = v; } }
+  reset(): void { this.memo = {}; this.sig = ''; this.queue = []; this.busy = 0; this.banners.replaceChildren(); this.ws.replaceChildren(); this.ps.replaceChildren(); }
+  update(w: World, dt: number): void {
+    const p = w.player, s = w.stats;
+    this.style('xp', this.xp, `scaleX(${Math.min(1, w.xp / w.xpNext).toFixed(3)})`); this.set('lv', this.lv, `Lv.${w.level}`);
+    this.set('t', this.time, clock(w.time)); this.set('k', this.kills, `擊殺 ${s.kills.toLocaleString()}`);
+    this.set('s', this.streak, s.streak >= 15 ? `${s.streak} 連殺` : '');
+    const big = s.streak >= 100 ? 'streak hot' : 'streak'; if (this.memo.sc !== big) { this.memo.sc = big; this.streak.className = big; }
+    this.style('hp', this.hp, `scaleX(${Math.max(0, p.hp / p.stats.maxHp).toFixed(3)})`); this.set('hpt', this.hpT, `${Math.ceil(p.hp)} / ${Math.round(p.stats.maxHp)}`);
+    this.slots(w); this.bossBars(w);
+    this.busy -= dt;
+    if (this.busy <= 0 && this.queue.length) { const q = this.queue.shift()!; const b = el('div', `banner ${q.c}`, q.t); this.banners.replaceChildren(b); this.busy = q.c === 'ex' ? 3.6 : 2.4; b.addEventListener('animationend', () => b.remove()); b.style.animationDuration = `${this.busy}s`; }
+  }
+  private slots(w: World): void {
+    const sig = w.weapons.map((i) => i.id + i.level + i.evolved).join() + '|' + w.passives.map((i) => i.id + i.level).join() + w.slotsW + w.slotsP;
+    if (sig === this.sig) return; this.sig = sig;
+    const mk = (id: string, lv: number, max: number, evo: boolean): HTMLElement => { const d = el('div', 'slot' + (evo ? ' evo' : lv >= max ? ' max' : '')); d.append(iconEl(id, evo), el('em', '', lv > max ? `+${lv - max}` : String(lv))); return d; };
+    const pad = (n: number): HTMLElement[] => Array.from({ length: Math.max(0, n) }, () => el('div', 'slot empty'));
+    this.ws.replaceChildren(...w.weapons.map((i) => mk(i.id, i.level, WEAPON_MAX, i.evolved)), ...pad(w.slotsW - w.weapons.length));
+    this.ps.replaceChildren(...w.passives.map((i) => mk(i.id, i.level, PASSIVE_MAX, false)), ...pad(w.slotsP - w.passives.length));
+  }
+  private bossBars(w: World): void {
+    let n = 0;
+    for (const e of w.enemies.live) {
+      if (e.role !== 'boss' || !e.alive || n >= 3) continue;
+      let b = this.bars[n];
+      if (!b) { b = { root: el('div', 'boss'), name: el('span', 'bn'), fill: el('i'), tag: el('span', 'bt') }; const bar = el('div', 'bossbar'); bar.append(b.fill); const top = el('div', 'bosstop'); top.append(b.name, b.tag); b.root.append(top, bar); this.bosses.append(b.root); this.bars[n] = b; }
+      const k = `b${n}`, rage = e.bossRt?.phase === 2;
+      this.set(k + 'n', b.name, bossName(e.boss)); this.set(k + 't', b.tag, `${BOSSES[e.boss % BOSSES.length].title}${rage ? '｜狂暴' : ''}`); this.style(k + 'f', b.fill, `scaleX(${(e.hp / e.maxHp).toFixed(3)})`);
+      const c = rage ? 'boss rage' : 'boss'; if (b.root.className !== c) b.root.className = c;
+      if (b.root.hidden) b.root.hidden = false; n++;
+    }
+    for (let i = n; i < this.bars.length; i++) if (!this.bars[i].root.hidden) this.bars[i].root.hidden = true;
+  }
+  banner(t: string, c = ''): void { if (this.queue.length < 6) this.queue.push({ t, c }); }
+  consume(w: World): void {
+    for (let i = 0; i < w.evN; i++) {
+      const e = w.events[i];
+      if (e.type === 'bossSpawn') this.banner(`${BOSSES[e.a % BOSSES.length].title}　${e.s}　降臨`, 'boss-in');
+      else if (e.type === 'bossRage') this.banner(`${e.s} 進入狂暴`, 'boss-in');
+      else if (e.type === 'bossKill') this.banner(`${e.s} 已伏誅`, 'good');
+      else if (e.type === 'exBoss') this.banner(e.s, 'ex');
+      else if (e.type === 'evolve') this.banner(`超武覺醒：${e.s}`, 'good');
+      else if (e.type === 'slot') this.banner(`${e.s}，軍械槽突破 +1`, 'good');
+    }
+  }
+}

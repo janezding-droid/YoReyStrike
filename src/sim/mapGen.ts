@@ -1,0 +1,94 @@
+/** 無限地圖：以 (seed, chunkX, chunkY) 確定性生成區塊；破壞狀態以位元遮罩獨立保存，區塊可安全淘汰。 */
+import { MAP } from '../config/balance';
+import type { Chunk, Crate, Obstacle } from './contracts';
+import { hash2, SeededRng } from './rng';
+
+const KEY_OFF = 1 << 20;
+const keyOf = (cx: number, cy: number): number => (cx + KEY_OFF) * (KEY_OFF * 2) + (cy + KEY_OFF);
+
+export class WorldMap {
+  private chunks = new Map<number, Chunk>();
+  private broken = new Map<number, number>();
+  private last: Chunk | null = null;
+  constructor(readonly seed: number) {}
+  get size(): number { return this.chunks.size; }
+  chunk(cx: number, cy: number): Chunk {
+    if (this.last && this.last.cx === cx && this.last.cy === cy) return this.last;
+    const key = keyOf(cx, cy);
+    let c = this.chunks.get(key);
+    if (!c) {
+      c = this.generate(cx, cy, key);
+      if (this.chunks.size >= MAP.cacheChunks) this.evict(cx, cy);
+      this.chunks.set(key, c);
+    }
+    this.last = c;
+    return c;
+  }
+  private evict(cx: number, cy: number): void {
+    for (const [k, c] of this.chunks) if (Math.abs(c.cx - cx) > 4 || Math.abs(c.cy - cy) > 4) this.chunks.delete(k);
+  }
+  private generate(cx: number, cy: number, key: number): Chunk {
+    const seed = hash2(cx, cy, this.seed);
+    const rng = new SeededRng(seed);
+    // 低頻群落：相鄰 3x3 區塊共用主色調，邊緣混合由渲染層處理
+    const biome = hash2(Math.floor(cx / 3), Math.floor(cy / 3), this.seed ^ 0x51ed) % 3;
+    const obstacles: Obstacle[] = [], crates: Crate[] = [];
+    const S = MAP.chunk / MAP.slots, M = MAP.slotMargin;
+    const mask = this.broken.get(key) ?? 0;
+    let bit = 0;
+    // 每個障礙都被限制在自己的 slot 內並留 margin，因此任兩障礙間距 >= 2*margin，不會封死道路
+    for (let sy = 0; sy < MAP.slots; sy++) {
+      for (let sx = 0; sx < MAP.slots; sx++) {
+        const roll = rng.next(), a = rng.next(), b = rng.next(), v = rng.int(1024);
+        const x0 = cx * MAP.chunk + sx * S, y0 = cy * MAP.chunk + sy * S;
+        const mx = x0 + S / 2, my = y0 + S / 2;
+        if (mx * mx + my * my < MAP.safeRadius * MAP.safeRadius) continue;
+        if (roll < MAP.obstacleChance) {
+          const wall = a < 0.4;
+          const maxH = S / 2 - M;
+          const hw = wall ? (b < 0.5 ? maxH : 13) : 17 + (v % 5);
+          const hh = wall ? (b < 0.5 ? 13 : maxH) : hw;
+          const jx = (a - 0.5) * 2 * (maxH - hw), jy = (b - 0.5) * 2 * (maxH - hh);
+          obstacles.push({ x: mx + jx, y: my + jy, hw, hh, kind: wall ? 'wall' : 'pillar', v });
+        } else if (roll < MAP.obstacleChance + MAP.crateChance) {
+          const broken = (mask & (1 << bit)) !== 0;
+          crates.push({ x: mx + (a - 0.5) * 50, y: my + (b - 0.5) * 50, r: 15, hp: MAP.crateHp, broken, kind: v % 3 === 0 ? 'jar' : 'crate', bit, flash: 0 });
+          bit++;
+        }
+      }
+    }
+    return { cx, cy, key, biome, seed, obstacles, crates };
+  }
+  breakCrate(c: Chunk, crate: Crate): void {
+    crate.broken = true;
+    this.broken.set(c.key, (this.broken.get(c.key) ?? 0) | (1 << crate.bit));
+  }
+  /** 走訪與圓相交之障礙；fn 回傳 true 則中止 */
+  eachObstacle(x: number, y: number, r: number, fn: (o: Obstacle) => boolean | void): boolean {
+    const C = MAP.chunk;
+    const x0 = Math.floor((x - r) / C), x1 = Math.floor((x + r) / C), y0 = Math.floor((y - r) / C), y1 = Math.floor((y + r) / C);
+    for (let cy = y0; cy <= y1; cy++) for (let cx = x0; cx <= x1; cx++) {
+      const list = this.chunk(cx, cy).obstacles;
+      for (let i = 0; i < list.length; i++) {
+        const o = list[i];
+        if (Math.abs(x - o.x) < o.hw + r && Math.abs(y - o.y) < o.hh + r && fn(o)) return true;
+      }
+    }
+    return false;
+  }
+  hitsObstacle(x: number, y: number, r: number): Obstacle | null {
+    const C = MAP.chunk;
+    const x0 = Math.floor((x - r) / C), x1 = Math.floor((x + r) / C), y0 = Math.floor((y - r) / C), y1 = Math.floor((y + r) / C);
+    for (let cy = y0; cy <= y1; cy++) for (let cx = x0; cx <= x1; cx++) {
+      const list = this.chunk(cx, cy).obstacles;
+      for (let i = 0; i < list.length; i++) if (circleHitsBox(x, y, r, list[i])) return list[i];
+    }
+    return null;
+  }
+}
+
+export interface Box { x: number; y: number; hw: number; hh: number }
+export function circleHitsBox(x: number, y: number, r: number, o: Box): boolean {
+  const dx = Math.max(Math.abs(x - o.x) - o.hw, 0), dy = Math.max(Math.abs(y - o.y) - o.hh, 0);
+  return dx * dx + dy * dy < r * r;
+}

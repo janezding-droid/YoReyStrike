@@ -1,0 +1,127 @@
+/** 寶石聚堆合併、磁吸加速弧線、道具效果。 */
+import { CAPS, HITSTOP, PLAYER } from '../config/balance';
+import { PICKUPS } from '../config/pickups';
+import type { Gem } from './contracts';
+import { F_NOCRIT, heal, hurtEnemy } from './combat';
+import { gemTier } from './loot';
+import { addXp } from './progression';
+import { emit, minutes, popBuf, pushBuf, type World } from './world';
+
+const cellBuf = new Int32Array(64);
+
+function absorb(w: World, into: Gem, g: Gem): void {
+  into.value += g.value; into.tier = gemTier(into.value);
+  g.value = 0; g.alive = false;
+  w.gemGrid.remove(g.idx);
+  w.stats.gemMerges++;
+}
+/** 單一 48px 格內靜置寶石 >= N 顆 → 原地合併進 g（總值不變） */
+export function mergeCell(w: World, g: Gem): void {
+  const n = w.gemGrid.cellOf(g.x, g.y, cellBuf);
+  if (n < CAPS.gemCellMerge) return;
+  for (let i = 0; i < n; i++) {
+    const o = w.gems.items[cellBuf[i]];
+    if (o !== g && o.alive && o.state === 0) absorb(w, g, o);
+  }
+}
+/** 池滿時的保底：直接把經驗值加到現存寶石，確保 100% 不遺失 */
+export function dropIntoExisting(w: World, x: number, y: number, value: number): void {
+  const buf = pushBuf(w);
+  const n = w.gemGrid.query(x, y, 200, buf);
+  let g: Gem | null = null;
+  for (let i = 0; i < n && !g; i++) if (w.gems.items[buf[i]].alive) g = w.gems.items[buf[i]];
+  popBuf(w);
+  for (let i = 0; i < w.gems.live.length && !g; i++) if (w.gems.live[i].alive) g = w.gems.live[i];
+  if (g) { g.value += value; g.tier = gemTier(g.value); } else addXp(w, value);
+}
+function aliveGems(w: World): number { let n = 0; for (const g of w.gems.live) if (g.alive) n++; return n; }
+/** 全場超過軟上限：以逐漸擴大的半徑聚合，直到回到上限內 */
+export function mergeOverflow(w: World): void {
+  let count = aliveGems(w);
+  for (let r = 90; count > CAPS.gemsSoft && r < 6000; r *= 2) {
+    const live = w.gems.live;
+    for (let i = 0; i < live.length && count > CAPS.gemsSoft; i++) {
+      const g = live[i];
+      if (!g.alive || g.state !== 0) continue;
+      const buf = pushBuf(w);
+      const n = w.gemGrid.query(g.x, g.y, r, buf);
+      for (let k = 0; k < n && count > CAPS.gemsSoft; k++) {
+        const o = w.gems.items[buf[k]];
+        if (o !== g && o.alive && o.state === 0) { absorb(w, g, o); count--; }
+      }
+      popBuf(w);
+    }
+  }
+}
+
+export function updatePickups(w: World, dt: number): void {
+  const p = w.player, G = PICKUPS.gem, R = p.stats.pickupRadius;
+  if (w.gems.count > CAPS.gemsSoft) mergeOverflow(w);
+  const buf = pushBuf(w);
+  const n = w.gemGrid.query(p.x, p.y, R, buf);
+  for (let i = 0; i < n; i++) { const g = w.gems.items[buf[i]]; if (g.alive && g.state === 0) attract(w, g); }
+  popBuf(w);
+  for (const g of w.gems.live) {
+    if (!g.alive) continue;
+    g.px = g.x; g.py = g.y;
+    if (g.state === 0) { g.t += dt; continue; }
+    const dx = p.x - g.x, dy = p.y - g.y, d = Math.hypot(dx, dy) || 1;
+    g.t += dt;
+    if (g.state === 1) {
+      g.x += g.vx * dt; g.y += g.vy * dt;
+      if (g.t >= G.recoilT) { g.state = 2; g.spd = G.startSpeed; }
+    } else {
+      g.spd = Math.min(G.maxSpeed, g.spd + G.accel * dt);
+      // 切線分量隨時間衰減 → 弧線收束
+      const k = Math.max(0, 0.7 - g.t * 1.6), tx = -dy / d, ty = dx / d, sgn = g.idx & 1 ? 1 : -1;
+      const step = Math.min(d, g.spd * dt);
+      g.x += (dx / d + tx * k * sgn) * step; g.y += (dy / d + ty * k * sgn) * step;
+      if (d < G.catchR + PLAYER.radius * 0.5) {
+        g.alive = false;
+        emit(w, 'gem', g.x, g.y, g.tier, g.value);
+        addXp(w, g.value * p.stats.xpMult);
+      }
+    }
+  }
+  for (const it of w.pickups.live) {
+    if (!it.alive) continue;
+    it.t += dt;
+    const dx = p.x - it.x, dy = p.y - it.y, d = Math.hypot(dx, dy);
+    if (d < R * 0.7 && d > 1) { const s = Math.min(d, 260 * dt); it.x += (dx / d) * s; it.y += (dy / d) * s; }
+    if (d < PICKUPS.itemRadius + PLAYER.radius) { it.alive = false; collect(w, it.kind, it.value); }
+  }
+}
+export function attract(w: World, g: Gem): void {
+  const p = w.player, dx = g.x - p.x, dy = g.y - p.y, d = Math.hypot(dx, dy) || 1;
+  g.state = 1; g.t = 0;
+  g.vx = (dx / d) * PICKUPS.gem.recoil; g.vy = (dy / d) * PICKUPS.gem.recoil;
+  w.gemGrid.remove(g.idx);
+}
+export function collect(w: World, kind: string, value: number): void {
+  const p = w.player;
+  emit(w, 'pickup', p.x, p.y, value, 0, 0, 0, kind);
+  switch (kind) {
+    case 'meat': heal(w, p.stats.maxHp * PICKUPS.meatHeal); break;
+    case 'coin': w.stats.score += value; break;
+    case 'magnet': for (const g of w.gems.live) if (g.alive && g.state === 0) attract(w, g); break;
+    case 'bomb': holyBomb(w); break;
+    case 'chest': w.chestQueue++; break;
+  }
+}
+/** 聖炎炸彈：全螢幕高傷；對首領為百分比且有固定上限 */
+export function holyBomb(w: World): void {
+  const p = w.player, B = PICKUPS.bomb, flat = (B.dmgBase + B.perMin * minutes(w)) * p.stats.dmgMult;
+  const buf = pushBuf(w);
+  const n = w.grid.query(p.x, p.y, B.r, buf);
+  for (let i = 0; i < n; i++) {
+    const e = w.enemies.items[buf[i]];
+    if (!e.alive) continue;
+    const d = Math.hypot(e.x - p.x, e.y - p.y) || 1;
+    const dmg = e.role === 'boss' ? Math.min(e.maxHp * B.bossPct, flat * B.bossCapMul) : flat;
+    hurtEnemy(w, e, dmg, null, 260, (e.x - p.x) / d, (e.y - p.y) / d, F_NOCRIT);
+  }
+  popBuf(w);
+  for (const s of w.shots.live) s.alive = false;
+  w.hitStop = Math.max(w.hitStop, HITSTOP.bomb);
+  emit(w, 'bomb', p.x, p.y);
+}

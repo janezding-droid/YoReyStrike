@@ -1,0 +1,137 @@
+/** 無盡波次導演：預算產怪、軟上限密度轉換、首領節奏、舊王降格生成。 */
+import { CAPS, ENEMY } from '../config/balance';
+import { bossName } from '../config/bosses';
+import { ENEMIES, type EnemyId } from '../config/enemies';
+import { WAVES } from '../config/waves';
+import type { EnemyRole } from './contracts';
+import { clamp, spawnRate, TAU } from './math';
+import { spawnBoss, spawnEnemy } from './spawn';
+import { emit, minutes, type World } from './world';
+
+export const spawnPos = { x: 0, y: 0, ok: false };
+/** 視野矩形外擴緩衝帶上取點；重試 N 次避開牆，最後回退至安全環 */
+export function pickSpawnPos(w: World, r: number, forcedAng = -1): void {
+  const p = w.player, hw = w.view.hw + ENEMY.spawnPad + r, hh = w.view.hh + ENEMY.spawnPad + r;
+  for (let k = 0; k <= ENEMY.spawnRetries; k++) {
+    const a = forcedAng >= 0 && k === 0 ? forcedAng : w.rng.angle();
+    const c = Math.cos(a), s = Math.sin(a), t = Math.min(hw / Math.max(1e-4, Math.abs(c)), hh / Math.max(1e-4, Math.abs(s)));
+    spawnPos.x = p.x + c * t; spawnPos.y = p.y + s * t;
+    if (!w.map.hitsObstacle(spawnPos.x, spawnPos.y, r + 2)) { spawnPos.ok = true; return; }
+  }
+  const R = Math.hypot(hw, hh);
+  for (let ring = 0; ring < 6; ring++) for (let i = 0; i < 24; i++) {
+    const a = (i / 24) * TAU;
+    spawnPos.x = p.x + Math.cos(a) * (R + ring * 40); spawnPos.y = p.y + Math.sin(a) * (R + ring * 40);
+    if (!w.map.hitsObstacle(spawnPos.x, spawnPos.y, r + 2)) { spawnPos.ok = true; return; }
+  }
+  spawnPos.ok = false;
+}
+export function initWaves(w: World): void {
+  const v = w.wave;
+  v.nextBoss = WAVES.firstBoss; v.nextHeavy = WAVES.heavyFirst; v.nextSurge = WAVES.surge.first; v.nextExElite = 0; v.budget = WAVES.startBurst;
+}
+function rollKind(w: World, m: number): EnemyId {
+  let sum = 0;
+  const wt = (x: (typeof WAVES.mix)[number]): number => {
+    if (m < x.from) return 0;
+    if (x.id === 'archer' && w.wave.archers >= WAVES.maxArchers) return 0;
+    if (x.id === 'cavalry' && w.wave.cavalry >= WAVES.maxCavalry) return 0;
+    return clamp(x.base + x.perMin * (m - x.from), x.min, x.max);
+  };
+  for (const x of WAVES.mix) sum += wt(x);
+  let r = w.rng.next() * sum;
+  for (const x of WAVES.mix) if ((r -= wt(x)) < 0) return x.id;
+  return 'serf';
+}
+/** 目前已登場之最新首領序號 k_now 與已擊敗首領 k_old 的落差 */
+function exPool(w: World, lagMin: number, lagMax: number, out: number[]): number[] {
+  const now = w.wave.bossOrder - 1;
+  out.length = 0;
+  for (const k of w.wave.defeated) if (now - k >= lagMin && now - k <= lagMax) out.push(k);
+  return out;
+}
+const poolBuf: number[] = [];
+function announce(w: World, k: number, grunt: boolean): void {
+  const key = k * 2 + (grunt ? 1 : 0), nm = bossName(k);
+  if (w.wave.announced.has(key)) return;
+  w.wave.announced.add(key);
+  emit(w, 'exBoss', 0, 0, k, grunt ? 1 : 0, 0, 0, grunt ? `曾經的強敵『${nm}』，如今已淪為你的刀下雜兵！` : `『${nm}』失去王座，以舊王菁英之姿重返戰場`);
+}
+/** 溢出預算轉為新怪的額外份量（守恆：攜帶多少就扣多少） */
+function takeDensity(w: World, cost: number): number {
+  const v = w.wave, carry = Math.min(CAPS.densityCarryMax, v.overflow / CAPS.densitySpread);
+  v.overflow = Math.max(0, v.overflow - carry * cost);
+  v.density += (carry - v.density) * 0.05;
+  return carry;
+}
+function spawnOne(w: World, id: EnemyId, role: EnemyRole, boss = -1, ang = -1): boolean {
+  const d = ENEMIES[id];
+  pickSpawnPos(w, role === 'normal' ? d.r : 30, ang);
+  if (!spawnPos.ok) return false;
+  return !!spawnEnemy(w, id, spawnPos.x, spawnPos.y, role, takeDensity(w, d.cost), boss);
+}
+export function updateWaves(w: World, dt: number): void {
+  if (w.cheats.noSpawn) return;
+  const v = w.wave, m = minutes(w), t = w.time, rate = spawnRate(m);
+  const room = (): number => CAPS.maxActiveEnemies - w.enemies.count;
+  // ── 首領
+  if (t >= v.nextBoss && (v.bossesAlive < 3 || t - v.lastBossAt >= WAVES.bossMax)) {
+    pickSpawnPos(w, 50);
+    const k = v.bossOrder;
+    if (spawnBoss(w, k, spawnPos.x, spawnPos.y)) {
+      v.bossOrder++; v.lastBossAt = t; w.stats.bossTimes.push(t);
+      v.nextBoss = t + clamp(WAVES.bossInterval + w.rng.range(-WAVES.bossJitter, WAVES.bossJitter), 60, WAVES.bossMax);
+      emit(w, 'bossSpawn', spawnPos.x, spawnPos.y, k, 0, 0, 0, bossName(k));
+    }
+  }
+  // ── 常規預算
+  if (room() > 0) v.budget += rate * dt; else v.overflow += rate * dt;
+  v.budget = Math.min(v.budget, 60);
+  let n = 0;
+  while (v.budget >= 1 && n < WAVES.spawnBatchMax && room() > 0) {
+    n++;
+    const X = WAVES.exGrunt, cyc = Math.max(0, v.bossOrder - X.lag);
+    const ex = exPool(w, X.lag, 1e9, poolBuf);
+    if (ex.length && w.rng.chance(Math.min(X.max, X.chance + X.chancePerCycle * cyc * 0.2) / X.clusterMin)) {
+      const k = ex[w.rng.int(ex.length)], c = X.clusterMin + w.rng.int(X.clusterMax - X.clusterMin + 1), a = w.rng.angle();
+      for (let i = 0; i < c && room() > 0; i++) if (spawnOne(w, 'serf', 'exGrunt', k, (a + (i - c / 2) * 0.08 + TAU) % TAU)) w.stats.exGruntSpawned++;
+      v.budget -= c * 1.6; announce(w, k, true);
+      continue;
+    }
+    const id = rollKind(w, m), cost = ENEMIES[id].cost;
+    const elite = id !== 'heavy' && w.rng.chance(Math.min(WAVES.eliteChanceMax, WAVES.eliteChance + WAVES.eliteChancePerMin * m + v.density * 0.004));
+    spawnOne(w, id, elite ? 'elite' : 'normal');
+    v.budget -= cost * (elite ? 3 : 1);
+  }
+  // ── 重甲菁英（保底寶箱來源）
+  if (t >= v.nextHeavy) { v.nextHeavy = t + WAVES.heavyEvery; if (room() > 0) spawnOne(w, 'heavy', 'normal'); }
+  // ── 潮湧包圍
+  if (t >= v.nextSurge) {
+    const S = WAVES.surge, c = Math.min(S.max, Math.round(S.base + S.perMin * m)), a0 = w.rng.angle();
+    v.nextSurge = t + S.every;
+    for (let i = 0; i < c && room() > 0; i++) spawnOne(w, m > 1 && i % 3 === 0 ? 'goblin' : 'serf', 'normal', -1, (a0 + (i / c) * TAU) % TAU);
+  }
+  // ── 舊王菁英編隊
+  const E = WAVES.exElite;
+  if (v.bossOrder > E.lag && t >= v.nextExElite) {
+    let pool = exPool(w, E.lag, WAVES.exGrunt.lag - 1, poolBuf);
+    if (!pool.length) pool = exPool(w, E.lag, 1e9, poolBuf);
+    v.nextExElite = t + E.every;
+    if (pool.length) {
+      const k = pool[w.rng.int(pool.length)], c = E.min + w.rng.int(E.max - E.min + 1), a = w.rng.angle();
+      for (let i = 0; i < c && w.enemies.count < CAPS.maxActiveEnemies + CAPS.eventSlack; i++) if (spawnOne(w, 'heavy', 'exElite', k, (a + i * 0.12) % TAU)) w.stats.exEliteSpawned++;
+      announce(w, k, false);
+    }
+  }
+}
+/** 除錯：跳轉分鐘。跳過的首領視為已擊敗，以便驗證降格梯隊 */
+export function jumpToMinute(w: World, min: number): void {
+  const t = Math.max(0, min) * 60, v = w.wave;
+  if (t > w.time) {
+    const due = Math.max(v.bossOrder, t < WAVES.firstBoss ? 0 : Math.floor((t - WAVES.firstBoss) / WAVES.bossInterval) + 1);
+    for (let k = v.bossOrder; k < due; k++) v.defeated.push(k);
+    v.bossOrder = due;
+  }
+  w.time = t; v.nextBoss = t + 8; v.nextSurge = t + 6; v.nextHeavy = t + 10; v.nextExElite = t + 4; v.lastBossAt = t; v.nextChest = 0;
+}
+export const exUnlocked = (w: World): number => w.wave.defeated.filter((k) => w.wave.bossOrder - 1 - k >= WAVES.exGrunt.lag).length;

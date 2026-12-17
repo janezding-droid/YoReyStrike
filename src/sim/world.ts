@@ -1,0 +1,129 @@
+/** 單局世界狀態容器。所有執行期狀態都在這裡；重開 = 重新 createWorld，保證零殘留。 */
+import { GRID, PLAYER, POOL, SLOTS, LEVELUP } from '../config/balance';
+import type { RawBonus } from '../config/passives';
+import { STARTERS, type WeaponId } from '../config/weapons';
+import { ENEMIES } from '../config/enemies';
+import type {
+  Choice, Companion, DamageRow, Enemy, EnemyShot, Gem, Hazard, PassiveInst, Phase, Pickup, Player, PlayerStats,
+  Projectile, RunStats, SimEvent, SimEventType, SimInput, Telegraph, WeaponInst, Zone,
+} from './contracts';
+import { EState, Motion } from './contracts';
+import { WorldMap } from './mapGen';
+import { Pool } from './pool';
+import { SeededRng } from './rng';
+import { SpatialGrid } from './spatialGrid';
+
+export interface ChestPrize { choice: Choice }
+export interface ChestState { tier: 1 | 3 | 5; prizes: ChestPrize[] }
+export interface WaveState {
+  budget: number; overflow: number; density: number;
+  nextBoss: number; bossOrder: number; nextHeavy: number; nextSurge: number; nextExElite: number;
+  /** 已擊敗首領序號 */
+  defeated: number[]; announced: Set<number>;
+  archers: number; cavalry: number; bossesAlive: number; lastBossAt: number; nextChest: number;
+}
+export interface World {
+  seed: number; rng: SeededRng; map: WorldMap;
+  tick: number; time: number; phase: Phase;
+  player: Player; input: SimInput;
+  weapons: WeaponInst[]; passives: PassiveInst[]; blessings: Map<string, number>;
+  /** 已被合體消耗的武器 id（不再進入升級池） */
+  consumed: Set<WeaponId>; retired: DamageRow[]; banished: Set<string>;
+  raw: RawBonus; buffHaste: number; buffCrit: number;
+  level: number; xp: number; xpNext: number; pendingLevels: number;
+  choices: Choice[]; rerolls: number; banishes: number; slotsW: number; slotsP: number;
+  chestQueue: number; chest: ChestState | null;
+  enemies: Pool<Enemy>; projectiles: Pool<Projectile>; zones: Pool<Zone>; shots: Pool<EnemyShot>;
+  telegraphs: Pool<Telegraph>; hazards: Pool<Hazard>; gems: Pool<Gem>; pickups: Pool<Pickup>;
+  companions: Companion[];
+  grid: SpatialGrid; gemGrid: SpatialGrid; shotGrid: SpatialGrid;
+  wave: WaveState; stats: RunStats;
+  view: { hw: number; hh: number };
+  events: SimEvent[]; evN: number; evDropped: number;
+  hitStop: number; executeStopT: number; uid: number;
+  cheats: { god: boolean; noSpawn: boolean };
+  /** 查詢緩衝堆疊：巢狀查詢各用一層 */
+  scratch: Int32Array[]; depth: number;
+  dt: number;
+}
+
+const base = { idx: 0, livePos: -1, alive: false };
+const newEnemy = (): Enemy => ({
+  ...base, uid: 0, def: ENEMIES.serf, role: 'normal', boss: -1, x: 0, y: 0, px: 0, py: 0, vx: 0, vy: 0, kbx: 0, kby: 0, face: 0,
+  r: 10, mass: 1, kbResist: 0, hp: 1, maxHp: 1, armor: 0, speed: 0, dmg: 0, xp: 0, density: 0,
+  state: EState.Chase, stateT: 0, atkCd: 0, dashX: 0, dashY: 0, dashSpd: 0, touchCd: 0,
+  slowT: 0, slowMul: 1, stunT: 0, frozen: false, vulnT: 0, vuln: 0, markT: 0, mark: 0, shredT: 0, shred: 0, silenceT: 0,
+  burnT: 0, burnDps: 0, burnSrc: null, poisonT: 0, poisonN: 0, poisonDps: 0, poisonSrc: null,
+  bleedT: 0, bleedN: 0, bleedDps: 0, bleedSrc: null, statusT: 0, shoveT: 0, shoveDmg: 0, shoveSrc: null,
+  flash: 0, dmgAcc: 0, dmgTier: 0, dmgT: 0, bossRt: null,
+});
+const NO_SRC = null as unknown as WeaponInst;
+const newProjectile = (): Projectile => ({
+  ...base, vis: '', evolved: false, motion: Motion.Linear, x: 0, y: 0, px: 0, py: 0, vx: 0, vy: 0, ox: 0, oy: 0, tx: 0, ty: 0,
+  ang: 0, angV: 0, spin: 0, r: 0, z: 0, dmg: 0, kb: 0, flags: 0, pierce: 0, bounces: 0, life: 0, age: 0, rehit: 0, rehitT: 0,
+  a: 0, b: 0, c: 0, targetUid: 0, targetIdx: -1, src: NO_SRC, hits: new Int32Array(40), hitN: 0,
+});
+const newZone = (): Zone => ({
+  ...base, kind: 'fire', evolved: false, x: 0, y: 0, r: 0, r0: 0, r1: 0, age: 0, life: 0, delay: 0, tick: 0, tickT: 0,
+  dmg: 0, kb: 0, src: NO_SRC, a: 0, b: 0, c: 0, fired: false, nodes: new Float32Array(32), nodeN: 0,
+});
+
+export function emptyRaw(): RawBonus {
+  return { dmg: 0, crit: 0, projSpeed: 0, amount: 0, pierce: 0, armor: 0, dur: 0, move: 0, hp: 0, haste: 0, kb: 0, leech: 0, area: 0, luck: 0, xp: 0, regen: 0, regenPct: 0, pickup: 0 };
+}
+export function baseStats(): PlayerStats {
+  return {
+    maxHp: PLAYER.hp, armor: 0, regenFlat: 0, regenPct: 0, moveSpeed: PLAYER.speed, pickupRadius: PLAYER.pickup,
+    dmgMult: 1, critRate: PLAYER.critRate, critMult: PLAYER.critMult, projSpeed: 1, amount: 0, pierce: 0, durMult: 1,
+    haste: 0, kbMult: 1, leech: 0, areaMult: 1, luck: 0, xpMult: 1,
+  };
+}
+
+export function createWorldState(seed: number): World {
+  const s = seed >>> 0;
+  return {
+    seed: s, rng: new SeededRng(s ^ 0xa5a5a5a5), map: new WorldMap(s), tick: 0, time: 0, phase: 'playing',
+    player: {
+      x: 0, y: 0, px: 0, py: 0, fx: 1, fy: 0, moving: false, hp: PLAYER.hp, iframe: 0, hurtFlash: 0, leechCd: 0,
+      pushX: 0, pushY: 0, slowT: 0, slowMul: 1, stats: baseStats(),
+    },
+    input: { mx: 0, my: 0, aim: false, ax: 1, ay: 0 },
+    weapons: [], passives: [], blessings: new Map(), consumed: new Set(), retired: [], banished: new Set(),
+    raw: emptyRaw(), buffHaste: 0, buffCrit: 0, level: 1, xp: 0, xpNext: 1, pendingLevels: 0,
+    choices: [], rerolls: LEVELUP.rerolls, banishes: LEVELUP.banishes, slotsW: SLOTS.weapons, slotsP: SLOTS.passives,
+    chestQueue: 0, chest: null,
+    enemies: new Pool(POOL.enemies, newEnemy), projectiles: new Pool(POOL.projectiles, newProjectile), zones: new Pool(POOL.zones, newZone),
+    shots: new Pool<EnemyShot>(POOL.shots, () => ({ ...base, vis: 'orb', x: 0, y: 0, px: 0, py: 0, vx: 0, vy: 0, r: 0, dmg: 0, life: 0, age: 0, turn: 0, homing: 0, owner: -1, ownerUid: 0, orbitR: 0, orbitA: 0 })),
+    telegraphs: new Pool<Telegraph>(POOL.telegraphs, () => ({ ...base, shape: 'circle', x: 0, y: 0, ang: 0, r: 0, w: 0, t: 0, dur: 1, dmg: 0, owner: -1, ownerUid: 0, arrow: false, burstN: 0, burstSpd: 0, hazard: 0, pull: 0 })),
+    hazards: new Pool<Hazard>(POOL.hazards, () => ({ ...base, kind: 'pool', x: 0, y: 0, r: 0, ang: 0, spin: 0, len: 0, dmg: 0, t: 0, dur: 0, owner: -1, ownerUid: 0 })),
+    gems: new Pool<Gem>(POOL.gems, () => ({ ...base, x: 0, y: 0, px: 0, py: 0, value: 0, tier: 0, state: 0, t: 0, vx: 0, vy: 0, spd: 0 })),
+    pickups: new Pool<Pickup>(POOL.pickups, () => ({ ...base, kind: 'meat', x: 0, y: 0, t: 0, value: 0 })),
+    companions: [],
+    grid: new SpatialGrid(GRID.enemyCell, POOL.enemies, GRID.buckets), gemGrid: new SpatialGrid(GRID.gemCell, POOL.gems, GRID.buckets),
+    shotGrid: new SpatialGrid(GRID.shotCell, POOL.shots, 1024),
+    wave: { budget: 0, overflow: 0, density: 0, nextBoss: 0, bossOrder: 0, nextHeavy: 0, nextSurge: 0, nextExElite: 0, defeated: [], announced: new Set(), archers: 0, cavalry: 0, bossesAlive: 0, lastBossAt: 0, nextChest: 0 },
+    stats: {
+      kills: 0, streak: 0, streakT: 0, bestStreak: 0, bossKills: 0, defeated: [], topEx: -1, score: 0, damageTaken: 0, healed: 0,
+      gemMerges: 0, xpGained: 0, chests: 0, bossTimes: [], exEliteSpawned: 0, exGruntSpawned: 0, evolutions: 0,
+    },
+    view: { hw: 640, hh: 360 },
+    events: Array.from({ length: POOL.events }, () => ({ type: 'dmg' as SimEventType, x: 0, y: 0, a: 0, b: 0, c: 0, d: 0, s: '' })), evN: 0, evDropped: 0,
+    hitStop: 0, executeStopT: 0, uid: 1, cheats: { god: false, noSpawn: false },
+    scratch: Array.from({ length: 6 }, () => new Int32Array(POOL.enemies)), depth: 0, dt: 1 / 60,
+  };
+}
+export const DEFAULT_START: WeaponId = STARTERS[0];
+
+/** 高頻雜訊事件在佇列 70% 滿時先行丟棄，保留關鍵事件 */
+export function emit(w: World, type: SimEventType, x = 0, y = 0, a = 0, b = 0, c = 0, d = 0, s = ''): void {
+  const noisy = type === 'dmg' || type === 'kill' || type === 'gem' || type === 'shot';
+  if (w.evN >= (noisy ? w.events.length * 0.7 : w.events.length)) { w.evDropped++; return; }
+  const e = w.events[w.evN++];
+  e.type = type; e.x = x; e.y = y; e.a = a; e.b = b; e.c = c; e.d = d; e.s = s;
+}
+export function pushBuf(w: World): Int32Array {
+  if (w.depth >= w.scratch.length) w.scratch.push(new Int32Array(POOL.enemies));
+  return w.scratch[w.depth++];
+}
+export function popBuf(w: World): void { w.depth--; }
+export const minutes = (w: World): number => w.time / 60;

@@ -1,0 +1,22 @@
+# 專案開發規則（Claude Code 與其他 AI 工具共用）
+
+先讀 `DESIGN.md`。回覆與介面文字使用繁體中文。
+
+## 指令
+- `npm install`、`npm run dev`、`npm run build`（輸出單檔 `dist/index.html`，可直接雙擊開啟）
+- `npm run typecheck`、`npm test`
+- `npm run sim`：壓測＋20 分鐘平衡。另有 `npm run sim -- weapons`（武器 DPS 對比）、`-- survive 10`（bot 存活）、`-- balance 25 <seed>`
+
+## 不可違反
+1. `src/sim`、`src/config` 不得引用 DOM、Canvas、Audio、`Math.random()`；隨機一律用 `world.rng`。
+2. 不做全體敵人雙層迴圈；鄰近查詢走 `spatialGrid`，查詢緩衝用 `pushBuf/popBuf` 成對呼叫。
+3. 熱迴圈不用 `filter/map/展開` 複製大陣列；實體從物件池取得，經 `spawn.ts` 工廠建立。
+4. 數值、秒數、顏色放 `src/config`；執行期不得修改 config 物件。
+5. 敵方高傷攻擊必須先有預警，讀條完成才結算；預警圖層永遠在我方特效之上。
+6. 首領名字逐字保留，`右鋭` 的「鋭」是 U+92ED。
+7. 單檔超過約 450 行就拆分。
+
+## 常見修改
+- 新武器：`config/weapons.ts` 加資料 → `sim/weapons/*` 加行為器 → `render/glyphs.ts` 加圖形。
+- 新首領：只需在 `config/bosses.ts` 加一筆；新招式類型在 `sim/bossAI.ts` 的 `runSkill` 加 case。
+- 改平衡後必跑 `npm run sim` 與 `npm test`。

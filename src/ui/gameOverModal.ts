@@ -1,0 +1,38 @@
+/** 標題畫面與陣亡戰報。 */
+import { BOSSES } from '../config/bosses';
+import { STARTERS, WEAPON_MAP, type WeaponId } from '../config/weapons';
+import { short } from '../render/fxRenderer';
+import { damageRows } from '../sim/progression';
+import type { World } from '../sim/world';
+import type { RunRecord, Store } from './store';
+import { btn, clock, el, iconEl, Modal } from './dom';
+
+export class GameOverModal extends Modal {
+  constructor(host: HTMLElement, private again: (seed?: number) => void, private title: () => void) { super(host, 'over'); }
+  present(w: World, rec: { best: RunRecord | null; isBest: boolean }): void {
+    const s = w.stats, p = el('div', 'panel wide'), head = el('header');
+    head.append(el('h2', '', '戰死沙場'), el('p', '', rec.isBest ? '新紀錄！本機最佳成績已更新' : rec.best ? `本機最佳：${clock(rec.best.time)}，擊殺 ${rec.best.kills.toLocaleString()}` : ''));
+    const dl = el('dl', 'stats'), rows: [string, string][] = [['存活時間', clock(w.time)], ['等級', String(w.level)], ['擊殺總數', s.kills.toLocaleString()], ['最高連殺', String(s.bestStreak)], ['擊破首領', String(s.bossKills)], ['最高階舊王', s.topEx >= 0 ? BOSSES[s.topEx % BOSSES.length].name : '無'], ['開啟寶箱', String(s.chests)], ['分數', s.score.toLocaleString()]];
+    for (const [a, b] of rows) { const r = el('div'); r.append(el('dt', '', a), el('dd', '', b)); dl.append(r); }
+    const rowsD = damageRows(w), sum = rowsD.reduce((a, r) => a + r.dmg, 0) || 1, top = rowsD[0]?.dmg || 1, tb = el('div', 'dmg');
+    for (const r of rowsD) { const q = el('div', 'drow'), bar = el('div', 'dbar'), f = el('i'); f.style.transform = `scaleX(${(r.dmg / top).toFixed(3)})`; bar.append(f); const mid = el('div', 'dmid'); const l = el('div', 'dl'); l.append(el('b', '', r.name), el('span', '', `${short(r.dmg)}　${((r.dmg / sum) * 100).toFixed(1)}%　DPS ${short(r.dps)}`)); mid.append(l, bar); q.append(iconEl(r.id, r.evolved), mid); tb.append(q); }
+    const body = el('div', 'body'); body.append(dl); if (s.defeated.length) body.append(el('h3', '', '擊破首領'), el('p', 'names', s.defeated.join('、'))); body.append(el('h3', '', '武器傷害'), tb);
+    const seed = el('div', 'seedrow'), cp = btn('複製種子碼', 'btn small', () => { void navigator.clipboard?.writeText(String(w.seed)).then(() => (cp.textContent = '已複製')).catch(() => (cp.textContent = String(w.seed))); }); seed.append(el('span', '', `種子碼 ${w.seed}`), cp); body.append(seed);
+    const bar = el('div', 'bar'); bar.append(btn('再戰一場', 'btn primary', () => this.again()), btn('同種子重玩', 'btn', () => this.again(w.seed)), btn('回到標題', 'btn', () => this.title()));
+    p.append(head, body, bar); this.root.replaceChildren(p); this.show();
+  }
+}
+export class TitleModal extends Modal {
+  private pick: WeaponId = STARTERS[0];
+  constructor(host: HTMLElement, private store: Store, private start: (w: WeaponId, seed: string) => void) { super(host, 'title'); }
+  present(): void {
+    const p = el('div', 'titlebox'), h = el('h1'); h.append(el('span', '', '右鋭'), el('span', '', '特攻'));
+    const cards = el('div', 'starters'); for (const id of STARTERS) { const c = btn('', 'starter' + (id === this.pick ? ' on' : ''), () => { this.pick = id; this.present(); }); c.append(iconEl(id), el('b', '', WEAPON_MAP[id].name)); cards.append(c); }
+    const go = btn('開戰', 'btn primary big', () => this.start(this.pick, seed.value.trim())), seed = el('input', 'seedin'); seed.placeholder = '種子碼（選填）'; seed.setAttribute('aria-label', '種子碼'); seed.maxLength = 24; seed.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') go.click(); });
+    const b = this.store.best, best = el('p', 'best', b ? `最佳紀錄 ${clock(b.time)}　Lv.${b.level}　擊殺 ${b.kills.toLocaleString()}` : '擊敗曾逼你逃命的王，再看著他們淪為雜兵。');
+    p.append(h, el('p', 'desc', WEAPON_MAP[this.pick].desc), cards, go, best, seed);
+    const hs = this.store.history; if (hs.length > 1) { const d = el('details', 'hist'); d.append(el('summary', '', '歷史紀錄')); for (const r of hs) d.append(el('div', '', `${clock(r.time)}　Lv.${r.level}　擊殺 ${r.kills.toLocaleString()}　首領 ${r.bosses}`)); p.append(d); }
+    this.root.replaceChildren(p); this.show();
+  }
+  key(code: string): boolean { if (!this.open || (code !== 'Enter' && code !== 'Space')) return false; (this.root.querySelector('.primary') as HTMLElement).click(); return true; }
+}

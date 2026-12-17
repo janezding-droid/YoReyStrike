@@ -1,0 +1,294 @@
+/** 經驗、升級三選一、重抽／排除／跳過、進化／合體／超限、寶箱開獎。 */
+import { COOLDOWN, LEVELUP, OVERLEVEL, PLAYER, SLOT_MODE, SLOTS } from '../config/balance';
+import { BLESSINGS, BLESSING_MAP, PASSIVES, PASSIVE_MAP, PASSIVE_MAX, type PassiveId, type RawBonus } from '../config/passives';
+import { OVER_CD_MUL, OVER_CD_STEPS, WEAPONS, WEAPON_MAP, WEAPON_MAX, type StatDelta, type WeaponId } from '../config/weapons';
+import { PICKUPS } from '../config/pickups';
+import type { Choice, DamageRow, PassiveInst, WeaponInst, WStat } from './contracts';
+import { heal } from './combat';
+import { areaMult, areaOverflowDmg, calcCooldown, chestWeights, moveSpeed, overlevelDmgMult, xpToNextLevel } from './math';
+import { emit, emptyRaw, type World } from './world';
+
+// ── 屬性彙算 ──────────────────────────────────────────────
+function addRaw(to: RawBonus, from: Partial<RawBonus>, mul: number): void {
+  for (const k in from) { const key = k as keyof RawBonus; to[key] += (from[key] ?? 0) * mul; }
+}
+export function refreshStats(w: World): void {
+  const raw = emptyRaw();
+  for (const p of w.passives) {
+    const d = PASSIVE_MAP[p.id];
+    addRaw(raw, d.per, p.level);
+    if (d.at) for (const lv in d.at) if (p.level >= Number(lv)) addRaw(raw, d.at[lv as unknown as number], 1);
+    if (d.overEvery && p.level > PASSIVE_MAX) addRaw(raw, d.overEvery.give, Math.floor((p.level - PASSIVE_MAX) / d.overEvery.n));
+  }
+  for (const [id, n] of w.blessings) addRaw(raw, BLESSING_MAP[id].give, n);
+  w.raw = raw;
+  const s = w.player.stats, oldMax = s.maxHp;
+  s.dmgMult = (1 + raw.dmg) * areaOverflowDmg(raw.area);
+  s.critRate = PLAYER.critRate + raw.crit; s.critMult = PLAYER.critMult;
+  s.projSpeed = 1 + Math.min(1, raw.projSpeed); s.amount = raw.amount; s.pierce = raw.pierce; s.armor = raw.armor;
+  s.durMult = 1 + Math.min(2, raw.dur); s.moveSpeed = moveSpeed(PLAYER.speed, raw.move); s.maxHp = PLAYER.hp * (1 + raw.hp);
+  s.haste = raw.haste; s.kbMult = 1 + Math.min(2, raw.kb); s.leech = raw.leech; s.areaMult = areaMult(raw.area);
+  s.luck = raw.luck; s.xpMult = 1 + raw.xp; s.regenFlat = raw.regen; s.regenPct = raw.regenPct; s.pickupRadius = PLAYER.pickup * (1 + raw.pickup);
+  if (s.maxHp !== oldMax) w.player.hp = Math.min(s.maxHp, w.player.hp * (s.maxHp / oldMax));
+  for (const i of w.weapons) computeWeapon(w, i);
+}
+function applyDelta(s: WStat, d: StatDelta): void {
+  for (const k in d) {
+    const key = k as keyof WStat, v = d[key] as number;
+    if (key === 'count' || key === 'pierce') s[key] += v; else s[key] *= v;
+  }
+}
+/** 由 config 複製出執行期數值，永不回寫 config */
+export function computeWeapon(w: World, i: WeaponInst): void {
+  const d = i.def, st = w.player.stats, s: WStat = { ...d.base };
+  for (let l = 0; l < Math.min(i.level, WEAPON_MAX) - 1; l++) applyDelta(s, d.levels[l]);
+  i.p = { ...d.p };
+  if (i.evolved) { applyDelta(s, d.evo.mul); Object.assign(i.p, d.evo.p); }
+  const over = Math.max(0, i.level - WEAPON_MAX), ms = Math.floor(over / OVERLEVEL.milestone);
+  s.dmg *= overlevelDmgMult(over) * st.dmgMult;
+  const ar = (1 + OVERLEVEL.areaPerMilestone * Math.min(ms, OVERLEVEL.areaMilestones)) * st.areaMult;
+  s.radius *= ar;
+  if (d.id === 'holy_shield' || d.id === 'flail_chain' || d.id === 'blood_whip' || d.id === 'twin_scythes') s.range *= Math.sqrt(ar);
+  let count = s.count;
+  if (d.maxCount > 1) count += st.amount + Math.min(ms, OVERLEVEL.countMilestones) * OVERLEVEL.countPerMilestone;
+  else s.dmg *= 1 + 0.12 * st.amount;
+  if (count > d.maxCount) { s.dmg *= count / d.maxCount; count = d.maxCount; }
+  s.count = Math.round(count);
+  s.pierce += st.pierce; s.speed *= st.projSpeed; s.dur *= st.durMult;
+  const cd = s.cd * Math.pow(OVER_CD_MUL, Math.min(over, OVER_CD_STEPS));
+  s.cd = calcCooldown(cd, st.haste);
+  s.tick = Math.max(COOLDOWN.floorAbs, calcCooldown(s.tick, st.haste * 0.5));
+  i.s = s;
+}
+
+// ── 取得與升級 ────────────────────────────────────────────
+export const findWeapon = (w: World, id: string): WeaponInst | undefined => w.weapons.find((x) => x.id === id);
+export const findPassive = (w: World, id: string): PassiveInst | undefined => w.passives.find((x) => x.id === id);
+export function grantWeapon(w: World, id: WeaponId): WeaponInst {
+  let i = findWeapon(w, id);
+  if (i) i.level++;
+  else {
+    const def = WEAPON_MAP[id];
+    i = { def, id, level: 1, evolved: false, cdT: 0.25, t: 0, seq: 0, n: 0, s: { ...def.base }, p: { ...def.p }, dmgDone: 0, kills: 0, gotAt: w.time };
+    w.weapons.push(i);
+  }
+  refreshStats(w);
+  return i;
+}
+export function grantPassive(w: World, id: PassiveId): void {
+  const p = findPassive(w, id);
+  if (p) p.level++; else w.passives.push({ id, level: 1 });
+  refreshStats(w);
+}
+export function grantBlessing(w: World, id: string): void { w.blessings.set(id, (w.blessings.get(id) ?? 0) + 1); refreshStats(w); }
+
+// ── 進化 ──────────────────────────────────────────────────
+export function canEvolve(w: World, i: WeaponInst): boolean {
+  if (i.evolved || i.level < WEAPON_MAX || i.def.fusesInto) return false;
+  const e = i.def.evo;
+  if (e.partner) { const o = findWeapon(w, e.partner); return !!o && o.level >= WEAPON_MAX; }
+  return !!e.passive && !!findPassive(w, e.passive);
+}
+export function evolve(w: World, i: WeaponInst): boolean {
+  if (!canEvolve(w, i)) return false;
+  const e = i.def.evo;
+  if (e.partner) {
+    const o = findWeapon(w, e.partner) as WeaponInst;
+    // 合體：移除素材並騰出 1 個主動槽；超出 Lv.5 的投資轉移給合體武器
+    i.level += o.level - WEAPON_MAX;
+    w.retired.push(rowOf(w, o));
+    w.weapons.splice(w.weapons.indexOf(o), 1);
+    w.consumed.add(o.id);
+    for (const p of w.projectiles.live) if (p.src === o) p.alive = false;
+    for (const z of w.zones.live) if (z.src === o) z.alive = false;
+  }
+  i.evolved = true; i.cdT = 0; i.t = 0; i.n = 0;
+  for (const p of w.projectiles.live) if (p.src === i) p.alive = false;
+  w.companions = w.companions.filter((c) => w.weapons.includes(c.src) && c.src !== i);
+  w.stats.evolutions++;
+  refreshStats(w);
+  emit(w, 'evolve', w.player.x, w.player.y, 0, 0, 0, 0, e.name);
+  return true;
+}
+export const weaponName = (i: WeaponInst): string => (i.evolved ? i.def.evo.name : i.def.name);
+const rowOf = (w: World, i: WeaponInst): DamageRow => ({ id: i.id, name: weaponName(i), evolved: i.evolved, level: i.level, dmg: i.dmgDone, dps: i.dmgDone / Math.max(1, w.time - i.gotAt), kills: i.kills });
+export function damageRows(w: World): DamageRow[] {
+  return [...w.weapons.map((i) => rowOf(w, i)), ...w.retired].sort((a, b) => b.dmg - a.dmg);
+}
+
+// ── 選項產生 ──────────────────────────────────────────────
+const PCT: Record<string, string> = { dmg: '傷害', radius: '範圍', range: '距離', dur: '持續', speed: '速度', kb: '擊退' };
+function describeDelta(d: StatDelta): string {
+  const out: string[] = [];
+  for (const k in d) {
+    const v = d[k as keyof WStat] as number;
+    if (k === 'count') out.push(`數量 +${v}`);
+    else if (k === 'pierce') out.push(`穿透 +${v}`);
+    else if (k === 'cd') out.push(`冷卻 −${Math.round((1 - v) * 100)}%`);
+    else if (k === 'tick') out.push(`打擊頻率 +${Math.round((1 / v - 1) * 100)}%`);
+    else out.push(`${PCT[k]} +${Math.round((v - 1) * 100)}%`);
+  }
+  return out.join('、');
+}
+const slotsOpenW = (w: World): boolean => (SLOT_MODE as string) === 'UNLIMITED' || w.weapons.length < w.slotsW;
+const slotsOpenP = (w: World): boolean => (SLOT_MODE as string) === 'UNLIMITED' || w.passives.length < w.slotsP;
+
+export function weaponChoice(w: World, id: WeaponId): Choice {
+  const d = WEAPON_MAP[id], o = findWeapon(w, id), to = (o?.level ?? 0) + 1;
+  let desc: string;
+  if (!o) desc = d.desc;
+  else if (to <= WEAPON_MAX) desc = describeDelta(d.levels[to - 2]);
+  else {
+    const over = to - WEAPON_MAX;
+    desc = `傷害 +${Math.round(OVERLEVEL.dmgPer * 100)}%、冷卻微降` + (over % OVERLEVEL.milestone === 0 ? '；里程碑：範圍與數量提升' : '');
+  }
+  const partner = d.evo.partner ? findWeapon(w, d.evo.partner) : undefined;
+  const pair = d.evo.partner ? !!partner && partner.level >= WEAPON_MAX : !!findPassive(w, d.evo.passive as string);
+  return {
+    kind: 'weapon', id, name: o ? weaponName(o) : d.name, desc, isNew: !o, toLevel: to,
+    tag: !o ? '新武器' : to > WEAPON_MAX ? `超限 +${to - WEAPON_MAX}` : `Lv.${to}`,
+    enablesEvo: to === WEAPON_MAX && pair && !o?.evolved ? d.evo.name : null,
+  };
+}
+export function passiveChoice(w: World, id: PassiveId): Choice {
+  const d = PASSIVE_MAP[id], o = findPassive(w, id), to = (o?.level ?? 0) + 1;
+  const ready = !o ? w.weapons.find((i) => !i.evolved && i.level >= WEAPON_MAX && i.def.evo.passive === id) : undefined;
+  return {
+    kind: 'passive', id, name: d.name, desc: d.desc, isNew: !o, toLevel: to,
+    tag: !o ? '新被動' : to > PASSIVE_MAX ? `超限 +${to - PASSIVE_MAX}` : `Lv.${to}`, enablesEvo: ready ? ready.def.evo.name : null,
+  };
+}
+export function blessingChoice(w: World, id: string): Choice {
+  const d = BLESSING_MAP[id], n = (w.blessings.get(id) ?? 0) + 1;
+  return { kind: 'blessing', id, name: d.name, desc: d.desc, tag: `第 ${n} 層`, isNew: false, toLevel: n, enablesEvo: null };
+}
+interface Cand { c: Choice; w: number }
+export function candidates(w: World, ownedOnly = false): Cand[] {
+  const W = LEVELUP.weight, out: Cand[] = [], newW: Cand[] = [], newP: Cand[] = [];
+  const openW = !ownedOnly && slotsOpenW(w), openP = !ownedOnly && slotsOpenP(w);
+  for (const d of WEAPONS) {
+    if (w.consumed.has(d.id) || w.banished.has(d.id)) continue;
+    const o = findWeapon(w, d.id);
+    if (o) {
+      const wt = o.level < WEAPON_MAX ? W.ownedWeapon : o.evolved ? W.overEvolved : W.unevolvedOver;
+      out.push({ c: weaponChoice(w, d.id), w: wt });
+    } else if (openW) {
+      const partner = d.evo.partner ? findWeapon(w, d.evo.partner) : undefined;
+      if (partner) out.push({ c: weaponChoice(w, d.id), w: W.evoMissing * (0.4 + 0.12 * Math.min(5, partner.level)) });
+      else newW.push({ c: weaponChoice(w, d.id), w: d.evo.passive && findPassive(w, d.evo.passive) ? W.pairedWeapon : 1 });
+    }
+  }
+  for (const d of PASSIVES) {
+    if (w.banished.has(d.id)) continue;
+    const o = findPassive(w, d.id);
+    const need = w.weapons.filter((i) => !i.evolved && i.def.evo.passive === d.id).reduce((m, i) => Math.max(m, i.level), 0);
+    if (o) out.push({ c: passiveChoice(w, d.id), w: o.level < PASSIVE_MAX ? W.ownedPassive * (need ? W.evoPassiveBoost : 1) : W.overPassive });
+    else if (openP) {
+      if (need) out.push({ c: passiveChoice(w, d.id), w: W.evoMissing * (0.3 + 0.14 * Math.min(5, need)) });
+      else newP.push({ c: passiveChoice(w, d.id), w: 1 });
+    }
+  }
+  spread(newW, W.newWeaponGroup, out); spread(newP, W.newPassiveGroup, out);
+  if (!openW && !openP) for (const b of BLESSINGS) out.push({ c: blessingChoice(w, b.id), w: W.blessing });
+  return out;
+}
+function spread(src: Cand[], total: number, out: Cand[]): void {
+  const sum = src.reduce((a, c) => a + c.w, 0) || 1;
+  for (const c of src) { c.w = (c.w / sum) * total; out.push(c); }
+}
+function pick(w: World, pool: Cand[]): Choice | null {
+  let sum = 0;
+  for (const c of pool) sum += c.w;
+  if (sum <= 0) return null;
+  let r = w.rng.next() * sum;
+  for (let i = 0; i < pool.length; i++) if ((r -= pool[i].w) < 0 || i === pool.length - 1) return pool.splice(i, 1)[0].c;
+  return null;
+}
+export function rollChoices(w: World, n = LEVELUP.choices): Choice[] {
+  const pool = candidates(w), out: Choice[] = [];
+  while (out.length < n) {
+    const c = pick(w, pool);
+    if (!c) break;
+    out.push(c);
+  }
+  // 全數被排除等極端情況：以祝福補滿
+  for (const b of BLESSINGS) if (out.length < n && !out.some((o) => o.id === b.id)) out.push(blessingChoice(w, b.id));
+  return out;
+}
+
+// ── 升級流程 ──────────────────────────────────────────────
+export function addXp(w: World, v: number): void {
+  if (!Number.isFinite(v) || v <= 0) return;
+  w.xp += v; w.stats.xpGained += v;
+  while (w.xp >= w.xpNext) {
+    w.xp -= w.xpNext; w.level++; w.pendingLevels++;
+    w.xpNext = xpToNextLevel(w.level);
+    if (w.level % LEVELUP.rerollEveryLevels === 0) w.rerolls++;
+    if (w.level % SLOTS.everyLevels === 0) slotBreak(w, `達到 Lv.${w.level}`);
+  }
+}
+export function slotBreak(w: World, why: string): void { w.slotsW++; w.slotsP++; emit(w, 'slot', w.player.x, w.player.y, 0, 0, 0, 0, why); }
+/** tick 結尾呼叫：依序處理寶箱與升級，切換 phase 以凍結模擬 */
+export function settlePhase(w: World): void {
+  if (w.phase !== 'playing') return;
+  if (w.chestQueue > 0) { w.chestQueue--; openChest(w); return; }
+  if (w.pendingLevels > 0) {
+    w.pendingLevels--; w.choices = rollChoices(w); w.phase = 'levelup';
+    emit(w, 'levelup', w.player.x, w.player.y, w.level);
+  }
+}
+export function applyChoice(w: World, c: Choice): void {
+  if (c.kind === 'weapon') grantWeapon(w, c.id as WeaponId);
+  else if (c.kind === 'passive') grantPassive(w, c.id as PassiveId);
+  else if (c.kind === 'blessing') grantBlessing(w, c.id);
+  else { const i = findWeapon(w, c.id); if (i) evolve(w, i); }
+}
+function resume(w: World): void { w.choices = []; w.chest = null; w.phase = 'playing'; settlePhase(w); }
+export function chooseLevelUp(w: World, idx: number): boolean {
+  const c = w.choices[idx];
+  if (w.phase !== 'levelup' || !c) return false;
+  applyChoice(w, c); resume(w);
+  return true;
+}
+export function rerollChoices(w: World): boolean {
+  if (w.phase !== 'levelup' || w.rerolls <= 0) return false;
+  w.rerolls--; w.choices = rollChoices(w);
+  return true;
+}
+/** 排除：該項本局不再出現（已持有者不可排除，避免鎖死成長） */
+export function banishChoice(w: World, idx: number): boolean {
+  const c = w.choices[idx];
+  if (w.phase !== 'levelup' || w.banishes <= 0 || !c || !c.isNew) return false;
+  w.banishes--; w.banished.add(c.id);
+  const keep = w.choices.filter((_, i) => i !== idx);
+  const pool = candidates(w).filter((x) => !keep.some((k) => k.id === x.c.id));
+  const n = pick(w, pool);
+  w.choices = w.choices.map((o, i) => (i === idx ? n ?? blessingChoice(w, BLESSINGS[0].id) : o));
+  return true;
+}
+export function skipLevelUp(w: World): boolean {
+  if (w.phase !== 'levelup') return false;
+  heal(w, w.player.stats.maxHp * LEVELUP.skipHealPct); w.stats.score += LEVELUP.skipScore;
+  resume(w);
+  return true;
+}
+
+// ── 寶箱 ──────────────────────────────────────────────────
+export function rollChestTier(w: World): 1 | 3 | 5 {
+  const c = chestWeights(w.player.stats.luck), r = w.rng.next() * (c.one + c.three + c.five);
+  return r < c.five ? 5 : r < c.five + c.three ? 3 : 1;
+}
+export function openChest(w: World, force?: 1 | 3 | 5): void {
+  const tier = force ?? rollChestTier(w), prizes: { choice: Choice }[] = [];
+  for (let k = 0; k < tier; k++) {
+    const ready = w.weapons.find((i) => canEvolve(w, i));
+    let c: Choice | null;
+    if (ready) c = { kind: 'evolve', id: ready.id, name: ready.def.evo.name, desc: ready.def.evo.desc, tag: ready.def.evo.partner ? '合體超武' : '超武進化', isNew: true, toLevel: ready.level, enablesEvo: null };
+    else c = pick(w, candidates(w, true)) ?? blessingChoice(w, BLESSINGS[w.rng.int(BLESSINGS.length)].id);
+    applyChoice(w, c); prizes.push({ choice: c });
+  }
+  heal(w, w.player.stats.maxHp * PICKUPS.chestHeal);
+  w.stats.chests++; w.chest = { tier, prizes }; w.phase = 'chest';
+  emit(w, 'chestOpen', w.player.x, w.player.y, tier);
+}
+export function closeChest(w: World): void { if (w.phase === 'chest') resume(w); }

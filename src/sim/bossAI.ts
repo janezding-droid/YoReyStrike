@@ -1,0 +1,222 @@
+/** 首領雙階段狀態機：招式由 config/bosses.ts 的 SkillSpec 資料驅動。 */
+import { CAPS } from '../config/balance';
+import { BOSS, BOSSES, type SkillSpec } from '../config/bosses';
+import type { BossRuntime, Enemy } from './contracts';
+import { EState } from './contracts';
+import { cancelTelegraphs } from './enemyAttacks';
+import { dmgMult, TAU } from './math';
+import { shotRing, spawnEnemy, spawnHazard, spawnShot, spawnTelegraph } from './spawn';
+import { emit, minutes, type World } from './world';
+
+interface Vec { x: number; y: number }
+
+export function updateBoss(w: World, e: Enemy, nx: number, ny: number, d: number, dt: number, want: Vec): void {
+  const rt = e.bossRt as BossRuntime;
+  if (rt.guardT > 0) rt.guardT -= dt;
+  if (rt.phase === 1 && e.hp <= e.maxHp * BOSS.enrageAt) {
+    rt.phase = 2; rt.enraging = BOSS.enrageTime; rt.guardT = BOSS.enrageTime; rt.skill = null; rt.skillIdx = 0; rt.gapT = 0.2;
+    e.state = EState.Cast; cancelTelegraphs(w, e.uid);
+    emit(w, 'bossRage', e.x, e.y, rt.order, 0, 0, 0, rt.def.name);
+  }
+  if (rt.enraging > 0) { rt.enraging -= dt; if (rt.enraging <= 0) e.state = EState.Chase; return; }
+  if (!rt.skill) {
+    e.state = EState.Chase; e.face = Math.atan2(ny, nx);
+    const keep = rt.def.mini === 'shot' ? 230 : 70, k = d > keep ? 1 : rt.def.mini === 'shot' && d < 150 ? -0.6 : 0;
+    const sp = e.speed * (rt.phase === 2 ? BOSS.rageSpeed : 1);
+    want.x = nx * sp * k; want.y = ny * sp * k;
+    rt.gapT -= dt;
+    if (rt.gapT <= 0) {
+      rt.skill = nextSkill(rt); rt.step = 0; rt.stepT = 0; rt.skillT = 0; rt.ang = Math.atan2(ny, nx);
+      e.state = EState.Cast; e.vx = e.vy = 0;
+    }
+    return;
+  }
+  rt.skillT += dt; rt.stepT += dt;
+  if (runSkill(w, e, rt, rt.skill, nx, ny, d, dt, want)) { rt.skill = null; rt.gapT = rt.phase === 2 ? BOSS.gapP2 : BOSS.gapP1; e.state = EState.Chase; }
+}
+function nextSkill(rt: BossRuntime): SkillSpec {
+  const { p1, p2 } = rt.def, i = rt.skillIdx++;
+  if (rt.phase === 1) { if (rt.cycle === 0) return p1[i % p1.length]; const all = i % 3 === 2 ? p2 : p1; return all[i % all.length]; }
+  // 二階段：以狂暴招式為主，每輪穿插一招一階段招式
+  const L = p2.length + 1, k = i % L;
+  return k < p2.length ? p2[k] : p1[Math.floor(i / L) % p1.length];
+}
+const scaleN = (rt: BossRuntime, n: number): number => Math.round(n * (1 + BOSS.cyclePower * rt.cycle));
+
+/** 回傳 true 表示招式結束 */
+function runSkill(w: World, e: Enemy, rt: BossRuntime, s: SkillSpec, nx: number, ny: number, d: number, dt: number, want: Vec): boolean {
+  const p = w.player, D = rt.def.dmg * dmgMult(minutes(w)), tele = Math.max(BOSS.minTele, s.tele ?? 0.8), ang = Math.atan2(ny, nx);
+  const slamD = BOSS.slamDmg * D, shotD = BOSS.shotDmg * D * (s.dmg ?? 1), n = s.n ?? 1;
+  /** 只在進入第 k 步的首個 tick 執行 */
+  const enter = rt.step;
+  const fire = (next: number): void => { rt.step = next; rt.stepT = 0; };
+  switch (s.type) {
+    case 'charge': {
+      const i = Math.floor(enter / 3), sub = enter % 3, len = s.len ?? 500, speed = s.speed ?? 700;
+      if (i >= n) return true;
+      if (sub === 0) {
+        const zig = s.zig ? (i % 2 ? -s.zig : s.zig) : 0;
+        rt.ang = ang + zig; e.face = rt.ang; e.state = EState.Windup;
+        const t = spawnTelegraph(w, 'line', e.x, e.y, rt.ang, len + e.r, s.w ?? e.r * 1.7, tele, 0, e);
+        if (t) t.arrow = true;
+        fire(enter + 1);
+      } else if (sub === 1) {
+        if (rt.stepT >= tele) { e.state = EState.Dash; e.dashX = Math.cos(rt.ang); e.dashY = Math.sin(rt.ang); e.dashSpd = speed; emit(w, 'dash', e.x, e.y, rt.ang); fire(enter + 1); }
+      } else if (rt.stepT >= len / speed) { e.state = EState.Recover; e.vx = e.vy = 0; fire(enter + 1); }
+      return false;
+    }
+    case 'slam': case 'mortar': case 'pools': {
+      const gap = s.gap ?? (s.type === 'slam' ? 0.4 : 0.09), total = s.type === 'slam' ? n : scaleN(rt, n), spread = s.spread ?? 0;
+      while (rt.step < total && rt.skillT >= rt.step * gap) {
+        const i = rt.step++;
+        let x = p.x, y = p.y;
+        if (s.at === 'self') { x = e.x; y = e.y; const a = ang + (i - (n - 1) / 2) * 0.9; x += Math.cos(a) * spread; y += Math.sin(a) * spread; }
+        else if (i > 0 && spread > 0) { const a = w.rng.angle(), r = Math.sqrt(w.rng.next()) * spread; x += Math.cos(a) * r; y += Math.sin(a) * r; }
+        const t = spawnTelegraph(w, 'circle', x, y, 0, s.r ?? 80, 0, tele, slamD * (s.type === 'slam' ? 1 : 0.85), e);
+        if (t) { t.burstN = s.burst ?? 0; t.burstSpd = 190; t.hazard = s.type === 'pools' ? s.dur ?? 3 : s.hazard ?? 0; }
+      }
+      e.face = ang;
+      return rt.skillT >= total * gap + tele * 0.8;
+    }
+    case 'cross': {
+      if (enter === 0) { rt.ang = ang; for (let i = 0; i < n; i++) spawnTelegraph(w, 'line', e.x, e.y, ang + (i / n) * TAU, s.len ?? 420, s.w ?? 50, tele, slamD, e); fire(1); }
+      return rt.stepT >= tele + 0.25 && rt.step === 1;
+    }
+    case 'array': {
+      const sets = s.zig ? 2 : 1, g = s.gap ?? 90, len = s.len ?? 800;
+      if (enter < sets && (enter === 0 || rt.stepT >= tele * 0.75)) {
+        const a = ang + (enter ? Math.PI / 2 : 0), c = Math.cos(a), sn = Math.sin(a);
+        for (let i = 0; i < n; i++) { const o = (i - (n - 1) / 2) * g; spawnTelegraph(w, 'line', p.x - c * len / 2 - sn * o, p.y - sn * len / 2 + c * o, a, len, s.w ?? 36, tele, slamD, e); }
+        fire(enter + 1);
+      }
+      return rt.step >= sets && rt.stepT >= tele + 0.2;
+    }
+    case 'snipe': {
+      const g = s.gap ?? 0.4;
+      while (rt.step < n && rt.skillT >= rt.step * g) { rt.step++; spawnTelegraph(w, 'line', e.x, e.y, Math.atan2(p.y - e.y, p.x - e.x), s.len ?? 900, s.w ?? 26, tele, slamD * 1.1, e); }
+      e.face = ang;
+      return rt.skillT >= n * g + tele;
+    }
+    case 'sweep': {
+      const g = s.gap ?? 0.7;
+      while (rt.step < n && rt.skillT >= rt.step * g) { const i = rt.step++; spawnTelegraph(w, 'sector', e.x, e.y, ang + (i % 2 ? Math.PI * 0.75 : 0), s.r ?? 200, s.arc ?? 2.4, tele, slamD, e); }
+      return rt.skillT >= n * g + tele;
+    }
+    case 'quake': {
+      const g = 0.42, W = s.w ?? 80;
+      while (rt.step < n + 1 && rt.skillT >= rt.step * g) {
+        const i = rt.step++;
+        if (i === 0) spawnTelegraph(w, 'circle', e.x, e.y, 0, W + e.r * 0.5, 0, tele, slamD, e);
+        else spawnTelegraph(w, 'donut', e.x, e.y, 0, W * (i + 1) + e.r * 0.5, W * i + e.r * 0.5, tele, slamD, e);
+      }
+      return rt.skillT >= (n + 1) * g + tele * 0.6;
+    }
+    case 'push': case 'pull': {
+      const g = s.gap ?? 0.5;
+      while (rt.step < n && rt.skillT >= rt.step * g) {
+        rt.step++;
+        const t = s.type === 'push' ? spawnTelegraph(w, 'circle', e.x, e.y, 0, s.r ?? 220, 0, tele, slamD * 0.7, e) : spawnTelegraph(w, 'line', e.x, e.y, ang, s.len ?? 560, s.w ?? 40, tele, slamD * 0.8, e);
+        if (t) { t.pull = s.type === 'push' ? -900 : 1500; t.arrow = s.type === 'pull'; }
+      }
+      return rt.skillT >= n * g + tele;
+    }
+    case 'fan': case 'ring': {
+      const waves = s.waves ?? 1, g = s.type === 'fan' ? 0.3 : 0.5, arc = s.arc ?? 1;
+      if (enter === 0) {
+        if (s.type === 'fan') spawnTelegraph(w, 'sector', e.x, e.y, ang, 190, arc + 0.25, tele, 0, e); else spawnTelegraph(w, 'circle', e.x, e.y, 0, e.r + 46, 0, tele, 0, e);
+        rt.ang = ang; fire(1);
+      } else if (rt.stepT >= (enter === 1 ? tele : g) && enter <= waves) {
+        const vis = s.vis ?? 'orb', sp = s.speed ?? 200, cnt = scaleN(rt, n);
+        if (s.type === 'fan') {
+          const a0 = enter === 1 ? rt.ang : ang;
+          for (let i = 0; i < cnt; i++) { const b = spawnShot(w, vis, e.x, e.y, a0 + (cnt > 1 ? (i / (cnt - 1) - 0.5) * arc : 0), sp, shotD, e, vis === 'stone' ? 11 : 7); if (b) b.homing = s.homing ?? 0; }
+        } else {
+          const a0 = rt.ang + (s.spin ?? Math.PI / cnt) * enter;
+          if (s.homing) for (let i = 0; i < cnt; i++) { const b = spawnShot(w, vis, e.x, e.y, a0 + (i / cnt) * TAU, sp, shotD, e, 9); if (b) b.homing = s.homing; }
+          else shotRing(w, vis, e.x, e.y, cnt, sp, shotD, e, a0);
+        }
+        emit(w, 'shot', e.x, e.y, 1, 0, 0, 0, vis);
+        fire(enter + 1);
+      }
+      return rt.step > waves && rt.stepT >= 0.3;
+    }
+    case 'spiral': {
+      if (enter === 0) { spawnTelegraph(w, 'circle', e.x, e.y, 0, e.r + 46, 0, tele, 0, e); rt.ang = ang; fire(1); return false; }
+      if (enter === 1) { if (rt.stepT >= tele) fire(2); return false; }
+      const every = 0.12;
+      while (rt.stepT >= (rt.step - 2) * every && rt.stepT < (s.dur ?? 2.5)) {
+        const a = rt.ang + (rt.step - 2) * every * (s.spin ?? 2);
+        shotRing(w, s.vis ?? 'orb', e.x, e.y, n, s.speed ?? 180, shotD, e, a);
+        if ((rt.step & 3) === 0) emit(w, 'shot', e.x, e.y, 1, 0, 0, 0, 'orb');
+        rt.step++;
+      }
+      return rt.stepT >= (s.dur ?? 2.5) + 0.3;
+    }
+    case 'gapwall': {
+      const waves = s.waves ?? 1, gap = s.gap ?? 3;
+      if (enter === 0) { spawnTelegraph(w, 'sector', e.x, e.y, ang, 230, 1.9, tele, 0, e); fire(1); }
+      else if (enter <= waves && rt.stepT >= (enter === 1 ? tele : 0.9)) {
+        const c = Math.cos(ang), sn = Math.sin(ang), hole = 2 + w.rng.int(Math.max(1, n - gap - 4));
+        for (let i = 0; i < n; i++) if (i < hole || i >= hole + gap) { const o = (i - (n - 1) / 2) * 28; spawnShot(w, s.vis ?? 'orb', e.x - sn * o, e.y + c * o, ang, s.speed ?? 190, shotD, e, 9); }
+        emit(w, 'shot', e.x, e.y, 1, 0, 0, 0, 'orb');
+        fire(enter + 1);
+      }
+      return rt.step > waves && rt.stepT >= 0.3;
+    }
+    case 'blades': {
+      if (enter === 0) { spawnTelegraph(w, 'donut', e.x, e.y, 0, (s.r ?? 130) + 14, (s.r ?? 130) - 14, tele, 0, e); fire(1); }
+      else if (enter === 1 && rt.stepT >= tele) {
+        const c = scaleN(rt, n);
+        for (let i = 0; i < c; i++) { const b = spawnShot(w, s.vis ?? 'orb', e.x, e.y, 0, 0, shotD, e, 8, s.dur ?? 4); if (b) { b.orbitR = s.r ?? 130; b.orbitA = (i / c) * TAU; b.turn = s.spin ?? 1.6; } }
+        fire(2);
+      }
+      return rt.step === 2 && rt.stepT > 0.3;
+    }
+    case 'beam': {
+      const len = s.len ?? 450;
+      if (enter === 0) { rt.ang = ang + Math.PI / n; for (let i = 0; i < n; i++) spawnTelegraph(w, 'line', e.x, e.y, rt.ang + (i / n) * TAU, len, (s.w ?? 30) * 1.2, tele, 0, e); fire(1); }
+      else if (enter === 1 && rt.stepT >= tele) {
+        for (let i = 0; i < n; i++) { const h = spawnHazard(w, 'beam', e.x, e.y, (s.w ?? 30) / 2, s.dur ?? 3, slamD * 0.8, e); if (h) { h.len = len; h.ang = rt.ang + (i / n) * TAU; h.spin = s.spin ?? 0.5; } }
+        fire(2);
+      }
+      return rt.step === 2 && rt.stepT >= (s.dur ?? 3);
+    }
+    case 'guard': {
+      if (enter === 0) { rt.guardT = s.dur ?? 3; fire(1); }
+      else if (rt.stepT >= 0.75) { spawnTelegraph(w, 'circle', e.x, e.y, 0, e.r + 30, 0, 0.4, 0, e); shotRing(w, 'orb', e.x, e.y, scaleN(rt, n), s.speed ?? 190, shotD, e, rt.step * 0.4); fire(rt.step + 1); }
+      want.x = nx * e.speed * 0.5; want.y = ny * e.speed * 0.5;
+      return rt.skillT >= (s.dur ?? 3);
+    }
+    case 'orbit': {
+      const R = s.r ?? 0, sp = s.speed ?? 200, dur = s.dur ?? 3;
+      if (enter === 0) { spawnTelegraph(w, 'circle', e.x, e.y, 0, R > 0 ? R : e.r + 40, 0, tele, 0, e); fire(1); return false; }
+      if (enter === 1) {
+        if (rt.stepT < tele) return false;
+        if (R > 0) { const h = spawnHazard(w, 'pool', e.x, e.y, R, dur, slamD * 0.7, e); if (h) h.spin = 1; }
+        fire(2);
+      }
+      e.face += dt * (R > 0 ? 14 : 0);
+      if (R > 0) { want.x = nx * sp; want.y = ny * sp; }
+      else { const k = d > 260 ? 0.6 : d < 200 ? -0.6 : 0; want.x = (-ny + nx * k) * sp; want.y = (nx + ny * k) * sp; e.face = ang; }
+      if (rt.stepT >= (rt.step - 1) * 0.5) {
+        if (R > 0) shotRing(w, 'stone', e.x, e.y, n, 200, shotD, e, rt.step * 0.5);
+        else for (let i = -1; i <= 1; i++) spawnShot(w, 'bolt', e.x, e.y, ang + i * 0.22, 250, shotD, e);
+        rt.step++;
+      }
+      return rt.stepT >= dur;
+    }
+    case 'summon': {
+      if (enter === 0) { spawnTelegraph(w, 'circle', e.x, e.y, 0, e.r + 60, 0, tele, 0, e); fire(1); }
+      else if (enter === 1 && rt.stepT >= tele) {
+        const pool = w.wave.defeated;
+        for (let i = 0; i < n && w.enemies.count < CAPS.maxActiveEnemies + CAPS.eventSlack; i++) {
+          const a = ang + Math.PI / 2 + (i / n) * TAU, x = e.x + Math.cos(a) * 90, y = e.y + Math.sin(a) * 90;
+          if (s.who === 'exBoss') spawnEnemy(w, 'heavy', x, y, 'exElite', 0, (pool.length ? pool[w.rng.int(pool.length)] : w.rng.int(Math.max(1, rt.order))) % BOSSES.length);
+          else spawnEnemy(w, s.who ?? 'shield', x, y, 'normal', 0);
+        }
+        fire(2);
+      }
+      return rt.step === 2 && rt.stepT > 0.2;
+    }
+  }
+}
