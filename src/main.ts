@@ -7,6 +7,7 @@ import { Renderer } from './render/renderer';
 import { Bot } from './sim/bot';
 import { createWorld, Engine } from './sim/engine';
 import { seedFromString } from './sim/rng';
+import { InputDiag } from './ui/inputDiag';
 import { ConfirmModal } from './ui/confirmModal';
 import { DebugHud } from './ui/debugHud';
 import { GameOverModal, TitleModal } from './ui/gameOverModal';
@@ -23,13 +24,14 @@ const settings: Settings = { mode: 'auto', aim: 'auto', muted: false, shake: tru
 let engine: Engine | null = null, paused = false, starter: WeaponId = 'knight_sword', last = performance.now(), overT = 0, resizeQueued = true;
 
 const confirm = new ConfirmModal(ui);
+const diag = new InputDiag(ui, input, () => engine, () => paused);
 const hud = new Hud(ui, () => pause());
 const levelUp = new LevelUpModal(ui, resumeFromModal, () => audio.click());
 const roulette = new RouletteModal(ui, resumeFromModal, audio);
 const over = new GameOverModal(ui, (seed) => confirm.ask(seed === undefined ? '再戰一場？' : '以同種子重玩？', '將離開這份戰報並開始新的一局。', '開始', () => begin(starter, seed)), () => confirm.ask('回到標題？', '將離開這份戰報。成績已經保存。', '回到標題', toTitle));
-const title = new TitleModal(ui, store, (w, s, d) => { starter = w; store.diff = d; begin(w, s ? seedFromString(s) : undefined); });
+const title = new TitleModal(ui, store, () => diag.toggle(), (w, s, d) => { starter = w; store.diff = d; begin(w, s ? seedFromString(s) : undefined); });
 const debug = new DebugHud(ui, () => engine, renderer);
-const pauseUi = new PauseModal(ui, { resume, restart: () => confirm.ask('重新開始？', '本局進度不會保存，也不會列入紀錄。', '重新開始', () => begin(starter)), quit: () => confirm.ask('回到標題？', '本局進度不會保存，也不會列入紀錄。', '回到標題', toTitle), endRun: () => confirm.ask('提早結算？', '立即結束本局，以目前的存活時間與擊殺計算成績並列入紀錄。', '結算', endRun), settings, apply, debug: () => debug.toggle() });
+const pauseUi = new PauseModal(ui, { resume, restart: () => confirm.ask('重新開始？', '本局進度不會保存，也不會列入紀錄。', '重新開始', () => begin(starter)), quit: () => confirm.ask('回到標題？', '本局進度不會保存，也不會列入紀錄。', '回到標題', toTitle), endRun: () => confirm.ask('提早結算？', '立即結束本局，以目前的存活時間與擊殺計算成績並列入紀錄。', '結算', endRun), settings, apply, debug: () => debug.toggle(), diag: () => diag.toggle() });
 
 function apply(): void { input.mode = settings.mode; input.aimMode = settings.aim; audio.setMuted(settings.muted); renderer.cam.shakeScale = settings.shake ? 1 : 0; renderer.fxMode = settings.fx; renderer.fx.textMode = settings.dmgText; store.setSettings(settings); layout(); }
 function layout(): void { document.body.dataset.layout = input.layout; }
@@ -58,7 +60,7 @@ function frame(now: number): void {
   requestAnimationFrame(frame);
   const raw = Math.max(0, (now - last) / 1000), dt = Math.min(MAX_FRAME_DT, raw); last = now;
   if (resizeQueued) doResize();
-  if (!engine) return;
+  if (!engine) { diag.update(raw); return; }
   const w = engine.world;
   if (!paused) {
     if (raw < 0.25 && w.phase === 'playing') renderer.lod.push(raw * 1000);
@@ -73,7 +75,7 @@ function frame(now: number): void {
     }
     hud.update(w, dt);
   }
-  renderer.draw(w, engine.alpha, paused ? 0 : dt); debug.update(raw);
+  renderer.draw(w, engine.alpha, paused ? 0 : dt); debug.update(raw); diag.update(raw);
 }
 function doResize(): void { resizeQueued = false; renderer.resize(innerWidth, innerHeight, devicePixelRatio || 1); if (engine) { engine.world.view.hw = renderer.cam.hw; engine.world.view.hh = renderer.cam.hh; } layout(); }
 addEventListener('resize', () => (resizeQueued = true)); addEventListener('orientationchange', () => (resizeQueued = true));

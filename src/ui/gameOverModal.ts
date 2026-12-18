@@ -25,7 +25,7 @@ export class GameOverModal extends Modal {
 }
 export class TitleModal extends Modal {
   private pick: WeaponId = STARTERS[0];
-  constructor(host: HTMLElement, private store: Store, private start: (w: WeaponId, seed: string, d: DifficultyId) => void) { super(host, 'title'); }
+  constructor(host: HTMLElement, private store: Store, private diag: () => void, private start: (w: WeaponId, seed: string, d: DifficultyId) => void) { super(host, 'title'); }
   present(keepSeed = ''): void {
     const diff = this.store.diff, p = el('div', 'titlebox'), h = el('h1'); h.append(el('span', '', '右鋭'), el('span', '', '特攻'));
     const cards = el('div', 'starters'); for (const id of STARTERS) { const c = btn('', 'starter' + (id === this.pick ? ' on' : ''), () => { this.pick = id; this.present(seed.value); }); c.append(iconEl(id), el('b', '', WEAPON_MAP[id].name)); cards.append(c); }
@@ -33,6 +33,7 @@ export class TitleModal extends Modal {
     const dr = el('div', 'diffs'); for (const x of DIFFICULTIES) { const q = btn(x.name, 'dbtn' + (x.id === diff ? ' on' : ''), () => { const keep = seed.value; this.store.diff = x.id; this.present(keep); }); q.style.setProperty('--dc', x.color); dr.append(q); }
     const b = this.store.best(diff), best = el('p', 'best', b ? `${DIFFICULTY_MAP[diff].name}最佳 ${clock(b.time)}　Lv.${b.level}　擊殺 ${b.kills.toLocaleString()}` : '擊敗曾逼你逃命的王，再看著他們淪為雜兵。');
     p.append(h, el('p', 'desc', WEAPON_MAP[this.pick].desc), cards, dr, el('p', 'desc dd', DIFFICULTY_MAP[diff].desc), go, best, seed);
+    const ver = el('div', 'ver'); ver.append(el('span', '', `版本 ${__BUILD__}`), btn('觸控診斷', 'linkbtn', () => this.diag())); p.append(ver);
     const hs = this.store.history; if (hs.length > 1) { const d = el('details', 'hist'); d.append(el('summary', '', '歷史紀錄')); for (const r of hs) d.append(el('div', '', `${DIFFICULTY_MAP[r.diff ?? 'ultra'].name}　${clock(r.time)}　Lv.${r.level}　擊殺 ${r.kills.toLocaleString()}　首領 ${r.bosses}`)); p.append(d); }
     this.root.replaceChildren(p); this.show();
   }

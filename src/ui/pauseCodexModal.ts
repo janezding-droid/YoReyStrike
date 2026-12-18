@@ -7,7 +7,7 @@ import type { AimMode, ControlMode } from '../input/inputManager';
 import { btn, clock, el, iconEl, Modal } from './dom';
 
 export interface Settings { mode: ControlMode; aim: AimMode; muted: boolean; shake: boolean; fx: 'full' | 'clear'; dmgText: 'all' | 'crit' | 'off' }
-export interface PauseHooks { resume(): void; restart(): void; quit(): void; endRun(): void; settings: Settings; apply(): void; debug(): void }
+export interface PauseHooks { resume(): void; restart(): void; quit(): void; endRun(): void; settings: Settings; apply(): void; debug(): void; diag(): void }
 type Tab = 'state' | 'codex' | 'set';
 export class PauseModal extends Modal {
   private tab: Tab = 'state'; private w: World | null = null;
@@ -51,7 +51,7 @@ export class PauseModal extends Modal {
     grp('我方特效', S.fx, [['clear', '清晰（淡化）'], ['full', '標準']], (v) => (S.fx = v));
     grp('傷害數字', S.dmgText, [['all', '全部'], ['crit', '只看暴擊'], ['off', '關閉']], (v) => (S.dmgText = v));
     grp('畫面震動', S.shake ? 'on' : 'off', [['on', '開啟'], ['off', '關閉']], (v) => (S.shake = v === 'on'));
-    const r = el('div', 'set'); r.append(el('b', '', '測試工具'), btn('開關除錯面板（F3）', 'btn', () => this.h.debug())); d.append(r);
+    const r = el('div', 'set'); r.append(el('b', '', '測試工具'), btn('開關除錯面板（F3）', 'btn', () => this.h.debug()), btn('觸控診斷', 'btn', () => this.h.diag())); d.append(r);
     d.append(el('p', 'hint', 'WASD／方向鍵移動。Esc 或 P 暫停。升級時按 1、2、3 選牌，R 重抽、X 排除、C 跳過。空白鍵或 Enter 跳過轉盤。'));
     return d;
   }

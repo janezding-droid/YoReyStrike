@@ -141,6 +141,8 @@ h1{font:900 clamp(58px,13vmin,112px)/1 var(--serif);display:flex;gap:.12em;color
 .hist{color:var(--ash);font-size:13px;pointer-events:auto}.hist summary{cursor:pointer}
 @media (max-height:440px){.titlebox{gap:7px}h1{font-size:46px}.starter{padding:5px 8px;gap:2px}.starter .ico{width:44px;height:44px}.dbtn{min-height:40px}.btn.big{min-height:46px}.titlebox .dd{margin-top:-2px}}
 .confirm{z-index:4}.panel.narrow{width:min(420px,100%);text-align:center}.panel.narrow .msg{color:#cfc5b4}
+.ver{display:flex;gap:12px;align-items:center;color:#8a8178;font-size:12.5px}.linkbtn{color:#b8afa2;text-decoration:underline;min-height:36px;padding:0 6px}
+.idiag{position:absolute;left:calc(var(--sl) + 8px);top:calc(var(--st) + 130px);z-index:6;pointer-events:none;margin:0;padding:8px 10px;background:rgba(6,6,10,.86);border:1px solid #4a6a8a;color:#cfe8ff;font:13px/1.5 ui-monospace,Menlo,Consolas,monospace;white-space:pre}
 /* ── 除錯 ── */
 .debug{position:absolute;left:calc(var(--sl) + 8px);bottom:calc(var(--sb) + 8px);pointer-events:auto;background:rgba(8,8,12,.88);border:1px solid #333a4a;padding:8px;font:12px/1.45 ui-monospace,Consolas,monospace;display:grid;gap:5px;max-width:min(390px,94vw);z-index:1}
 .debug pre{white-space:pre-wrap;font:inherit;color:#b8e0c0}.drw{display:flex;gap:4px;flex-wrap:wrap;align-items:center}.debug button,.debug input,.debug select{background:#1c2230;border:1px solid #39445c;color:#dfe6f4;padding:3px 8px;font:inherit}.debug button.on{background:#7a2430}.debug input{width:56px}
