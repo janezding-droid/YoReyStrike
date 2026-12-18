@@ -30,6 +30,8 @@ export class FxRenderer {
     for (let i = 0; i < 160; i++) this.shapes.push({ kind: 'arc', x: 0, y: 0, a: 0, b: 0, c: 0, d: 0, t: 1, dur: 0, col: '#fff', seed: 0 });
     for (let i = 0; i < POOL.texts; i++) this.texts.push({ x: 0, y: 0, vx: 0, vy: 0, t: 1, dur: 0, v: 0, tier: 0, uid: 0, pop: 1 });
   }
+  /** 丟棄字型圖集，下次使用時重建 */
+  purge(): void { this.atlas = null; }
   reset(): void { for (const p of this.ps) p.t = p.dur; for (const s of this.shapes) s.t = s.dur; for (const t of this.texts) t.t = t.dur; this.bombFlash = 0; }
   get liveParticles(): number { let n = 0; for (const p of this.ps) if (p.t < p.dur) n++; return n; }
 

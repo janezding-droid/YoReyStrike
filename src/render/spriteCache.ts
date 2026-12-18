@@ -21,6 +21,8 @@ export class SpriteCache {
   private map = new Map<string, Sprite>();
   constructor(private provider: SpriteProvider | null = null, private res = 2) {}
   setProvider(p: SpriteProvider | null): void { this.provider = p; this.map.clear(); }
+  /** 清空快取：顯示卡重置後暫存畫布可能被清成透明，需重新繪製 */
+  clear(): void { this.map.clear(); }
   get size(): number { return this.map.size; }
 
   get(key: string, w: number, h: number, ax: number, ay: number, draw: (c: Ctx) => void, res = this.res): Sprite {

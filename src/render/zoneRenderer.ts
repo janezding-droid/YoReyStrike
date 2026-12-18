@@ -14,6 +14,7 @@ export class ZoneRenderer {
   private layer = makeCanvas(2, 2);
   private c: Ctx; private w = 2; private h = 2;
   constructor(ctx: Ctx, private sprites: SpriteCache) { this.c = ctx; }
+  purge(): void { this.layer = makeCanvas(2, 2); this.w = this.h = 2; }
   draw(w: World, cam: Camera, time: number, motes: (x: number, y: number, col: string) => void, rate: number, capMul = 1): void {
     const c = this.c, L = this.layer, W = Math.ceil((cam.hw * 2) / LOW), H = Math.ceil((cam.hh * 2) / LOW);
     if (W !== this.w || H !== this.h) { L.cv.width = W; L.cv.height = H; this.w = W; this.h = H; }

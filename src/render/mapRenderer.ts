@@ -20,6 +20,8 @@ export class MapRenderer {
   private clock = 0; private obs = new Map<string, HTMLCanvasElement>();
   built = 0;
   reset(): void { this.tiles.clear(); }
+  /** 連同障礙物精靈一起丟棄（顯示卡重置後使用） */
+  purge(): void { this.tiles.clear(); this.obs.clear(); }
   draw(c: Ctx, w: World, cam: Camera): void {
     const C = MAP.chunk; this.clock++;
     const x0 = Math.floor((cam.x - cam.hw - 12) / C), x1 = Math.floor((cam.x + cam.hw + 12) / C), y0 = Math.floor((cam.y - cam.hh - 12) / C), y1 = Math.floor((cam.y + cam.hh + 12) / C);

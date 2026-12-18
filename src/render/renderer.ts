@@ -17,14 +17,39 @@ export class Renderer {
   private c: Ctx; private map = new MapRenderer(); private ent: EntityRenderer; private tele = new TelegraphRenderer(); private zones: ZoneRenderer;
   private vig = makeCanvas(2, 2).cv; private red = makeCanvas(2, 2).cv; private time = 0;
   renderMs = 0;
+  /** 顯示卡重置次數、繪製錯誤次數（顯示於 F3 面板） */
+  restores = 0; drawErrors = 0;
+  private probe = newProbe(); private probeT = 0; private lost = false; private sizeArgs: [number, number, number] = [1, 1, 1];
   /** clear：我方特效整體淡化，戰況優先 */
   fxMode: 'full' | 'clear' = 'clear';
   constructor(private canvas: HTMLCanvasElement, provider: SpriteProvider | null = null) {
     this.c = canvas.getContext('2d', { alpha: false }) as Ctx;
     this.sprites = new SpriteCache(provider); this.fx = new FxRenderer(this.lod);
     this.ent = new EntityRenderer(this.sprites, this.map); this.zones = new ZoneRenderer(this.c, this.sprites);
+    // 顯示卡重置（筆電切換顯示卡、驅動更新、記憶體不足）會清空所有離屏畫布；恢復後必須全部重建
+    for (const cv of [canvas, this.probe.canvas]) { cv.addEventListener('contextlost', () => (this.lost = true)); cv.addEventListener('contextrestored', () => this.rebuild()); }
+  }
+  /** 丟棄並重建所有快取畫布 */
+  rebuild(): void {
+    this.lost = false; this.restores++;
+    this.sprites.clear(); this.map.purge(); this.fx.purge(); this.zones.purge();
+    this.probe = newProbe(); this.probe.canvas.addEventListener('contextlost', () => (this.lost = true)); this.probe.canvas.addEventListener('contextrestored', () => this.rebuild());
+    this.resize(...this.sizeArgs);
+  }
+  private checkLost(): boolean {
+    const isLost = (x: Ctx): boolean => (x as Ctx & { isContextLost?: () => boolean }).isContextLost?.() ?? false;
+    if (isLost(this.c) || isLost(this.probe)) { this.lost = true; return true; }
+    if (this.lost) { this.rebuild(); return false; } // 事件沒送到也能自行恢復
+    // 每約 2 秒讀一次探針像素：顯示卡重置會把它清成透明，即使瀏覽器沒發通知也能發現
+    if (++this.probeT >= 120) {
+      this.probeT = 0;
+      let ok = true; try { ok = this.probe.getImageData(0, 0, 1, 1).data[3] === 255; } catch { ok = true; }
+      if (!ok) this.rebuild();
+    }
+    return false;
   }
   resize(w: number, h: number, dpr: number): void {
+    this.sizeArgs = [w, h, dpr];
     this.cam.resize(w, h, dpr);
     this.canvas.width = Math.round(w * this.cam.dpr); this.canvas.height = Math.round(h * this.cam.dpr);
     this.vig = radial(w, h, 'rgba(6,4,8,0)', 'rgba(6,4,8,0.72)', 0.42); this.red = radial(w, h, 'rgba(150,10,20,0)', 'rgba(190,16,28,0.6)', 0.5);
@@ -35,7 +60,21 @@ export class Renderer {
     const t0 = performance.now(), c = this.c, cam = this.cam, p = w.player;
     this.time += dt; this.fx.update(dt);
     cam.follow(p.px + (p.x - p.px) * alpha, p.py + (p.y - p.py) * alpha, dt);
+    if (this.checkLost()) { this.renderMs = 0; return; }
+    c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; c.setLineDash([]);
     cam.apply(c);
+    // 先鋪一層地面色：即使地圖暫存失效也只會看到素色地面，不會留下前幾幀的殘影
+    c.fillStyle = '#1f1d22'; c.fillRect(cam.x - cam.hw - 20, cam.y - cam.hh - 20, cam.hw * 2 + 40, cam.hh * 2 + 40);
+    try { this.layers(w, alpha); } catch (err) {
+      // 單幀繪製失敗不影響下一幀；連續失敗則視為快取損毀並重建
+      this.drawErrors++; if (this.drawErrors % 30 === 1) console.error('[render]', err);
+      if (this.drawErrors % 30 === 0) this.rebuild();
+      c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
+    }
+    this.renderMs = performance.now() - t0;
+  }
+  private layers(w: World, alpha: number): void {
+    const c = this.c, cam = this.cam, p = w.player;
     const t = this.time, load = Math.min(1, (w.projectiles.count + w.zones.count * 1.5) / 260), dense = Math.max(0.38, 1 - load * 0.6) * (this.fxMode === 'clear' ? 0.62 : 1);
     this.map.draw(c, w, cam);
     if (this.lod.glow) { c.globalCompositeOperation = 'lighter'; blit(c, this.sprites.disc('torch', '#6a5236', 0.34, 0), cam.x, cam.y, 4.6); c.globalCompositeOperation = 'source-over'; }
@@ -57,10 +96,11 @@ export class Renderer {
     const low = p.hp / p.stats.maxHp < 0.3 ? 0.25 + 0.12 * Math.sin(t * 5) : 0, hurt = Math.max(low, p.hurtFlash * 2.4);
     if (hurt > 0.01) { c.globalAlpha = Math.min(0.8, hurt); c.drawImage(this.red, 0, 0, W, H); c.globalAlpha = 1; }
     if (this.fx.bombFlash > 0) { c.fillStyle = rgba(PAL.holy, this.fx.bombFlash * 1.6); c.fillRect(0, 0, W, H); }
-    this.renderMs = performance.now() - t0;
   }
   get drawn(): number { return this.ent.drawn; }
 }
+/** 1×1 不透明探針畫布 */
+function newProbe(): Ctx { const c = makeCanvas(1, 1).c; c.fillStyle = '#fff'; c.fillRect(0, 0, 1, 1); return c; }
 function radial(w: number, h: number, a: string, b: string, inner: number): HTMLCanvasElement {
   const k = 256 / Math.max(w, h), { cv, c } = makeCanvas(w * k, h * k), R = Math.hypot(cv.width, cv.height) / 2;
   c.translate(cv.width / 2, cv.height / 2);
