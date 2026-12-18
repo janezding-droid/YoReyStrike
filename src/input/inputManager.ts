@@ -5,6 +5,9 @@ import type { Camera } from '../render/camera';
 export type ControlMode = 'auto' | 'landscape' | 'portrait';
 export type AimMode = 'auto' | 'mouse';
 const MAX_R = 56, DEAD = 0.14;
+/** 觸控手指的 id 加上此偏移，與 pointerId 分開 */
+const TOUCH = 1e6;
+const HAS_TOUCH = typeof window !== 'undefined' && 'ontouchstart' in window;
 const KEYS: Record<string, [number, number]> = { KeyW: [0, -1], ArrowUp: [0, -1], KeyS: [0, 1], ArrowDown: [0, 1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0] };
 
 export class InputManager {
@@ -18,26 +21,38 @@ export class InputManager {
     addEventListener('keydown', (e) => { if (KEYS[e.code] && !(e.target instanceof HTMLInputElement)) { this.down.add(e.code); if (this.enabled) e.preventDefault(); } });
     addEventListener('keyup', (e) => this.down.delete(e.code));
     addEventListener('blur', () => this.clear());
-    el.addEventListener('pointerdown', (e) => this.start(e));
-    addEventListener('pointermove', (e) => this.move(e));
-    addEventListener('pointerup', (e) => this.end(e)); addEventListener('pointercancel', (e) => this.end(e));
-    // 阻止瀏覽器捲動／下拉刷新／長按選單
-    el.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false }); el.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
+    // 觸控一律走 Touch Events（iPad／Android 平板最穩定）；滑鼠與觸控筆走 Pointer Events。兩條路共用同一組搖桿狀態。
+    el.addEventListener('pointerdown', (e) => { if (!(e.pointerType === 'touch' && HAS_TOUCH)) this.start(e.pointerId, e.clientX, e.clientY, e.pointerType === 'mouse'); });
+    addEventListener('pointermove', (e) => {
+      if (e.pointerType === 'mouse') { this.mouseX = e.clientX; this.mouseY = e.clientY; this.hasMouse = true; }
+      if (!(e.pointerType === 'touch' && HAS_TOUCH)) this.move(e.pointerId, e.clientX, e.clientY);
+    });
+    const pend = (e: PointerEvent): void => { if (!(e.pointerType === 'touch' && HAS_TOUCH)) this.end(e.pointerId); };
+    addEventListener('pointerup', pend); addEventListener('pointercancel', pend);
+    el.addEventListener('touchstart', (e) => {
+      e.preventDefault(); // 阻止捲動、縮放、長按選單
+      for (const t of Array.from(e.changedTouches)) this.start(TOUCH + t.identifier, t.clientX, t.clientY, false);
+    }, { passive: false });
+    addEventListener('touchmove', (e) => {
+      if (this.pid < TOUCH) return;
+      for (const t of Array.from(e.changedTouches)) if (TOUCH + t.identifier === this.pid) { e.preventDefault(); this.move(this.pid, t.clientX, t.clientY); }
+    }, { passive: false });
+    const tend = (e: TouchEvent): void => { for (const t of Array.from(e.changedTouches)) this.end(TOUCH + t.identifier); };
+    addEventListener('touchend', tend); addEventListener('touchcancel', tend);
     el.addEventListener('contextmenu', (e) => e.preventDefault());
   }
   get layout(): 'landscape' | 'portrait' { return this.mode === 'auto' ? (innerWidth >= innerHeight ? 'landscape' : 'portrait') : this.mode; }
-  private start(e: PointerEvent): void {
+  private start(id: number, cx: number, cy: number, mouse: boolean): void {
     if (!this.enabled || this.pid >= 0) return;
     const port = this.layout === 'portrait';
-    if (e.pointerType === 'mouse' && !port) return;
+    if (mouse && !port) return;
     // 橫屏：僅左半邊作為搖桿區；直屏：任意空白處
-    if (!port && e.clientX > innerWidth * 0.55) return;
-    this.pid = e.pointerId; this.ox = e.clientX; this.oy = e.clientY; this.sx = this.sy = 0; this.paint(true);
+    if (!port && cx > innerWidth * 0.55) return;
+    this.pid = id; this.ox = cx; this.oy = cy; this.sx = this.sy = 0; this.paint(true);
   }
-  private move(e: PointerEvent): void {
-    if (e.pointerType === 'mouse') { this.mouseX = e.clientX; this.mouseY = e.clientY; this.hasMouse = true; }
-    if (e.pointerId !== this.pid) return;
-    let dx = e.clientX - this.ox, dy = e.clientY - this.oy; const d = Math.hypot(dx, dy);
+  private move(id: number, cx: number, cy: number): void {
+    if (id !== this.pid) return;
+    let dx = cx - this.ox, dy = cy - this.oy; const d = Math.hypot(dx, dy);
     if (d > MAX_R) {
       // 直屏：圓心跟隨手指，反向時立即變向；橫屏：鉗制在最大半徑
       if (this.layout === 'portrait') { this.ox += dx - (dx / d) * MAX_R; this.oy += dy - (dy / d) * MAX_R; }
@@ -45,7 +60,7 @@ export class InputManager {
     }
     this.sx = dx / MAX_R; this.sy = dy / MAX_R; this.paint(true);
   }
-  private end(e: PointerEvent): void { if (e.pointerId === this.pid) { this.pid = -1; this.sx = this.sy = 0; this.paint(false); } }
+  private end(id: number): void { if (id === this.pid) { this.pid = -1; this.sx = this.sy = 0; this.paint(false); } }
   private paint(on: boolean): void { this.base.style.opacity = on ? '1' : '0'; if (on) { this.base.style.transform = `translate(${this.ox}px,${this.oy}px)`; this.knob.style.transform = `translate(${this.sx * MAX_R}px,${this.sy * MAX_R}px)`; } }
   clear(): void { this.down.clear(); this.pid = -1; this.sx = this.sy = 0; this.paint(false); }
   read(cam: Camera, px: number, py: number): SimInput {
