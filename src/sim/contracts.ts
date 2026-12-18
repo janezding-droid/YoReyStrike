@@ -227,6 +227,8 @@ export interface RunStats {
   bossKills: number; defeated: string[]; topEx: number; score: number;
   damageTaken: number; healed: number; gemMerges: number; xpGained: number; chests: number;
   bossTimes: number[]; exEliteSpawned: number; exGruntSpawned: number; evolutions: number;
+  /** 玩家主動提早結算 */
+  endedEarly: boolean;
 }
 /** 已退場武器（合體素材）的傷害帳本，避免結算遺失 */
 export interface DamageRow { id: WeaponId; name: string; evolved: boolean; level: number; dmg: number; dps: number; kills: number }

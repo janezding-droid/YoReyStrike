@@ -6,8 +6,8 @@ import type { World } from '../sim/world';
 import type { AimMode, ControlMode } from '../input/inputManager';
 import { btn, clock, el, iconEl, Modal } from './dom';
 
-export interface Settings { mode: ControlMode; aim: AimMode; muted: boolean; shake: boolean }
-export interface PauseHooks { resume(): void; restart(): void; quit(): void; settings: Settings; apply(): void; debug(): void }
+export interface Settings { mode: ControlMode; aim: AimMode; muted: boolean; shake: boolean; fx: 'full' | 'clear'; dmgText: 'all' | 'crit' | 'off' }
+export interface PauseHooks { resume(): void; restart(): void; quit(): void; endRun(): void; settings: Settings; apply(): void; debug(): void }
 type Tab = 'state' | 'codex' | 'set';
 export class PauseModal extends Modal {
   private tab: Tab = 'state'; private w: World | null = null;
@@ -16,7 +16,7 @@ export class PauseModal extends Modal {
   private render(): void {
     const tabs = el('nav', 'tabs'); for (const [t, n] of [['state', '戰況'], ['codex', '合成圖鑑'], ['set', '設定']] as const) tabs.append(btn(n, 'tab' + (this.tab === t ? ' on' : ''), () => { this.tab = t; this.render(); }));
     const body = el('div', 'body'); body.append(this.tab === 'state' ? this.state() : this.tab === 'codex' ? this.codex() : this.sets());
-    const bar = el('div', 'bar'); bar.append(btn('繼續戰鬥', 'btn primary', () => this.h.resume()), btn('重新開始', 'btn', () => this.h.restart()), btn('回到標題', 'btn', () => this.h.quit()));
+    const bar = el('div', 'bar'); bar.append(btn('繼續戰鬥', 'btn primary', () => this.h.resume()), btn('提早結算', 'btn', () => this.h.endRun()), btn('重新開始', 'btn', () => this.h.restart()), btn('回到標題', 'btn', () => this.h.quit()));
     const p = el('div', 'panel wide'); p.append(tabs, body, bar); this.root.replaceChildren(p);
   }
   private state(): HTMLElement {
@@ -48,6 +48,8 @@ export class PauseModal extends Modal {
     grp('操作模式', S.mode, [['auto', '自動'], ['landscape', '橫屏搖桿'], ['portrait', '直屏拖曳']], (v) => (S.mode = v));
     grp('攻擊朝向', S.aim, [['auto', '自動鎖敵'], ['mouse', '滑鼠導向']], (v) => (S.aim = v));
     grp('音效', S.muted ? 'off' : 'on', [['on', '開啟'], ['off', '靜音']], (v) => (S.muted = v === 'off'));
+    grp('我方特效', S.fx, [['clear', '清晰（淡化）'], ['full', '標準']], (v) => (S.fx = v));
+    grp('傷害數字', S.dmgText, [['all', '全部'], ['crit', '只看暴擊'], ['off', '關閉']], (v) => (S.dmgText = v));
     grp('畫面震動', S.shake ? 'on' : 'off', [['on', '開啟'], ['off', '關閉']], (v) => (S.shake = v === 'on'));
     const r = el('div', 'set'); r.append(el('b', '', '測試工具'), btn('開關除錯面板（F3）', 'btn', () => this.h.debug())); d.append(r);
     d.append(el('p', 'hint', 'WASD／方向鍵移動。Esc 或 P 暫停。升級時按 1、2、3 選牌，R 重抽、X 排除、C 跳過。空白鍵或 Enter 跳過轉盤。'));

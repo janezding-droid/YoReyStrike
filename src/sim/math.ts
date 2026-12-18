@@ -53,6 +53,8 @@ export const critTierOf = (raw: number): 1 | 2 | 3 => (raw >= CRIT.tier3 ? 3 : r
 export function calcCrit(raw: number, base = 1.6): { rate: number; mult: number; tier: number } {
   return { rate: critRateOf(raw), mult: critMultOf(raw, base), tier: critTierOf(fin(raw)) };
 }
+/** 漸近上限：raw 越大越接近 max，但永不超過 */
+export const softCap = (raw: number, max: number, tau: number): number => max * (1 - Math.exp(-pos(raw) / Math.max(1e-9, tau)));
 export const overlevelDmgMult = (over: number): number => cap(1 + OVERLEVEL.dmgPer * pos(over));
 export const moveSpeed = (base: number, bonus: number): number => pos(base) * (1 + MOVE.gain * (1 - Math.exp(-pos(bonus) / MOVE.tau)));
 /** 範圍漸近上限；溢出部分轉為傷害乘數 */

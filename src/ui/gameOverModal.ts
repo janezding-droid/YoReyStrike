@@ -12,7 +12,7 @@ export class GameOverModal extends Modal {
   constructor(host: HTMLElement, private again: (seed?: number) => void, private title: () => void) { super(host, 'over'); }
   present(w: World, rec: { best: RunRecord | null; isBest: boolean }): void {
     const s = w.stats, p = el('div', 'panel wide'), head = el('header');
-    head.append(el('h2', '', '戰死沙場'), el('p', '', rec.isBest ? `${w.diff.name}新紀錄！` : rec.best ? `${w.diff.name}最佳：${clock(rec.best.time)}，擊殺 ${rec.best.kills.toLocaleString()}` : ''));
+    head.append(el('h2', '', w.stats.endedEarly ? '提早結算' : '戰死沙場'), el('p', '', rec.isBest ? `${w.diff.name}新紀錄！` : rec.best ? `${w.diff.name}最佳：${clock(rec.best.time)}，擊殺 ${rec.best.kills.toLocaleString()}` : ''));
     const dl = el('dl', 'stats'), rows: [string, string][] = [['難度', w.diff.name], ['存活時間', clock(w.time)], ['等級', String(w.level)], ['擊殺總數', s.kills.toLocaleString()], ['最高連殺', String(s.bestStreak)], ['擊破首領', String(s.bossKills)], ['最高階舊王', s.topEx >= 0 ? BOSSES[s.topEx % BOSSES.length].name : '無'], ['開啟寶箱', String(s.chests)], ['分數', s.score.toLocaleString()]];
     for (const [a, b] of rows) { const r = el('div'); r.append(el('dt', '', a), el('dd', '', b)); dl.append(r); }
     const rowsD = damageRows(w), sum = rowsD.reduce((a, r) => a + r.dmg, 0) || 1, top = rowsD[0]?.dmg || 1, tb = el('div', 'dmg');

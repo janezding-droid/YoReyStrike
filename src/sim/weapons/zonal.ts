@@ -94,8 +94,23 @@ const acid_mortar: WeaponBehavior = {
     shot(w, i);
   },
 };
+/** 不屈王旗的成長倍率：超出 Lv.5 的每一級都擴大範圍與加成（漸近上限） */
+export function bannerGrowth(i: WeaponInst): { r: number; buff: number } {
+  const over = Math.max(0, i.level - 5);
+  return { r: 1 + Math.min(i.p.growRMax ?? 0, over * (i.p.growR ?? 0)), buff: 1 + Math.min(i.p.growBuffMax ?? 0, over * (i.p.growBuff ?? 0)) };
+}
 const cursed_banner: WeaponBehavior = {
+  update(w, i) {
+    if (!i.p.follow) return;
+    // 進化後：維持唯一一面跟隨玩家的常駐王旗
+    let z = null;
+    for (const q of w.zones.live) if (q.alive && q.src === i && q.kind === 'banner') { if (z || !q.b) q.alive = false; else z = q; }
+    z ??= spawnZone(w, 'banner', w.player.x, w.player.y, i.s.radius, 1e9, i.s.dmg, i);
+    if (!z) return;
+    z.b = 1; z.x = w.player.x; z.y = w.player.y; z.r = z.r0 = z.r1 = i.s.radius * bannerGrowth(i).r; z.dmg = i.s.dmg; z.life = 1e9;
+  },
   fire(w, i) {
+    if (i.p.follow) return;
     const p = w.player;
     for (let k = 0; k < i.s.count; k++) {
       const a = w.rng.angle(), r = k === 0 && !i.evolved ? 0 : 130;

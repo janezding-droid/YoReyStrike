@@ -7,6 +7,7 @@ import { Renderer } from './render/renderer';
 import { Bot } from './sim/bot';
 import { createWorld, Engine } from './sim/engine';
 import { seedFromString } from './sim/rng';
+import { ConfirmModal } from './ui/confirmModal';
 import { DebugHud } from './ui/debugHud';
 import { GameOverModal, TitleModal } from './ui/gameOverModal';
 import { Hud } from './ui/hud';
@@ -18,18 +19,19 @@ import './ui/style.css';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement, ui = document.getElementById('ui') as HTMLElement;
 const store = new Store(), audio = new AudioEngine(), renderer = new Renderer(canvas), input = new InputManager(canvas, ui), bot = new Bot();
-const settings: Settings = { mode: 'auto', aim: 'auto', muted: false, shake: true, ...store.settings };
+const settings: Settings = { mode: 'auto', aim: 'auto', muted: false, shake: true, fx: 'clear', dmgText: 'all', ...store.settings };
 let engine: Engine | null = null, paused = false, starter: WeaponId = 'knight_sword', last = performance.now(), overT = 0, resizeQueued = true;
 
+const confirm = new ConfirmModal(ui);
 const hud = new Hud(ui, () => pause());
 const levelUp = new LevelUpModal(ui, resumeFromModal, () => audio.click());
 const roulette = new RouletteModal(ui, resumeFromModal, audio);
-const over = new GameOverModal(ui, (seed) => begin(starter, seed), toTitle);
+const over = new GameOverModal(ui, (seed) => confirm.ask(seed === undefined ? '再戰一場？' : '以同種子重玩？', '將離開這份戰報並開始新的一局。', '開始', () => begin(starter, seed)), () => confirm.ask('回到標題？', '將離開這份戰報。成績已經保存。', '回到標題', toTitle));
 const title = new TitleModal(ui, store, (w, s, d) => { starter = w; store.diff = d; begin(w, s ? seedFromString(s) : undefined); });
 const debug = new DebugHud(ui, () => engine, renderer);
-const pauseUi = new PauseModal(ui, { resume, restart: () => begin(starter), quit: toTitle, settings, apply, debug: () => debug.toggle() });
+const pauseUi = new PauseModal(ui, { resume, restart: () => confirm.ask('重新開始？', '本局進度不會保存，也不會列入紀錄。', '重新開始', () => begin(starter)), quit: () => confirm.ask('回到標題？', '本局進度不會保存，也不會列入紀錄。', '回到標題', toTitle), endRun: () => confirm.ask('提早結算？', '立即結束本局，以目前的存活時間與擊殺計算成績並列入紀錄。', '結算', endRun), settings, apply, debug: () => debug.toggle() });
 
-function apply(): void { input.mode = settings.mode; input.aimMode = settings.aim; audio.setMuted(settings.muted); renderer.cam.shakeScale = settings.shake ? 1 : 0; store.setSettings(settings); layout(); }
+function apply(): void { input.mode = settings.mode; input.aimMode = settings.aim; audio.setMuted(settings.muted); renderer.cam.shakeScale = settings.shake ? 1 : 0; renderer.fxMode = settings.fx; renderer.fx.textMode = settings.dmgText; store.setSettings(settings); layout(); }
 function layout(): void { document.body.dataset.layout = input.layout; }
 function begin(w: WeaponId, seed = (Math.random() * 0xffffffff) >>> 0): void {
   audio.unlock(); over.hide(); title.hide(); pauseUi.hide(); levelUp.hide(); roulette.hide();
@@ -37,6 +39,12 @@ function begin(w: WeaponId, seed = (Math.random() * 0xffffffff) >>> 0): void {
   engine = new Engine(world); renderer.reset(); hud.reset(); hud.root.hidden = false; input.clear(); input.enabled = true; paused = false; overT = 0; last = performance.now();
 }
 function toTitle(): void { engine = null; paused = false; input.enabled = false; hud.root.hidden = true; over.hide(); pauseUi.hide(); title.present(); }
+/** 提早結算：直接進入戰報流程（照常寫入紀錄） */
+function endRun(): void {
+  if (!engine || engine.world.phase === 'gameover') return;
+  const w = engine.world; w.stats.endedEarly = true; w.phase = 'gameover';
+  levelUp.hide(); roulette.hide(); pauseUi.hide(); paused = false; audio.freeze(false); overT = 1.05; last = performance.now();
+}
 function pause(): void { if (!engine || paused || engine.world.phase === 'gameover') return; paused = true; input.clear(); audio.freeze(true); if (!levelUp.open && !roulette.open) pauseUi.present(engine.world); }
 function resume(): void { paused = false; pauseUi.hide(); audio.freeze(false); input.clear(); last = performance.now(); if (engine) engine.acc = 0; }
 function resumeFromModal(): void { input.clear(); last = performance.now(); openPhase(); }
@@ -73,6 +81,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) { pau
 addEventListener('pointerdown', () => { if (!paused) audio.unlock(); }, { capture: true });
 addEventListener('keydown', (e) => {
   if (e.target instanceof HTMLInputElement) return;
+  if (confirm.key(e.code)) { e.preventDefault(); return; }
   if (e.code === 'F3') { e.preventDefault(); debug.toggle(); return; }
   if (!paused) audio.unlock();
   if (title.key(e.code) || roulette.key(e.code) || levelUp.key(e.code)) { e.preventDefault(); return; }

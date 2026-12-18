@@ -1,10 +1,10 @@
 /** 傷害結算：命中、爆擊、盾弧、破甲、吸血、異常狀態、範圍打擊、玩家受傷。 */
-import { CAPS, ENEMY, HITSTOP, KNOCKBACK, MAP, PLAYER } from '../config/balance';
+import { CAPS, ENEMY, HITSTOP, KNOCKBACK, MAP, PLAYER, SUSTAIN } from '../config/balance';
 import { BOSS } from '../config/bosses';
 import type { Enemy, WeaponInst } from './contracts';
 import { EState } from './contracts';
 import { crateBroken, onEnemyKilled } from './loot';
-import { angDiff, critMultOf, critRateOf, critTierOf, knockbackImpulse, mitigate } from './math';
+import { angDiff, critMultOf, critRateOf, critTierOf, knockbackImpulse, mitigate, softCap } from './math';
 import { emit, popBuf, pushBuf, type World } from './world';
 
 export const F_PROJ = 1, F_PIERCE_SHIELD = 2, F_NOCRIT = 4, F_DOT = 8, F_PARTIAL_SHIELD = 16, F_WALLSTOP = 32, F_CLEARSHOT = 64, F_CRATE = 128, F_NOFLASH = 256;
@@ -69,7 +69,7 @@ function leech(w: World, amount: number): void {
   const p = w.player;
   if (amount <= 0 || p.leechCd > 0 || p.hp >= p.stats.maxHp) return;
   p.leechCd = CAPS.leechIcd;
-  heal(w, amount, true);
+  heal(w, softCap(amount, SUSTAIN.leechMax, SUSTAIN.leechTau) * w.diff.heal, true);
 }
 export function heal(w: World, v: number, quiet = false): void {
   const p = w.player, h = Math.min(v, p.stats.maxHp - p.hp);

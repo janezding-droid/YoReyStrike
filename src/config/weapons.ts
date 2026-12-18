@@ -130,7 +130,7 @@ export const WEAPONS: readonly WeaponDef[] = [
   { id: 'cursed_banner', name: '詛咒戰旗', color: '#a03a5a', evoColor: '#ffcf5a', desc: '插下戰旗：旗內攻速暴擊提升，敵人易傷。',
     base: B(8, 7.5, 1, 0, 0, 132, 0, 5, 0, 0.5), levels: [{ dmg: 1.3 }, { radius: 1.15 }, { dur: 1.25 }, { dmg: 1.3, cd: 0.85 }],
     p: { haste: 0.2, crit: 0.12, vuln: 0.12 }, maxCount: 3,
-    evo: { name: '不屈王旗', desc: '多旗連線成切割光幕，並減緩陣內敵彈。', passive: 'vital_chalice', mul: { dmg: 1.45, dur: 1.5, cd: 0.6 }, p: { link: 1, linkDmg: 2.2, vuln: 0.2, shotSlow: 0.55 } } },
+    evo: { name: '不屈王旗', desc: '王旗化為永久跟隨自身的領域。之後每次升級都擴大範圍，並提高攻速、暴擊與敵人易傷。', passive: 'vital_chalice', mul: { dmg: 1.45, radius: 1.2 }, p: { follow: 1, haste: 0.22, crit: 0.12, vuln: 0.16, growR: 0.035, growRMax: 1, growBuff: 0.05, growBuffMax: 1.5 } } },
   { id: 'resonance_bell', name: '回聲鐘槌', color: '#c99a4a', evoColor: '#8dffe0', desc: '多層同心聲波，強震退並抹除弱小投射物。',
     base: B(21, 2.8, 1, 0, 420, 168, 0, 0, 300), levels: [{ dmg: 1.25 }, { radius: 1.15 }, { dmg: 1.3 }, { cd: 0.85 }],
     p: { gap: 0.22 }, maxCount: 5,

@@ -7,13 +7,14 @@ import {
 import { TAU } from './math';
 import { spawnZone } from './spawn';
 import { emit, popBuf, pushBuf, type World } from './world';
+import { bannerGrowth } from './weapons/zonal';
 
 // 命中附帶效果（模組級函式，避免熱迴圈建立 closure）
 const hitFire = (w: World, e: Enemy, i: WeaponInst): void => { burn(w, e, i.s.dmg * i.p.burn, i.p.burnDur, i); if (i.p.vuln) vulnerable(e, i.p.vuln, 1); };
 const hitPoison = (w: World, e: Enemy, i: WeaponInst): void => poison(w, e, i.s.dmg * i.p.stack, i.p.stackMax, i.p.stackDur, i);
 const hitFrost = (w: World, e: Enemy, i: WeaponInst): void => { stun(e, i.s.dur, true); slow(e, i.p.slow, i.s.dur + 1.2); };
 const hitAcid = (w: World, e: Enemy, i: WeaponInst): void => { shred(w, e, i.p.shred * (i.evolved ? 0.4 : 1), i.p.shredMax, i.p.shredDur); slow(e, 0.85, 0.5); };
-const hitBanner = (w: World, e: Enemy, i: WeaponInst): void => vulnerable(e, i.p.vuln, 0.9);
+const hitBanner = (w: World, e: Enemy, i: WeaponInst): void => vulnerable(e, i.p.vuln * (i.p.follow ? bannerGrowth(i).buff : 1), 0.9);
 const hitShock = (w: World, e: Enemy, i: WeaponInst): void => vulnerable(e, i.p.shockVuln, 0.8);
 const hitBell = (w: World, e: Enemy, i: WeaponInst): void => { if (i.p.stun) stun(e, i.p.stun); if (i.p.vuln) vulnerable(e, i.p.vuln, 3); };
 const hitChrono = (w: World, e: Enemy, i: WeaponInst): void => slow(e, i.p.slow, 0.5);
@@ -32,8 +33,8 @@ export function updateZones(w: World, dt: number): void {
     if (z.age >= z.life) { z.alive = false; if (z.kind === 'chrono') chronoBurst(w, z); continue; }
     if (z.r1 !== z.r0) z.r = z.r0 + (z.r1 - z.r0) * Math.min(1, z.age / (z.life * 0.8));
     if (z.kind === 'banner') {
-      if ((pl.x - z.x) ** 2 + (pl.y - z.y) ** 2 < (z.r + PLAYER.radius) ** 2) { w.buffHaste = Math.max(w.buffHaste, i.p.haste); w.buffCrit = Math.max(w.buffCrit, i.p.crit); }
-      if (i.p.shotSlow) slowShots(w, z, i.p.shotSlow, dt);
+      const g = i.p.follow ? bannerGrowth(i).buff : 1;
+      if ((pl.x - z.x) ** 2 + (pl.y - z.y) ** 2 < (z.r + PLAYER.radius) ** 2) { w.buffHaste = Math.max(w.buffHaste, i.p.haste * g); w.buffCrit = Math.max(w.buffCrit, i.p.crit * g); }
     } else if (z.kind === 'chrono') slowShots(w, z, i.p.slow, dt);
     z.tickT -= dt;
     if (z.tickT <= 0) { z.tickT += z.tick; tick(w, z); }
@@ -47,7 +48,7 @@ function tick(w: World, z: Zone): void {
     case 'poison': strikeCircle(w, z.x, z.y, z.r, z.dmg, i, 0, F_NOCRIT | F_NOFLASH, hitPoison); break;
     case 'acid': strikeCircle(w, z.x, z.y, z.r, z.dmg, i, 0, F_NOFLASH, hitAcid); break;
     case 'shock': strikeCircle(w, z.x, z.y, z.r, z.dmg, i, 0, F_NOCRIT | F_NOFLASH, hitShock); break;
-    case 'banner': strikeCircle(w, z.x, z.y, z.r, z.dmg, i, 0, F_NOFLASH, hitBanner); if (i.p.link) linkBanners(w, z); break;
+    case 'banner': strikeCircle(w, z.x, z.y, z.r, z.dmg, i, 0, F_NOFLASH, hitBanner); break;
     case 'chrono': {
       // 泡內敵人於本 tick 期間承受的總傷害（含其他武器）以血量差記錄
       const buf = pushBuf(w), n = w.grid.query(z.x, z.y, z.r, buf);
@@ -145,16 +146,6 @@ function chronoBurst(w: World, z: Zone): void {
   if (rec > 1) strikeCircle(w, z.x, z.y, z.r, rec, i, 140, F_NOCRIT);
 }
 export function totalDamage(w: World): number { let s = 0; for (const i of w.weapons) s += i.dmgDone; return s; }
-/** 不屈王旗：與其他戰旗連成切割光幕 */
-function linkBanners(w: World, z: Zone): void {
-  for (const o of w.zones.live) {
-    if (!o.alive || o.kind !== 'banner' || o.idx <= z.idx) continue;
-    const dx = o.x - z.x, dy = o.y - z.y, d = Math.hypot(dx, dy);
-    if (d < 30 || d > 700) continue;
-    strikeLine(w, z.x, z.y, Math.atan2(dy, dx), d, 14, z.dmg * z.src.p.linkDmg, z.src, 0, undefined, F_NOCRIT);
-    emit(w, 'line', z.x, z.y, d, Math.atan2(dy, dx), 10, 0, 'banner');
-  }
-}
 /** 審判天鎖：節點網持續傷害並向中心微扯 */
 function net(w: World, z: Zone): void {
   const i = z.src;

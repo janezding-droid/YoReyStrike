@@ -14,7 +14,7 @@ export class ZoneRenderer {
   private layer = makeCanvas(2, 2);
   private c: Ctx; private w = 2; private h = 2;
   constructor(ctx: Ctx, private sprites: SpriteCache) { this.c = ctx; }
-  draw(w: World, cam: Camera, time: number, motes: (x: number, y: number, col: string) => void, rate: number): void {
+  draw(w: World, cam: Camera, time: number, motes: (x: number, y: number, col: string) => void, rate: number, capMul = 1): void {
     const c = this.c, L = this.layer, W = Math.ceil((cam.hw * 2) / LOW), H = Math.ceil((cam.hh * 2) / LOW);
     if (W !== this.w || H !== this.h) { L.cv.width = W; L.cv.height = H; this.w = W; this.h = H; }
     let any = false;
@@ -31,7 +31,7 @@ export class ZoneRenderer {
       for (let k = 0; k < 4; k++) { const t = time * (z.kind === 'poison' ? 0.6 : 1.7) + k * 1.57 + z.idx, q = r * 0.55; blit(g, this.sprites.disc(z.kind + 'b', col[1], 0.85, 0), x + (Math.cos(t) * q) / LOW, y + (Math.sin(t * 1.3 + k) * q) / LOW, (r * (0.5 + 0.12 * Math.sin(t * 3))) / 128 / LOW); }
       if (z.kind !== 'shock' && Math.random() < 0.09 * rate) { const b = Math.random() * TAU, q = Math.random() * r * 0.9; motes(z.x + Math.cos(b) * q, z.y + Math.sin(b) * q, col[1]); }
     }
-    if (any) { g.globalAlpha = 1; c.globalAlpha = CAP; c.drawImage(L.cv, ox, oy, cam.hw * 2, cam.hh * 2); c.globalAlpha = 1; }
+    if (any) { g.globalAlpha = 1; c.globalAlpha = CAP * capMul; c.drawImage(L.cv, ox, oy, cam.hw * 2, cam.hh * 2); c.globalAlpha = 1; }
     for (const z of w.zones.live) if (!SOFT[z.kind] && cam.visible(z.x, z.y, z.r + 60)) this.special(c, z, time);
   }
   private special(c: Ctx, z: Zone, time: number): void {
@@ -53,6 +53,13 @@ export class ZoneRenderer {
         break;
       }
       case 'banner': {
+        if (z.b) {
+          // 跟隨型王旗：只畫淡色邊界與背上小旗，不遮擋戰場
+          c.globalAlpha = 0.06; c.fillStyle = col; c.beginPath(); c.arc(z.x, z.y, z.r, 0, TAU); c.fill();
+          c.globalAlpha = 0.45; c.setLineDash([16, 12]); c.lineDashOffset = -time * 20; arcLine(c, z.x, z.y, z.r, 0, TAU, col, 2); c.setLineDash([]); c.globalAlpha = 1;
+          blitRot(c, S.glyph('cursed_banner', col), z.x - 15, z.y - 30, 0.55, Math.sin(time * 3) * 0.08);
+          break;
+        }
         c.globalAlpha = 0.13; c.fillStyle = col; c.beginPath(); c.arc(z.x, z.y, z.r, 0, TAU); c.fill();
         c.globalAlpha = 0.6; c.setLineDash([16, 10]); c.lineDashOffset = -time * 26; arcLine(c, z.x, z.y, z.r, 0, TAU, col, 2.5); c.setLineDash([]); c.globalAlpha = 1;
         c.fillStyle = 'rgba(0,0,0,0.4)'; c.beginPath(); c.ellipse(z.x - 14, z.y + 4, 11, 4, 0, 0, TAU); c.fill();

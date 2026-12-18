@@ -34,6 +34,8 @@ export class RouletteModal extends Modal {
     c.beginPath(); c.arc(0, 0, R - 7, 0, TAU); c.strokeStyle = PAL.goldDeep; c.lineWidth = 7; c.stroke(); c.beginPath(); c.arc(0, 0, 24, 0, TAU); c.fillStyle = '#15121a'; c.fill(); c.strokeStyle = PAL.gold; c.lineWidth = 4; c.stroke();
   }
   update(dt: number): void {
+    // 寶箱狀態已不存在（例如被重開或結算）時直接關閉，避免卡住
+    if (this.open && !this.w?.chest) { this.hide(); return; }
     if (!this.open) return; this.t += dt;
     if (this.stage === 'spin') {
       const u = Math.min(1, this.t / SPIN), a = this.end * (1 - Math.pow(1 - u, 3.2)); this.disk.style.transform = `rotate(${a}rad)`;

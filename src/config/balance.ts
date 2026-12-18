@@ -47,6 +47,19 @@ export const SCALING = {
 /** 前期緩和：開局乘上這些倍率，於 minutes 分鐘時線性回到 1（之後的曲線完全不變） */
 export const EARLY_EASE = { minutes: 7, hp: 0.85, dmg: 0.7, spawn: 0.85 };
 
+/**
+ * 續航漸近上限：吸血與回復可無限疊層，但實際效果趨近上限，避免站著不動也永遠滿血。
+ * 最終值再乘上難度的 heal 倍率。
+ */
+export const SUSTAIN = {
+  /** 每次吸血觸發（間隔 CAPS.leechIcd）回復量上限與成長常數 */
+  leechMax: 3, leechTau: 1.5,
+  regenFlatMax: 2, regenFlatTau: 2.5,
+  regenPctMax: 0.003, regenPctTau: 0.004,
+  /** 護甲同樣趨近上限：120 護甲約減傷 55% */
+  armorMax: 120, armorTau: 110,
+};
+
 export const ARMOR = { k: 100, minDenom: 40 };
 export const COOLDOWN = { floorAbs: 0.08, floorPct: 0.25 };
 export const CRIT = { overflowToMult: 1.5, tier2: 1.0, tier3: 2.0 };
@@ -66,7 +79,7 @@ export const CAPS = {
   /** 溢出產怪預算 → 密度：每隻新怪最多攜帶的額外份量 */
   densityCarryMax: 6, densitySpread: 260,
   gemsSoft: 180, gemCellMerge: 6,
-  leechIcd: 0.25,
+  leechIcd: 0.5,
 };
 
 export const ENEMY = {

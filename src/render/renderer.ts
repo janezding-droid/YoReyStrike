@@ -17,6 +17,8 @@ export class Renderer {
   private c: Ctx; private map = new MapRenderer(); private ent: EntityRenderer; private tele = new TelegraphRenderer(); private zones: ZoneRenderer;
   private vig = makeCanvas(2, 2).cv; private red = makeCanvas(2, 2).cv; private time = 0;
   renderMs = 0;
+  /** clear：我方特效整體淡化，戰況優先 */
+  fxMode: 'full' | 'clear' = 'clear';
   constructor(private canvas: HTMLCanvasElement, provider: SpriteProvider | null = null) {
     this.c = canvas.getContext('2d', { alpha: false }) as Ctx;
     this.sprites = new SpriteCache(provider); this.fx = new FxRenderer(this.lod);
@@ -34,17 +36,19 @@ export class Renderer {
     this.time += dt; this.fx.update(dt);
     cam.follow(p.px + (p.x - p.px) * alpha, p.py + (p.y - p.py) * alpha, dt);
     cam.apply(c);
-    const t = this.time, load = Math.min(1, (w.projectiles.count + w.zones.count * 1.5) / 420), dense = 1 - load * 0.4;
+    const t = this.time, load = Math.min(1, (w.projectiles.count + w.zones.count * 1.5) / 260), dense = Math.max(0.38, 1 - load * 0.6) * (this.fxMode === 'clear' ? 0.62 : 1);
     this.map.draw(c, w, cam);
     if (this.lod.glow) { c.globalCompositeOperation = 'lighter'; blit(c, this.sprites.disc('torch', '#6a5236', 0.34, 0), cam.x, cam.y, 4.6); c.globalCompositeOperation = 'source-over'; }
-    this.zones.draw(w, cam, t, (x, y, col) => this.fx.particle(x, y, 0, -40 - Math.random() * 40, 0.6, 4, col, -30, 1), this.lod.particleRate);
+    this.zones.draw(w, cam, t, (x, y, col) => this.fx.particle(x, y, 0, -40 - Math.random() * 40, 0.6, 4, col, -30, 1), this.lod.particleRate, dense);
     this.tele.drawFill(c, w, cam);
     this.ent.drawLoot(c, w, cam, alpha, t);
-    this.ent.drawUnits(c, w, cam, alpha, t);
+    // 我方武器與刀光畫在敵人底下並依密度淡化：敵人、首領與敵方攻擊永遠清楚
     this.ent.drawProjectiles(c, w, cam, alpha, dense);
     this.fx.drawShapes(c, cam, dense);
+    this.ent.drawUnits(c, w, cam, alpha, t);
     this.fx.drawParticles(c, cam);
     this.tele.drawEdge(c, w, cam, this.sprites, alpha);
+    this.ent.playerMarker(c, w, alpha, t);
     drawBossCompass(c, w, cam, this.sprites, 92 / cam.scale);
     this.fx.drawTexts(c, cam);
     c.setTransform(1, 0, 0, 1, 0, 0);

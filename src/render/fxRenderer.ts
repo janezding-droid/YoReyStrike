@@ -23,6 +23,8 @@ export class FxRenderer {
   /** 鄰近合併索引（LOD 2 以上） */
   private cellKey = new Int32Array(256).fill(-1); private cellT = new Float64Array(256);
   time = 0; bombFlash = 0;
+  /** all：全部；crit：只顯示暴擊與治療；off：只顯示治療 */
+  textMode: 'all' | 'crit' | 'off' = 'all'; liveTexts = 0;
   constructor(private lod: LodManager) {
     for (let i = 0; i < POOL.particles; i++) this.ps.push({ x: 0, y: 0, vx: 0, vy: 0, t: 1, dur: 0, s: 1, col: '#fff', g: 0, drag: 2 });
     for (let i = 0; i < 160; i++) this.shapes.push({ kind: 'arc', x: 0, y: 0, a: 0, b: 0, c: 0, d: 0, t: 1, dur: 0, col: '#fff', seed: 0 });
@@ -44,6 +46,7 @@ export class FxRenderer {
     s.kind = kind; s.x = x; s.y = y; s.a = a; s.b = b; s.c = c; s.d = d; s.t = 0; s.dur = dur; s.col = col; s.seed = R() * 99;
   }
   text(x: number, y: number, v: number, tier: number, uid: number): void {
+    if (tier !== 4 && (this.textMode === 'off' || (tier === 0 && (this.textMode === 'crit' || this.liveTexts > 45)))) return;
     if (this.lod.mergeText && tier < 4) {
       const cell = ((Math.floor(x / 70) * 31 + Math.floor(y / 70) * 17) & 255) >>> 0, k = this.cellKey[cell];
       if (k >= 0 && this.time - this.cellT[cell] < 0.14) { const t = this.texts[k]; if (t.t < t.dur && Math.abs(t.x - x) < 110) { t.v += v; t.tier = Math.max(t.tier, tier); t.pop = Math.min(1.5, t.pop + 0.05); t.t = Math.min(t.t, 0.1); return; } }
@@ -100,7 +103,8 @@ export class FxRenderer {
     this.time += dt; this.bombFlash = Math.max(0, this.bombFlash - dt);
     for (const p of this.ps) { if (p.t >= p.dur) continue; p.t += dt; const d = Math.exp(-p.drag * dt); p.vx *= d; p.vy = p.vy * d + p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; }
     for (const s of this.shapes) if (s.t < s.dur) s.t += dt;
-    for (const t of this.texts) if (t.t < t.dur) { t.t += dt; t.vy += 260 * dt; t.x += t.vx * dt; t.y += t.vy * dt; }
+    this.liveTexts = 0;
+    for (const t of this.texts) if (t.t < t.dur) { this.liveTexts++; t.t += dt; t.vy += 260 * dt; t.x += t.vx * dt; t.y += t.vy * dt; }
   }
   /** 刀光與爆裂；alpha 由高密度係數壓低 */
   drawShapes(c: Ctx, cam: Camera, k: number): void {
@@ -172,6 +176,7 @@ export class FxRenderer {
   }
 }
 export function short(v: number): string {
+  if (!(v > 0)) return '0';
   if (v < 1) return '1';
   if (v < 10000) return String(Math.round(v));
   for (const [d, s] of [[1e12, 'T'], [1e9, 'B'], [1e6, 'M'], [1e3, 'K']] as const) if (v >= d) { const q = v / d; return q >= 10000 ? q.toExponential(1).replace('e+', 'E') : (q >= 100 ? q.toFixed(0) : q.toFixed(1)) + s; }

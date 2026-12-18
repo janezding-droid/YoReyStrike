@@ -85,6 +85,13 @@ export class EntityRenderer {
     const s = this.sp.get(`tag:${bi}:${elite ? 1 : 0}`, 64, 22, 0.5, 1, (g) => { g.font = '700 15px "Noto Serif TC", "Songti TC", "PMingLiU", serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.strokeStyle = '#0c0a0c'; g.lineWidth = 4; g.strokeText(BOSSES[bi].name, 0, -11); g.fillStyle = elite ? '#d8b888' : '#a89c8a'; g.fillText(BOSSES[bi].name, 0, -11); });
     c.globalAlpha = elite ? 1 : 0.72; blit(c, s, x, y, elite ? 0.95 : 0.72); c.globalAlpha = 1;
   }
+  /** 最上層的主角輪廓：再多特效也找得到自己 */
+  playerMarker(c: Ctx, w: World, a: number, t: number): void {
+    const p = w.player, x = p.px + (p.x - p.px) * a, y = p.py + (p.y - p.py) * a, mirror = p.fx < 0, f = p.moving ? Math.floor(t * 9) & 3 : 1;
+    c.globalAlpha = 0.42; blit(c, this.sp.player(f, mirror), x, y + 11, 0.86);
+    c.globalAlpha = 0.9; arcLine(c, x, y + 9, 18, 0, TAU, '#0c0a0c', 5); arcLine(c, x, y + 9, 18, 0, TAU, '#8fd8ff', 2.5);
+    c.globalAlpha = 1; const k = p.hp / p.stats.maxHp; c.fillStyle = '#0c0a0c'; c.fillRect(x - 19, y + 18, 38, 6); c.fillStyle = k > 0.35 ? '#5fce6a' : '#ff4b3c'; c.fillRect(x - 17.5, y + 19.5, 35 * Math.max(0, k), 3);
+  }
   private player(c: Ctx, w: World, a: number, t: number): void {
     const p = w.player, x = p.px + (p.x - p.px) * a, y = p.py + (p.y - p.py) * a, mirror = p.fx < 0, f = p.moving ? Math.floor(t * 9) & 3 : 1;
     c.globalAlpha = 0.5; arcLine(c, x, y + 9, 17, 0, TAU, '#8fd8ff', 2); c.globalAlpha = 1;
@@ -125,7 +132,9 @@ export class EntityRenderer {
     const spinny = p.motion === Motion.Arc || p.motion === Motion.Boomerang || p.motion === Motion.Bounce || p.motion === Motion.Roll || p.motion === Motion.Spiral || p.vis === 'rock_bit' || p.vis === 'flail_chain';
     // 依碰撞半徑決定視覺尺寸；細長彈體給最小可見尺寸
     const slim = p.vis === 'throwing_dagger' || p.vis === 'holy_nails' || p.vis === 'hunter_bolt' || p.vis === 'ice_shard' || p.vis === 'ghost_bolt' || p.vis === 'holy_sword';
-    const k = p.vis === 'cavalry_lance' ? p.r / 10 : p.vis === 'ballista_bolt' ? p.r / 13 : slim ? Math.max(0.46, p.r / 17) : p.r / 23;
+    const k0 = p.vis === 'cavalry_lance' ? p.r / 10 : p.vis === 'ballista_bolt' ? p.r / 13 : slim ? Math.max(0.46, p.r / 17) : p.r / 23;
+    // 視覺尺寸上限：範圍加成再大，貼圖也不會蓋滿畫面（判定範圍不受影響）
+    const k = Math.min(k0, 1.5);
     let ang = p.ang;
     if (p.motion === Motion.Orbit) ang = p.vis === 'holy_sword' ? p.ang + Math.PI / 2 * Math.sign(p.angV) : 0;
     else if (spinny) ang = p.spin; else if (p.motion === Motion.Sine && p.c === 2) ang += Math.PI;

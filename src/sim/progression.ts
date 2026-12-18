@@ -1,11 +1,11 @@
 /** 經驗、升級三選一、重抽／排除／跳過、進化／合體／超限、寶箱開獎。 */
-import { COOLDOWN, LEVELUP, OVERLEVEL, PLAYER, SLOT_MODE, SLOTS } from '../config/balance';
+import { COOLDOWN, LEVELUP, SUSTAIN, OVERLEVEL, PLAYER, SLOT_MODE, SLOTS } from '../config/balance';
 import { BLESSINGS, BLESSING_MAP, PASSIVES, PASSIVE_MAP, PASSIVE_MAX, type PassiveId, type RawBonus } from '../config/passives';
 import { OVER_CD_MUL, OVER_CD_STEPS, WEAPONS, WEAPON_MAP, WEAPON_MAX, type StatDelta, type WeaponId } from '../config/weapons';
 import { PICKUPS } from '../config/pickups';
 import type { Choice, DamageRow, PassiveInst, WeaponInst, WStat } from './contracts';
 import { heal } from './combat';
-import { areaMult, areaOverflowDmg, calcCooldown, chestWeights, moveSpeed, overlevelDmgMult, xpToNextLevel } from './math';
+import { areaMult, areaOverflowDmg, calcCooldown, chestWeights, moveSpeed, overlevelDmgMult, softCap, xpToNextLevel } from './math';
 import { emit, emptyRaw, type World } from './world';
 
 // ── 屬性彙算 ──────────────────────────────────────────────
@@ -25,10 +25,10 @@ export function refreshStats(w: World): void {
   const s = w.player.stats, oldMax = s.maxHp;
   s.dmgMult = (1 + raw.dmg) * areaOverflowDmg(raw.area);
   s.critRate = PLAYER.critRate + raw.crit; s.critMult = PLAYER.critMult;
-  s.projSpeed = 1 + Math.min(1, raw.projSpeed); s.amount = raw.amount; s.pierce = raw.pierce; s.armor = raw.armor;
+  s.projSpeed = 1 + Math.min(1, raw.projSpeed); s.amount = raw.amount; s.pierce = raw.pierce; s.armor = softCap(raw.armor, SUSTAIN.armorMax, SUSTAIN.armorTau);
   s.durMult = 1 + Math.min(2, raw.dur); s.moveSpeed = moveSpeed(PLAYER.speed, raw.move); s.maxHp = PLAYER.hp * (1 + raw.hp);
   s.haste = raw.haste; s.kbMult = 1 + Math.min(2, raw.kb); s.leech = raw.leech; s.areaMult = areaMult(raw.area);
-  s.luck = raw.luck; s.xpMult = 1 + raw.xp; s.regenFlat = raw.regen; s.regenPct = raw.regenPct; s.pickupRadius = PLAYER.pickup * (1 + raw.pickup);
+  s.luck = raw.luck; s.xpMult = 1 + raw.xp; s.regenFlat = softCap(raw.regen, SUSTAIN.regenFlatMax, SUSTAIN.regenFlatTau) * w.diff.heal; s.regenPct = softCap(raw.regenPct, SUSTAIN.regenPctMax, SUSTAIN.regenPctTau) * w.diff.heal; s.pickupRadius = PLAYER.pickup * (1 + raw.pickup);
   if (s.maxHp !== oldMax) w.player.hp = Math.min(s.maxHp, w.player.hp * (s.maxHp / oldMax));
   for (const i of w.weapons) computeWeapon(w, i);
 }
