@@ -66,6 +66,7 @@ export class AudioEngine {
         case 'shot': this.shot(e.s, e.a); break;
         case 'burst': if (e.s === 'thunder') { if (this.ok('zap')) { this.hiss(4000, 200, 0.22, 0.24, 0.6); this.tone(180, 45, 0.22, 0.18, 'sawtooth'); } } else if (e.s === 'frost') { if (this.ok('ice')) { this.tone(1900, 1300, 0.16, 0.06, 'triangle'); this.hiss(6000, 3000, 0.14, 0.09, 2); } } else if ((e.s === 'fire' || e.s === 'rock') && this.ok('boom')) { this.hiss(500, 70, 0.26, 0.28, 0.7, 'lowpass'); this.tone(95, 38, 0.24, 0.2, 'sine'); } break;
         case 'slam': if (this.ok('slam')) { this.tone(85, 34, 0.26, 0.26, 'sine'); this.hiss(320, 60, 0.2, 0.2, 0.7, 'lowpass'); } break;
+        case 'playerCC': if (this.ok('hurt')) this.tone(e.a === 1 ? 520 : 300, e.a === 1 ? 180 : 120, 0.16, 0.18, 'square'); break;
         case 'playerHurt': if (this.ok('hurt')) { this.tone(240, 90, 0.22, 0.24, 'sawtooth'); this.hiss(900, 200, 0.14, 0.2); } break;
         case 'heal': if (this.ok('heal')) [0, 7].forEach((n, k) => this.tone(520 * semi(n), 540 * semi(n), 0.2, 0.09, 'sine', k * 0.07)); break;
         case 'pickup': if (this.ok('pick')) this.tone(440, 880, 0.14, 0.1, 'triangle'); break;

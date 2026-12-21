@@ -5,7 +5,7 @@ import { ELITE, ENEMIES, EX_BOSS, type EnemyId } from '../config/enemies';
 import type { Enemy, EnemyRole, EnemyShot, Hazard, Motion, Projectile, Telegraph, TeleShape, WeaponInst, Zone, ZoneKind } from './contracts';
 import { EState } from './contracts';
 import { TAU } from './math';
-import { foeBossHp, foeDmg, foeHp, foeSpeed } from './threat';
+import { foeBossHp, foeDmg, foeHp, foeSpeed, kbResistBonus, tenacity } from './threat';
 import type { World } from './world';
 
 export function spawnProjectile(w: World, vis: string, motion: Motion, x: number, y: number, vx: number, vy: number, src: WeaponInst): Projectile | null {
@@ -31,7 +31,7 @@ function resetEnemy(w: World, e: Enemy, x: number, y: number): void {
   e.uid = w.uid++; e.boss = -1; e.x = e.px = x; e.y = e.py = y; e.vx = e.vy = e.kbx = e.kby = 0;
   e.face = Math.atan2(w.player.y - y, w.player.x - x);
   e.state = EState.Chase; e.stateT = 0; e.atkCd = 0.6 + w.rng.next() * 1.4; e.dashX = e.dashY = e.dashSpd = 0; e.touchCd = 0;
-  e.slowT = 0; e.slowMul = 1; e.stunT = 0; e.frozen = false; e.vulnT = e.vuln = e.markT = e.mark = e.shredT = e.shred = e.silenceT = 0;
+  e.slowT = 0; e.slowMul = 1; e.stunT = 0; e.frozen = false; e.ten = 0; e.vulnT = e.vuln = e.markT = e.mark = e.shredT = e.shred = e.silenceT = 0;
   e.burnT = e.burnDps = e.poisonT = e.poisonN = e.poisonDps = e.bleedT = e.bleedN = e.bleedDps = 0;
   e.burnSrc = e.poisonSrc = e.bleedSrc = null; e.statusT = w.rng.next() * ENEMY.statusTick;
   e.shoveT = 0; e.shoveDmg = 0; e.shoveSrc = null; e.flash = -1; e.dmgAcc = e.dmgTier = e.dmgT = 0; e.bossRt = null;
@@ -55,6 +55,7 @@ export function spawnEnemy(w: World, id: EnemyId, x: number, y: number, role: En
     e.atkCd = 1.5 + w.rng.next() * 3;
   }
   e.maxHp = e.hp;
+  e.ten = tenacity(w); e.kbResist = Math.min(0.95, e.kbResist + kbResistBonus(w));
   w.grid.insert(e.idx, x, y, e.r);
   return e;
 }
@@ -65,11 +66,12 @@ export function spawnBoss(w: World, order: number, x: number, y: number): Enemy 
   const n = BOSSES.length, B = BOSSES[order % n], cycle = Math.floor(order / n);
   e.def = ENEMIES.heavy; e.role = 'boss'; e.boss = order; e.density = 0;
   e.hp = e.maxHp = foeBossHp(w, order) * B.hpMul * (1 + cycle * BOSS.cyclePower);
-  e.dmg = BOSS.touchDmg * B.dmg * foeDmg(w); e.r = B.r; e.mass = BOSS.mass; e.kbResist = BOSS.kbResist; e.armor = BOSS.armor + cycle * 10;
+  e.dmg = BOSS.touchDmg * B.dmg * foeDmg(w); e.r = B.r; e.mass = BOSS.mass; e.kbResist = Math.min(0.97, BOSS.kbResist + kbResistBonus(w) * 0.2); e.ten = tenacity(w); e.armor = BOSS.armor + cycle * 10;
   e.xp = 90 + order * 22; e.speed = B.speed * Math.min(1.35, foeSpeed(w));
-  e.bossRt = { def: B, cycle, order, phase: 1, enraging: 0, skillIdx: 0, gapT: 1.2, skill: null, step: 0, stepT: 0, skillT: 0, ang: 0, guardT: 0, guardShotT: 0, offT: 0 };
+  e.bossRt = { def: B, cycle, order, phase: 1, enraging: 0, skillIdx: 0, gapT: 1.2, skill: null, step: 0, stepT: 0, skillT: 0, ang: 0, guardT: 0, guardShotT: 0, offT: 0, memX: 0, memY: 0 };
   w.grid.insert(e.idx, x, y, e.r);
   w.wave.bossesAlive++;
+  if (w.wave.bossesAlive > w.stats.peakBosses) w.stats.peakBosses = w.wave.bossesAlive;
   return e;
 }
 
@@ -77,24 +79,24 @@ export function spawnTelegraph(w: World, shape: TeleShape, x: number, y: number,
   const t = w.telegraphs.acquire();
   if (!t) return null;
   t.shape = shape; t.x = x; t.y = y; t.ang = ang; t.r = r; t.w = width; t.t = 0; t.dur = Math.max(0.1, dur); t.dmg = dmg;
-  t.owner = owner ? owner.idx : -1; t.ownerUid = owner ? owner.uid : 0; t.arrow = false; t.burstN = 0; t.burstSpd = 0; t.hazard = 0; t.pull = 0;
+  t.owner = owner ? owner.idx : -1; t.ownerUid = owner ? owner.uid : 0; t.arrow = false; t.burstN = 0; t.burstSpd = 0; t.hazard = 0; t.pull = 0; t.stun = 0; t.slow = 0; t.slowT = 0;
   return t;
 }
 export function spawnShot(w: World, vis: EnemyShot['vis'], x: number, y: number, ang: number, speed: number, dmg: number, owner: Enemy | null, r = 7, life = 6): EnemyShot | null {
   const s = w.shots.acquire();
   if (!s) return null;
   s.vis = vis; s.x = s.px = x; s.y = s.py = y; s.vx = Math.cos(ang) * speed; s.vy = Math.sin(ang) * speed; s.r = r; s.dmg = dmg; s.life = life; s.age = 0;
-  s.turn = 0; s.homing = 0; s.owner = owner ? owner.idx : -1; s.ownerUid = owner ? owner.uid : 0; s.orbitR = 0; s.orbitA = 0;
+  s.turn = 0; s.homing = 0; s.owner = owner ? owner.idx : -1; s.ownerUid = owner ? owner.uid : 0; s.orbitR = 0; s.orbitA = 0; s.slow = 0;
   w.shotGrid.insert(s.idx, x, y, r);
   return s;
 }
-export function shotRing(w: World, vis: EnemyShot['vis'], x: number, y: number, n: number, speed: number, dmg: number, owner: Enemy | null, a0 = 0): void {
-  for (let i = 0; i < n; i++) spawnShot(w, vis, x, y, a0 + (i / n) * TAU, speed, dmg, owner);
+export function shotRing(w: World, vis: EnemyShot['vis'], x: number, y: number, n: number, speed: number, dmg: number, owner: Enemy | null, a0 = 0, slow = 0): void {
+  for (let i = 0; i < n; i++) { const s = spawnShot(w, vis, x, y, a0 + (i / n) * TAU, speed, dmg, owner); if (s) s.slow = slow; }
 }
 export function spawnHazard(w: World, kind: Hazard['kind'], x: number, y: number, r: number, dur: number, dmg: number, owner: Enemy | null): Hazard | null {
   const h = w.hazards.acquire();
   if (!h) return null;
   h.kind = kind; h.x = x; h.y = y; h.r = r; h.dur = dur; h.t = 0; h.dmg = dmg; h.ang = 0; h.spin = 0; h.len = 0;
-  h.owner = owner ? owner.idx : -1; h.ownerUid = owner ? owner.uid : 0;
+  h.owner = owner ? owner.idx : -1; h.ownerUid = owner ? owner.uid : 0; h.slow = 0;
   return h;
 }

@@ -114,7 +114,7 @@ function weapons(): void {
 function survive(n: number, diffs: DifficultyId[]): void {
   for (const d of diffs) {
     const r = Array.from({ length: n }, (_, i) => play((i + 1) * 101, 30, false, false, d)), t = r.map((w) => w.time / 60).sort((a, b) => a - b), k = r.map((w) => w.wave.bossOrder).sort((a, b) => a - b);
-    console.log(`  ${DIFFICULTY_MAP[d].name}：中位數 ${t[n >> 1].toFixed(1)} 分（${t[0].toFixed(1)}–${t[n - 1].toFixed(1)}）｜6 分內陣亡 ${t.filter((x) => x < 6).length}/${n}｜撐滿 30 分 ${t.filter((x) => x >= 30).length}/${n}｜見到首領中位數 ${k[n >> 1]} 位、最多 ${k[n - 1]} 位｜每分鐘升級 ${(r.reduce((a, w) => a + w.level, 0) / t.reduce((a, b) => a + b, 0)).toFixed(1)}`);
+    console.log(`  ${DIFFICULTY_MAP[d].name}：中位數 ${t[n >> 1].toFixed(1)} 分（${t[0].toFixed(1)}–${t[n - 1].toFixed(1)}）｜6 分內陣亡 ${t.filter((x) => x < 6).length}/${n}｜撐滿 30 分 ${t.filter((x) => x >= 30).length}/${n}｜見到首領中位數 ${k[n >> 1]} 位、最多 ${k[n - 1]} 位｜同場首領峰值中位數 ${r.map((w) => w.stats.peakBosses).sort((a, b) => a - b)[n >> 1]}｜首領平均擊殺耗時 ${(r.reduce((a, w) => a + w.stats.bossLifeSum, 0) / Math.max(1, r.reduce((a, w) => a + w.stats.bossKills, 0))).toFixed(0)} 秒｜每分鐘升級 ${(r.reduce((a, w) => a + w.level, 0) / t.reduce((a, b) => a + b, 0)).toFixed(1)}`);
   }
 }
 const [mode = 'all', a1, a2] = process.argv.slice(2);

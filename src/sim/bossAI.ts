@@ -5,7 +5,9 @@ import type { BossRuntime, Enemy } from './contracts';
 import { EState } from './contracts';
 import { cancelTelegraphs } from './enemyAttacks';
 import { TAU } from './math';
-import { foeDmg } from './threat';
+import { ccTele, runCC } from './bossSkillsCC';
+import { AGGRO } from '../config/balance';
+import { aggro, foeDmg, react } from './threat';
 import { shotRing, spawnEnemy, spawnHazard, spawnShot, spawnTelegraph } from './spawn';
 import { pickSpawnPos, spawnPos } from './waveDirector';
 import { emit, type World } from './world';
@@ -35,7 +37,10 @@ export function updateBoss(w: World, e: Enemy, nx: number, ny: number, d: number
     return;
   }
   rt.skillT += dt; rt.stepT += dt;
-  if (runSkill(w, e, rt, rt.skill, nx, ny, d, dt, want)) { rt.skill = null; rt.gapT = rt.phase === 2 ? BOSS.gapP2 : BOSS.gapP1; e.state = EState.Chase; }
+  cur = rt.skill;
+  const done = runSkill(w, e, rt, rt.skill, nx, ny, d, dt, want);
+  cur = null;
+  if (done) { rt.skill = null; rt.gapT = skillGap(w, rt); e.state = EState.Chase; }
 }
 /** 首領離開畫面時不空放招式，改為全速追獵；太久追不上就從玩家前方重新登場。回傳 true 表示追獵中 */
 function hunt(w: World, e: Enemy, rt: BossRuntime, nx: number, ny: number, dt: number, want: Vec): boolean {
@@ -60,23 +65,32 @@ function nextSkill(rt: BossRuntime): SkillSpec {
   const L = p2.length + 1, k = i % L;
   return k < p2.length ? p2[k] : p1[Math.floor(i / L) % p1.length];
 }
+/** 本招的控場屬性：經由下列包裝器套到預警、敵彈、危險區上 */
+let cur: SkillSpec | null = null;
+const tgC = (...a: Parameters<typeof spawnTelegraph>): ReturnType<typeof spawnTelegraph> => { const t = spawnTelegraph(...a); if (cur) ccTele(t, cur); return t; };
+const shotC = (...a: Parameters<typeof spawnShot>): ReturnType<typeof spawnShot> => { const b = spawnShot(...a); if (b && cur) b.slow = cur.slow ?? 0; return b; };
+const ringC = (w: World, vis: Parameters<typeof shotRing>[1], x: number, y: number, n: number, sp: number, dmg: number, o: Enemy | null, a0 = 0): void => shotRing(w, vis, x, y, n, sp, dmg, o, a0, cur?.slow ?? 0);
+const hazC = (...a: Parameters<typeof spawnHazard>): ReturnType<typeof spawnHazard> => { const h = spawnHazard(...a); if (h && cur) h.slow = cur.slow ?? 0; return h; };
+/** 出招間隔：二階段較短，且隨登場序號與後期攻勢縮短 */
+const skillGap = (w: World, rt: BossRuntime): number => (rt.phase === 2 ? BOSS.gapP2 : BOSS.gapP1) * Math.max(AGGRO.bossGapMin, 1 - AGGRO.bossGapPerOrder * rt.order) / aggro(w);
 const scaleN = (rt: BossRuntime, n: number): number => Math.round(n * (1 + BOSS.cyclePower * rt.cycle));
 
 /** 回傳 true 表示招式結束 */
 function runSkill(w: World, e: Enemy, rt: BossRuntime, s: SkillSpec, nx: number, ny: number, d: number, dt: number, want: Vec): boolean {
-  const p = w.player, D = rt.def.dmg * foeDmg(w), tele = Math.max(BOSS.minTele, s.tele ?? 0.8), ang = Math.atan2(ny, nx);
+  const p = w.player, D = rt.def.dmg * foeDmg(w), tele = Math.max(BOSS.minTele, (s.tele ?? 0.8) * react(w)), ang = Math.atan2(ny, nx);
   const slamD = BOSS.slamDmg * D, shotD = BOSS.shotDmg * D * (s.dmg ?? 1), n = s.n ?? 1;
   /** 只在進入第 k 步的首個 tick 執行 */
   const enter = rt.step;
   const fire = (next: number): void => { rt.step = next; rt.stepT = 0; };
   switch (s.type) {
+    case 'cage': case 'lead': case 'frost': case 'chain': return runCC(w, e, rt, s, tele, slamD, ang);
     case 'charge': {
       const i = Math.floor(enter / 3), sub = enter % 3, len = s.len ?? 500, speed = s.speed ?? 700;
       if (i >= n) return true;
       if (sub === 0) {
         const zig = s.zig ? (i % 2 ? -s.zig : s.zig) : 0;
         rt.ang = ang + zig; e.face = rt.ang; e.state = EState.Windup;
-        const t = spawnTelegraph(w, 'line', e.x, e.y, rt.ang, len + e.r, s.w ?? e.r * 1.7, tele, 0, e);
+        const t = tgC(w, 'line', e.x, e.y, rt.ang, len + e.r, s.w ?? e.r * 1.7, tele, 0, e);
         if (t) t.arrow = true;
         fire(enter + 1);
       } else if (sub === 1) {
@@ -91,42 +105,42 @@ function runSkill(w: World, e: Enemy, rt: BossRuntime, s: SkillSpec, nx: number,
         let x = p.x, y = p.y;
         if (s.at === 'self') { x = e.x; y = e.y; const a = ang + (i - (n - 1) / 2) * 0.9; x += Math.cos(a) * spread; y += Math.sin(a) * spread; }
         else if (i > 0 && spread > 0) { const a = w.rng.angle(), r = Math.sqrt(w.rng.next()) * spread; x += Math.cos(a) * r; y += Math.sin(a) * r; }
-        const t = spawnTelegraph(w, 'circle', x, y, 0, s.r ?? 80, 0, tele, slamD * (s.type === 'slam' ? 1 : 0.85), e);
+        const t = tgC(w, 'circle', x, y, 0, s.r ?? 80, 0, tele, slamD * (s.type === 'slam' ? 1 : 0.85), e);
         if (t) { t.burstN = s.burst ?? 0; t.burstSpd = 190; t.hazard = s.type === 'pools' ? s.dur ?? 3 : s.hazard ?? 0; }
       }
       e.face = ang;
       return rt.skillT >= total * gap + tele * 0.8;
     }
     case 'cross': {
-      if (enter === 0) { rt.ang = ang; for (let i = 0; i < n; i++) spawnTelegraph(w, 'line', e.x, e.y, ang + (i / n) * TAU, s.len ?? 420, s.w ?? 50, tele, slamD, e); fire(1); }
+      if (enter === 0) { rt.ang = ang; for (let i = 0; i < n; i++) tgC(w, 'line', e.x, e.y, ang + (i / n) * TAU, s.len ?? 420, s.w ?? 50, tele, slamD, e); fire(1); }
       return rt.stepT >= tele + 0.25 && rt.step === 1;
     }
     case 'array': {
       const sets = s.zig ? 2 : 1, g = s.gap ?? 90, len = s.len ?? 800;
       if (enter < sets && (enter === 0 || rt.stepT >= tele * 0.75)) {
         const a = ang + (enter ? Math.PI / 2 : 0), c = Math.cos(a), sn = Math.sin(a);
-        for (let i = 0; i < n; i++) { const o = (i - (n - 1) / 2) * g; spawnTelegraph(w, 'line', p.x - c * len / 2 - sn * o, p.y - sn * len / 2 + c * o, a, len, s.w ?? 36, tele, slamD, e); }
+        for (let i = 0; i < n; i++) { const o = (i - (n - 1) / 2) * g; tgC(w, 'line', p.x - c * len / 2 - sn * o, p.y - sn * len / 2 + c * o, a, len, s.w ?? 36, tele, slamD, e); }
         fire(enter + 1);
       }
       return rt.step >= sets && rt.stepT >= tele + 0.2;
     }
     case 'snipe': {
       const g = s.gap ?? 0.4;
-      while (rt.step < n && rt.skillT >= rt.step * g) { rt.step++; spawnTelegraph(w, 'line', e.x, e.y, Math.atan2(p.y - e.y, p.x - e.x), s.len ?? 900, s.w ?? 26, tele, slamD * 1.1, e); }
+      while (rt.step < n && rt.skillT >= rt.step * g) { rt.step++; tgC(w, 'line', e.x, e.y, Math.atan2(p.y - e.y, p.x - e.x), s.len ?? 900, s.w ?? 26, tele, slamD * 1.1, e); }
       e.face = ang;
       return rt.skillT >= n * g + tele;
     }
     case 'sweep': {
       const g = s.gap ?? 0.7;
-      while (rt.step < n && rt.skillT >= rt.step * g) { const i = rt.step++; spawnTelegraph(w, 'sector', e.x, e.y, ang + (i % 2 ? Math.PI * 0.75 : 0), s.r ?? 200, s.arc ?? 2.4, tele, slamD, e); }
+      while (rt.step < n && rt.skillT >= rt.step * g) { const i = rt.step++; tgC(w, 'sector', e.x, e.y, ang + (i % 2 ? Math.PI * 0.75 : 0), s.r ?? 200, s.arc ?? 2.4, tele, slamD, e); }
       return rt.skillT >= n * g + tele;
     }
     case 'quake': {
       const g = 0.42, W = s.w ?? 80;
       while (rt.step < n + 1 && rt.skillT >= rt.step * g) {
         const i = rt.step++;
-        if (i === 0) spawnTelegraph(w, 'circle', e.x, e.y, 0, W + e.r * 0.5, 0, tele, slamD, e);
-        else spawnTelegraph(w, 'donut', e.x, e.y, 0, W * (i + 1) + e.r * 0.5, W * i + e.r * 0.5, tele, slamD, e);
+        if (i === 0) tgC(w, 'circle', e.x, e.y, 0, W + e.r * 0.5, 0, tele, slamD, e);
+        else tgC(w, 'donut', e.x, e.y, 0, W * (i + 1) + e.r * 0.5, W * i + e.r * 0.5, tele, slamD, e);
       }
       return rt.skillT >= (n + 1) * g + tele * 0.6;
     }
@@ -134,7 +148,7 @@ function runSkill(w: World, e: Enemy, rt: BossRuntime, s: SkillSpec, nx: number,
       const g = s.gap ?? 0.5;
       while (rt.step < n && rt.skillT >= rt.step * g) {
         rt.step++;
-        const t = s.type === 'push' ? spawnTelegraph(w, 'circle', e.x, e.y, 0, s.r ?? 220, 0, tele, slamD * 0.7, e) : spawnTelegraph(w, 'line', e.x, e.y, ang, s.len ?? 560, s.w ?? 40, tele, slamD * 0.8, e);
+        const t = s.type === 'push' ? tgC(w, 'circle', e.x, e.y, 0, s.r ?? 220, 0, tele, slamD * 0.7, e) : tgC(w, 'line', e.x, e.y, ang, s.len ?? 560, s.w ?? 40, tele, slamD * 0.8, e);
         if (t) { t.pull = s.type === 'push' ? -900 : 1500; t.arrow = s.type === 'pull'; }
       }
       return rt.skillT >= n * g + tele;
@@ -142,17 +156,17 @@ function runSkill(w: World, e: Enemy, rt: BossRuntime, s: SkillSpec, nx: number,
     case 'fan': case 'ring': {
       const waves = s.waves ?? 1, g = s.type === 'fan' ? 0.3 : 0.5, arc = s.arc ?? 1;
       if (enter === 0) {
-        if (s.type === 'fan') spawnTelegraph(w, 'sector', e.x, e.y, ang, 190, arc + 0.25, tele, 0, e); else spawnTelegraph(w, 'circle', e.x, e.y, 0, e.r + 46, 0, tele, 0, e);
+        if (s.type === 'fan') tgC(w, 'sector', e.x, e.y, ang, 190, arc + 0.25, tele, 0, e); else tgC(w, 'circle', e.x, e.y, 0, e.r + 46, 0, tele, 0, e);
         rt.ang = ang; fire(1);
       } else if (rt.stepT >= (enter === 1 ? tele : g) && enter <= waves) {
         const vis = s.vis ?? 'orb', sp = s.speed ?? 200, cnt = scaleN(rt, n);
         if (s.type === 'fan') {
           const a0 = enter === 1 ? rt.ang : ang;
-          for (let i = 0; i < cnt; i++) { const b = spawnShot(w, vis, e.x, e.y, a0 + (cnt > 1 ? (i / (cnt - 1) - 0.5) * arc : 0), sp, shotD, e, vis === 'stone' ? 11 : 7); if (b) b.homing = s.homing ?? 0; }
+          for (let i = 0; i < cnt; i++) { const b = shotC(w, vis, e.x, e.y, a0 + (cnt > 1 ? (i / (cnt - 1) - 0.5) * arc : 0), sp, shotD, e, vis === 'stone' ? 11 : 7); if (b) b.homing = s.homing ?? 0; }
         } else {
           const a0 = rt.ang + (s.spin ?? Math.PI / cnt) * enter;
-          if (s.homing) for (let i = 0; i < cnt; i++) { const b = spawnShot(w, vis, e.x, e.y, a0 + (i / cnt) * TAU, sp, shotD, e, 9); if (b) b.homing = s.homing; }
-          else shotRing(w, vis, e.x, e.y, cnt, sp, shotD, e, a0);
+          if (s.homing) for (let i = 0; i < cnt; i++) { const b = shotC(w, vis, e.x, e.y, a0 + (i / cnt) * TAU, sp, shotD, e, 9); if (b) b.homing = s.homing; }
+          else ringC(w, vis, e.x, e.y, cnt, sp, shotD, e, a0);
         }
         emit(w, 'shot', e.x, e.y, 1, 0, 0, 0, vis);
         fire(enter + 1);
@@ -160,12 +174,12 @@ function runSkill(w: World, e: Enemy, rt: BossRuntime, s: SkillSpec, nx: number,
       return rt.step > waves && rt.stepT >= 0.3;
     }
     case 'spiral': {
-      if (enter === 0) { spawnTelegraph(w, 'circle', e.x, e.y, 0, e.r + 46, 0, tele, 0, e); rt.ang = ang; fire(1); return false; }
+      if (enter === 0) { tgC(w, 'circle', e.x, e.y, 0, e.r + 46, 0, tele, 0, e); rt.ang = ang; fire(1); return false; }
       if (enter === 1) { if (rt.stepT >= tele) fire(2); return false; }
       const every = 0.12;
       while (rt.stepT >= (rt.step - 2) * every && rt.stepT < (s.dur ?? 2.5)) {
         const a = rt.ang + (rt.step - 2) * every * (s.spin ?? 2);
-        shotRing(w, s.vis ?? 'orb', e.x, e.y, n, s.speed ?? 180, shotD, e, a);
+        ringC(w, s.vis ?? 'orb', e.x, e.y, n, s.speed ?? 180, shotD, e, a);
         if ((rt.step & 3) === 0) emit(w, 'shot', e.x, e.y, 1, 0, 0, 0, 'orb');
         rt.step++;
       }
@@ -173,59 +187,59 @@ function runSkill(w: World, e: Enemy, rt: BossRuntime, s: SkillSpec, nx: number,
     }
     case 'gapwall': {
       const waves = s.waves ?? 1, gap = s.gap ?? 3;
-      if (enter === 0) { spawnTelegraph(w, 'sector', e.x, e.y, ang, 230, 1.9, tele, 0, e); fire(1); }
+      if (enter === 0) { tgC(w, 'sector', e.x, e.y, ang, 230, 1.9, tele, 0, e); fire(1); }
       else if (enter <= waves && rt.stepT >= (enter === 1 ? tele : 0.9)) {
         const c = Math.cos(ang), sn = Math.sin(ang), hole = 2 + w.rng.int(Math.max(1, n - gap - 4));
-        for (let i = 0; i < n; i++) if (i < hole || i >= hole + gap) { const o = (i - (n - 1) / 2) * 28; spawnShot(w, s.vis ?? 'orb', e.x - sn * o, e.y + c * o, ang, s.speed ?? 190, shotD, e, 9); }
+        for (let i = 0; i < n; i++) if (i < hole || i >= hole + gap) { const o = (i - (n - 1) / 2) * 28; shotC(w, s.vis ?? 'orb', e.x - sn * o, e.y + c * o, ang, s.speed ?? 190, shotD, e, 9); }
         emit(w, 'shot', e.x, e.y, 1, 0, 0, 0, 'orb');
         fire(enter + 1);
       }
       return rt.step > waves && rt.stepT >= 0.3;
     }
     case 'blades': {
-      if (enter === 0) { spawnTelegraph(w, 'donut', e.x, e.y, 0, (s.r ?? 130) + 14, (s.r ?? 130) - 14, tele, 0, e); fire(1); }
+      if (enter === 0) { tgC(w, 'donut', e.x, e.y, 0, (s.r ?? 130) + 14, (s.r ?? 130) - 14, tele, 0, e); fire(1); }
       else if (enter === 1 && rt.stepT >= tele) {
         const c = scaleN(rt, n);
-        for (let i = 0; i < c; i++) { const b = spawnShot(w, s.vis ?? 'orb', e.x, e.y, 0, 0, shotD, e, 8, s.dur ?? 4); if (b) { b.orbitR = s.r ?? 130; b.orbitA = (i / c) * TAU; b.turn = s.spin ?? 1.6; } }
+        for (let i = 0; i < c; i++) { const b = shotC(w, s.vis ?? 'orb', e.x, e.y, 0, 0, shotD, e, 8, s.dur ?? 4); if (b) { b.orbitR = s.r ?? 130; b.orbitA = (i / c) * TAU; b.turn = s.spin ?? 1.6; } }
         fire(2);
       }
       return rt.step === 2 && rt.stepT > 0.3;
     }
     case 'beam': {
       const len = s.len ?? 450;
-      if (enter === 0) { rt.ang = ang + Math.PI / n; for (let i = 0; i < n; i++) spawnTelegraph(w, 'line', e.x, e.y, rt.ang + (i / n) * TAU, len, (s.w ?? 30) * 1.2, tele, 0, e); fire(1); }
+      if (enter === 0) { rt.ang = ang + Math.PI / n; for (let i = 0; i < n; i++) tgC(w, 'line', e.x, e.y, rt.ang + (i / n) * TAU, len, (s.w ?? 30) * 1.2, tele, 0, e); fire(1); }
       else if (enter === 1 && rt.stepT >= tele) {
-        for (let i = 0; i < n; i++) { const h = spawnHazard(w, 'beam', e.x, e.y, (s.w ?? 30) / 2, s.dur ?? 3, slamD * 0.8, e); if (h) { h.len = len; h.ang = rt.ang + (i / n) * TAU; h.spin = s.spin ?? 0.5; } }
+        for (let i = 0; i < n; i++) { const h = hazC(w, 'beam', e.x, e.y, (s.w ?? 30) / 2, s.dur ?? 3, slamD * 0.8, e); if (h) { h.len = len; h.ang = rt.ang + (i / n) * TAU; h.spin = s.spin ?? 0.5; } }
         fire(2);
       }
       return rt.step === 2 && rt.stepT >= (s.dur ?? 3);
     }
     case 'guard': {
       if (enter === 0) { rt.guardT = s.dur ?? 3; fire(1); }
-      else if (rt.stepT >= 0.75) { spawnTelegraph(w, 'circle', e.x, e.y, 0, e.r + 30, 0, 0.4, 0, e); shotRing(w, 'orb', e.x, e.y, scaleN(rt, n), s.speed ?? 190, shotD, e, rt.step * 0.4); fire(rt.step + 1); }
+      else if (rt.stepT >= 0.75) { tgC(w, 'circle', e.x, e.y, 0, e.r + 30, 0, 0.4, 0, e); ringC(w, 'orb', e.x, e.y, scaleN(rt, n), s.speed ?? 190, shotD, e, rt.step * 0.4); fire(rt.step + 1); }
       want.x = nx * e.speed * 0.5; want.y = ny * e.speed * 0.5;
       return rt.skillT >= (s.dur ?? 3);
     }
     case 'orbit': {
       const R = s.r ?? 0, sp = s.speed ?? 200, dur = s.dur ?? 3;
-      if (enter === 0) { spawnTelegraph(w, 'circle', e.x, e.y, 0, R > 0 ? R : e.r + 40, 0, tele, 0, e); fire(1); return false; }
+      if (enter === 0) { tgC(w, 'circle', e.x, e.y, 0, R > 0 ? R : e.r + 40, 0, tele, 0, e); fire(1); return false; }
       if (enter === 1) {
         if (rt.stepT < tele) return false;
-        if (R > 0) { const h = spawnHazard(w, 'pool', e.x, e.y, R, dur, slamD * 0.7, e); if (h) h.spin = 1; }
+        if (R > 0) { const h = hazC(w, 'pool', e.x, e.y, R, dur, slamD * 0.7, e); if (h) h.spin = 1; }
         fire(2);
       }
       e.face += dt * (R > 0 ? 14 : 0);
       if (R > 0) { want.x = nx * sp; want.y = ny * sp; }
       else { const k = d > 260 ? 0.6 : d < 200 ? -0.6 : 0; want.x = (-ny + nx * k) * sp; want.y = (nx + ny * k) * sp; e.face = ang; }
       if (rt.stepT >= (rt.step - 1) * 0.5) {
-        if (R > 0) shotRing(w, 'stone', e.x, e.y, n, 200, shotD, e, rt.step * 0.5);
-        else for (let i = -1; i <= 1; i++) spawnShot(w, 'bolt', e.x, e.y, ang + i * 0.22, 250, shotD, e);
+        if (R > 0) ringC(w, 'stone', e.x, e.y, n, 200, shotD, e, rt.step * 0.5);
+        else for (let i = -1; i <= 1; i++) shotC(w, 'bolt', e.x, e.y, ang + i * 0.22, 250, shotD, e);
         rt.step++;
       }
       return rt.stepT >= dur;
     }
     case 'summon': {
-      if (enter === 0) { spawnTelegraph(w, 'circle', e.x, e.y, 0, e.r + 60, 0, tele, 0, e); fire(1); }
+      if (enter === 0) { tgC(w, 'circle', e.x, e.y, 0, e.r + 60, 0, tele, 0, e); fire(1); }
       else if (enter === 1 && rt.stepT >= tele) {
         const pool = w.wave.defeated;
         for (let i = 0; i < n && w.enemies.count < w.diff.cap + CAPS.eventSlack; i++) {

@@ -31,6 +31,8 @@ export interface Player {
   /** 外力位移（Boss 拉拽、震退） */
   pushX: number; pushY: number;
   slowT: number; slowMul: number;
+  /** 暈眩剩餘秒數；ccImmuneT 為暈眩後的免疫時間，避免連續控死 */
+  stunT: number; ccImmuneT: number;
   stats: PlayerStats;
 }
 
@@ -57,6 +59,8 @@ export interface Enemy extends Poolable {
   touchCd: number;
   // 異常狀態
   slowT: number; slowMul: number; stunT: number; frozen: boolean;
+  /** 韌性：縮短受到的暈眩／緩速（0–1，生成時依威脅時間決定） */
+  ten: number;
   vulnT: number; vuln: number; markT: number; mark: number;
   shredT: number; shred: number; silenceT: number;
   burnT: number; burnDps: number; burnSrc: WeaponInst | null;
@@ -76,6 +80,8 @@ export interface BossRuntime {
   skillIdx: number; gapT: number;
   skill: SkillSpec | null; step: number; stepT: number; skillT: number;
   ang: number; guardT: number; guardShotT: number;
+  /** 招式記下的落點（包圍、冰霜） */
+  memX: number; memY: number;
   /** 連續落在畫面外的秒數 */
   offT: number;
 }
@@ -147,6 +153,8 @@ export interface Telegraph extends Poolable {
   burstN: number; burstSpd: number; hazard: number;
   /** 命中時拉拽玩家的力道 */
   pull: number;
+  /** 命中時附帶：暈眩秒數、緩速倍率（0＝無）與秒數；殘留區域也沿用 slow */
+  stun: number; slow: number; slowT: number;
 }
 export interface EnemyShot extends Poolable {
   vis: 'bolt' | 'orb' | 'fire' | 'stone';
@@ -154,12 +162,16 @@ export interface EnemyShot extends Poolable {
   r: number; dmg: number; life: number; age: number;
   turn: number; homing: number;
   owner: number; ownerUid: number; orbitR: number; orbitA: number;
+  /** 命中時緩速倍率（0＝無） */
+  slow: number;
 }
 /** 敵方持續危險區／旋轉光束 */
 export interface Hazard extends Poolable {
   kind: 'pool' | 'beam';
   x: number; y: number; r: number; ang: number; spin: number; len: number;
   dmg: number; t: number; dur: number; owner: number; ownerUid: number;
+  /** 站在範圍內持續緩速（0＝無） */
+  slow: number;
 }
 
 // ── 掉落物 ────────────────────────────────────────────────
@@ -206,7 +218,7 @@ export interface Chunk { cx: number; cy: number; key: number; biome: number; see
 
 // ── 事件（模擬 → 渲染／音效／UI） ─────────────────────────
 export type SimEventType =
-  | 'dmg' | 'kill' | 'bossKill' | 'playerHurt' | 'heal' | 'gem' | 'levelup' | 'pickup' | 'shot'
+  | 'dmg' | 'kill' | 'bossKill' | 'playerHurt' | 'playerCC' | 'heal' | 'gem' | 'levelup' | 'pickup' | 'shot'
   | 'arc' | 'line' | 'burst' | 'ring' | 'chain' | 'crate' | 'bomb' | 'bossSpawn' | 'bossRage'
   | 'exBoss' | 'slam' | 'evolve' | 'slot' | 'gameover' | 'block' | 'execute' | 'chestOpen' | 'toast' | 'dash';
 export interface SimEvent {
@@ -226,7 +238,14 @@ export interface RunStats {
   kills: number; streak: number; streakT: number; bestStreak: number;
   bossKills: number; defeated: string[]; topEx: number; score: number;
   damageTaken: number; healed: number; gemMerges: number; xpGained: number; chests: number;
-  bossTimes: number[]; exEliteSpawned: number; exGruntSpawned: number; evolutions: number;
+  bossTimes: number[];
+  /** 同時在場首領數最高值；首領擊殺耗時總和（秒，用於平均） */
+  peakBosses: number; bossLifeSum: number;
+  /** 使用過除錯面板／作弊：不上傳雲端 */
+  tainted: boolean;
+  /** 升級選項中「新取得」武器／被動出現與被選的次數（雲端統計選取率） */
+  offers: Record<string, number>; picks: Record<string, number>;
+  exEliteSpawned: number; exGruntSpawned: number; evolutions: number;
   /** 玩家主動提早結算 */
   endedEarly: boolean;
 }

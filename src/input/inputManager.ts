@@ -7,10 +7,23 @@ export type AimMode = 'auto' | 'mouse';
 const MAX_R = 56, DEAD = 0.14;
 const HAS_TOUCH = typeof window !== 'undefined' && 'ontouchstart' in window;
 const KEYS: Record<string, [number, number]> = { KeyW: [0, -1], ArrowUp: [0, -1], KeyS: [0, 1], ArrowDown: [0, 1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0] };
+/** 輸入法攔截時 e.code 可能是空字串，改用 e.key 對照（含注音符號：W=ㄊ A=ㄇ S=ㄋ D=ㄎ、全形字母） */
+const KEY_ALIAS: Record<string, string> = {
+  w: 'KeyW', a: 'KeyA', s: 'KeyS', d: 'KeyD', ㄊ: 'KeyW', ㄇ: 'KeyA', ㄋ: 'KeyS', ㄎ: 'KeyD', ｗ: 'KeyW', ａ: 'KeyA', ｓ: 'KeyS', ｄ: 'KeyD',
+  ArrowUp: 'ArrowUp', ArrowDown: 'ArrowDown', ArrowLeft: 'ArrowLeft', ArrowRight: 'ArrowRight', Up: 'ArrowUp', Down: 'ArrowDown', Left: 'ArrowLeft', Right: 'ArrowRight',
+};
+/** keyCode 後備（極舊或特殊鍵盤驅動） */
+const KEYCODE: Record<number, string> = { 87: 'KeyW', 65: 'KeyA', 83: 'KeyS', 68: 'KeyD', 38: 'ArrowUp', 40: 'ArrowDown', 37: 'ArrowLeft', 39: 'ArrowRight' };
+export function keyOf(e: KeyboardEvent): string | null {
+  if (KEYS[e.code]) return e.code;
+  const k = KEY_ALIAS[e.key] ?? KEY_ALIAS[(e.key ?? '').toLowerCase()];
+  if (k) return k;
+  return KEYCODE[e.keyCode] ?? null;
+}
 
 export class InputManager {
   mode: ControlMode = 'auto'; aimMode: AimMode = 'auto'; enabled = false;
-  private down = new Set<string>(); private ox = 0; private oy = 0; private sx = 0; private sy = 0;
+  private down = new Set<string>(); private seen = new Map<string, number>(); private ox = 0; private oy = 0; private sx = 0; private sy = 0;
   /** 目前拖動來源：touch（手指）、ptr（滑鼠／觸控筆）；pid 為滑鼠的 pointerId、tid 為手指的 identifier */
   private active: '' | 'touch' | 'ptr' = ''; private pid = -1; private tid = -1;
   private mouseX = 0; private mouseY = 0; private hasMouse = false;
@@ -21,13 +34,27 @@ export class InputManager {
   private log(k: string, extra = ''): void { this.diag.n[k] = (this.diag.n[k] ?? 0) + 1; this.diag.last = k + extra; }
   constructor(el: HTMLElement, host: HTMLElement) {
     this.base = document.createElement('div'); this.base.className = 'stick'; this.knob = document.createElement('div'); this.knob.className = 'stick-knob'; this.base.append(this.knob); host.append(this.base);
-    addEventListener('keydown', (e) => { if (KEYS[e.code] && !(e.target instanceof HTMLInputElement)) { this.down.add(e.code); if (this.enabled) e.preventDefault(); } });
-    addEventListener('keyup', (e) => this.down.delete(e.code));
+    // 鍵盤：擷取階段監聽，面板不會吞掉事件；中文輸入法（注音）攔截時以 e.code 與注音符號對照還原方向鍵
+    const typing = (e: Event): boolean => e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
+    addEventListener('keydown', (e) => {
+      if (typing(e)) return;
+      const k = keyOf(e);
+      if (!k) return;
+      this.down.add(k); this.seen.set(k, performance.now());
+      if (this.enabled) e.preventDefault();
+    }, { capture: true });
+    addEventListener('keyup', (e) => { const k = keyOf(e); if (k) { this.down.delete(k); this.seen.delete(k); } }, { capture: true });
+    // 任何可能吞掉 keyup 的情況都清空按鍵：失焦、切分頁、右鍵選單、滑鼠離開視窗後放開
     addEventListener('blur', () => { this.log('blur'); this.clear(); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.clear(); });
+    addEventListener('contextmenu', () => this.clear());
+    addEventListener('focus', () => this.down.clear());
     // 手指：Touch Events 與 Pointer(touch) 兩條路都能推動同一支搖桿，哪一種訊號先到都可以；
     // 只有手指真的離開（touchend／touchcancel，或裝置不支援 Touch Events 時的 pointerup）才放開。
     el.addEventListener('pointerdown', (e) => {
       this.log('p↓', ':' + e.pointerType);
+      // 點遊戲畫面時把焦點從按鈕或輸入框移開，鍵盤才會回到遊戲
+      if (document.activeElement instanceof HTMLElement && document.activeElement !== document.body) document.activeElement.blur();
       if (e.pointerType === 'touch') this.start('touch', -1, e.clientX, e.clientY);
       else this.start('ptr', e.pointerId, e.clientX, e.clientY, e.pointerType === 'mouse');
     });
@@ -89,7 +116,7 @@ export class InputManager {
   }
   private end(): void { this.active = ''; this.pid = this.tid = -1; this.sx = this.sy = 0; this.paint(false); }
   private paint(on: boolean): void { this.base.style.opacity = on ? '1' : '0'; if (on) { this.base.style.transform = `translate(${this.ox}px,${this.oy}px)`; this.knob.style.transform = `translate(${this.sx * MAX_R}px,${this.sy * MAX_R}px)`; } }
-  clear(): void { this.down.clear(); this.end(); }
+  clear(): void { this.down.clear(); this.seen.clear(); this.end(); }
   /** 診斷用：搖桿狀態 */
   get stick(): string { return `${this.active || '無'} ${this.sx.toFixed(2)},${this.sy.toFixed(2)}`; }
   read(cam: Camera, px: number, py: number): SimInput {

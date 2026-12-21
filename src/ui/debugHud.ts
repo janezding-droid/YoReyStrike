@@ -28,6 +28,7 @@ export class DebugHud {
     const sel = el('select'); for (const d of WEAPONS) { const o = el('option', '', d.name); o.value = d.id; sel.append(o); }
     row(sel, btn('取得／升級', '', w((e) => grantWeapon(e.world, sel.value as WeaponId))), btn('直接超武', '', w((e) => this.evo(e, sel.value as WeaponId))));
     row(btn('LOD 自動', 'on', () => (this.r.lod.forced = -1)), ...[0, 1, 2, 3].map((n) => btn(String(n), '', () => (this.r.lod.forced = n))));
+    this.root.addEventListener('click', () => { const e = this.eng(); if (e) e.world.stats.tainted = true; }, { capture: true });
     host.append(this.root);
   }
   /** 補齊配方後走正式寶箱流程，確保驗證的是真實進化路徑 */

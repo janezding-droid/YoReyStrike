@@ -1,5 +1,5 @@
 /** 傷害結算：命中、爆擊、盾弧、破甲、吸血、異常狀態、範圍打擊、玩家受傷。 */
-import { CAPS, ENEMY, HITSTOP, KNOCKBACK, MAP, PLAYER, SUSTAIN } from '../config/balance';
+import { CAPS, ENEMY, HITSTOP, KNOCKBACK, MAP, PLAYER, PLAYER_CC, SUSTAIN } from '../config/balance';
 import { BOSS } from '../config/bosses';
 import type { Enemy, WeaponInst } from './contracts';
 import { EState } from './contracts';
@@ -83,11 +83,12 @@ export function stun(e: Enemy, t: number, freeze = false): void {
   const m = e.role === 'boss' ? ENEMY.bossStunMul : isBig(e) ? ENEMY.eliteStunMul : 1;
   // 首領施放中不可被打斷，保證預警與實際傷害一致
   if (e.role === 'boss' && e.state !== EState.Chase) return;
-  if (t * m > e.stunT) e.stunT = t * m;
+  const k = t * m * (1 - e.ten);
+  if (k > e.stunT) e.stunT = k;
   if (freeze) e.frozen = true;
 }
 export function slow(e: Enemy, mul: number, t: number): void {
-  const m = e.role === 'boss' ? 1 - (1 - mul) * ENEMY.bossSlowMul : mul;
+  const m = 1 - (1 - mul) * (e.role === 'boss' ? ENEMY.bossSlowMul : 1) * (1 - e.ten);
   if (e.slowT <= 0 || m <= e.slowMul) { e.slowMul = m; e.slowT = Math.max(e.slowT, t); }
 }
 export function vulnerable(e: Enemy, v: number, t: number): void { if (e.vulnT <= 0 || v >= e.vuln) { e.vuln = v; e.vulnT = t; } }
@@ -232,5 +233,21 @@ export function hurtPlayer(w: World, raw: number, fromX: number, fromY: number):
   emit(w, 'playerHurt', p.x, p.y, d, fromX, fromY);
   if (p.hp <= 0) { p.hp = 0; w.phase = 'gameover'; emit(w, 'gameover', p.x, p.y); }
   return true;
+}
+/** 敵方控場命中玩家：暈眩後有免疫期，緩速取較強者；皆有上限，避免被控到死 */
+export function ccPlayer(w: World, stunT: number, slowMul: number, slowT: number): void {
+  const p = w.player;
+  if (w.cheats.god || w.phase !== 'playing') return;
+  if (stunT > 0 && p.ccImmuneT <= 0 && p.stunT <= 0) {
+    p.stunT = Math.min(PLAYER_CC.stunMax, stunT); p.ccImmuneT = p.stunT + PLAYER_CC.immune;
+    emit(w, 'playerCC', p.x, p.y, 1, p.stunT);
+  }
+  if (slowMul > 0 && slowMul < 1) {
+    const m = Math.max(PLAYER_CC.slowMin, slowMul);
+    if (p.slowT <= 0 || m <= p.slowMul) p.slowMul = m;
+    const was = p.slowT;
+    p.slowT = Math.min(PLAYER_CC.slowTMax, Math.max(p.slowT, slowT));
+    if (was <= 0) emit(w, 'playerCC', p.x, p.y, 0, p.slowT);
+  }
 }
 export function requestHitStop(w: World, t: number): void { w.hitStop = Math.min(HITSTOP.max, Math.max(w.hitStop, t)); }

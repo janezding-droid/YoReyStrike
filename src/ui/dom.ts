@@ -6,7 +6,7 @@ import { GLYPHS, SHOT_GLYPHS } from '../render/glyphs';
 import { makeCanvas, rgba, TAU } from '../render/draw';
 
 export function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = ''): HTMLElementTagNameMap[K] { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; }
-export function btn(text: string, cls: string, fn: () => void): HTMLButtonElement { const b = el('button', cls, text); b.type = 'button'; b.addEventListener('click', (e) => { e.stopPropagation(); fn(); }); return b; }
+export function btn(text: string, cls: string, fn: () => void): HTMLButtonElement { const b = el('button', cls, text); b.type = 'button'; b.addEventListener('click', (e) => { e.stopPropagation(); b.blur(); fn(); }); return b; }
 const cache = new Map<string, string>();
 /** 產生圖示 dataURL；超武帶放射底光 */
 export function icon(id: string, evolved = false): string {

@@ -37,7 +37,7 @@ export const spawnRate = (min: number): number => {
 export function bossHp(k: number, min: number): number {
   const n = Math.min(5000, Math.max(1, pos(k)));
   const ease = n <= 1 ? S.firstBossEase : 1;
-  return cap((S.bossBase + S.bossPer * n) * hpMult(min) * Math.pow(S.bossGrow, Math.max(0, n - S.bossGrowFrom)) * ease);
+  return cap((S.bossBase + S.bossPer * n) * Math.pow(hpMult(min), S.bossTimePow) * Math.pow(S.bossGrow, Math.max(0, n - S.bossGrowFrom)) * ease);
 }
 export function mitigate(raw: number, armor: number): number {
   const d = Math.max(ARMOR.minDenom, ARMOR.k + fin(armor));

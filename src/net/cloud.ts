@@ -1,0 +1,72 @@
+/**
+ * 雲端：Firebase Realtime Database 的 REST 介面（不打包 SDK，單檔更小）。
+ * 路徑皆在 /yoreystrike 之下，安全性由資料庫規則把關。
+ * 失敗一律不丟例外到遊戲流程：上傳失敗進離線佇列，讀取失敗回傳 null。
+ */
+import type { DifficultyId } from '../config/difficulty';
+
+/** 網址可用 ?db= 覆寫（測試用本機模擬伺服器） */
+const DB = ((): string => {
+  try { const q = new URLSearchParams(location.search).get('db'); if (q && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(q)) return q; } catch { /* 非瀏覽器 */ }
+  return 'https://coin-6c184-default-rtdb.firebaseio.com';
+})();
+const ROOT = 'yoreystrike';
+export const SERVER_TIME = { '.sv': 'timestamp' } as const;
+const url = (path: string, q = ''): string => `${DB}/${ROOT}/${path}.json${q}`;
+
+async function req<T>(method: string, path: string, body?: unknown, q = '', headers: Record<string, string> = {}): Promise<{ ok: boolean; status: number; data: T | null; etag: string | null }> {
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 8000);
+  try {
+    const r = await fetch(url(path, q), { method, headers: { 'Content-Type': 'application/json', ...headers }, body: body === undefined ? undefined : JSON.stringify(body), signal: ctl.signal, cache: 'no-store' });
+    const text = await r.text();
+    let data: T | null = null; try { data = JSON.parse(text) as T; } catch { /* 非 JSON */ }
+    return { ok: r.ok, status: r.status, data, etag: r.headers.get('ETag') };
+  } catch { return { ok: false, status: 0, data: null, etag: null }; } finally { clearTimeout(timer); }
+}
+export const get = <T>(path: string, q = ''): Promise<T | null> => req<T>('GET', path, undefined, q).then((r) => (r.ok ? r.data : null));
+export const put = (path: string, v: unknown): Promise<boolean> => req('PUT', path, v).then((r) => r.ok);
+export const patch = (path: string, v: unknown): Promise<boolean> => req('PATCH', path, v).then((r) => r.ok);
+export const putGet = <T>(path: string, v: unknown): Promise<T | null> => req<T>('PUT', path, v).then((r) => (r.ok ? r.data : null));
+export const del = (path: string): Promise<boolean> => req('DELETE', path).then((r) => r.ok);
+export const post = (path: string, v: unknown): Promise<string | null> => req<{ name: string }>('POST', path, v).then((r) => (r.ok && r.data ? r.data.name : null));
+
+/** 樂觀鎖交易：讀 ETag → 改 → if-match 寫回，衝突時重試 */
+export async function transact<T>(path: string, fn: (cur: T | null) => T | null, tries = 6): Promise<T | null> {
+  let r = await req<T>('GET', path, undefined, '', { 'X-Firebase-ETag': 'true' });
+  for (let i = 0; i < tries; i++) {
+    if (!r.etag || (!r.ok && r.status !== 412)) return null;
+    const next = fn(r.data);
+    if (next === null) return r.data;
+    const w = await req<T>('PUT', path, next, '', { 'if-match': r.etag, 'X-Firebase-ETag': 'true' });
+    if (w.ok) return w.data;
+    if (w.status !== 412) return null;
+    r = w; // 412 回應附帶最新值與 ETag
+  }
+  return null;
+}
+
+/** 以伺服器時間校正本機時鐘：回傳 server - local（毫秒） */
+export async function serverOffset(path: string): Promise<number> {
+  const t0 = Date.now(), v = await putGet<number>(path, SERVER_TIME), t1 = Date.now();
+  return typeof v === 'number' ? v - (t0 + t1) / 2 : 0;
+}
+
+// ── 玩家身分（暱稱、隨機 id，無需登入） ─────────────────────
+const PROFILE = 'yourui-tegong-profile';
+export interface Profile { pid: string; name: string }
+export function randomId(n: number, abc = 'abcdefghijkmnpqrstuvwxyz23456789'): string {
+  const a = new Uint32Array(n); crypto.getRandomValues(a);
+  let s = ''; for (const x of a) s += abc[x % abc.length]; return s;
+}
+export function profile(): Profile {
+  try { const p = JSON.parse(localStorage.getItem(PROFILE) ?? 'null') as Profile | null; if (p && p.pid) return p; } catch { /* 無 */ }
+  const p = { pid: randomId(12), name: '' }; try { localStorage.setItem(PROFILE, JSON.stringify(p)); } catch { /* 無 */ }
+  return p;
+}
+export function setName(name: string): Profile {
+  const p = { ...profile(), name: cleanName(name) }; try { localStorage.setItem(PROFILE, JSON.stringify(p)); } catch { /* 無 */ }
+  return p;
+}
+export const cleanName = (s: string): string => s.replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 16);
+
+export type { DifficultyId };

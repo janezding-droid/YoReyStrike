@@ -233,7 +233,7 @@ export function settlePhase(w: World): void {
   if (w.phase !== 'playing') return;
   if (w.chestQueue > 0) { w.chestQueue--; openChest(w); return; }
   if (w.pendingLevels > 0) {
-    w.pendingLevels--; w.choices = rollChoices(w); w.phase = 'levelup';
+    w.pendingLevels--; w.choices = rollChoices(w); trackOffers(w, w.choices); w.phase = 'levelup';
     emit(w, 'levelup', w.player.x, w.player.y, w.level);
   }
 }
@@ -247,12 +247,13 @@ function resume(w: World): void { w.choices = []; w.chest = null; w.phase = 'pla
 export function chooseLevelUp(w: World, idx: number): boolean {
   const c = w.choices[idx];
   if (w.phase !== 'levelup' || !c) return false;
+  if (c.isNew && (c.kind === 'weapon' || c.kind === 'passive')) w.stats.picks[c.id] = (w.stats.picks[c.id] ?? 0) + 1;
   applyChoice(w, c); resume(w);
   return true;
 }
 export function rerollChoices(w: World): boolean {
   if (w.phase !== 'levelup' || w.rerolls <= 0) return false;
-  w.rerolls--; w.choices = rollChoices(w);
+  w.rerolls--; w.choices = rollChoices(w); trackOffers(w, w.choices);
   return true;
 }
 /** 排除：該項本局不再出現（已持有者不可排除，避免鎖死成長） */
@@ -264,7 +265,11 @@ export function banishChoice(w: World, idx: number): boolean {
   const pool = candidates(w).filter((x) => !keep.some((k) => k.id === x.c.id));
   const n = pick(w, pool);
   w.choices = w.choices.map((o, i) => (i === idx ? n ?? blessingChoice(w, BLESSINGS[0].id) : o));
+  trackOffers(w, [w.choices[idx]]);
   return true;
+}
+function trackOffers(w: World, cs: Choice[]): void {
+  for (const c of cs) if (c.isNew && (c.kind === 'weapon' || c.kind === 'passive')) w.stats.offers[c.id] = (w.stats.offers[c.id] ?? 0) + 1;
 }
 export function skipLevelUp(w: World): boolean {
   if (w.phase !== 'levelup') return false;

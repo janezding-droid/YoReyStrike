@@ -38,7 +38,9 @@ export const SCALING = {
   dmgLin: 0.16, dmgPow: 0.015, dmgExp: 1.6,
   spdMax: 0.45, spdTau: 18,
   spawnBase: 2.8, spawnLin: 1.5, spawnPow: 0.32, spawnExp: 1.5, spawnMax: 60,
-  bossBase: 480, bossPer: 440, bossGrow: 1.08, bossGrowFrom: 3,
+  bossBase: 480, bossPer: 360, bossGrow: 1.03, bossGrowFrom: 3,
+  /** 首領血量對時間曲線取此次方：後期首領不再與雜兵同步暴漲，避免同時堆積四五位 */
+  bossTimePow: 0.8,
   /** 首領血量的指數成長也有起點偏移，避免第一位過硬 */
   firstBossEase: 0.8,
   exEliteHp: 1.15, exGruntHp: 2.0,
@@ -59,6 +61,20 @@ export const SUSTAIN = {
   /** 護甲同樣趨近上限：120 護甲約減傷 55% */
   armorMax: 120, armorTau: 110,
 };
+
+/**
+ * 後期攻勢：威脅分鐘數（已含難度 pace）越大，敵人出手越頻繁、預警越短、越難被控場。
+ * react 另外依玩家移速縮短預警（移速越快縮越多）：專門克制只堆靴子的玩法。
+ */
+export const AGGRO = {
+  atkPerMin: 0.042, atkMax: 2.0,
+  reactPerMin: 0.014, reactMin: 0.6, bootsMin: 0.8,
+  tenPerMin: 0.018, tenMax: 0.55, kbPerMin: 0.012, kbMax: 0.4,
+  /** 首領出招間隔隨登場序號縮短 */
+  bossGapPerOrder: 0.015, bossGapMin: 0.6,
+};
+/** 玩家受控上限：暈眩最長秒數與其後的免疫秒數、最低緩速倍率與最長秒數 */
+export const PLAYER_CC = { stunMax: 0.9, immune: 1.5, slowMin: 0.45, slowTMax: 2.5 };
 
 export const ARMOR = { k: 100, minDenom: 40 };
 export const COOLDOWN = { floorAbs: 0.08, floorPct: 0.25 };

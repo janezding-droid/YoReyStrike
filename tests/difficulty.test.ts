@@ -14,11 +14,11 @@ describe('三段難度', () => {
       for (let k = 0; k < 5; k++) { expect(v[1][k]).toBeGreaterThan(v[0][k]); expect(v[2][k]).toBeGreaterThan(v[1][k]); }
     }
   });
-  it('首領間隔皆在 60–120 秒；正常難度 30 分鐘內 24 位全數登場', () => {
+  it('首領間隔皆在 60–120 秒；正常難度 32 分鐘內 30 位全數登場', () => {
     for (const d of DIFFICULTIES) { expect(d.bossEvery).toBeGreaterThanOrEqual(60); expect(d.bossEvery).toBeLessThanOrEqual(120); }
     const w = createWorld(31, undefined, 'normal'), bot = new Bot(); w.cheats.god = true;
-    while (w.time < 30 * 60) { w.evN = 0; while (w.phase === 'levelup' || w.phase === 'chest') bot.resolve(w); step(w, bot.think(w)); }
-    expect(w.wave.bossOrder).toBeGreaterThanOrEqual(24);
+    while (w.time < 32 * 60) { w.evN = 0; while (w.phase === 'levelup' || w.phase === 'chest') bot.resolve(w); step(w, bot.think(w)); }
+    expect(w.wave.bossOrder).toBeGreaterThanOrEqual(30);
     const g = w.stats.bossTimes.slice(1).map((t, i) => t - w.stats.bossTimes[i]);
     expect(Math.min(...g)).toBeGreaterThanOrEqual(59.9); expect(Math.max(...g)).toBeLessThanOrEqual(120.1);
   }, 60000);

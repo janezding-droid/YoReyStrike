@@ -90,6 +90,11 @@ export class EntityRenderer {
     const p = w.player, x = p.px + (p.x - p.px) * a, y = p.py + (p.y - p.py) * a, mirror = p.fx < 0, f = p.moving ? Math.floor(t * 9) & 3 : 1;
     c.globalAlpha = 0.42; blit(c, this.sp.player(f, mirror), x, y + 11, 0.86);
     c.globalAlpha = 0.9; arcLine(c, x, y + 9, 18, 0, TAU, '#0c0a0c', 5); arcLine(c, x, y + 9, 18, 0, TAU, '#8fd8ff', 2.5);
+    if (p.slowT > 0) { c.globalAlpha = 0.85; arcLine(c, x, y + 9, 23, t * 2, t * 2 + TAU * 0.8, '#7ab8ff', 3); }
+    if (p.stunT > 0) {
+      c.globalAlpha = 1; c.fillStyle = '#ffe36a';
+      for (let i = 0; i < 3; i++) { const q = t * 7 + (i / 3) * TAU, sx = x + Math.cos(q) * 14, sy = y - 26 + Math.sin(q) * 5; c.fillRect(sx - 3, sy - 1, 6, 2); c.fillRect(sx - 1, sy - 3, 2, 6); }
+    }
     c.globalAlpha = 1; const k = p.hp / p.stats.maxHp; c.fillStyle = '#0c0a0c'; c.fillRect(x - 19, y + 18, 38, 6); c.fillStyle = k > 0.35 ? '#5fce6a' : '#ff4b3c'; c.fillRect(x - 17.5, y + 19.5, 35 * Math.max(0, k), 3);
   }
   private player(c: Ctx, w: World, a: number, t: number): void {

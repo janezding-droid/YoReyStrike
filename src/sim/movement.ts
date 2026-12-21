@@ -44,6 +44,7 @@ export function updatePlayer(w: World, input: SimInput, dt: number): void {
   const p = w.player;
   p.px = p.x; p.py = p.y;
   let mx = Number.isFinite(input.mx) ? input.mx : 0, my = Number.isFinite(input.my) ? input.my : 0;
+  if (p.stunT > 0) { mx = 0; my = 0; }
   const len = Math.hypot(mx, my);
   if (len > 1) { mx /= len; my /= len; }
   p.moving = len > 0.05;
@@ -56,6 +57,6 @@ export function updatePlayer(w: World, input: SimInput, dt: number): void {
   p.pushX *= decay; p.pushY *= decay;
   if (resolveMap(w.map, p.x, p.y, PLAYER.radius)) { p.x = sep.x; p.y = sep.y; }
   p.iframe = Math.max(0, p.iframe - dt); p.hurtFlash = Math.max(0, p.hurtFlash - dt);
-  p.slowT = Math.max(0, p.slowT - dt); p.leechCd = Math.max(0, p.leechCd - dt);
+  p.slowT = Math.max(0, p.slowT - dt); p.stunT = Math.max(0, p.stunT - dt); p.ccImmuneT = Math.max(0, p.ccImmuneT - dt); p.leechCd = Math.max(0, p.leechCd - dt);
 }
 export const kbDecay = (dt: number): number => Math.exp(-KNOCKBACK.decay * dt);

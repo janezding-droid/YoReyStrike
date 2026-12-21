@@ -1,0 +1,79 @@
+/** 跨裝置排行榜與全體數據總覽。上傳失敗的成績留在離線佇列，下次開啟時補傳。 */
+import type { DifficultyId } from '../config/difficulty';
+import { PASSIVES } from '../config/passives';
+import { damageRows } from '../sim/progression';
+import type { World } from '../sim/world';
+import { get, post, profile, put, SERVER_TIME, transact } from './cloud';
+
+export interface BoardRow { pid: string; name: string; time: number; level: number; kills: number; bosses: number; ts: number }
+export interface ItemStat { offer: number; pick: number; own: number; dmg: number; evo: number }
+export interface DiffStats { games: number; timeSum: number; killSum: number; bossSum: number; levelSum: number; early: number; w: Record<string, ItemStat>; p: Record<string, ItemStat> }
+export interface RunUpload {
+  pid: string; name: string; diff: DifficultyId; time: number; level: number; kills: number; bosses: number; early: boolean; seed: number; build: string;
+  /** 本局各武器：傷害、是否進化 */ dmg: Record<string, number>; evo: string[];
+  /** 本局持有的被動 */ pas: string[];
+  offers: Record<string, number>; picks: Record<string, number>;
+}
+const OUTBOX = 'yourui-tegong-outbox';
+const PASSIVE_IDS = new Set<string>(PASSIVES.map((p) => p.id));
+
+/** 由結束的世界整理出上傳資料；用過除錯功能的局回傳 null */
+export function runUpload(w: World): RunUpload | null {
+  if (w.stats.tainted || w.time < 5) return null;
+  const me = profile(), dmg: Record<string, number> = {}, evo: string[] = [];
+  for (const r of damageRows(w)) { dmg[r.id] = Math.round((dmg[r.id] ?? 0) + r.dmg); if (r.evolved && !evo.includes(r.id)) evo.push(r.id); }
+  return {
+    pid: me.pid, name: me.name || '無名騎士', diff: w.diff.id, time: Math.round(w.time * 10) / 10, level: w.level, kills: w.stats.kills, bosses: w.stats.bossKills,
+    early: w.stats.endedEarly, seed: w.seed, build: __BUILD__, dmg, evo, pas: w.passives.map((p) => p.id),
+    offers: { ...w.stats.offers }, picks: { ...w.stats.picks },
+  };
+}
+const blank = (): ItemStat => ({ offer: 0, pick: 0, own: 0, dmg: 0, evo: 0 });
+/** 把一局併入總表（純函式，方便測試） */
+export function mergeStats(cur: DiffStats | null, r: RunUpload): DiffStats {
+  const s: DiffStats = cur ?? { games: 0, timeSum: 0, killSum: 0, bossSum: 0, levelSum: 0, early: 0, w: {}, p: {} };
+  s.w ??= {}; s.p ??= {};
+  s.games++; s.timeSum += r.time; s.killSum += r.kills; s.bossSum += r.bosses; s.levelSum += r.level; if (r.early) s.early++;
+  const box = (id: string): ItemStat => { const t = PASSIVE_IDS.has(id) ? s.p : s.w; return (t[id] ??= blank()); };
+  for (const [id, n] of Object.entries(r.offers)) box(id).offer += n;
+  for (const [id, n] of Object.entries(r.picks)) box(id).pick += n;
+  for (const [id, d] of Object.entries(r.dmg)) { const b = box(id); b.own++; b.dmg += d; }
+  for (const id of r.evo) box(id).evo++;
+  for (const id of r.pas) box(id).own++;
+  return s;
+}
+async function send(r: RunUpload): Promise<boolean> {
+  const me: BoardRow = { pid: r.pid, name: r.name, time: r.time, level: r.level, kills: r.kills, bosses: r.bosses, ts: 0 };
+  const id = await post('runs', { ...r, ts: SERVER_TIME });
+  if (!id) return false;
+  // 排行只保留個人最佳：規則會拒絕較差成績，這裡先比對省一次寫入
+  const prev = await get<BoardRow>(`board/${r.diff}/${r.pid}`);
+  if (!prev || prev.time <= r.time) await put(`board/${r.diff}/${r.pid}`, { ...me, ts: SERVER_TIME });
+  await transact<DiffStats>(`stats/${r.diff}`, (cur) => mergeStats(cur, r));
+  return true;
+}
+const readBox = (): RunUpload[] => { try { const a = JSON.parse(localStorage.getItem(OUTBOX) ?? '[]') as RunUpload[]; return Array.isArray(a) ? a : []; } catch { return []; } };
+const writeBox = (a: RunUpload[]): void => { try { localStorage.setItem(OUTBOX, JSON.stringify(a.slice(-30))); } catch { /* 無 */ } };
+let flushing = false;
+/** 上傳一局；失敗留在佇列。回傳是否已送達 */
+export async function submitRun(r: RunUpload | null): Promise<boolean> {
+  if (r) writeBox([...readBox(), r]);
+  return flushOutbox();
+}
+export async function flushOutbox(): Promise<boolean> {
+  if (flushing) return false; flushing = true;
+  try {
+    let box = readBox(), ok = true;
+    while (box.length) { if (!(await send(box[0]))) { ok = false; break; } box = readBox().slice(1); writeBox(box); }
+    return ok;
+  } finally { flushing = false; }
+}
+export const pendingUploads = (): number => readBox().length;
+
+export async function fetchBoard(diff: DifficultyId, n = 50): Promise<BoardRow[] | null> {
+  const d = await get<Record<string, BoardRow>>(`board/${diff}`, `?orderBy=%22time%22&limitToLast=${n}`);
+  if (d === null) { const all = await get<Record<string, BoardRow>>(`board/${diff}`); if (all === null) return null; return sortRows(all).slice(0, n); }
+  return sortRows(d);
+}
+const sortRows = (d: Record<string, BoardRow>): BoardRow[] => Object.entries(d ?? {}).map(([pid, r]) => ({ ...r, pid })).sort((a, b) => b.time - a.time || b.kills - a.kills);
+export const fetchStats = (diff: DifficultyId): Promise<DiffStats | null> => get<DiffStats>(`stats/${diff}`);

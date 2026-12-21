@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { CAPS, ENEMY } from '../src/config/balance';
+import { AGGRO, CAPS, ENEMY, PLAYER_CC } from '../src/config/balance';
+import { aggro, react, tenacity } from '../src/sim/threat';
 import { BOSS, BOSSES, bossName } from '../src/config/bosses';
 import { WEAPONS } from '../src/config/weapons';
 import { Bot } from '../src/sim/bot';
@@ -17,14 +18,17 @@ const quiet = (seed = 1): World => { const w = createWorld(seed); w.cheats.noSpa
 const play = (w: World): void => { if (w.phase === 'chest') closeChest(w); if (w.phase !== 'gameover') w.phase = 'playing'; w.pendingLevels = 0; w.evN = 0; };
 
 describe('首領資料', () => {
-  it('24 位、前 9 位字形逐字正確（鋭＝U+92ED）', () => {
-    expect(BOSSES.length).toBe(24);
+  it('30 位、前 9 位字形逐字正確（鋭＝U+92ED）；官儀與新增 6 位依序在哨騎之前', () => {
+    expect(BOSSES.length).toBe(30);
+    const names = BOSSES.map((b) => b.name), q = names.indexOf('哨騎');
+    expect(names.slice(q - 6, q + 2)).toEqual(['衛亭', '茈菘', '鴻罡', '緻璞', '裳婷', '哨虞', '哨騎', '官儀']);
+    expect(names).not.toContain('鎮劫'); expect(new Set(BOSSES.map((b) => b.id)).size).toBe(30);
     expect(BOSSES.slice(0, 9).map((b) => b.name)).toEqual(['右鋭', '炳漢', '鑫鎧', '城礫', '釋弘', '勇志', '雨槐', '硯帛', '貫成']);
     expect(BOSSES[0].name.codePointAt(1)).toBe(0x92ed);
-    expect(bossName(24)).toBe('右鋭・貳階'); expect(bossName(48)).toBe('右鋭・參階');
+    expect(bossName(30)).toBe('右鋭・貳階'); expect(bossName(60)).toBe('右鋭・參階');
   });
-  it('24 位首領皆能跑完雙階段招式；凡帶傷害的預警都有足夠讀條', () => {
-    for (let k = 0; k < 24; k++) {
+  it('30 位首領皆能跑完雙階段招式；凡帶傷害的預警都有足夠讀條', () => {
+    for (let k = 0; k < BOSSES.length; k++) {
       const w = quiet(k + 1); w.cheats.god = true; w.wave.defeated = [0, 1];
       const b = spawnBoss(w, k, 260, 0)!;
       const used = new Set<string>(); let minDur = 9;
@@ -36,6 +40,27 @@ describe('首領資料', () => {
       expect(minDur).toBeGreaterThanOrEqual(BOSS.minTele - 1e-9);
       expect(Number.isFinite(b.x + b.y + b.hp)).toBe(true);
     }
+  });
+});
+describe('玩家受控', () => {
+  it('暈眩期間無法移動，結束後有免疫期；緩速有下限', () => {
+    const w = quiet(); const p = w.player;
+    const t = spawnTelegraph(w, 'circle', 0, 0, 0, 80, 0, 0.5, 5, null)!; t.stun = 5; t.slow = 0.1; t.slowT = 9;
+    for (let i = 0; i < 32; i++) step(w, still);
+    expect(p.stunT).toBeGreaterThan(0); expect(p.stunT).toBeLessThanOrEqual(PLAYER_CC.stunMax);
+    expect(p.slowMul).toBeGreaterThanOrEqual(PLAYER_CC.slowMin); expect(p.slowT).toBeLessThanOrEqual(PLAYER_CC.slowTMax);
+    const x0 = p.x; step(w, { ...still, mx: 1 }); expect(p.x).toBe(x0);
+    for (let i = 0; i < 60; i++) step(w, { ...still, mx: 1 });
+    expect(p.x).toBeGreaterThan(x0);
+    p.iframe = 0; const t2 = spawnTelegraph(w, 'circle', p.x, p.y, 0, 80, 0, 0.2, 1, null)!; t2.stun = 1;
+    for (let i = 0; i < 14; i++) step(w, still);
+    expect(p.stunT).toBe(0);
+  });
+  it('後期敵人出手更頻繁、預警更短、更難控；移速越快預警越短但不低於下限', () => {
+    const a = createWorld(1), b = createWorld(1); b.time = 30 * 60;
+    expect(aggro(b)).toBeGreaterThan(aggro(a)); expect(react(b)).toBeLessThan(react(a)); expect(tenacity(b)).toBeGreaterThan(tenacity(a));
+    const r0 = react(b); b.player.stats.moveSpeed *= 3; expect(react(b)).toBeLessThan(r0);
+    expect(react(b)).toBeGreaterThanOrEqual(AGGRO.reactMin * AGGRO.bootsMin - 1e-9);
   });
 });
 describe('傷害規則', () => {

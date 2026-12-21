@@ -42,7 +42,7 @@ export function onEnemyKilled(w: World, e: Enemy, src: WeaponInst | null): void 
   const value = e.xp * w.diff.xp * xpValueMult(m) * (1 + e.density);
   if (e.role === 'boss') {
     const k = e.bossRt?.order ?? 0;
-    st.bossKills++; st.defeated.push(bossName(k)); w.wave.defeated.push(k); w.wave.bossesAlive--;
+    st.bossKills++; st.bossLifeSum += w.time - (st.bossTimes[k] ?? w.time); st.defeated.push(bossName(k)); w.wave.defeated.push(k); w.wave.bossesAlive--;
     for (let i = 0; i < 12; i++) { const a = (i / 12) * TAU; dropGem(w, e.x + Math.cos(a) * 46, e.y + Math.sin(a) * 46, value / 12); }
     dropPickup(w, 'chest', e.x, e.y);
     w.hitStop = Math.max(w.hitStop, HITSTOP.bossKill);

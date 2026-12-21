@@ -2,7 +2,7 @@
 import { PLAYER } from '../config/balance';
 import { BOSS } from '../config/bosses';
 import type { Enemy, Telegraph } from './contracts';
-import { hurtPlayer } from './combat';
+import { ccPlayer, hurtPlayer } from './combat';
 import { angDiff } from './math';
 import { foeDmg } from './threat';
 import { shotRing, spawnHazard } from './spawn';
@@ -38,12 +38,12 @@ export function updateTelegraphs(w: World, dt: number): void {
     t.alive = false;
     if (t.dmg <= 0) continue;
     emit(w, 'slam', t.x, t.y, t.r, t.shape === 'circle' ? 0 : t.shape === 'line' ? 1 : t.shape === 'sector' ? 2 : 3, t.ang, t.w);
-    if (inTelegraph(t, p.x, p.y, HURT_R) && hurtPlayer(w, t.dmg, t.x, t.y) && t.pull !== 0) {
-      const dx = t.x - p.x, dy = t.y - p.y, d = Math.hypot(dx, dy) || 1;
-      p.pushX += (dx / d) * t.pull; p.pushY += (dy / d) * t.pull;
+    if (inTelegraph(t, p.x, p.y, HURT_R) && hurtPlayer(w, t.dmg, t.x, t.y)) {
+      if (t.pull !== 0) { const dx = t.x - p.x, dy = t.y - p.y, d = Math.hypot(dx, dy) || 1; p.pushX += (dx / d) * t.pull; p.pushY += (dy / d) * t.pull; }
+      if (t.stun > 0 || t.slow > 0) ccPlayer(w, t.stun, t.slow, t.slowT);
     }
-    if (t.burstN > 0) shotRing(w, 'fire', t.x, t.y, t.burstN, t.burstSpd, t.dmg * 0.5, own);
-    if (t.hazard > 0) spawnHazard(w, 'pool', t.x, t.y, t.r * 0.9, t.hazard, BOSS.hazardDmg * foeDmg(w), own);
+    if (t.burstN > 0) shotRing(w, 'fire', t.x, t.y, t.burstN, t.burstSpd, t.dmg * 0.5, own, 0, t.slow);
+    if (t.hazard > 0) { const h = spawnHazard(w, 'pool', t.x, t.y, t.r * 0.9, t.hazard, BOSS.hazardDmg * foeDmg(w), own); if (h) h.slow = t.slow; }
   }
 }
 export function updateShots(w: World, dt: number): void {
@@ -69,7 +69,11 @@ export function updateShots(w: World, dt: number): void {
     }
     const dx = p.x - s.x, dy = p.y - s.y, d2 = dx * dx + dy * dy;
     if (d2 > 1500 * 1500) { s.alive = false; continue; }
-    if (d2 < (s.r + HURT_R) ** 2) { if (hurtPlayer(w, s.dmg, s.x, s.y) && s.orbitR <= 0) { s.alive = false; continue; } }
+    if (d2 < (s.r + HURT_R) ** 2) {
+      const hit = hurtPlayer(w, s.dmg, s.x, s.y);
+      if (hit && s.slow > 0) ccPlayer(w, 0, s.slow, 1.2);
+      if (hit && s.orbitR <= 0) { s.alive = false; continue; }
+    }
     w.shotGrid.update(s.idx, s.x, s.y, s.r);
   }
 }
@@ -85,10 +89,10 @@ export function updateHazards(w: World, dt: number): void {
       if (o) { h.x = o.x; h.y = o.y; }
       const dx = p.x - h.x, dy = p.y - h.y, c = Math.cos(h.ang), s = Math.sin(h.ang);
       const along = dx * c + dy * s, side = Math.abs(-dx * s + dy * c);
-      if (along > 0 && along < h.len && side < h.r + HURT_R * 0.6) hurtPlayer(w, h.dmg, h.x, h.y);
+      if (along > 0 && along < h.len && side < h.r + HURT_R * 0.6) { hurtPlayer(w, h.dmg, h.x, h.y); if (h.slow > 0) ccPlayer(w, 0, h.slow, 0.6); }
     } else {
       if (h.spin !== 0 && o) { h.x = o.x; h.y = o.y; }
-      if ((p.x - h.x) ** 2 + (p.y - h.y) ** 2 < (h.r + 2) ** 2) hurtPlayer(w, h.dmg, h.x, h.y);
+      if ((p.x - h.x) ** 2 + (p.y - h.y) ** 2 < (h.r + 2) ** 2) { hurtPlayer(w, h.dmg, h.x, h.y); if (h.slow > 0) ccPlayer(w, 0, h.slow, 0.4); }
     }
   }
 }

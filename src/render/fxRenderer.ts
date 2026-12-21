@@ -64,6 +64,7 @@ export class FxRenderer {
       case 'heal': this.text(e.x, e.y - 34, e.a, 4, 0); this.spray(e.x, e.y - 14, 8, 60, PAL.text.heal, 3, 0.6, -60); break;
       case 'kill': this.spray(e.x, e.y - 8, e.a === 2 ? 60 : e.a === 1 ? 18 : 5, e.a ? 240 : 130, e.s === 'goblin' ? '#5c7a34' : '#8a1f2c', e.a ? 5 : 3.4, 0.45, 220); this.spray(e.x, e.y - 8, e.a ? 10 : 2, 100, '#d8ccb4', 2.6, 0.4, 260); break;
       case 'crate': this.spray(e.x, e.y, 14, 170, e.a ? PAL.jar : PAL.crateEdge, 4.5, 0.5, 320); break;
+      case 'playerCC': this.spray(e.x, e.y - 14, e.a === 1 ? 16 : 10, 150, e.a === 1 ? '#ffe36a' : '#7ab8ff', 3, 0.45, 0); break;
       case 'playerHurt': this.spray(e.x, e.y - 12, 14, 190, PAL.blood, 4, 0.4, 200); cam.addShake(4); break;
       case 'arc': {
         const st: Record<string, [string, number]> = { sword: ['#e8f0ff', 0.2], sword2: ['#ff3b52', 0.24], exec: ['#c9d2e0', 0.26], exec2: ['#ff2e4a', 0.3], spirit: ['#8fb8ff', 0.2], legion: ['#ffe27a', 0.22] };

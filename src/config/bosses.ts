@@ -1,7 +1,9 @@
-/** 24 位具名首領。注意：前 9 位名單字形由需求方指定，「右鋭」之「鋭」不可替換。 */
+/** 30 位具名首領。注意：前 9 位名單字形由需求方指定，「右鋭」之「鋭」不可替換。 */
 export type SkillType =
   | 'charge' | 'slam' | 'cross' | 'fan' | 'ring' | 'spiral' | 'sweep' | 'snipe' | 'quake' | 'summon'
-  | 'mortar' | 'pull' | 'array' | 'beam' | 'gapwall' | 'guard' | 'blades' | 'push' | 'orbit' | 'pools';
+  | 'mortar' | 'pull' | 'array' | 'beam' | 'gapwall' | 'guard' | 'blades' | 'push' | 'orbit' | 'pools'
+  /** cage：圍住玩家的一圈紅圈＋中央重擊，只留缺口；lead：依玩家移動方向預判落點；frost：大範圍緩速區後接連擊；chain：沿玩家軌跡連續追擊 */
+  | 'cage' | 'lead' | 'frost' | 'chain';
 export interface SkillSpec {
   type: SkillType;
   /** 次數／數量 */ n?: number;
@@ -13,6 +15,8 @@ export interface SkillSpec {
   dur?: number; spin?: number; at?: 'self' | 'player' | 'random';
   who?: 'shield' | 'cavalry' | 'archer' | 'heavy' | 'exBoss';
   vis?: 'bolt' | 'orb' | 'fire' | 'stone'; homing?: number; dmg?: number; zig?: number;
+  /** 命中附帶：暈眩秒數；緩速倍率（如 0.6＝速度剩 60%） */
+  stun?: number; slow?: number;
 }
 export type WeaponLook = 'greatsword' | 'hammer' | 'tower' | 'rock' | 'staff' | 'lance' | 'crossbow' | 'halberd' | 'ram' | 'axe' | 'bird' | 'horn' | 'talisman' | 'spear' | 'tome' | 'scepter' | 'saber' | 'sun' | 'bell' | 'bow' | 'chain' | 'torch';
 export type HelmLook = 'horned' | 'great' | 'hood' | 'plume' | 'hat' | 'bald' | 'crown' | 'beast' | 'skull' | 'topknot';
@@ -31,7 +35,7 @@ const D = (id: string, name: string, title: string, look: BossLook, hpMul: numbe
 /** 首領通用節奏 */
 export const BOSS = {
   gapP1: 1.7, gapP2: 1.0, enrageTime: 1.2, enrageAt: 0.5, kbResist: 0.9, armor: 20, mass: 12,
-  touchDmg: 14, shotDmg: 11, slamDmg: 22, chargeDmg: 24, hazardDmg: 9, minTele: 0.55,
+  touchDmg: 14, shotDmg: 11, slamDmg: 22, chargeDmg: 24, hazardDmg: 9, minTele: 0.45, slowT: 1.6,
   rageSpeed: 1.18, guardReduce: 0.7, cyclePower: 0.25, retreatDist: 1500,
   /** 畫面外追獵：速度為玩家移速的倍數；超過秒數仍追不上則自玩家前進方向重新殺入 */
   huntSpeed: 1.3, huntMax: 3.5, huntMargin: 20, entryGap: 0.9,
@@ -45,7 +49,7 @@ export const BOSSES: readonly BossDef[] = [
     [{ type: 'slam', n: 3, at: 'player', tele: 1.0, r: 95, gap: 0.5 }, { type: 'cross', n: 4, len: 420, w: 54, tele: 1.0 }],
     [{ type: 'slam', n: 3, at: 'player', tele: 0.8, r: 115, gap: 0.35, burst: 10 }, { type: 'ring', n: 18, speed: 190, waves: 2, vis: 'fire', tele: 0.6 }]),
   D('xinkai', '鑫鎧', '鐵壁督軍', L('#4a5668', '#c8ccd6', '#23303f', 'tower', 'great', 1.15), 1.35, 58, 1, 'slam',
-    [{ type: 'quake', n: 2, w: 90, tele: 1.1 }, { type: 'push', tele: 0.8, r: 220 }],
+    [{ type: 'quake', n: 2, w: 90, tele: 1.1 }, { type: 'push', tele: 0.8, r: 220, stun: 0.4 }],
     [{ type: 'summon', who: 'shield', n: 6 }, { type: 'gapwall', n: 18, gap: 3, speed: 190, waves: 2, tele: 0.8 }, { type: 'quake', n: 3, w: 85, tele: 0.95 }]),
   D('chengli', '城礫', '碎城投石者', L('#6a6256', '#b8a888', '#3a342c', 'rock', 'beast', 1.2), 1.15, 62, 1.1, 'slam',
     [{ type: 'mortar', n: 7, r: 62, tele: 1.15, spread: 260 }, { type: 'fan', n: 3, arc: 0.6, speed: 230, waves: 1, vis: 'stone', tele: 0.6 }],
@@ -61,7 +65,7 @@ export const BOSSES: readonly BossDef[] = [
     [{ type: 'ring', n: 24, speed: 210, waves: 2, vis: 'bolt', tele: 0.6 }, { type: 'mortar', n: 9, r: 50, tele: 0.95, spread: 200 }, { type: 'snipe', n: 3, tele: 0.8, w: 26, len: 900, gap: 0.3 }]),
   D('yanbo', '硯帛', '澤國戟衛', L('#2c4a5a', '#7ac0c8', '#162a36', 'halberd', 'plume'), 1.1, 88, 1.05, 'charge',
     [{ type: 'sweep', n: 1, arc: 2.6, r: 210, tele: 0.95 }, { type: 'cross', n: 1, len: 620, w: 60, tele: 0.9 }],
-    [{ type: 'sweep', n: 2, arc: 3.1, r: 240, tele: 0.8, gap: 0.6 }, { type: 'blades', n: 8, r: 130, dur: 4, spin: 1.7, tele: 0.6 }]),
+    [{ type: 'sweep', n: 2, arc: 3.1, r: 240, tele: 0.8, gap: 0.6, slow: 0.6 }, { type: 'blades', n: 8, r: 130, dur: 4, spin: 1.7, tele: 0.6 }]),
   D('guancheng', '貫成', '破陣重騎', L('#5a4a3a', '#d0a060', '#2c2018', 'ram', 'great', 1.2, true), 1.25, 84, 1.2, 'charge',
     [{ type: 'charge', n: 1, tele: 1.25, speed: 900, len: 900, w: 80 }, { type: 'fan', n: 5, arc: 0.9, speed: 220, waves: 1, tele: 0.6 }],
     [{ type: 'charge', n: 2, tele: 0.9, speed: 920, len: 760, w: 80 }, { type: 'ring', n: 22, speed: 220, waves: 2, vis: 'bolt', tele: 0.6 }]),
@@ -74,39 +78,57 @@ export const BOSSES: readonly BossDef[] = [
   D('yanxu', '雁序', '操鳥奇人', L('#3a3a5a', '#b0a8d8', '#1e1e36', 'bird', 'hat', 0.95), 1, 94, 1, 'shot',
     [{ type: 'blades', n: 10, r: 150, dur: 3.5, spin: 1.5, tele: 0.6 }, { type: 'fan', n: 5, arc: 1.2, speed: 220, waves: 2, tele: 0.6 }],
     [{ type: 'cross', n: 4, len: 560, w: 60, tele: 0.9 }, { type: 'slam', n: 5, at: 'player', tele: 0.85, r: 74, gap: 0.25 }, { type: 'blades', n: 14, r: 170, dur: 4, spin: -1.7, tele: 0.6 }]),
+  D('weiting', '衛亭', '霜城戍衛', L('#3a5068', '#cfe6ff', '#1a2838', 'halberd', 'great', 1.15), 1.25, 70, 1.1, 'slam',
+    [{ type: 'frost', n: 3, r: 230, tele: 1.0, slow: 0.6, dur: 3.5 }, { type: 'gapwall', n: 18, gap: 3, speed: 180, waves: 2, tele: 0.8, slow: 0.65 }],
+    [{ type: 'cage', n: 10, r: 150, tele: 1.0, stun: 0.6 }, { type: 'frost', n: 5, r: 260, tele: 0.9, slow: 0.55, stun: 0.4, gap: 0.45 }, { type: 'sweep', n: 2, arc: 2.8, r: 230, tele: 0.8, gap: 0.55, slow: 0.6 }]),
+  D('cisong', '茈菘', '紫藤咒醫', L('#4a2c5a', '#d8a8f0', '#24142e', 'staff', 'hood', 0.95), 1.05, 84, 1.05, 'shot',
+    [{ type: 'pools', n: 4, r: 70, dur: 4, tele: 1.0, spread: 200, slow: 0.65 }, { type: 'lead', n: 3, r: 70, tele: 1.0, gap: 0.45 }],
+    [{ type: 'spiral', n: 3, dur: 2.6, speed: 170, spin: 2.1, tele: 0.6, slow: 0.7 }, { type: 'chain', n: 6, r: 58, gap: 0.22, tele: 0.85, stun: 0.6, slow: 0.7 }, { type: 'ring', n: 10, speed: 150, waves: 2, vis: 'orb', homing: 0.8, tele: 0.65, slow: 0.7 }]),
+  D('honggang', '鴻罡', '天罡拳宗', L('#7a4a1e', '#ffcf7a', '#3a200c', 'staff', 'bald', 1.1), 1.15, 104, 1.15, 'charge',
+    [{ type: 'chain', n: 4, r: 64, gap: 0.3, tele: 0.95, stun: 0.5 }, { type: 'charge', n: 2, tele: 0.7, speed: 840, len: 380, zig: 0.5 }],
+    [{ type: 'cage', n: 8, r: 140, tele: 0.9, stun: 0.7 }, { type: 'charge', n: 3, tele: 0.6, speed: 900, len: 360, zig: 0.6 }, { type: 'quake', n: 3, w: 80, tele: 0.85, stun: 0.5 }]),
+  D('zhipu', '緻璞', '玉璞匠師', L('#3a5a4a', '#b8f0d0', '#1a2e24', 'rock', 'hat', 1.15), 1.25, 66, 1.15, 'slam',
+    [{ type: 'lead', n: 4, r: 80, tele: 1.05, gap: 0.4, spread: 1 }, { type: 'array', n: 4, gap: 100, len: 760, w: 36, tele: 1.0 }],
+    [{ type: 'cage', n: 12, r: 170, tele: 1.0, stun: 0.6 }, { type: 'blades', n: 10, r: 150, dur: 4, spin: 1.6, tele: 0.6, slow: 0.6 }, { type: 'mortar', n: 12, r: 56, tele: 0.95, spread: 280, hazard: 2, slow: 0.65 }]),
+  D('shangting', '裳婷', '綾羅刺客', L('#5a1e3a', '#ffa8c8', '#2e0e1e', 'saber', 'hood', 0.9), 0.95, 124, 1.15, 'charge',
+    [{ type: 'charge', n: 3, tele: 0.6, speed: 1000, len: 340, zig: 0.7 }, { type: 'lead', n: 2, r: 64, tele: 0.85, gap: 0.3, spread: 1.1 }],
+    [{ type: 'chain', n: 7, r: 52, gap: 0.18, tele: 0.75, stun: 0.5 }, { type: 'fan', n: 4, arc: 0.7, speed: 240, waves: 3, vis: 'bolt', homing: 1.2, tele: 0.55, slow: 0.65 }, { type: 'charge', n: 4, tele: 0.5, speed: 1050, len: 320, zig: 0.8 }]),
+  D('shaoyu', '哨虞', '邊塞獵哨', L('#4a3a24', '#e0c890', '#261c10', 'bow', 'plume', 1.05, true), 1.1, 100, 1.15, 'shot',
+    [{ type: 'lead', n: 3, r: 66, tele: 0.95, gap: 0.35 }, { type: 'summon', who: 'archer', n: 4 }, { type: 'snipe', n: 2, tele: 0.85, w: 26, len: 900, gap: 0.35, slow: 0.6 }],
+    [{ type: 'frost', n: 4, r: 250, tele: 0.9, slow: 0.6, gap: 0.5 }, { type: 'array', n: 5, gap: 96, len: 900, w: 34, tele: 0.95, zig: 1 }, { type: 'snipe', n: 4, tele: 0.75, w: 26, len: 900, gap: 0.28, stun: 0.4 }]),
   D('shaoqi', '哨騎', '戍堡長官', L('#4a4430', '#c8b878', '#28241a', 'horn', 'plume', 1.05, true), 1.1, 88, 1.1, 'shot',
     [{ type: 'summon', who: 'archer', n: 4 }, { type: 'summon', who: 'shield', n: 5 }, { type: 'fan', n: 5, arc: 0.8, speed: 230, waves: 1, vis: 'bolt', tele: 0.6 }],
     [{ type: 'array', n: 6, gap: 82, len: 900, w: 34, tele: 1.1 }, { type: 'charge', n: 1, tele: 0.85, speed: 720, len: 560 }, { type: 'summon', who: 'heavy', n: 1 }]),
-  D('zhenjie', '鎮劫', '八卦道士', L('#5a5a2c', '#e0d068', '#2e2e16', 'talisman', 'topknot'), 1.1, 82, 1.1, 'slam',
-    [{ type: 'pools', n: 5, r: 66, dur: 4.5, tele: 1.0, spread: 220 }, { type: 'cross', n: 4, len: 420, w: 50, tele: 1.0 }],
-    [{ type: 'mortar', n: 16, r: 56, tele: 1.0, spread: 340, gap: 0.08 }, { type: 'ring', n: 8, speed: 150, waves: 2, vis: 'fire', homing: 0.9, tele: 0.7 }]),
+  D('guanyi', '官儀', '八卦道士', L('#5a5a2c', '#e0d068', '#2e2e16', 'talisman', 'topknot'), 1.1, 82, 1.1, 'slam',
+    [{ type: 'pools', n: 5, r: 66, dur: 4.5, tele: 1.0, spread: 220, slow: 0.6 }, { type: 'cross', n: 4, len: 420, w: 50, tele: 1.0 }],
+    [{ type: 'cage', n: 8, r: 150, tele: 0.95, stun: 0.6 }, { type: 'mortar', n: 16, r: 56, tele: 1.0, spread: 340, gap: 0.08 }, { type: 'ring', n: 8, speed: 150, waves: 2, vis: 'fire', homing: 0.9, tele: 0.7 }]),
   D('juncheng', '郡埕', '銳矛校尉', L('#5a2c44', '#d88ab0', '#2e1622', 'spear', 'plume'), 1.05, 108, 1.1, 'charge',
     [{ type: 'charge', n: 2, tele: 0.65, speed: 760, len: 320 }, { type: 'fan', n: 3, arc: 0.4, speed: 260, waves: 2, vis: 'bolt', tele: 0.55 }],
     [{ type: 'charge', n: 4, tele: 0.55, speed: 820, len: 340 }, { type: 'fan', n: 9, arc: 1.6, speed: 240, waves: 3, vis: 'bolt', tele: 0.6 }]),
   D('xinfu', '辛符', '墨符祭司', L('#2c2c38', '#8a8ad0', '#14141e', 'tome', 'hood', 0.95), 1.05, 78, 1.1, 'shot',
-    [{ type: 'ring', n: 20, speed: 170, waves: 3, tele: 0.6, spin: 0.16 }, { type: 'pools', n: 3, r: 60, dur: 3.5, tele: 1.0, spread: 160 }],
+    [{ type: 'ring', n: 20, speed: 170, waves: 3, tele: 0.6, spin: 0.16, slow: 0.75 }, { type: 'pools', n: 3, r: 60, dur: 3.5, tele: 1.0, spread: 160, slow: 0.6 }],
     [{ type: 'spiral', n: 2, dur: 2.8, speed: 190, spin: 2.4, tele: 0.6 }, { type: 'spiral', n: 2, dur: 2.8, speed: 190, spin: -2.4, tele: 0.5 }, { type: 'mortar', n: 9, r: 56, tele: 0.95, spread: 260 }]),
   D('chongyi', '崇役', '霸陣統帥', L('#6a1e2a', '#ffd06a', '#36101a', 'scepter', 'crown', 1.2), 1.3, 84, 1.2, 'charge',
     [{ type: 'sweep', n: 1, arc: 2.4, r: 230, tele: 0.95 }, { type: 'charge', n: 1, tele: 0.9, speed: 720, len: 560 }, { type: 'slam', n: 2, at: 'player', tele: 0.95, r: 110, gap: 0.4 }],
     [{ type: 'summon', who: 'exBoss', n: 2 }, { type: 'ring', n: 26, speed: 200, waves: 3, tele: 0.65, spin: 0.12 }, { type: 'charge', n: 2, tele: 0.75, speed: 780, len: 560 }]),
   D('dingyu', '鼎渝', '急流劍豪', L('#1e4a5a', '#8ae0f0', '#0e2a36', 'saber', 'topknot', 0.95), 1.05, 118, 1.15, 'charge',
     [{ type: 'charge', n: 3, tele: 0.55, speed: 980, len: 360 }, { type: 'array', n: 3, gap: 100, len: 720, w: 36, tele: 0.9 }],
-    [{ type: 'array', n: 5, gap: 110, len: 900, w: 34, tele: 0.9, zig: 1 }, { type: 'ring', n: 18, speed: 240, waves: 3, tele: 0.55, spin: 0.17 }]),
+    [{ type: 'array', n: 5, gap: 110, len: 900, w: 34, tele: 0.9, zig: 1 }, { type: 'lead', n: 3, r: 70, tele: 0.75, gap: 0.3, spread: 1.1 }, { type: 'ring', n: 18, speed: 240, waves: 3, tele: 0.55, spin: 0.17 }]),
   D('mengxu', '盟煦', '烈日聖衛', L('#8a7a3a', '#fff0a0', '#5a4a1a', 'sun', 'crown', 1.1), 1.2, 80, 1.15, 'slam',
     [{ type: 'mortar', n: 8, r: 70, tele: 1.1, spread: 220 }, { type: 'fan', n: 7, arc: 1.4, speed: 210, waves: 2, tele: 0.6 }],
-    [{ type: 'beam', n: 4, dur: 3.6, len: 460, w: 30, spin: 0.55, tele: 1.2 }, { type: 'ring', n: 24, speed: 200, waves: 2, tele: 0.6 }]),
+    [{ type: 'beam', n: 4, dur: 3.6, len: 460, w: 30, spin: 0.55, tele: 1.2, slow: 0.65 }, { type: 'ring', n: 24, speed: 200, waves: 2, tele: 0.6 }]),
   D('kaizhe', '楷輒', '古林長槍', L('#3a4a24', '#b0c070', '#1e2812', 'spear', 'hood', 1.05), 1.15, 86, 1.15, 'charge',
     [{ type: 'cross', n: 1, len: 700, w: 46, tele: 0.85 }, { type: 'pools', n: 3, r: 72, dur: 4, tele: 1.0, spread: 150 }],
     [{ type: 'cross', n: 6, len: 600, w: 42, tele: 0.95 }, { type: 'mortar', n: 13, r: 48, tele: 0.95, spread: 290 }]),
   D('yinhao', '陰嚎', '喪鐘巨人', L('#3a3440', '#9a8ab0', '#1c1822', 'bell', 'skull', 1.35), 1.4, 58, 1.2, 'slam',
-    [{ type: 'push', tele: 0.8, r: 260 }, { type: 'ring', n: 22, speed: 170, waves: 2, tele: 0.65 }],
-    [{ type: 'quake', n: 4, w: 85, tele: 0.85 }, { type: 'slam', n: 6, at: 'player', tele: 0.85, r: 92, gap: 0.28 }]),
+    [{ type: 'push', tele: 0.8, r: 260, stun: 0.5 }, { type: 'ring', n: 22, speed: 170, waves: 2, tele: 0.65 }],
+    [{ type: 'quake', n: 4, w: 85, tele: 0.85, stun: 0.4 }, { type: 'cage', n: 10, r: 160, tele: 0.9, stun: 0.6 }, { type: 'slam', n: 6, at: 'player', tele: 0.85, r: 92, gap: 0.28 }]),
   D('yingxiang', '鷹橡', '荒野獵長', L('#5a4424', '#d8b070', '#302412', 'bow', 'beast', 1.05), 1.1, 100, 1.15, 'shot',
-    [{ type: 'fan', n: 2, arc: 0.5, speed: 210, waves: 3, vis: 'bolt', homing: 1.1, tele: 0.6 }, { type: 'pools', n: 4, r: 54, dur: 3.5, tele: 0.95, spread: 200 }],
+    [{ type: 'lead', n: 3, r: 62, tele: 0.9, gap: 0.35 }, { type: 'fan', n: 2, arc: 0.5, speed: 210, waves: 3, vis: 'bolt', homing: 1.1, tele: 0.6, slow: 0.7 }, { type: 'pools', n: 4, r: 54, dur: 3.5, tele: 0.95, spread: 200 }],
     [{ type: 'ring', n: 28, speed: 220, waves: 2, vis: 'bolt', tele: 0.65 }, { type: 'orbit', dur: 3, r: 0, speed: 260, n: 6, tele: 0.6 }]),
   D('huiling', '彙靈', '冥渡鎖手', L('#24383a', '#6ad0c0', '#101e20', 'chain', 'skull', 1.05), 1.15, 80, 1.2, 'charge',
-    [{ type: 'pull', n: 1, tele: 0.95, len: 560, w: 40 }, { type: 'slam', n: 2, at: 'self', tele: 0.9, r: 150, gap: 0.5 }],
-    [{ type: 'blades', n: 12, r: 160, dur: 4.5, spin: 1.8, tele: 0.6 }, { type: 'mortar', n: 10, r: 60, tele: 0.95, spread: 240 }, { type: 'pull', n: 2, tele: 0.8, len: 600, w: 40, gap: 0.5 }]),
+    [{ type: 'pull', n: 1, tele: 0.95, len: 560, w: 40, stun: 0.5 }, { type: 'slam', n: 2, at: 'self', tele: 0.9, r: 150, gap: 0.5 }],
+    [{ type: 'blades', n: 12, r: 160, dur: 4.5, spin: 1.8, tele: 0.6 }, { type: 'mortar', n: 10, r: 60, tele: 0.95, spread: 240 }, { type: 'pull', n: 2, tele: 0.8, len: 600, w: 40, gap: 0.5, stun: 0.5 }, { type: 'chain', n: 5, r: 60, gap: 0.22, tele: 0.8, stun: 0.6 }]),
   D('hongyin', '虹胤', '烽火將軍', L('#7a241a', '#ffb050', '#4a0e08', 'torch', 'crown', 1.2), 1.35, 92, 1.25, 'shot',
     [{ type: 'mortar', n: 9, r: 58, tele: 1.1, spread: 260, hazard: 2.4 }, { type: 'charge', n: 1, tele: 0.85, speed: 760, len: 600 }],
     [{ type: 'mortar', n: 22, r: 62, tele: 1.15, spread: 480, gap: 0.05 }, { type: 'ring', n: 24, speed: 210, waves: 3, vis: 'fire', tele: 0.6, spin: 0.13 }, { type: 'charge', n: 2, tele: 0.75, speed: 800, len: 560 }]),

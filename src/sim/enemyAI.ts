@@ -11,6 +11,7 @@ import { angDiff, clamp } from './math';
 import { kbDecay, resolveMap, sep } from './movement';
 import { shotRing, spawnShot, spawnTelegraph } from './spawn';
 import { pickSpawnPos, spawnPos } from './waveDirector';
+import { aggro, react } from './threat';
 import { emit, popBuf, pushBuf, type World } from './world';
 
 /** AI 意圖輸出（目標速度） */
@@ -114,8 +115,8 @@ function think(w: World, e: Enemy, nx: number, ny: number, d: number, dt: number
     case 'cavalry':
       if (e.state === EState.Chase) {
         e.face = ang; want.x = nx * e.speed; want.y = ny * e.speed;
-        if (e.atkCd <= 0 && d < P.trigger && d > 90) beginCharge(w, e, nx, ny, P.windup, P.dashLen, P.width);
-      } else chargeStates(e, P.dashSpeed, P.dashLen, P.recover, P.cd);
+        if (e.atkCd <= 0 && d < P.trigger && d > 90) beginCharge(w, e, nx, ny, P.windup * react(w), P.dashLen, P.width);
+      } else chargeStates(e, P.dashSpeed * Math.sqrt(aggro(w)), P.dashLen, P.recover / aggro(w), P.cd / aggro(w));
       break;
     case 'archer': {
       e.face = ang;
@@ -123,24 +124,26 @@ function think(w: World, e: Enemy, nx: number, ny: number, d: number, dt: number
         if (e.stateT <= 0) {
           spawnShot(w, 'bolt', e.x, e.y, Math.atan2(e.dashY, e.dashX), P.shotSpeed, e.dmg, e, P.shotR);
           emit(w, 'shot', e.x, e.y, 0, 0, 0, 0, 'bolt');
-          e.state = EState.Chase; e.atkCd = P.cd * w.rng.range(0.85, 1.2);
+          e.state = EState.Chase; e.atkCd = P.cd * w.rng.range(0.85, 1.2) / aggro(w);
         }
         break;
       }
       const k = d > P.range ? 1 : d < P.near ? -0.8 : 0, side = e.uid & 1 ? 0.35 : -0.35;
       want.x = (nx * k - ny * side * (k === 0 ? 1 : 0.3)) * e.speed; want.y = (ny * k + nx * side * (k === 0 ? 1 : 0.3)) * e.speed;
       if (e.atkCd <= 0 && d < P.range * 1.25 && e.silenceT <= 0) {
-        e.state = EState.Windup; e.stateT = P.aim; e.dashX = nx; e.dashY = ny;
-        spawnTelegraph(w, 'line', e.x, e.y, ang, 130, 7, P.aim, 0, e);
+        const aim = P.aim * react(w);
+        e.state = EState.Windup; e.stateT = aim; e.dashX = nx; e.dashY = ny;
+        spawnTelegraph(w, 'line', e.x, e.y, ang, 130, 7, aim, 0, e);
       }
       break;
     }
     case 'heavy':
-      if (e.state === EState.Cast) { if (e.stateT <= 0) { e.state = EState.Chase; e.atkCd = P.cd; } break; }
+      if (e.state === EState.Cast) { if (e.stateT <= 0) { e.state = EState.Chase; e.atkCd = P.cd / aggro(w); } break; }
       e.face = ang; want.x = nx * e.speed; want.y = ny * e.speed;
       if (e.atkCd <= 0 && d < P.trigger) {
-        e.state = EState.Cast; e.stateT = P.windup + 0.25;
-        spawnTelegraph(w, 'circle', e.x + nx * 46, e.y + ny * 46, ang, P.slamR, 0, P.windup, e.dmg * P.slamMul, e);
+        const wu = P.windup * react(w);
+        e.state = EState.Cast; e.stateT = wu + 0.25;
+        spawnTelegraph(w, 'circle', e.x + nx * 46, e.y + ny * 46, ang, P.slamR, 0, wu, e.dmg * P.slamMul, e);
       }
       break;
   }
@@ -163,7 +166,7 @@ function exThink(w: World, e: Enemy, nx: number, ny: number, d: number, ang: num
     e.face = ang; want.x = nx * e.speed; want.y = ny * e.speed;
     if (e.atkCd > 0 || d > S.trigger) return;
     if (e.role === 'exGrunt' && w.telegraphs.count > 40) { e.atkCd = 1.5; return; }
-    const tele = S.windup, sc = e.role === 'exElite' ? 1 : 0.7;
+    const tele = S.windup * react(w), sc = e.role === 'exElite' ? 1 : 0.7;
     if (mini === 'charge') beginCharge(w, e, nx, ny, tele, S.dashLen * sc, S.width * sc);
     else {
       e.state = EState.Cast; e.stateT = tele;
@@ -172,6 +175,6 @@ function exThink(w: World, e: Enemy, nx: number, ny: number, d: number, ang: num
   } else if (mini === 'charge') chargeStates(e, S.dashSpeed, S.dashLen * (e.role === 'exElite' ? 1 : 0.7), 0.6, S.cd);
   else if (e.stateT <= 0) {
     if (mini === 'shot') shotRing(w, 'orb', e.x, e.y, e.role === 'exElite' ? S.shotN : 3, S.shotSpeed, ENEMIES.archer.dmg * (e.dmg / ENEMIES.serf.dmg) * 0.8, e, ang);
-    e.state = EState.Chase; e.atkCd = S.cd + w.rng.next() * 2;
+    e.state = EState.Chase; e.atkCd = (S.cd + w.rng.next() * 2) / aggro(w);
   }
 }
