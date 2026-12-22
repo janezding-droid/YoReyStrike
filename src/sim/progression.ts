@@ -1,10 +1,10 @@
 /** 經驗、升級三選一、重抽／排除／跳過、進化／合體／超限、寶箱開獎。 */
 import { COOLDOWN, LEVELUP, SUSTAIN, OVERLEVEL, PLAYER, SLOT_MODE, SLOTS } from '../config/balance';
 import { BLESSINGS, BLESSING_MAP, PASSIVES, PASSIVE_MAP, PASSIVE_MAX, type PassiveId, type RawBonus } from '../config/passives';
-import { OVER_CD_MUL, OVER_CD_STEPS, WEAPONS, WEAPON_MAP, WEAPON_MAX, type StatDelta, type WeaponId } from '../config/weapons';
+import { OVER_CD_MUL, OVER_CD_STEPS, WEAPONS, WEAPON_MAP, WEAPON_MAX, type StatDelta, type WeaponDef, type WeaponId } from '../config/weapons';
 import { PICKUPS } from '../config/pickups';
-import type { Choice, DamageRow, PassiveInst, WeaponInst, WStat } from './contracts';
-import { heal } from './combat';
+import type { Choice, DamageRow, PassiveInst, PlayerStats, WeaponInst, WStat } from './contracts';
+import { boss60, heal } from './combat';
 import { areaMult, areaOverflowDmg, calcCooldown, chestWeights, moveSpeed, overlevelDmgMult, softCap, xpToNextLevel } from './math';
 import { emit, emptyRaw, type World } from './world';
 
@@ -40,11 +40,16 @@ function applyDelta(s: WStat, d: StatDelta): void {
 }
 /** 由 config 複製出執行期數值，永不回寫 config */
 export function computeWeapon(w: World, i: WeaponInst): void {
-  const d = i.def, st = w.player.stats, s: WStat = { ...d.base };
-  for (let l = 0; l < Math.min(i.level, WEAPON_MAX) - 1; l++) applyDelta(s, d.levels[l]);
-  i.p = { ...d.p };
-  if (i.evolved) { applyDelta(s, d.evo.mul); Object.assign(i.p, d.evo.p); }
-  const over = Math.max(0, i.level - WEAPON_MAX), ms = Math.floor(over / OVERLEVEL.milestone);
+  const r = weaponStatsFor(i.def, i.level, i.evolved, w.player.stats);
+  i.s = r.s; i.p = r.p;
+}
+/** 依等級、是否進化與玩家屬性算出武器數值（純函式，圖鑑與升級詳情也用它） */
+export function weaponStatsFor(d: WeaponDef, level: number, evolved: boolean, st: PlayerStats): { s: WStat; p: Record<string, number> } {
+  const s: WStat = { ...d.base };
+  for (let l = 0; l < Math.min(level, WEAPON_MAX) - 1; l++) applyDelta(s, d.levels[l]);
+  const p = { ...d.p };
+  if (evolved) { applyDelta(s, d.evo.mul); Object.assign(p, d.evo.p); }
+  const over = Math.max(0, level - WEAPON_MAX), ms = Math.floor(over / OVERLEVEL.milestone);
   s.dmg *= overlevelDmgMult(over) * st.dmgMult;
   const ar = (1 + OVERLEVEL.areaPerMilestone * Math.min(ms, OVERLEVEL.areaMilestones)) * st.areaMult;
   s.radius *= ar;
@@ -58,7 +63,7 @@ export function computeWeapon(w: World, i: WeaponInst): void {
   const cd = s.cd * Math.pow(OVER_CD_MUL, Math.min(over, OVER_CD_STEPS));
   s.cd = calcCooldown(cd, st.haste);
   s.tick = Math.max(COOLDOWN.floorAbs, calcCooldown(s.tick, st.haste * 0.5));
-  i.s = s;
+  return { s, p };
 }
 
 // ── 取得與升級 ────────────────────────────────────────────
@@ -69,7 +74,7 @@ export function grantWeapon(w: World, id: WeaponId): WeaponInst {
   if (i) i.level++;
   else {
     const def = WEAPON_MAP[id];
-    i = { def, id, level: 1, evolved: false, cdT: 0.25, t: 0, seq: 0, n: 0, s: { ...def.base }, p: { ...def.p }, dmgDone: 0, kills: 0, gotAt: w.time };
+    i = { def, id, level: 1, evolved: false, cdT: 0.25, t: 0, seq: 0, n: 0, s: { ...def.base }, p: { ...def.p }, dmgDone: 0, kills: 0, gotAt: w.time, bossDmg: 0, bossAt: w.stats.bossTime, bossRing: new Array<number>(60).fill(0), bossStamp: new Array<number>(60).fill(-1) };
     w.weapons.push(i);
   }
   refreshStats(w);
@@ -96,7 +101,7 @@ export function evolve(w: World, i: WeaponInst): boolean {
     const o = findWeapon(w, e.partner) as WeaponInst;
     // 合體：移除素材並騰出 1 個主動槽；超出 Lv.5 的投資轉移給合體武器
     i.level += o.level - WEAPON_MAX;
-    w.retired.push(rowOf(w, o));
+    w.retired.push({ ...rowOf(w, o), ring: { bossRing: o.bossRing.slice(), bossStamp: o.bossStamp.slice() } });
     w.weapons.splice(w.weapons.indexOf(o), 1);
     w.consumed.add(o.id);
     for (const p of w.projectiles.live) if (p.src === o) p.alive = false;
@@ -111,14 +116,14 @@ export function evolve(w: World, i: WeaponInst): boolean {
   return true;
 }
 export const weaponName = (i: WeaponInst): string => (i.evolved ? i.def.evo.name : i.def.name);
-const rowOf = (w: World, i: WeaponInst): DamageRow => ({ id: i.id, name: weaponName(i), evolved: i.evolved, level: i.level, dmg: i.dmgDone, dps: i.dmgDone / Math.max(1, w.time - i.gotAt), kills: i.kills });
+const rowOf = (w: World, i: WeaponInst): DamageRow => ({ id: i.id, name: weaponName(i), evolved: i.evolved, level: i.level, dmg: i.dmgDone, dps: i.dmgDone / Math.max(1, w.time - i.gotAt), kills: i.kills, bossDmg: i.bossDmg, bossDps: i.bossDmg / Math.max(1, w.stats.bossTime - i.bossAt), boss60: boss60(w, i) });
 export function damageRows(w: World): DamageRow[] {
-  return [...w.weapons.map((i) => rowOf(w, i)), ...w.retired].sort((a, b) => b.dmg - a.dmg);
+  return [...w.weapons.map((i) => rowOf(w, i)), ...w.retired.map((r) => ({ ...r, boss60: r.ring ? boss60(w, r.ring) : 0 }))].sort((a, b) => b.dmg - a.dmg);
 }
 
 // ── 選項產生 ──────────────────────────────────────────────
 const PCT: Record<string, string> = { dmg: '傷害', radius: '範圍', range: '距離', dur: '持續', speed: '速度', kb: '擊退' };
-function describeDelta(d: StatDelta): string {
+export function describeDelta(d: StatDelta): string {
   const out: string[] = [];
   for (const k in d) {
     const v = d[k as keyof WStat] as number;

@@ -2,7 +2,8 @@
 import { runMeta } from './runSave';
 import { BOSSES } from '../config/bosses';
 import { DIFFICULTIES, DIFFICULTY_MAP, type DifficultyId } from '../config/difficulty';
-import { STARTERS, WEAPON_MAP, type WeaponId } from '../config/weapons';
+import { STARTERS, WEAPONS, WEAPON_MAP, type WeaponId } from '../config/weapons';
+import { profile, setName } from '../net/cloud';
 import { short } from '../render/fxRenderer';
 import { damageRows } from '../sim/progression';
 import type { World } from '../sim/world';
@@ -25,15 +26,24 @@ export class GameOverModal extends Modal {
   }
 }
 export class TitleModal extends Modal {
-  private pick: WeaponId = STARTERS[0];
+  private pick: WeaponId = STARTERS[0]; private picked = false;
   constructor(host: HTMLElement, private store: Store, private diag: () => void, private start: (w: WeaponId, seed: string, d: DifficultyId) => void, private resume: () => void, private cloud: (t: 'board' | 'stats' | 'duel') => void) { super(host, 'title'); }
   present(keepSeed = ''): void {
+    if (!this.picked) { this.picked = true; const s = this.store.starter as WeaponId | undefined; if (s && WEAPON_MAP[s]) this.pick = s; }
     const diff = this.store.diff, p = el('div', 'titlebox'), h = el('h1'); h.append(el('span', '', '右鋭'), el('span', '', '特攻'));
-    const cards = el('div', 'starters'); for (const id of STARTERS) { const c = btn('', 'starter' + (id === this.pick ? ' on' : ''), () => { this.pick = id; this.present(seed.value); }); c.append(iconEl(id), el('b', '', WEAPON_MAP[id].name)); cards.append(c); }
+    // 暱稱：排行榜與對決顯示用，放在首頁最上方
+    const who = el('label', 'who title-who'), name = el('input', 'namein'); name.maxLength = 16; name.placeholder = '輸入暱稱（排行榜與對決顯示）'; name.value = profile().name; name.setAttribute('aria-label', '暱稱');
+    const ok = el('span', 'saved', '');
+    name.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') name.blur(); });
+    name.addEventListener('change', () => { name.value = setName(name.value).name; ok.textContent = name.value ? '已儲存' : ''; });
+    who.append(el('span', '', '暱稱'), name, ok);
+    // 起始武器：全部 30 種可選
+    const cards = el('div', 'starters all');
+    for (const x of WEAPONS) { const c = btn('', 'starter' + (x.id === this.pick ? ' on' : ''), () => { this.pick = x.id; this.store.starter = x.id; this.present(seed.value); }); c.title = x.name; c.append(iconEl(x.id), el('b', '', x.name)); cards.append(c); }
     const go = btn('開戰', 'btn primary big', () => this.start(this.pick, seed.value.trim(), diff)), seed = el('input', 'seedin'); seed.placeholder = '種子碼（選填）'; seed.setAttribute('aria-label', '種子碼'); seed.maxLength = 24; seed.value = keepSeed; seed.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') go.click(); });
     const dr = el('div', 'diffs'); for (const x of DIFFICULTIES) { const q = btn(x.name, 'dbtn' + (x.id === diff ? ' on' : ''), () => { const keep = seed.value; this.store.diff = x.id; this.present(keep); }); q.style.setProperty('--dc', x.color); dr.append(q); }
     const b = this.store.best(diff), best = el('p', 'best', b ? `${DIFFICULTY_MAP[diff].name}最佳 ${clock(b.time)}　Lv.${b.level}　擊殺 ${b.kills.toLocaleString()}` : '擊敗曾逼你逃命的王，再看著他們淪為雜兵。');
-    p.append(h, el('p', 'desc', WEAPON_MAP[this.pick].desc), cards, dr, el('p', 'desc dd', DIFFICULTY_MAP[diff].desc), go);
+    p.append(h, who, el('p', 'desc pickname', `起始武器：${WEAPON_MAP[this.pick].name}`), el('p', 'desc', WEAPON_MAP[this.pick].desc), cards, dr, el('p', 'desc dd', DIFFICULTY_MAP[diff].desc), go);
     const m = runMeta();
     if (m) { const r = btn(`繼續上一局　${DIFFICULTY_MAP[m.diff].name}　${clock(m.time)}　Lv.${m.level}`, 'btn resume', () => this.resume()); p.append(r); }
     const net = el('div', 'netrow'); net.append(btn('排行榜', 'btn small', () => this.cloud('board')), btn('數據總覽', 'btn small', () => this.cloud('stats')), btn('同種子對決', 'btn small', () => this.cloud('duel')));

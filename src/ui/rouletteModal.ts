@@ -13,7 +13,7 @@ interface Sfx { tick(k: number): void; jackpot(t: number): void; prize(i: number
 export class RouletteModal extends Modal {
   private w: World | null = null; private t = 0; private stage: 'spin' | 'reveal' | 'done' = 'spin'; private shown = 0; private end = 0; private last = -1;
   private segs: { a0: number; a1: number; n: 1 | 3 | 5 }[] = []; private wheel = makeCanvas(SIZE, SIZE); private disk = el('div', 'wheel'); private list = el('div', 'prizes'); private foot = el('div', 'bar'); private title = el('h2');
-  constructor(host: HTMLElement, private done: () => void, private sfx: Sfx) { super(host, 'roulette'); this.root.addEventListener('pointerdown', (e) => { if (!(e.target as HTMLElement).closest('button')) this.skip(); }); }
+  constructor(host: HTMLElement, private done: () => void, private sfx: Sfx, private alwaysSkip: () => void) { super(host, 'roulette'); this.root.addEventListener('pointerdown', (e) => { if (!(e.target as HTMLElement).closest('button')) this.skip(); }); }
   present(w: World): void {
     this.w = w; this.t = 0; this.stage = 'spin'; this.shown = 0; this.last = -1;
     const c = chestWeights(w.player.stats.luck), sum = (c.one + c.three + c.five) * REP; this.segs = []; let a = 0;
@@ -21,7 +21,7 @@ export class RouletteModal extends Modal {
     const tier = w.chest!.tier, opts = this.segs.filter((s) => s.n === tier), s = opts[Math.floor(Math.random() * opts.length)], land = s.a0 + (s.a1 - s.a0) * (0.25 + Math.random() * 0.5);
     this.end = TAU * 5 - land; this.paintWheel();
     const wrap = el('div', 'wheelwrap'); this.disk.replaceChildren(this.wheel.cv); wrap.append(this.disk, el('div', 'pin'));
-    this.title.textContent = '幸運寶箱'; this.list.replaceChildren(); this.foot.replaceChildren(btn('跳過動畫', 'btn', () => this.skip()));
+    this.title.textContent = '幸運寶箱'; this.list.replaceChildren(); this.foot.replaceChildren(btn('立即跳過', 'btn', () => this.skipNow()), btn('之後每次都立即跳過', 'btn', () => { this.alwaysSkip(); this.skipNow(); }));
     const panel = el('div', 'panel'); const tot = c.one + c.three + c.five, pc = (v: number): string => `${Math.round((v / tot) * 100)}%`;
     panel.append(this.title, el('p', 'odds', `目前幸運　1 獎 ${pc(c.one)}　3 獎 ${pc(c.three)}　5 獎 ${pc(c.five)}`), wrap, this.list, this.foot); this.root.replaceChildren(panel); this.root.classList.remove('revealed'); this.show();
   }
@@ -51,6 +51,8 @@ export class RouletteModal extends Modal {
   }
   /** 第一次：直接開獎並列出全部；第二次：收下 */
   skip(): void { if (!this.open) return; if (this.stage === 'spin') this.reveal(); if (this.stage === 'reveal') { while ((this.stage as string) !== 'done') this.next(); this.t = 0; return; } if (this.stage === 'done' && this.t > 0.15) this.close(); }
+  /** 不看開獎，直接收下 */
+  skipNow(): void { if (!this.open) return; if (this.stage === 'spin') this.reveal(); while ((this.stage as string) !== 'done') this.next(); this.close(); }
   private close(): void { this.sfx.click(); this.hide(); closeChest(this.w!); this.done(); }
   key(code: string): boolean { if (!this.open || (code !== 'Space' && code !== 'Enter' && code !== 'NumpadEnter')) return false; this.skip(); return true; }
 }

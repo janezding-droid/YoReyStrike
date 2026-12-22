@@ -197,6 +197,10 @@ export interface WeaponInst {
   cdT: number; t: number; seq: number; n: number;
   s: WStat; p: Record<string, number>;
   dmgDone: number; kills: number; gotAt: number;
+  /** 對首領的傷害；bossAt＝取得時的累計首領在場秒數（算對首領 DPS 用） */
+  bossDmg: number; bossAt: number;
+  /** 最近 60 秒對首領傷害：以整秒分格，stamp 記該格屬於第幾秒 */
+  bossRing: number[]; bossStamp: number[];
 }
 export interface PassiveInst { id: PassiveId; level: number }
 
@@ -243,6 +247,8 @@ export interface RunStats {
   peakBosses: number; bossLifeSum: number;
   /** 使用過除錯面板／作弊：不上傳雲端 */
   tainted: boolean;
+  /** 至少一位首領在場的累計秒數 */
+  bossTime: number;
   /** 升級選項中「新取得」武器／被動出現與被選的次數（雲端統計選取率） */
   offers: Record<string, number>; picks: Record<string, number>;
   exEliteSpawned: number; exGruntSpawned: number; evolutions: number;
@@ -250,7 +256,10 @@ export interface RunStats {
   endedEarly: boolean;
 }
 /** 已退場武器（合體素材）的傷害帳本，避免結算遺失 */
-export interface DamageRow { id: WeaponId; name: string; evolved: boolean; level: number; dmg: number; dps: number; kills: number }
+export interface DamageRow { id: WeaponId; name: string; evolved: boolean; level: number; dmg: number; dps: number; kills: number; bossDmg: number; bossDps: number; boss60: number;
+  /** 合體後移除的素材武器保留分格，讓「最近 60 秒」持續正確 */
+  ring?: { bossRing: number[]; bossStamp: number[] };
+}
 
 /** 自動化驗證用的精簡快照 */
 export interface WorldSnapshot {

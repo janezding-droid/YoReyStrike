@@ -107,7 +107,7 @@ export function createWorldState(seed: number, diff: DifficultyDef = DIFFICULTY_
     wave: { budget: 0, overflow: 0, density: 0, nextBoss: 0, bossOrder: 0, nextHeavy: 0, nextSurge: 0, nextExElite: 0, defeated: [], announced: new Set(), archers: 0, cavalry: 0, bossesAlive: 0, lastBossAt: 0, nextChest: 0 },
     stats: {
       kills: 0, streak: 0, streakT: 0, bestStreak: 0, bossKills: 0, defeated: [], topEx: -1, score: 0, damageTaken: 0, healed: 0,
-      gemMerges: 0, xpGained: 0, chests: 0, bossTimes: [], peakBosses: 0, bossLifeSum: 0, tainted: false, offers: {}, picks: {}, exEliteSpawned: 0, exGruntSpawned: 0, evolutions: 0, endedEarly: false,
+      gemMerges: 0, xpGained: 0, chests: 0, bossTimes: [], peakBosses: 0, bossLifeSum: 0, tainted: false, bossTime: 0, offers: {}, picks: {}, exEliteSpawned: 0, exGruntSpawned: 0, evolutions: 0, endedEarly: false,
     },
     view: { hw: 640, hh: 360 },
     events: Array.from({ length: POOL.events }, () => ({ type: 'dmg' as SimEventType, x: 0, y: 0, a: 0, b: 0, c: 0, d: 0, s: '' })), evN: 0, evDropped: 0,

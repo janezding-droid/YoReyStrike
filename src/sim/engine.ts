@@ -44,6 +44,7 @@ export function step(w: World, input: SimInput): void {
   heal(w, (p.stats.regenFlat + p.stats.regenPct * p.stats.maxHp) * dt, true);
   if (s.streakT > 0 && (s.streakT -= dt) <= 0) s.streak = 0;
   if (w.executeStopT > 0) w.executeStopT -= dt;
+  if (w.wave.bossesAlive > 0) s.bossTime += dt;
   sweep(w);
   settlePhase(w);
 }

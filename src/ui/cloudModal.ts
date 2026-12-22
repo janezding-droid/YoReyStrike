@@ -3,7 +3,9 @@ import { DIFFICULTIES, DIFFICULTY_MAP, type DifficultyId } from '../config/diffi
 import { PASSIVE_MAP, type PassiveId } from '../config/passives';
 import { WEAPON_MAP, type WeaponId } from '../config/weapons';
 import { short } from '../render/fxRenderer';
-import { fetchBoard, fetchStats, flushOutbox, pendingUploads, type ItemStat } from '../net/board';
+import { fetchBoard, fetchStats, flushOutbox, pendingUploads, type BoardRow, type ItemStat } from '../net/board';
+import { PASSIVE_MAX } from '../config/passives';
+import { WEAPON_MAX } from '../config/weapons';
 import { cleanName, profile, setName } from '../net/cloud';
 import { createDuel, DUEL, joinDuel, quickMatch, type Duel } from '../net/duel';
 import { btn, clock, el, iconEl, Modal } from './dom';
@@ -11,6 +13,20 @@ import { btn, clock, el, iconEl, Modal } from './dom';
 export type CloudTab = 'board' | 'stats' | 'duel';
 const pct = (a: number, b: number): string => (b > 0 ? `${((a / b) * 100).toFixed(1)}%` : '—');
 
+/** 排行榜單人詳情：武器組合、總 DPS、對首領 DPS；舊紀錄沒有這些資料 */
+function loadout(r: BoardRow): HTMLElement {
+  const d = el('div', 'loadout');
+  if (!r.ld || !r.ld.length) { d.append(el('p', 'note', '這筆是舊版紀錄，當時還沒有記錄武器與 DPS。')); return d; }
+  const sum = el('div', 'ldsum'); sum.append(el('span', '', `總 DPS ${short(r.dps ?? 0)}`), el('span', '', `對首領 DPS ${short(r.bdps ?? 0)}`)); d.append(sum);
+  const tb = el('div', 'ldtable'), head = el('div', 'ldrow head'); for (const h of ['', '武器', '等級', '總傷害', 'DPS', '對首領 DPS']) head.append(el('span', '', h)); tb.append(head);
+  for (const x of r.ld) {
+    const def = WEAPON_MAP[x.id as WeaponId]; if (!def) continue;
+    const q = el('div', 'ldrow'); q.append(iconEl(x.id, x.evo), el('b', '', x.evo ? def.evo.name : def.name), el('span', '', x.lv > WEAPON_MAX ? `超限 +${x.lv - WEAPON_MAX}` : `Lv.${x.lv}`), el('span', '', short(x.dmg)), el('span', '', short(x.dps)), el('span', '', short(x.bdps))); tb.append(q);
+  }
+  d.append(tb);
+  if (r.pas?.length) { const ps = el('div', 'ldpas'); for (const p of r.pas) { const m = PASSIVE_MAP[p.id as PassiveId]; if (!m) continue; const c = el('span', 'chip'); c.append(iconEl(p.id), el('span', '', `${m.name} ${p.lv > PASSIVE_MAX ? `超限 +${p.lv - PASSIVE_MAX}` : `Lv.${p.lv}`}`)); ps.append(c); } d.append(ps); }
+  return d;
+}
 export class CloudModal extends Modal {
   private tab: CloudTab = 'board'; private diff: DifficultyId = 'normal'; private body = el('div', 'body');
   private lobby: Duel | null = null; private timer = 0; private gen = 0;
@@ -40,8 +56,14 @@ export class CloudModal extends Modal {
     if (n) this.body.replaceChildren(el('p', 'note', `尚有 ${n} 局成績等待上傳，連線後會自動補傳。`)); else this.body.replaceChildren();
     if (!rows.length) { this.body.append(el('p', 'note', `${DIFFICULTY_MAP[this.diff].name}還沒有人上榜，第一名等你來拿。`)); return; }
     const head = el('div', 'brow head'); for (const s of ['#', '暱稱', '存活', '等級', '擊殺', '首領']) head.append(el('span', '', s)); t.append(head);
-    rows.forEach((r, i) => { const q = el('div', 'brow' + (r.pid === me ? ' me' : '')); q.append(el('span', '', String(i + 1)), el('b', '', r.name || '無名騎士'), el('span', '', clock(r.time)), el('span', '', String(r.level)), el('span', '', r.kills.toLocaleString()), el('span', '', String(r.bosses))); t.append(q); });
-    this.body.append(t);
+    rows.forEach((r, i) => {
+      const q = el('button', 'brow' + (r.pid === me ? ' me' : '')); q.type = 'button';
+      q.append(el('span', '', String(i + 1)), el('b', '', r.name || '無名騎士'), el('span', '', clock(r.time)), el('span', '', String(r.level)), el('span', '', r.kills.toLocaleString()), el('span', '', String(r.bosses)));
+      let open: HTMLElement | null = null;
+      q.addEventListener('click', () => { q.blur(); if (open) { open.remove(); open = null; q.classList.remove('open'); return; } open = loadout(r); q.after(open); q.classList.add('open'); });
+      t.append(q);
+    });
+    this.body.append(t, el('p', 'hint', '點一列可查看該玩家最佳紀錄的武器組合與 DPS。'));
   }
   private async stats(): Promise<void> {
     const g = this.loading(), s = await fetchStats(this.diff); if (g !== this.gen) return;

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { mergeStats, type RunUpload } from '../src/net/board';
 import { Duel } from '../src/net/duel';
 
-const run = (t: number): RunUpload => ({ pid: 'p', name: 'n', diff: 'normal', time: t, level: 5, kills: 100, bosses: 1, early: false, seed: 1, build: 'x', dmg: { knight_sword: 1000 }, evo: [], pas: ['might_crest'], offers: { throwing_knives: 2, might_crest: 1 }, picks: { might_crest: 1 } });
+const run = (t: number): RunUpload => ({ pid: 'p', name: 'n', diff: 'normal', time: t, level: 5, kills: 100, bosses: 1, early: false, seed: 1, build: 'x', dmg: { knight_sword: 1000 }, evo: [], pas: ['might_crest'], ld: [], pl: [], dps: 1, bdps: 1, offers: { throwing_knives: 2, might_crest: 1 }, picks: { might_crest: 1 } });
 describe('雲端統計', () => {
   it('合併多局：次數、平均、選取率資料正確分到武器與被動', () => {
     const s = mergeStats(mergeStats(null, run(60)), run(120));

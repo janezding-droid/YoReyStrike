@@ -5,13 +5,16 @@ import { damageRows } from '../sim/progression';
 import type { World } from '../sim/world';
 import { get, post, profile, put, SERVER_TIME, transact } from './cloud';
 
-export interface BoardRow { pid: string; name: string; time: number; level: number; kills: number; bosses: number; ts: number }
+/** 排行榜上的武器組合（舊紀錄沒有這些欄位） */
+export interface LoadoutItem { id: string; lv: number; evo: boolean; dmg: number; dps: number; bdps: number }
+export interface BoardRow { pid: string; name: string; time: number; level: number; kills: number; bosses: number; ts: number; dps?: number; bdps?: number; ld?: LoadoutItem[]; pas?: { id: string; lv: number }[] }
 export interface ItemStat { offer: number; pick: number; own: number; dmg: number; evo: number }
 export interface DiffStats { games: number; timeSum: number; killSum: number; bossSum: number; levelSum: number; early: number; w: Record<string, ItemStat>; p: Record<string, ItemStat> }
 export interface RunUpload {
   pid: string; name: string; diff: DifficultyId; time: number; level: number; kills: number; bosses: number; early: boolean; seed: number; build: string;
   /** 本局各武器：傷害、是否進化 */ dmg: Record<string, number>; evo: string[];
   /** 本局持有的被動 */ pas: string[];
+  /** 武器組合與 DPS（排行榜詳情用） */ ld?: LoadoutItem[]; pl?: { id: string; lv: number }[]; dps?: number; bdps?: number;
   offers: Record<string, number>; picks: Record<string, number>;
 }
 const OUTBOX = 'yourui-tegong-outbox';
@@ -21,11 +24,19 @@ const PASSIVE_IDS = new Set<string>(PASSIVES.map((p) => p.id));
 export function runUpload(w: World): RunUpload | null {
   if (w.stats.tainted || w.time < 5) return null;
   const me = profile(), dmg: Record<string, number> = {}, evo: string[] = [];
-  for (const r of damageRows(w)) { dmg[r.id] = Math.round((dmg[r.id] ?? 0) + r.dmg); if (r.evolved && !evo.includes(r.id)) evo.push(r.id); }
+  const rows = damageRows(w), ld: LoadoutItem[] = [];
+  let tot = 0, btot = 0;
+  for (const r of rows) {
+    dmg[r.id] = Math.round((dmg[r.id] ?? 0) + r.dmg); if (r.evolved && !evo.includes(r.id)) evo.push(r.id);
+    tot += r.dmg; btot += r.bossDmg;
+    ld.push({ id: r.id, lv: r.level, evo: r.evolved, dmg: Math.round(r.dmg), dps: Math.round(r.dps * 10) / 10, bdps: Math.round(r.bossDps * 10) / 10 });
+  }
+  const r1 = (v: number): number => Math.round(v * 10) / 10;
   return {
     pid: me.pid, name: me.name || '無名騎士', diff: w.diff.id, time: Math.round(w.time * 10) / 10, level: w.level, kills: w.stats.kills, bosses: w.stats.bossKills,
     early: w.stats.endedEarly, seed: w.seed, build: __BUILD__, dmg, evo, pas: w.passives.map((p) => p.id),
     offers: { ...w.stats.offers }, picks: { ...w.stats.picks },
+    ld, pl: w.passives.map((p) => ({ id: p.id, lv: p.level })), dps: r1(tot / Math.max(1, w.time)), bdps: r1(btot / Math.max(1, w.stats.bossTime)),
   };
 }
 const blank = (): ItemStat => ({ offer: 0, pick: 0, own: 0, dmg: 0, evo: 0 });
@@ -43,7 +54,7 @@ export function mergeStats(cur: DiffStats | null, r: RunUpload): DiffStats {
   return s;
 }
 async function send(r: RunUpload): Promise<boolean> {
-  const me: BoardRow = { pid: r.pid, name: r.name, time: r.time, level: r.level, kills: r.kills, bosses: r.bosses, ts: 0 };
+  const me: BoardRow = { pid: r.pid, name: r.name, time: r.time, level: r.level, kills: r.kills, bosses: r.bosses, ts: 0, dps: r.dps, bdps: r.bdps, ld: r.ld, pas: r.pl };
   const id = await post('runs', { ...r, ts: SERVER_TIME });
   if (!id) return false;
   // 排行只保留個人最佳：規則會拒絕較差成績，這裡先比對省一次寫入

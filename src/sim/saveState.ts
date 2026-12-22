@@ -121,5 +121,9 @@ export function loadWorld(text: string): World {
   // 頂層直接寫進新建世界：保留 events、scratch 等暫存區，物件池沿用預配置物件
   const w = dec(root.w, fresh) as World;
   w.evN = 0; w.depth = 0;
+  // 舊存檔沒有首領傷害欄位：補上預設值
+  w.stats.bossTime ??= 0;
+  for (const i of w.weapons) { i.bossDmg ??= 0; i.bossAt ??= 0; i.bossRing ??= new Array<number>(60).fill(0); i.bossStamp ??= new Array<number>(60).fill(-1); }
+  for (const r of w.retired) { r.bossDmg ??= 0; r.bossDps ??= 0; r.boss60 ??= 0; }
   return w;
 }

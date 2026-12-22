@@ -109,7 +109,7 @@ export const ENEMY = {
 
 export const LEVELUP = {
   choices: 3, rerolls: 3, banishes: 3, rerollEveryLevels: 10,
-  skipHealPct: 0.15, skipScore: 250,
+  skipHealPct: 1, skipScore: 250,
   /** newWeapon/newPassive 為「整組」總權重，均分給所有新候選，避免 30 把武器稀釋選牌池 */
   weight: {
     ownedWeapon: 9, ownedPassive: 6, evoPassiveBoost: 1.5, evoMissing: 15, newWeaponGroup: 15, newPassiveGroup: 12, pairedWeapon: 4,

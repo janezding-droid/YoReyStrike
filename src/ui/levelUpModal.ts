@@ -2,7 +2,9 @@
 import type { Choice } from '../sim/contracts';
 import { banishChoice, chooseLevelUp, rerollChoices, skipLevelUp } from '../sim/progression';
 import type { World } from '../sim/world';
+import { LEVELUP } from '../config/balance';
 import { btn, el, iconEl, Modal } from './dom';
+import { choiceDetail } from './statDetail';
 
 export function choiceCard(c: Choice, evolved: boolean): HTMLElement {
   const d = el('div', `card k-${c.kind}${c.enablesEvo || c.kind === 'evolve' ? ' hot' : ''}${c.isNew ? ' new' : ''}`);
@@ -13,20 +15,21 @@ export function choiceCard(c: Choice, evolved: boolean): HTMLElement {
 }
 export class LevelUpModal extends Modal {
   private w: World | null = null; private banish = false; private openedAt = 0;
-  constructor(host: HTMLElement, private done: () => void, private sfx: () => void) { super(host, 'levelup'); }
+  constructor(host: HTMLElement, private done: () => void, private sfx: () => void, private opt: { detail: boolean }, private saveOpt: () => void) { super(host, 'levelup'); }
   present(w: World): void { this.w = w; this.banish = false; this.openedAt = performance.now(); this.render(); this.show(); }
   private render(): void {
     const w = this.w!, cards = el('div', 'cards' + (this.banish ? ' banishing' : ''));
     w.choices.forEach((c, i) => {
       const k = choiceCard(c, !!w.weapons.find((x) => x.id === c.id)?.evolved); k.tabIndex = 0; k.setAttribute('role', 'button'); k.prepend(el('span', 'key', String(i + 1)));
+      if (this.opt.detail) k.querySelector('.card-b')?.append(choiceDetail(w, c));
       if (this.banish && !c.isNew) k.classList.add('dim');
       k.addEventListener('click', () => this.pick(i)); cards.append(k);
     });
-    const r = btn(`重抽（${w.rerolls}）`, 'btn', () => { if (rerollChoices(w)) { this.sfx(); this.render(); } }), b = btn(this.banish ? '取消排除' : `排除（${w.banishes}）`, 'btn' + (this.banish ? ' on' : ''), () => { if (w.banishes > 0) { this.banish = !this.banish; this.render(); } }), s = btn('跳過，回復 15% 生命', 'btn', () => { if (skipLevelUp(w)) this.finish(); });
+    const r = btn(`重抽（${w.rerolls}）`, 'btn', () => { if (rerollChoices(w)) { this.sfx(); this.render(); } }), b = btn(this.banish ? '取消排除' : `排除（${w.banishes}）`, 'btn' + (this.banish ? ' on' : ''), () => { if (w.banishes > 0) { this.banish = !this.banish; this.render(); } }), s = btn(`跳過，回復 ${Math.round(LEVELUP.skipHealPct * 100)}% 生命`, 'btn', () => { if (skipLevelUp(w)) this.finish(); }), dt = btn(this.opt.detail ? '隱藏詳細數值' : '顯示詳細數值', 'btn' + (this.opt.detail ? ' on' : ''), () => { this.opt.detail = !this.opt.detail; this.saveOpt(); this.render(); });
     r.disabled = w.rerolls <= 0; b.disabled = w.banishes <= 0 || !w.choices.some((c) => c.isNew);
-    const bar = el('div', 'bar'); bar.append(r, b, s);
+    const bar = el('div', 'bar'); bar.append(r, b, s, dt);
     const head = el('header'); head.append(el('h2', '', `等級 ${w.level - w.pendingLevels}`), el('p', '', this.banish ? '點選一張「新」牌，本局不再出現' : w.pendingLevels > 0 ? `還有 ${w.pendingLevels} 次升級` : '選擇一項強化'));
-    const panel = el('div', 'panel'); panel.append(head, cards, bar); this.root.replaceChildren(panel);
+    const panel = el('div', 'panel' + (this.opt.detail ? ' wide' : '')); panel.append(head, cards, bar); this.root.replaceChildren(panel);
   }
   private pick(i: number): void {
     // 防誤觸：剛彈出的 180ms 內忽略點擊
@@ -39,7 +42,7 @@ export class LevelUpModal extends Modal {
   key(code: string): boolean {
     if (!this.open || !this.w) return false;
     const n = ['Digit1', 'Digit2', 'Digit3', 'Numpad1', 'Numpad2', 'Numpad3'].indexOf(code);
-    if (n >= 0) this.pick(n % 3); else if (code === 'KeyR') { if (rerollChoices(this.w)) { this.sfx(); this.render(); } } else if (code === 'KeyX') { if (this.w.banishes > 0) { this.banish = !this.banish; this.render(); } } else if (code === 'KeyC') { if (skipLevelUp(this.w)) this.finish(); } else return false;
+    if (n >= 0) this.pick(n % 3); else if (code === 'KeyR') { if (rerollChoices(this.w)) { this.sfx(); this.render(); } } else if (code === 'KeyX') { if (this.w.banishes > 0) { this.banish = !this.banish; this.render(); } } else if (code === 'KeyC') { if (skipLevelUp(this.w)) this.finish(); } else if (code === 'KeyV') { this.opt.detail = !this.opt.detail; this.saveOpt(); this.render(); } else return false;
     return true;
   }
 }

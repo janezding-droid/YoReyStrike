@@ -24,3 +24,15 @@ describe('局內存檔', () => {
     }
   }, 60000);
 });
+
+describe('首領出傷統計', () => {
+  it('對首領傷害、最近 60 秒與首領在場時間一致', async () => {
+    const { damageRows } = await import('../src/sim/progression');
+    const w = createWorld(9, undefined, 'normal'); w.cheats.god = true;
+    run(w, new Bot(), 60 * 60 * 5);
+    const rows = damageRows(w), b = rows.reduce((a, r) => a + r.bossDmg, 0), b60 = rows.reduce((a, r) => a + r.boss60, 0);
+    expect(w.stats.bossTime).toBeGreaterThan(5); expect(b).toBeGreaterThan(0);
+    expect(b60).toBeLessThanOrEqual(b + 1e-6);
+    for (const r of rows) { expect(r.bossDmg).toBeLessThanOrEqual(r.dmg + 1e-6); expect(Number.isFinite(r.bossDps)).toBe(true); }
+  }, 60000);
+});

@@ -171,4 +171,37 @@ h1{font:900 clamp(58px,13vmin,112px)/1 var(--serif);display:flex;gap:.12em;color
 .opphp{height:4px;background:#000;margin-top:3px}.opphp i{display:block;height:100%;background:#7ab8ff;transform-origin:left}
 .duelcount{position:absolute;inset:0;display:grid;place-items:center;font:900 120px/1 var(--serif);color:var(--gold);text-shadow:0 4px 30px #000;pointer-events:none;z-index:3}
 .duelres{font:900 22px var(--serif);margin-top:6px}.duelres.win{color:var(--gold)}.duelres.lose{color:#ff6a5a}.duelres.wait,.duelres.draw{color:var(--ash);font-size:16px}
-@media (max-width:560px){.brow{grid-template-columns:28px 1fr 56px 40px 64px}.brow>:nth-child(6){display:none}.irow{grid-template-columns:28px 1fr 40px 56px 0 64px 0;font-size:12px}.irow>:nth-child(5),.irow>:nth-child(7){display:none}}
+@media (max-width:560px){.brow{grid-template-columns:28px 1fr 56px 40px 64px}.brow>:nth-child(6){display:none}.irow{grid-template-columns:28px 1fr 40px 56px 64px;font-size:12px}.irow>:nth-child(5),.irow>:nth-child(7){display:none}}
+/* ── 倍速、首頁暱稱、全武器起手 ── */
+.hud-btns{display:flex;gap:6px;justify-content:flex-end}
+.speedbtn{pointer-events:auto;padding:7px 10px;min-width:46px;background:rgba(14,12,17,.8);border:1px solid var(--line);font-weight:900;min-height:36px;font-variant-numeric:tabular-nums}
+.speedbtn.fast{border-color:var(--gold);color:var(--gold)}
+body[data-layout=portrait] .speedbtn{position:fixed;right:calc(var(--sr) + 86px);top:calc(var(--st) + 12px)}
+.titlebox{max-width:760px}
+.title-who{width:min(420px,100%)}.title-who .saved{color:#8fd8a0;font-size:12px;min-width:3em}
+.starters.all{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:5px;width:min(740px,100%)}
+.starters.all .starter{width:auto;padding:5px 2px;gap:2px}.starters.all .starter .ico{width:40px;height:40px}.starters.all .starter b{font-size:10px;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.pickname{color:var(--gold);font-weight:900;margin:0}
+@media (max-width:700px){.starters.all{grid-template-columns:repeat(6,minmax(0,1fr))}}
+@media (max-height:440px){.starters.all .starter .ico{width:30px;height:30px}.starters.all .starter b{display:none}}
+/* ── 分頁標籤、數值表、詳細數值 ── */
+.subtabs{display:flex;gap:4px;flex-wrap:wrap;margin:4px 0 10px}
+.stab{padding:6px 12px;min-height:36px;border:1px solid var(--line);background:var(--iron2);color:var(--ash);font-weight:700}.stab.on{color:var(--bone);border-color:var(--gold);background:#2a2118}
+.wsheet{background:var(--iron2);padding:8px 10px;margin-bottom:8px;border-left:3px solid transparent}.wsheet.have{border-left-color:var(--gold)}
+.wsheet p{margin:4px 0;color:var(--ash);font-size:13px}
+.wsh{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.wsh .ico{width:32px;height:32px}.wsh small{color:var(--ash)}
+.sheet{display:grid;gap:2px;overflow-x:auto;font-size:12px;font-variant-numeric:tabular-nums}
+.sh{display:grid;grid-template-columns:110px repeat(var(--n),minmax(64px,1fr));gap:6px;align-items:center;padding:3px 0;border-top:1px solid rgba(255,255,255,.06);min-width:max-content}
+.sh.head{color:var(--ash);border-top:none}.sh b{color:var(--bone)}
+.psheet{display:grid;gap:6px;margin-top:6px}.ps{display:grid;grid-template-columns:90px 1fr 1fr;gap:6px;font-size:13px;align-items:baseline}.ps small{grid-column:1/-1;color:var(--ash);font-size:12px}
+.detail{margin-top:6px;padding-top:6px;border-top:1px dashed var(--line);display:grid;gap:3px;text-align:left;font-size:12px}
+.dl2{display:flex;gap:8px;justify-content:space-between;font-variant-numeric:tabular-nums}.dl2 b{color:var(--ash);font-weight:700;white-space:nowrap}.dl2 span{text-align:right}
+.detail .rule{color:var(--ash);font-size:11px;line-height:1.45}
+.levelup .panel.wide .cards{align-items:stretch}
+.levelup .panel.wide{max-height:100%;overflow:auto}
+button.brow{width:100%;text-align:left;font:inherit;color:inherit;border:none;cursor:pointer}button.brow:hover,button.brow.open{background:#2a2420}
+.loadout{background:#120f14;border:1px solid var(--line);padding:8px 10px;margin:-1px 0 4px;display:grid;gap:6px}
+.ldsum{display:flex;gap:16px;font-weight:900;color:var(--gold)}
+.ldtable{display:grid;gap:2px}.ldrow{display:grid;grid-template-columns:30px 1fr 64px 70px 60px 80px;gap:6px;align-items:center;font-size:12px;font-variant-numeric:tabular-nums}.ldrow.head{color:var(--ash)}.ldrow .ico{width:28px;height:28px}
+.ldpas{display:flex;flex-wrap:wrap;gap:4px}.chip{display:flex;align-items:center;gap:4px;background:var(--iron2);padding:2px 6px 2px 2px;font-size:12px}.chip .ico{width:22px;height:22px}
+@media (max-width:560px){.ldrow{grid-template-columns:26px 1fr 56px 52px 64px}.ldrow>:nth-child(4){display:none}}

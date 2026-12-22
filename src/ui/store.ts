@@ -2,7 +2,7 @@
 import { DEFAULT_DIFFICULTY, DIFFICULTY_MAP, type DifficultyId } from '../config/difficulty';
 import type { Settings } from './pauseCodexModal';
 export interface RunRecord { time: number; level: number; kills: number; bosses: number; score: number; seed: number; diff?: DifficultyId }
-interface Data { bests: Partial<Record<DifficultyId, RunRecord>>; diff?: DifficultyId; history: RunRecord[]; settings: Partial<Settings> }
+interface Data { bests: Partial<Record<DifficultyId, RunRecord>>; diff?: DifficultyId; starter?: string; history: RunRecord[]; settings: Partial<Settings> }
 const KEY = 'yourui-tegong-v1';
 export class Store {
   private d: Data = { bests: {}, history: [], settings: {} };
@@ -11,6 +11,7 @@ export class Store {
   /** 舊版紀錄沒有難度欄位，視為超地獄 */
   best(d: DifficultyId): RunRecord | null { return this.d.bests[d] ?? null; }
   get diff(): DifficultyId { return this.d.diff && DIFFICULTY_MAP[this.d.diff] ? this.d.diff : DEFAULT_DIFFICULTY; } set diff(d: DifficultyId) { this.d.diff = d; this.save(); }
+  get starter(): string | undefined { return this.d.starter; } set starter(id: string | undefined) { this.d.starter = id; this.save(); }
   get history(): RunRecord[] { return this.d.history; } get settings(): Partial<Settings> { return this.d.settings; }
   setSettings(s: Settings): void { this.d.settings = { ...s }; this.save(); }
   record(r: RunRecord): { best: RunRecord | null; isBest: boolean } {

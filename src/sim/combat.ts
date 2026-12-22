@@ -37,7 +37,7 @@ export function hurtEnemy(w: World, e: Enemy, raw: number, src: WeaponInst | nul
   dmg = mitigate(dmg, e.armor - (e.shredT > 0 ? e.shred : 0));
   const dealt = Math.min(dmg, e.hp);
   e.hp -= dmg;
-  if (src) src.dmgDone += dealt;
+  if (src) { src.dmgDone += dealt; if (e.role === 'boss') addBossDmg(w, src, dealt); }
   e.dmgAcc += dmg;
   if (tier > e.dmgTier) e.dmgTier = tier;
   if (e.dmgT <= 0) e.dmgT = ENEMY.dmgTextWindow;
@@ -60,6 +60,19 @@ export function hurtEnemy(w: World, e: Enemy, raw: number, src: WeaponInst | nul
     return true;
   }
   return false;
+}
+/** 記錄對首領傷害（含最近 60 秒分格） */
+export function addBossDmg(w: World, src: WeaponInst, v: number): void {
+  src.bossDmg += v;
+  const sec = Math.floor(w.time), k = sec % 60;
+  if (src.bossStamp[k] !== sec) { src.bossStamp[k] = sec; src.bossRing[k] = 0; }
+  src.bossRing[k] += v;
+}
+/** 最近 60 秒（含當前這一秒）對首領的傷害 */
+export function boss60(w: World, src: { bossRing: number[]; bossStamp: number[] }): number {
+  const now = Math.floor(w.time); let s = 0;
+  for (let k = 0; k < 60; k++) if (now - src.bossStamp[k] < 60 && src.bossStamp[k] >= 0) s += src.bossRing[k];
+  return s;
 }
 export function flushDamageText(w: World, e: Enemy): void {
   if (e.dmgAcc >= 0.5) emit(w, 'dmg', e.x, e.y - e.r, e.dmgAcc, e.dmgTier, e.uid, e.shredT > 0 ? 1 : 0);
