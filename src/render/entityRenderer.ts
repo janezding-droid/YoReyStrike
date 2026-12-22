@@ -21,9 +21,19 @@ export class EntityRenderer {
   constructor(private sp: SpriteCache, private map: MapRenderer) {}
   private push(y: number, k: K, ref: unknown): void { const it = this.items[this.n] ?? (this.items[this.n] = { y: 0, k, ref }); it.y = y; it.k = k; it.ref = ref; this.n++; }
 
+  /** 寶箱畫在單位與特效之上並附光柱：怪海再密也看得到 */
+  drawChests(c: Ctx, w: World, cam: Camera, t: number): void {
+    for (const p of w.pickups.live) {
+      if (p.kind !== 'chest' || !cam.visible(p.x, p.y, 60)) continue;
+      const H = cam.hh * 1.1, g = c.createLinearGradient(0, p.y - H, 0, p.y);
+      g.addColorStop(0, 'rgba(255,214,110,0)'); g.addColorStop(1, 'rgba(255,214,110,0.5)');
+      c.globalAlpha = 0.75 + 0.2 * Math.sin(t * 4); c.fillStyle = g; c.fillRect(p.x - 9, p.y - H, 18, H); c.globalAlpha = 1;
+      this.pickup(c, p, t);
+    }
+  }
   drawLoot(c: Ctx, w: World, cam: Camera, a: number, t: number): void {
     for (const g of w.gems.live) if (cam.visible(g.x, g.y, 20)) this.gem(c, g, a, t);
-    for (const p of w.pickups.live) if (cam.visible(p.x, p.y, 40)) this.pickup(c, p, t);
+    for (const p of w.pickups.live) if (p.kind !== 'chest' && cam.visible(p.x, p.y, 40)) this.pickup(c, p, t);
   }
   private gem(c: Ctx, g: Gem, a: number, t: number): void { blit(c, this.sp.gem(g.tier), g.px + (g.x - g.px) * a, g.py + (g.y - g.py) * a + (g.state ? 0 : Math.sin(t * 3 + g.idx) * 1.8)); }
   private pickup(c: Ctx, p: Pickup, t: number): void {
@@ -135,14 +145,15 @@ export class EntityRenderer {
     if (p.motion === Motion.Flail) { const dx = x - plx, dy = y - ply, n = Math.max(2, Math.floor(Math.hypot(dx, dy) / 11)); for (let i = 1; i < n; i++) { c.fillStyle = i & 1 ? '#8d929c' : '#4c505a'; c.fillRect(plx + (dx * i) / n - 3, ply + (dy * i) / n - 3, 6, 6); } }
     if (p.motion === Motion.Lob) { const k = 1 - p.z / 400; c.globalAlpha = 0.35; c.fillStyle = '#000'; c.beginPath(); c.ellipse(x, y, 12 * k, 5 * k, 0, 0, TAU); c.fill(); c.globalAlpha = 1; blitRot(c, s, x, y - p.z, p.vis === 'trebuchet_rock' ? 1 : 0.55, p.spin); return; }
     const spinny = p.motion === Motion.Arc || p.motion === Motion.Boomerang || p.motion === Motion.Bounce || p.motion === Motion.Roll || p.motion === Motion.Spiral || p.vis === 'rock_bit' || p.vis === 'flail_chain';
+    if (p.vis.startsWith('splinter')) p.spin = p.age * 9;
     // 依碰撞半徑決定視覺尺寸；細長彈體給最小可見尺寸
-    const slim = p.vis === 'throwing_dagger' || p.vis === 'holy_nails' || p.vis === 'hunter_bolt' || p.vis === 'ice_shard' || p.vis === 'ghost_bolt' || p.vis === 'holy_sword';
+    const slim = p.vis === 'throwing_dagger' || p.vis === 'holy_nails' || p.vis === 'hunter_bolt' || p.vis === 'ice_shard' || p.vis === 'ghost_bolt' || p.vis === 'holy_sword' || p.vis === 'turret_bolt' || p.vis === 'splinter_bit';
     const k0 = p.vis === 'cavalry_lance' ? p.r / 10 : p.vis === 'ballista_bolt' ? p.r / 13 : slim ? Math.max(0.46, p.r / 17) : p.r / 23;
     // 視覺尺寸上限：範圍加成再大，貼圖也不會蓋滿畫面（判定範圍不受影響）
     const k = Math.min(k0, 1.5);
     let ang = p.ang;
     if (p.motion === Motion.Orbit) ang = p.vis === 'holy_sword' ? p.ang + Math.PI / 2 * Math.sign(p.angV) : 0;
-    else if (spinny) ang = p.spin; else if (p.motion === Motion.Sine && p.c === 2) ang += Math.PI;
+    else if (spinny || p.vis.startsWith('splinter')) ang = p.spin; else if (p.motion === Motion.Sine && p.c === 2) ang += Math.PI;
     if (p.vis === 'raven_swarm' && Math.cos(ang) < 0) { c.save(); c.translate(x, y); c.rotate(ang); c.scale(k, -k); blit(c, s, 0, 0); c.restore(); return; }
     c.globalAlpha = dense;
     if ((p.motion === Motion.Linear || p.motion === Motion.Homing) && !p.vis.endsWith('wave') && p.vis !== 'rock_bit') { const L = 16 + p.r * 2.4, u = Math.cos(ang), v = Math.sin(ang); c.strokeStyle = rgba(col, 0.35); c.lineWidth = Math.max(3, p.r * 0.7); c.beginPath(); c.moveTo(x - u * L, y - v * L); c.lineTo(x, y); c.stroke(); }

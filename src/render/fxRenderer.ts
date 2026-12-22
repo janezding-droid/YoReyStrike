@@ -72,11 +72,12 @@ export class FxRenderer {
         if (e.s.startsWith('exec')) cam.addShake(1.6);
         break;
       }
-      case 'line': this.shape('line', e.x, e.y, e.a, e.b, e.c, e.s === 'banner' ? 1 : 0, e.s === 'banner' ? 0.5 : 0.2, e.s === 'whip2' ? '#ff3b6a' : e.s === 'banner' ? '#ffcf5a' : '#d8405a'); break;
+      case 'line': this.shape('line', e.x, e.y, e.a, e.b, e.c, e.s === 'banner' ? 1 : 0, e.s === 'banner' ? 0.5 : 0.2, e.s === 'shadow' ? '#ff5ac8' : e.s === 'whip2' ? '#ff3b6a' : e.s === 'banner' ? '#ffcf5a' : '#d8405a'); break;
       case 'chain': this.shape('chain', e.x, e.y, e.a, e.b, 0, 0, 0.22, e.s === 'chain2' ? '#fff0b8' : '#dce8ff'); break;
       case 'ring': this.shape('ring', e.x, e.y, e.a, 0, 0, 0, 0.4, '#ffe2a0'); break;
       case 'burst': this.burst(e, cam); break;
       case 'slam': { if (e.b === 0 || e.b === 3) { this.shape('ring', e.x, e.y, e.a, 0, 0, 0, 0.28, '#ff6a3c'); this.spray(e.x, e.y, 9, 210, '#8a7a68', 4.5, 0.45, 160); } cam.addShake(Math.min(4, e.a / 45)); break; }
+      case 'dodge': this.shape('ring', e.x, e.y, 34, 0, 0, 0, 0.3, '#a8b4ff'); this.spray(e.x, e.y - 12, 10, 160, '#a8b4ff', 3, 0.35); break;
       case 'dash': cam.addShake(2.5); break;
       case 'block': this.spray(e.x, e.y, 3, 150, e.a ? '#ffe9a8' : '#cfd8e6', 2.6, 0.22); break;
       case 'execute': this.shape('burst', e.x, e.y, 46, 0, 0, 0, 0.25, '#ff2e4a'); this.spray(e.x, e.y, 14, 260, '#ff2e4a', 4, 0.4); break;
@@ -99,6 +100,10 @@ export class FxRenderer {
       case 'blood': this.spray(x, y, 10, 210, PAL.blood, 3.6, 0.4, 180); break;
       case 'claw': case 'holy': this.shape('burst', x, y, r, 0, 0, 0, 0.2, s === 'holy' ? '#ffe27a' : '#e8c89a'); this.spray(x, y, 4, 150, s === 'holy' ? '#ffe27a' : '#c79a5e', 3, 0.3); break;
       case 'chrono': this.shape('ring', x, y, r * 1.1, 0, 0, 0, 0.4, '#b8a0ff'); this.shape('burst', x, y, r, 0, 0, 0, 0.3, '#b8a0ff'); cam.addShake(2); break;
+      case 'shadow': { const u = Math.cos(e.c) * 30, v = Math.sin(e.c) * 30; this.shape('line', x + u, y + v, 64, e.c + Math.PI, 9, 0, 0.2, e.b ? '#ff5ac8' : '#a08cf0'); this.spray(x, y, 6, 190, e.b ? '#ff5ac8' : '#8a7ac8', 3, 0.3); break; }
+      case 'martyr': this.shape('burst', x, y, r, 0, 0, 0, 0.28, '#d8304a'); this.spray(x, y, 12, 260, PAL.blood, 4, 0.4); break;
+      case 'vortex': this.shape('burst', x, y, r, 0, 0, 0, 0.32, '#7a6aff'); this.shape('ring', x, y, r * 1.15, 0, 0, 0, 0.35, '#c8b8ff'); this.spray(x, y, 14, 260, '#9a8aff', 4, 0.45); break;
+      case 'thorns': this.shape('burst', x, y, r, 0, 0, 0, 0.22, '#9ac87a'); this.spray(x, y, 10, 240, '#e6dcc4', 3, 0.3); break;
       case 'crush': this.shape('burst', x, y, r, 0, 0, 0, 0.2, '#9ec3ff'); break;
     }
   }

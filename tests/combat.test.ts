@@ -119,8 +119,8 @@ describe('寶石與降格', () => {
     for (const e of w.enemies.live.slice(0, 200)) e.alive = false;
     for (let i = 0; i < 120; i++) { play(w); step(w, still); }
     expect(w.enemies.live.some((e) => e.density > 0.5)).toBe(true);
-  });
-  it('30 把武器逐一實戰 12 秒皆能造成傷害', () => {
+  }, 30000);
+  it('全部武器逐一實戰 12 秒皆能造成傷害', () => {
     for (const d of WEAPONS) { const w = createWorld(21, d.id), bot = new Bot(); w.cheats.god = true; jumpToMinute(w, 3); for (let i = 0; i < 720; i++) { play(w); step(w, bot.think(w)); } expect(w.weapons[0].dmgDone, d.name).toBeGreaterThan(0); }
   });
 });

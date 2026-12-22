@@ -1,5 +1,5 @@
 /** 傷害結算：命中、爆擊、盾弧、破甲、吸血、異常狀態、範圍打擊、玩家受傷。 */
-import { CAPS, ENEMY, HITSTOP, KNOCKBACK, MAP, PLAYER, PLAYER_CC, SUSTAIN } from '../config/balance';
+import { CAPS, ENEMY, HITSTOP, KNOCKBACK, MAP, PLAYER_CC, SUSTAIN, TRAITS } from '../config/balance';
 import { BOSS } from '../config/bosses';
 import type { Enemy, WeaponInst } from './contracts';
 import { EState } from './contracts';
@@ -23,6 +23,9 @@ export function hurtEnemy(w: World, e: Enemy, raw: number, src: WeaponInst | nul
     const cr = st.critRate + w.buffCrit;
     if (w.rng.next() < critRateOf(cr)) { dmg *= critMultOf(cr, st.critMult); tier = critTierOf(cr); }
   }
+  if (st.bossDmg > 0 && isBig(e)) dmg *= 1 + st.bossDmg;
+  if (st.execDmg > 0 && e.hp < e.maxHp * TRAITS.execGate) dmg *= 1 + st.execDmg;
+  if (st.rage > 0) dmg *= 1 + st.rage * Math.max(0, 1 - w.player.hp / st.maxHp);
   if (e.vulnT > 0) dmg *= 1 + e.vuln;
   if (e.markT > 0) dmg *= 1 + e.mark;
   if (e.def.ai === 'shield' && e.role !== 'boss' && e.stunT <= 0 && (flags & F_PROJ) && !(flags & F_PIERCE_SHIELD)) {
@@ -240,17 +243,30 @@ export function clearShots(w: World, x: number, y: number, r: number, fn?: (sx: 
 export function hurtPlayer(w: World, raw: number, fromX: number, fromY: number): boolean {
   const p = w.player;
   if (p.iframe > 0 || w.cheats.god || w.phase !== 'playing' || !(raw > 0)) return false;
+  if (p.stats.dodge > 0 && w.rng.next() < p.stats.dodge) { p.iframe = TRAITS.dodgeIframe; emit(w, 'dodge', p.x, p.y); return false; }
   const d = mitigate(raw, p.stats.armor);
-  p.hp -= d; p.iframe = PLAYER.iframe; p.hurtFlash = 0.25;
+  p.hp -= d; p.iframe = p.stats.iframe; p.hurtFlash = 0.25;
   w.stats.damageTaken += d;
   emit(w, 'playerHurt', p.x, p.y, d, fromX, fromY);
   if (p.hp <= 0) { p.hp = 0; w.phase = 'gameover'; emit(w, 'gameover', p.x, p.y); }
+  else if (p.stats.thorns > 0) thorns(w, raw * p.stats.thorns * p.stats.dmgMult);
   return true;
+}
+/** 荊棘戰甲：以減傷前的傷害反彈周圍敵人 */
+function thorns(w: World, dmg: number): void {
+  const p = w.player, r = TRAITS.thornsR * p.stats.areaMult, buf = pushBuf(w), n = w.grid.query(p.x, p.y, r, buf);
+  for (let i = 0; i < n; i++) {
+    const e = w.enemies.items[buf[i]], dx = e.x - p.x, dy = e.y - p.y, d = Math.hypot(dx, dy) || 1;
+    if (e.alive) hurtEnemy(w, e, dmg, null, 120, dx / d, dy / d, 0);
+  }
+  popBuf(w);
+  emit(w, 'burst', p.x, p.y, r, 0, 0, 0, 'thorns');
 }
 /** 敵方控場命中玩家：暈眩後有免疫期，緩速取較強者；皆有上限，避免被控到死 */
 export function ccPlayer(w: World, stunT: number, slowMul: number, slowT: number): void {
   const p = w.player;
   if (w.cheats.god || w.phase !== 'playing') return;
+  stunT *= 1 - p.stats.ccRes; slowT *= 1 - p.stats.ccRes;
   if (stunT > 0 && p.ccImmuneT <= 0 && p.stunT <= 0) {
     p.stunT = Math.min(PLAYER_CC.stunMax, stunT); p.ccImmuneT = p.stunT + PLAYER_CC.immune;
     emit(w, 'playerCC', p.x, p.y, 1, p.stunT);

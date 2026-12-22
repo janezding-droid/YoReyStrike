@@ -2,7 +2,7 @@
  * 數值說明：圖鑑的 Lv1／超限 +1 數值表、升級選項的詳細數值與計算方式。
  * 公式皆直接讀 config 常數，改平衡時說明會自動跟著變。
  */
-import { AREA, ARMOR, CAPS, COOLDOWN, CRIT, LEVELUP, MOVE, OVERLEVEL, PLAYER, SUSTAIN } from '../config/balance';
+import { AREA, ARMOR, CAPS, COOLDOWN, CRIT, LEVELUP, MOVE, OVERLEVEL, PLAYER, SUSTAIN, TRAITS } from '../config/balance';
 import { BLESSING_MAP, PASSIVE_MAP, PASSIVE_MAX, type PassiveId, type RawBonus } from '../config/passives';
 import { PICKUPS } from '../config/pickups';
 import { OVER_CD_MUL, OVER_CD_STEPS, WEAPON_MAP, WEAPON_MAX, type WeaponDef } from '../config/weapons';
@@ -72,6 +72,12 @@ export const RAW_INFO: Record<keyof RawBonus, Info> = {
     rule: (w) => `漸近上限：每秒回復 = ${SUSTAIN.regenFlatMax} ×（1 − e^(−原始值 ÷ ${SUSTAIN.regenFlatTau})）× 難度治療倍率${healNote(w)}，上限每秒 ${SUSTAIN.regenFlatMax} × 治療倍率點。` },
   regenPct: { label: '百分比回復', raw: (v) => pc(v, 2), eff: (v, w) => `每秒 ${pc(softCap(v, SUSTAIN.regenPctMax, SUSTAIN.regenPctTau) * heal(w), 3)} 最大生命`,
     rule: (w) => `漸近上限：每秒回復最大生命的 ${pc(SUSTAIN.regenPctMax, 1)} ×（1 − e^(−原始值 ÷ ${SUSTAIN.regenPctTau})）× 難度治療倍率${healNote(w)}，上限每秒 ${pc(SUSTAIN.regenPctMax, 1)} × 治療倍率。` },
+  bossDmg: { label: '對首領與菁英傷害', raw: (v) => `+${pc(v)}`, rule: () => '各層加算後，再與全部傷害、暴擊等相乘。無上限。' },
+  exec: { label: '對低血量敵人傷害', raw: (v) => `+${pc(v)}`, rule: () => `敵人生命低於 ${pc(TRAITS.execGate)} 時生效（含首領）。各層加算後，再與其他傷害加成相乘。無上限。` },
+  thorns: { label: '反傷', raw: (v) => pc(v), rule: () => `受傷時對半徑 ${TRAITS.thornsR}（吃範圍加成）內的敵人造成「減傷前的傷害 × 反傷 × 全部傷害倍率」。各層加算，無上限；閃避與無敵時間內不觸發。` },
+  rage: { label: '殘血增傷', raw: (v) => `最多 +${pc(v)}`, eff: (v, w) => (w ? `目前血量 +${pc(v * Math.max(0, 1 - w.player.hp / w.player.stats.maxHp), 1)}` : '半血時 +' + pc(v / 2)), rule: () => '傷害 ×（1 + 數值 × 已損失生命比例），依血量即時線性變化。各層加算，無上限。' },
+  dodge: { label: '閃避', raw: (v) => pc(v), eff: (v) => `閃避率 ${pc(softCap(v, TRAITS.dodgeMax, TRAITS.dodgeTau), 1)}`, rule: () => `漸近上限：閃避率 = ${pc(TRAITS.dodgeMax)} ×（1 − e^(−原始值 ÷ ${TRAITS.dodgeTau})），永遠到不了 ${pc(TRAITS.dodgeMax)}。閃避時完全不受傷也不受控，並無敵 ${TRAITS.dodgeIframe} 秒。` },
+  tough: { label: '不屈', raw: (v) => num(v, 2), eff: (v) => { const k = softCap(v, TRAITS.toughMax, TRAITS.toughTau); return `受控時間 −${pc(k, 1)}，受傷後無敵 ${(PLAYER.iframe * (1 + k * TRAITS.toughIframe)).toFixed(2)} 秒`; }, rule: () => `漸近上限：受控時間縮短 = ${pc(TRAITS.toughMax)} ×（1 − e^(−原始值 ÷ ${TRAITS.toughTau})），上限 ${pc(TRAITS.toughMax)}。受傷後無敵 = ${PLAYER.iframe} 秒 ×（1 + 縮短比例 × ${TRAITS.toughIframe}），上限 ${(PLAYER.iframe * (1 + TRAITS.toughMax * TRAITS.toughIframe)).toFixed(2)} 秒。` },
   pickup: { label: '拾取半徑', raw: (v) => `+${pc(v)}`, eff: (v) => `半徑 ${(PLAYER.pickup * (1 + v)).toFixed(0)}`, rule: () => `加算（基礎 ${PLAYER.pickup}），無上限。` },
 };
 /** 其他治療來源（不在升級選項裡，但玩家常問） */

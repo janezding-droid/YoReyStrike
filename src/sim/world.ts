@@ -72,13 +72,15 @@ const newZone = (): Zone => ({
 });
 
 export function emptyRaw(): RawBonus {
-  return { dmg: 0, crit: 0, projSpeed: 0, amount: 0, pierce: 0, armor: 0, dur: 0, move: 0, hp: 0, haste: 0, kb: 0, leech: 0, area: 0, luck: 0, xp: 0, regen: 0, regenPct: 0, pickup: 0 };
+  return { dmg: 0, crit: 0, projSpeed: 0, amount: 0, pierce: 0, armor: 0, dur: 0, move: 0, hp: 0, haste: 0, kb: 0, leech: 0, area: 0, luck: 0, xp: 0, regen: 0, regenPct: 0, pickup: 0,
+    bossDmg: 0, exec: 0, thorns: 0, rage: 0, dodge: 0, tough: 0 };
 }
 export function baseStats(): PlayerStats {
   return {
     maxHp: PLAYER.hp, armor: 0, regenFlat: 0, regenPct: 0, moveSpeed: PLAYER.speed, pickupRadius: PLAYER.pickup,
     dmgMult: 1, critRate: PLAYER.critRate, critMult: PLAYER.critMult, projSpeed: 1, amount: 0, pierce: 0, durMult: 1,
     haste: 0, kbMult: 1, leech: 0, areaMult: 1, luck: 0, xpMult: 1,
+    bossDmg: 0, execDmg: 0, thorns: 0, rage: 0, dodge: 0, ccRes: 0, iframe: PLAYER.iframe,
   };
 }
 

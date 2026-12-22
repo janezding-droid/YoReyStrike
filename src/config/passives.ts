@@ -2,13 +2,16 @@ import type { PlayerStats } from '../sim/contracts';
 
 export type PassiveId =
   | 'might_crest' | 'eagle_eye' | 'iron_anvil' | 'steel_cuirass' | 'alchemist_oil' | 'swift_boots' | 'vital_chalice'
-  | 'quiver_haste' | 'leech_fang' | 'scroll_area' | 'clover_relic' | 'scholar_tome' | 'herb_poultice' | 'lode_charm';
+  | 'quiver_haste' | 'leech_fang' | 'scroll_area' | 'clover_relic' | 'scholar_tome' | 'herb_poultice' | 'lode_charm'
+  | 'giant_slayer' | 'doom_brand' | 'thorn_mail' | 'berserk_heart' | 'phantom_cloak' | 'stoic_seal';
 
 /** 每層加成以「可加總的原始累積值」描述，軟上限統一在 math.ts 換算。 */
 export interface RawBonus {
   dmg: number; crit: number; projSpeed: number; amount: number; pierce: number; armor: number; dur: number;
   move: number; hp: number; haste: number; kb: number; leech: number; area: number; luck: number; xp: number;
   regen: number; regenPct: number; pickup: number;
+  /** 對首領與菁英傷害、對低血量敵人傷害、反傷倍率、殘血增傷、閃避、不屈（抗控＋受傷後無敵延長） */
+  bossDmg: number; exec: number; thorns: number; rage: number; dodge: number; tough: number;
 }
 export interface PassiveDef {
   id: PassiveId; name: string; color: string; desc: string;
@@ -35,6 +38,12 @@ export const PASSIVES: readonly PassiveDef[] = [
   { id: 'scholar_tome', name: '戰爭典籍', color: '#6f8fe0', desc: '經驗獲取 +8%', per: { xp: 0.08 } },
   { id: 'herb_poultice', name: '戰地草藥', color: '#7bdc5a', desc: '每秒回復生命（效果有上限）', per: { regen: 0.4, regenPct: 0.0012 } },
   { id: 'lode_charm', name: '尋蹤磁石', color: '#4fd8e0', desc: '拾取半徑 +20%', per: { pickup: 0.2 } },
+  { id: 'giant_slayer', name: '弒王徽記', color: '#ffb03c', desc: '對首領與菁英的傷害 +9%', per: { bossDmg: 0.09 } },
+  { id: 'doom_brand', name: '終焉刻印', color: '#9a5cff', desc: '對生命低於 35% 的敵人傷害 +10%', per: { exec: 0.1 } },
+  { id: 'thorn_mail', name: '荊棘戰甲', color: '#6f9a5a', desc: '受傷時將 300% 傷害反彈給周圍敵人、護甲 +4', per: { thorns: 3, armor: 4 } },
+  { id: 'berserk_heart', name: '狂戰之心', color: '#ff4b3c', desc: '生命越低傷害越高，瀕死時最多 +14%', per: { rage: 0.14 } },
+  { id: 'phantom_cloak', name: '幻影斗篷', color: '#7a86c8', desc: '機率完全閃避攻擊（漸近上限）', per: { dodge: 0.06 } },
+  { id: 'stoic_seal', name: '不動心印', color: '#5cc8b0', desc: '縮短受到的暈眩與緩速，並延長受傷後的無敵時間（漸近上限）', per: { tough: 0.15 } },
 ];
 export const PASSIVE_MAP = Object.fromEntries(PASSIVES.map((p) => [p.id, p])) as Record<PassiveId, PassiveDef>;
 

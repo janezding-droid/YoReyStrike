@@ -80,6 +80,29 @@ export class ZoneRenderer {
         for (let k = 0; k + 1 < z.nodeN; k++) { const p = [z.nodes[k * 2], z.nodes[k * 2 + 1], z.nodes[k * 2 + 2], z.nodes[k * 2 + 3]]; line(c, p, 'rgba(40,32,10,0.7)', 6); c.setLineDash([7, 5]); c.lineDashOffset = time * 40; line(c, p, col, 3.5); c.setLineDash([]); }
         c.globalAlpha = 1; break;
       }
+      case 'vortex': {
+        const a = Math.min(1, z.age * 5, (z.life - z.age) * 5);
+        c.globalAlpha = 0.42 * a; c.fillStyle = '#0c0818'; c.beginPath(); c.arc(z.x, z.y, z.r, 0, TAU); c.fill();
+        for (let j = 0; j < 4; j++) { c.beginPath(); for (let i = 0; i <= 14; i++) { const q = i / 14, b = (j / 4) * TAU + time * 3.2 + q * 3.4, r = z.r * (1 - q * 0.9); c.lineTo(z.x + Math.cos(b) * r, z.y + Math.sin(b) * r); } c.globalAlpha = 0.6 * a; c.strokeStyle = col; c.lineWidth = 3; c.stroke(); }
+        c.globalAlpha = 1; break;
+      }
+      case 'turret': {
+        const s = S.glyph('siege_turret', col), left = Math.cos(z.a) < 0, kick = Math.max(0, 1 - (z.age - z.b) * 8) * 4;
+        c.globalAlpha = Math.min(1, z.age * 6, (z.life - z.age) * 3);
+        c.fillStyle = 'rgba(0,0,0,0.4)'; c.beginPath(); c.ellipse(z.x, z.y + 8, 16, 6, 0, 0, TAU); c.fill();
+        c.save(); c.translate(z.x - Math.cos(z.a) * kick, z.y - 8); if (left) c.scale(-1, 1); blit(c, s, 0, 0, z.evolved ? 0.85 : 0.7); c.restore();
+        c.globalAlpha = 1; break;
+      }
+      case 'beam': {
+        const px = z.x, py = z.y;
+        for (let k = 0; k < z.b; k++) {
+          const a = z.a + (k / z.b) * TAU, ex = px + Math.cos(a) * z.r, ey = py + Math.sin(a) * z.r, g = c.createLinearGradient(px, py, ex, ey);
+          g.addColorStop(0, rgba(col, 0.75)); g.addColorStop(1, rgba(col, 0.08));
+          c.beginPath(); c.moveTo(px, py); c.arc(px, py, z.r, a - 0.22, a); c.closePath(); c.globalAlpha = 0.16; c.fillStyle = col; c.fill();
+          c.globalAlpha = 0.6; line(c, [px, py, ex, ey], g as unknown as string, z.c * 1.7); c.globalAlpha = 0.85; line(c, [px, py, px + (ex - px) * 0.92, py + (ey - py) * 0.92], '#fff', 2);
+        }
+        c.globalAlpha = 1; break;
+      }
       case 'ring': { const k = z.r / z.r1; c.globalAlpha = 0.75 * (1 - k * 0.75); arcLine(c, z.x, z.y, z.r, 0, TAU, col, 7 * (1 - k) + 2.5); if (z.r > 14) arcLine(c, z.x, z.y, z.r - 9, 0, TAU, col, 1.5); c.globalAlpha = 1; break; }
     }
   }

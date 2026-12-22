@@ -7,6 +7,7 @@ import {
 import { TAU } from './math';
 import { spawnZone } from './spawn';
 import { emit, popBuf, pushBuf, type World } from './world';
+import { turretShoot, vortexEnd, vortexTick } from './weapons/arcane';
 import { bannerGrowth } from './weapons/zonal';
 
 // 命中附帶效果（模組級函式，避免熱迴圈建立 closure）
@@ -29,8 +30,9 @@ export function updateZones(w: World, dt: number): void {
     z.age += dt;
     if (z.delay > 0) { z.delay -= dt; if (z.delay > 0) continue; z.age = 0; trigger(w, z); if (!z.alive) continue; }
     if (z.kind === 'ring') { ring(w, z, dt); continue; }
+    if (z.kind === 'beam') continue; // 傷害由武器行為器結算，區域只供顯示
     if (z.kind === 'mine') { mine(w, z, dt); continue; }
-    if (z.age >= z.life) { z.alive = false; if (z.kind === 'chrono') chronoBurst(w, z); continue; }
+    if (z.age >= z.life) { z.alive = false; if (z.kind === 'chrono') chronoBurst(w, z); else if (z.kind === 'vortex') vortexEnd(w, z); continue; }
     if (z.r1 !== z.r0) z.r = z.r0 + (z.r1 - z.r0) * Math.min(1, z.age / (z.life * 0.8));
     if (z.kind === 'banner') {
       const g = i.p.follow ? bannerGrowth(i).buff : 1;
@@ -57,6 +59,8 @@ function tick(w: World, z: Zone): void {
       break;
     }
     case 'net': net(w, z); break;
+    case 'vortex': vortexTick(w, z); break;
+    case 'turret': turretShoot(w, z); break;
   }
 }
 function slowShots(w: World, z: Zone, mul: number, dt: number): void {

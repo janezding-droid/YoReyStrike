@@ -17,7 +17,7 @@ import { WorldMap } from './mapGen';
 import { Pool } from './pool';
 import { SeededRng } from './rng';
 import { SpatialGrid } from './spatialGrid';
-import { createWorldState, type World } from './world';
+import { baseStats, createWorldState, emptyRaw, type World } from './world';
 
 export const SAVE_VERSION = 2;
 type Any = Record<string, unknown>;
@@ -123,6 +123,9 @@ export function loadWorld(text: string): World {
   w.evN = 0; w.depth = 0;
   // 舊存檔沒有首領傷害欄位：補上預設值
   w.stats.bossTime ??= 0;
+  const st = w.player.stats as unknown as Record<string, number>, def = baseStats() as unknown as Record<string, number>, raw = w.raw as unknown as Record<string, number>, raw0 = emptyRaw() as unknown as Record<string, number>;
+  for (const k in def) st[k] ??= def[k];
+  for (const k in raw0) raw[k] ??= 0;
   for (const i of w.weapons) { i.bossDmg ??= 0; i.bossAt ??= 0; i.bossRing ??= new Array<number>(60).fill(0); i.bossStamp ??= new Array<number>(60).fill(-1); }
   for (const r of w.retired) { r.bossDmg ??= 0; r.bossDps ??= 0; r.boss60 ??= 0; }
   return w;

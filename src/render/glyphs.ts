@@ -48,7 +48,19 @@ export const GLYPHS: Record<string, Glyph> = {
   bastion_wave: (c, k) => { for (let i = 0; i < 3; i++) { c.globalAlpha = 1 - i * 0.3; arcLine(c, -22 + (2 - i) * 9, 0, 20, -1.1, 1.1, INK, 10); arcLine(c, -22 + (2 - i) * 9, 0, 20, -1.1, 1.1, k, 5); } c.globalAlpha = 1; poly(c, [10, -9, 25, 0, 10, 9], k); },
   holy_nails: (c, k) => { for (let i = 0; i < 3; i++) spin(c, (i / 3) * TAU - 1.57, () => { poly(c, [8, -4, 4, 0, 8, 4, 24, 4, 26, 0, 24, -4], k, INK, 2.5); line(c, [6, 0, 20, 0], shade(k, -0.35), 1.5); }); circ(c, 0, 0, 3, PAL.blood, null); },
   chrono_hourglass: (c, k) => { poly(c, [-12, -19, 12, -19, 2, 0, 12, 19, -12, 19, -2, 0], '#bcd0e0'); poly(c, [-7, -11, 7, -11, 0, 0], k, null); poly(c, [-9, 17, 9, 17, 0, 7], k, null); rrect(c, -17, -25, 34, 7, 2, PAL.goldDeep); rrect(c, -17, 18, 34, 7, 2, PAL.goldDeep); },
+  shadow_fang: (c, k) => { poly(c, [-24, 14, -12, -6, 2, -14, 25, -20, 12, -4, 0, 8, -14, 16], k); poly(c, [-14, 24, -2, 10, 10, 4, 26, 4, 14, 14, 2, 21], shade(k, -0.35)); line(c, [-10, 0, 14, -14], shade(k, 0.6), 2); circ(c, -20, 18, 3.5, PAL.blood, INK, 2); },
+  splinter_star: (c, k) => { star(c, -3, 3, 20, 8, k); star(c, 19, -17, 8, 3.2, shade(k, 0.35)); star(c, 20, 15, 6, 2.5, shade(k, 0.35)); star(c, -20, -20, 5.5, 2.2, shade(k, 0.35)); circ(c, -3, 3, 5, '#fff', null); },
+  siege_turret: (c, k) => { poly(c, [-16, 25, -6, 4, 6, 4, 16, 25, 8, 25, 0, 12, -8, 25], WOOD); rod(c, [-20, -4, 20, -4], k, 6, 2.5); c.beginPath(); c.moveTo(4, -24); c.quadraticCurveTo(20, -4, 4, 16); c.strokeStyle = INK; c.lineWidth = 8; c.stroke(); c.strokeStyle = shade(k, -0.2); c.lineWidth = 4; c.stroke(); line(c, [4, -23, -12, -4, 4, 15], '#e8dfcc', 1.6); poly(c, [16, -9, 28, -4, 16, 1], STEEL, INK, 2); },
+  martyr_sigil: (c, k) => { arcLine(c, 0, 0, 22, 0, TAU, INK, 8); arcLine(c, 0, 0, 22, 0, TAU, k, 4); for (let i = 0; i < 8; i++) spin(c, (i / 8) * TAU, () => poly(c, [22, -4, 29, 0, 22, 4], k, INK, 1.5)); c.save(); c.scale(0.6, 0.6); c.translate(0, 2); heart(c, shade(k, -0.1)); c.restore(); rrect(c, -1.8, -8, 3.6, 17, 1, '#fff0d8', null); rrect(c, -6, -4, 12, 3.6, 1, '#fff0d8', null); },
+  dawn_beam: (c, k) => { for (let i = 0; i < 8; i++) spin(c, (i / 8) * TAU, () => poly(c, [12, -4, i % 2 ? 21 : 28, 0, 12, 4], k, INK, 2)); circ(c, 0, 0, 12, k); circ(c, 0, 0, 6.5, '#fff', null); },
+  abyss_vortex: (c, k) => { circ(c, 0, 0, 24, shade(k, -0.65)); for (let j = 0; j < 3; j++) { c.beginPath(); for (let i = 0; i <= 16; i++) { const a = (j / 3) * TAU + i * 0.24, r = 22 - i * 1.15; c.lineTo(Math.cos(a) * r, Math.sin(a) * r); } c.strokeStyle = j ? k : shade(k, 0.45); c.lineWidth = 4; c.stroke(); } circ(c, 0, 0, 5, '#0a0612', null); },
   // ── 被動
+  giant_slayer: (c, k) => { poly(c, [-22, 4, -24, -14, -12, -5, 0, -20, 12, -5, 24, -14, 22, 4], k); rrect(c, -22, 4, 44, 7, 2, shade(k, -0.35)); spin(c, 1.57, () => { poly(c, [-22, -4, 14, -4, 26, 0, 14, 4, -22, 4], STEEL, INK, 2.5); }); },
+  doom_brand: (c, k) => { poly(c, [-15, -20, 15, -20, 18, -2, 10, 8, 10, 20, -10, 20, -10, 8, -18, -2], '#e8dfcc'); circ(c, -7, -5, 5, k, INK, 2); circ(c, 7, -5, 5, k, INK, 2); poly(c, [0, 1, 3, 8, -3, 8], INK, null); line(c, [-4, 13, -4, 20], INK, 2); line(c, [4, 13, 4, 20], INK, 2); },
+  thorn_mail: (c, k) => { for (const [x, y, a] of [[-19, -12, 3.6], [19, -12, -0.5], [-19, 6, 3.1], [19, 6, 0], [-11, 20, 2.2], [11, 20, 0.95]] as const) at(c, x, y, a, 1, () => poly(c, [-3, -5, 9, 0, -3, 5], '#e6dcc4', INK, 2)); poly(c, [-17, -20, -7, -20, 0, -13, 7, -20, 17, -20, 15, 0, 9, 20, -9, 20, -15, 0], k); line(c, [0, -12, 0, 17], shade(k, -0.45), 2.5); },
+  berserk_heart: (c, k) => { heart(c, k); line(c, [-3, -10, 3, -2, -4, 5, 1, 13], INK, 3); poly(c, [-24, -14, -17, -27, -13, -14], '#ffb84a', INK, 2); poly(c, [24, -14, 17, -27, 13, -14], '#ffb84a', INK, 2); },
+  phantom_cloak: (c, k) => { c.globalAlpha = 0.35; poly(c, [-20, 24, -14, -10, 0, -22, 8, -10, 6, 24], k, null); c.globalAlpha = 1; poly(c, [-10, 24, -7, -10, 6, -25, 19, -10, 24, 24, 14, 18, 7, 24, 0, 18], k); poly(c, [-1, -9, 6, -17, 13, -9, 12, 1, 0, 1], '#12121e', null); circ(c, 3.5, -5, 1.6, '#fff', null); circ(c, 9, -5, 1.6, '#fff', null); },
+  stoic_seal: (c, k) => { poly(c, [0, -25, 22, -12, 22, 12, 0, 25, -22, 12, -22, -12], k); poly(c, [0, -16, 14, -8, 14, 8, 0, 16, -14, 8, -14, -8], shade(k, -0.55), null); circ(c, 0, 0, 6, '#fff', null); line(c, [-11, 0, 11, 0], shade(k, 0.5), 2); },
   might_crest: (c, k) => { poly(c, [-17, -18, 17, -18, 17, 4, 0, 23, -17, 4], k); poly(c, [0, -13, 4, -3, 13, -3, 6, 3, 8, 12, 0, 7, -8, 12, -6, 3, -13, -3, -4, -3], PAL.gold, null); },
   eagle_eye: (c, k) => { c.beginPath(); c.moveTo(-25, 0); c.quadraticCurveTo(0, -24, 25, 0); c.quadraticCurveTo(0, 24, -25, 0); c.fillStyle = '#f4ecd8'; c.fill(); c.strokeStyle = INK; c.lineWidth = 3.5; c.stroke(); circ(c, 0, 0, 10, k); circ(c, 0, 0, 4.5, INK, null); circ(c, 3, -4, 2, '#fff', null); },
   iron_anvil: (c, k) => { poly(c, [-26, -14, 22, -14, 22, -2, 8, 2, 8, 10, 16, 20, -16, 20, -8, 10, -8, 2, -18, -4], k); line(c, [-18, -10, 18, -10], '#fff', 2); },
@@ -75,6 +87,7 @@ export const GLYPHS: Record<string, Glyph> = {
   coin: (c) => { circ(c, 0, 0, 16, PAL.gold); circ(c, 0, 0, 11, null, PAL.goldDeep, 2); poly(c, [0, -8, 6, 0, 0, 8, -6, 0], PAL.goldDeep, null); },
   chest: (c) => { rrect(c, -24, -6, 48, 26, 3, '#7a4a28'); c.beginPath(); c.moveTo(-24, -6); c.quadraticCurveTo(-22, -24, 0, -24); c.quadraticCurveTo(22, -24, 24, -6); c.closePath(); c.fillStyle = '#93592f'; c.fill(); c.strokeStyle = INK; c.lineWidth = 3; c.stroke(); for (const x of [-16, 10]) rrect(c, x, -21, 6, 41, 0, PAL.goldDeep, null); rrect(c, -24, -8, 48, 5, 0, PAL.goldDeep, INK, 2); rrect(c, -6, -11, 12, 13, 2, PAL.gold); circ(c, 0, -5, 2, INK, null); },
 };
+function star(c: Ctx, x: number, y: number, R: number, r: number, k: string): void { const p: number[] = []; for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU - Math.PI / 2, q = i % 2 ? r : R; p.push(x + Math.cos(a) * q, y + Math.sin(a) * q); } poly(c, p, k, INK, R > 10 ? 3 : 2); }
 function heart2(c: Ctx, k: string): void { heart(c, k); }
 
 /** 投射物別名 → 使用哪個圖形 */
@@ -88,6 +101,8 @@ export const SHOT_GLYPHS: Record<string, Glyph> = {
   bone_hammer: (c, k) => { rod(c, [0, 25, 0, -8], WOOD, 5, 2); rrect(c, -21, -23, 42, 19, 4, k); rrect(c, -21, -23, 8, 19, 2, '#e6dcc4', INK, 2.5); rrect(c, 13, -23, 8, 19, 2, '#e6dcc4', INK, 2.5); line(c, [-9, -18, 9, -18], '#fff', 2); },
   ice_shard: (c, k) => { poly(c, [-20, 0, -6, -8, 24, 0, -6, 8], k); line(c, [-8, -2, 14, 0], '#fff', 2); },
   ghost_bolt: (c, k) => { c.globalAlpha = 0.35; poly(c, [-28, 0, 4, -11, 4, 11], k, null); c.globalAlpha = 1; circ(c, 8, 0, 11, k, INK, 2.5); circ(c, 10, -2, 5, '#fff', null); },
+  splinter_star: (c, k) => { star(c, 0, 0, 24, 9, k); circ(c, 0, 0, 6, '#fff', null); }, splinter_bit: (c, k) => { star(c, 0, 0, 22, 8, shade(k, 0.35)); },
+  turret_bolt: (c, k) => { rod(c, [-22, 0, 10, 0], WOOD, 4, 2); poly(c, [8, -7, 26, 0, 8, 7], STEEL, INK, 2.5); poly(c, [-25, -6, -15, 0, -25, 6], k, INK, 2); },
   holy_nails: (c, k) => { poly(c, [-22, -6, -17, -6, -17, -3, 14, -3, 26, 0, 14, 3, -17, 3, -17, 6, -22, 6], k, INK, 2.5); },
 };
 function crescent(c: Ctx, k: string): void {

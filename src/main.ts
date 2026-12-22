@@ -18,7 +18,9 @@ import { RouletteModal } from './ui/rouletteModal';
 import { Store } from './ui/store';
 import { clearRun, loadRun, runMeta, saveRun } from './ui/runSave';
 import type { World } from './sim/world';
-import { closeChest } from './sim/progression';
+import { closeChest, evolve, grantPassive, grantWeapon, openChest } from './sim/progression';
+import { dropPickup } from './sim/loot';
+import { spawnEnemy } from './sim/spawn';
 import { CloudModal } from './ui/cloudModal';
 import { DuelHud } from './ui/duelHud';
 import { runUpload, submitRun, flushOutbox } from './net/board';
@@ -102,7 +104,7 @@ function openPhase(): void {
 /** 立即跳過轉盤：獎勵已在開箱時套用，這裡只顯示獲得什麼並繼續 */
 function skipChest(w: World): void {
   const c = w.chest; if (!c) return;
-  hud.banner(`寶箱 ${c.tier} 獎：${c.prizes.map((p) => p.choice.name).join('、')}`, 'good');
+  hud.loot(c.tier, c.prizes.map((p) => ({ id: p.choice.id, name: p.choice.name, tag: p.choice.tag, evo: p.choice.kind === 'evolve' || !!w.weapons.find((x) => x.id === p.choice.id)?.evolved })));
   audio.jackpot(c.tier); closeChest(w); resumeFromModal();
 }
 function frame(now: number): void {
@@ -146,8 +148,8 @@ addEventListener('keydown', (e) => {
   if (cloud.key(e.code)) return;
   if (title.key(e.code) || roulette.key(e.code) || levelUp.key(e.code)) { e.preventDefault(); return; }
   if (e.code === 'KeyF' && engine && engine.world.phase === 'playing' && !paused) { setSpeed(gameSpeed >= 3 ? 1 : gameSpeed + 1); return; }
-  if (e.code === 'Escape' || e.code === 'KeyP') { if (pauseUi.open) resume(); else pause(); }
+  if (e.code === 'Escape' || e.code === 'KeyP') { if (pauseUi.open) resume(); else if (!levelUp.open && !roulette.open) pause(); }
 });
 apply(); toTitle(); requestAnimationFrame(frame); void flushOutbox();
 // 自動化測試掛勾（唯讀使用）
-(window as unknown as Record<string, unknown>).__game = { get engine() { return engine; }, renderer, debug, input, audio, begin };
+(window as unknown as Record<string, unknown>).__game = { get engine() { return engine; }, renderer, debug, input, audio, begin, dev: { dropPickup, grantPassive, grantWeapon, evolve, spawnEnemy, openChest } };

@@ -6,7 +6,8 @@ export type WeaponId =
   | 'judgment_thunder' | 'scout_falcon' | 'phantom_knight' | 'flail_chain' | 'ballista_bolt' | 'frost_rune'
   | 'blood_whip' | 'powder_mine' | 'ricochet_chakram' | 'raven_swarm' | 'silver_chain' | 'trebuchet_rock'
   | 'plague_censer' | 'executioner_axe' | 'bone_spikes' | 'cursed_banner' | 'resonance_bell' | 'twin_scythes'
-  | 'acid_mortar' | 'soul_lantern' | 'bastion_wave' | 'holy_nails' | 'chrono_hourglass';
+  | 'acid_mortar' | 'soul_lantern' | 'bastion_wave' | 'holy_nails' | 'chrono_hourglass'
+  | 'shadow_fang' | 'splinter_star' | 'siege_turret' | 'martyr_sigil' | 'dawn_beam' | 'abyss_vortex';
 
 /** dmg/cd/radius/range/dur/speed/kb/tick 為乘數；count/pierce 為加數 */
 export type StatDelta = Partial<WStat>;
@@ -159,6 +160,30 @@ export const WEAPONS: readonly WeaponDef[] = [
     base: B(7, 5.4, 1, 0, 0, 112, 180, 3.2, 0, 0.4), levels: [{ dmg: 1.3 }, { radius: 1.15 }, { dur: 1.2 }, { dmg: 1.3, cd: 0.88 }],
     p: { slow: 0.45, record: 0.12, recordCap: 40 }, maxCount: 3,
     evo: { name: '永劫靜滯儀', desc: '結界結束時將記錄傷害的額外比例一次爆出。', passive: 'quiver_haste', mul: { dmg: 1.45, radius: 1.2, cd: 0.85 }, p: { slow: 0.25, record: 0.35, recordCap: 80 } } },
+  { id: 'shadow_fang', name: '影牙突襲', color: '#8a7ac8', evoColor: '#ff5ac8', desc: '影刃自高價值目標背後逐一刺殺，無視盾牌，對首領與菁英增傷。',
+    base: B(30, 1.8, 2, 0, 0, 34, 460, 0, 40), levels: [{ dmg: 1.3 }, { count: 1 }, { dmg: 1.25, cd: 0.9 }, { count: 1, dmg: 1.15 }],
+    p: { gap: 0.08, big: 1.5, splash: 0.4 }, maxCount: 9,
+    evo: { name: '弒王影舞', desc: '每次刺殺追加十字斬，並使目標短暫易傷。', passive: 'giant_slayer', mul: { dmg: 1.4, count: 1, cd: 0.85 }, p: { big: 2, cross: 0.7, crossLen: 120, vuln: 0.18 } } },
+  { id: 'splinter_star', name: '裂星魔彈', color: '#b48cff', evoColor: '#ff9aff', desc: '追蹤魔彈命中後裂成三枚碎星，各自追擊下一個敵人。',
+    base: B(24, 1.35, 1, 0, 430, 11, 540, 1.6, 40), levels: [{ dmg: 1.3 }, { cd: 0.87 }, { count: 1 }, { dmg: 1.25, count: 1 }],
+    p: { turn: 6, split: 3, bitDmg: 0.45, bitLife: 0.7, gen: 1 }, maxCount: 6,
+    evo: { name: '群星裂滅', desc: '碎星再次分裂，形成連鎖星爆。', passive: 'doom_brand', mul: { dmg: 1.35, count: 1 }, p: { split: 4, bitDmg: 0.5, gen: 2 } } },
+  { id: 'siege_turret', name: '機關弩塔', color: '#c08a4a', evoColor: '#ffb04a', desc: '在身旁架設弩塔，自動射擊範圍內最近的敵人。',
+    base: B(16, 5.5, 1, 1, 640, 8, 430, 8, 50, 0.5), levels: [{ dmg: 1.3 }, { tick: 0.85 }, { count: 1 }, { dmg: 1.3, dur: 1.15 }],
+    p: { offset: 70, shots: 1, fan: 0.2 }, maxCount: 4,
+    evo: { name: '鋼鐵弩砲陣', desc: '弩塔改為三連射，箭矢命中時爆裂。', passive: 'thorn_mail', mul: { dmg: 1.15, tick: 0.85, pierce: 1 }, p: { shots: 3, blast: 0.5, blastR: 52 } } },
+  { id: 'martyr_sigil', name: '殉道血印', color: '#d84a5a', evoColor: '#ff2e4a', desc: '以自身為中心爆發血環，生命越低威力越強。',
+    base: B(26, 2.3, 1, 0, 0, 118, 0, 0, 170), levels: [{ dmg: 1.3 }, { radius: 1.15 }, { dmg: 1.25, cd: 0.88 }, { count: 1 }],
+    p: { low: 1.2, gap: 0.18, step: 0.16 }, maxCount: 4,
+    evo: { name: '殉道者血月', desc: '血環同時向八方射出貫穿的血月刃。', passive: 'berserk_heart', mul: { dmg: 1.4, radius: 1.2 }, p: { low: 1.8, waves: 8, waveDmg: 0.55, waveSpeed: 420, waveR: 22, waveLife: 0.8 } } },
+  { id: 'dawn_beam', name: '曦光聖輪', color: '#ffe48a', evoColor: '#fff6c8', desc: '光束繞身持續旋轉掃射，灼穿沿途所有敵人。',
+    base: B(17, 1, 1, 0, 1.7, 9, 210, 0, 20, 0.12), levels: [{ dmg: 1.3 }, { range: 1.12 }, { count: 1 }, { dmg: 1.3, speed: 1.12 }],
+    p: {}, maxCount: 6,
+    evo: { name: '晨曦審判輪', desc: '光束更長更密，被掃中的敵人持續灼燒。', passive: 'phantom_cloak', mul: { dmg: 1.35, count: 2, range: 1.3 }, p: { burn: 0.35, burnDur: 2.5 } } },
+  { id: 'abyss_vortex', name: '深淵漩渦', color: '#5a6ad8', evoColor: '#9a4aff', desc: '在敵群中央開啟漩渦，把敵人拖向中心後內爆。',
+    base: B(9, 4.8, 1, 0, 0, 112, 380, 2.4, 0, 0.35), levels: [{ dmg: 1.3 }, { radius: 1.15 }, { dmg: 1.3, dur: 1.1 }, { count: 1 }],
+    p: { pull: 150, implode: 4.5 }, maxCount: 4,
+    evo: { name: '虛空黑洞', desc: '持續擴張並吞噬範圍內的敵方投射物，內爆威力倍增。', passive: 'stoic_seal', mul: { dmg: 1.45, radius: 1.15, cd: 0.88 }, p: { pull: 210, implode: 8, grow: 1.35, eat: 1 } } },
 ];
 export const WEAPON_MAP = Object.fromEntries(WEAPONS.map((w) => [w.id, w])) as Record<WeaponId, WeaponDef>;
 export const STARTERS: readonly WeaponId[] = ['knight_sword', 'throwing_dagger', 'cavalry_lance'];

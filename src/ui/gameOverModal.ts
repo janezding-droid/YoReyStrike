@@ -37,7 +37,7 @@ export class TitleModal extends Modal {
     name.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') name.blur(); });
     name.addEventListener('change', () => { name.value = setName(name.value).name; ok.textContent = name.value ? '已儲存' : ''; });
     who.append(el('span', '', '暱稱'), name, ok);
-    // 起始武器：全部 30 種可選
+    // 起始武器：全部武器可選
     const cards = el('div', 'starters all');
     for (const x of WEAPONS) { const c = btn('', 'starter' + (x.id === this.pick ? ' on' : ''), () => { this.pick = x.id; this.store.starter = x.id; this.present(seed.value); }); c.title = x.name; c.append(iconEl(x.id), el('b', '', x.name)); cards.append(c); }
     const go = btn('開戰', 'btn primary big', () => this.start(this.pick, seed.value.trim(), diff)), seed = el('input', 'seedin'); seed.placeholder = '種子碼（選填）'; seed.setAttribute('aria-label', '種子碼'); seed.maxLength = 24; seed.value = keepSeed; seed.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') go.click(); });

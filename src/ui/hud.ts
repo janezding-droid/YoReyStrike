@@ -12,6 +12,7 @@ export class Hud {
   private xp = el('i'); private lv = el('b', 'lv'); private time = el('div', 'time'); private diff = el('div', 'diff'); private kills = el('div', 'kills'); private streak = el('div', 'streak');
   private hp = el('i'); private hpT = el('span'); private ws = el('div', 'slots'); private ps = el('div', 'slots p'); private bosses = el('div', 'bosses'); private banners = el('div', 'banners');
   private bars: BossBar[] = []; private memo: Record<string, string> = {}; private sig = ''; private queue: { t: string; c: string }[] = []; private busy = 0;
+  private lootEl = el('div', 'lootwrap'); private lootT = 0;
   private speed = el('button', 'speedbtn', '1×');
   constructor(host: HTMLElement, onPause: () => void, onSpeed: () => void) {
     this.speed.type = 'button'; this.speed.title = '遊戲速度（F）'; this.speed.addEventListener('click', (e) => { e.stopPropagation(); this.speed.blur(); onSpeed(); });
@@ -20,11 +21,11 @@ export class Hud {
     const hp = el('div', 'hpbar'); hp.append(this.hp, this.hpT);
     const left = el('div', 'hud-l'); const row = el('div', 'hud-row'); row.append(this.lv, hp); left.append(row, this.ws, this.ps);
     const right = el('div', 'hud-r'); const tr = el('div', 'hud-btns'); tr.append(this.speed, btn('暫停', 'pausebtn', onPause)); right.append(tr, this.diff, this.kills, this.streak);
-    this.root.append(xp, left, this.time, right, this.bosses, this.banners); host.append(this.root);
+    this.root.append(xp, left, this.time, right, this.bosses, this.banners, this.lootEl); host.append(this.root);
   }
   private set(k: string, e: HTMLElement, v: string): void { if (this.memo[k] !== v) { this.memo[k] = v; e.textContent = v; } }
   private style(k: string, e: HTMLElement, v: string): void { if (this.memo[k] !== v) { this.memo[k] = v; e.style.transform = v; } }
-  reset(): void { this.memo = {}; this.sig = ''; this.queue = []; this.busy = 0; this.banners.replaceChildren(); this.ws.replaceChildren(); this.ps.replaceChildren(); }
+  reset(): void { this.memo = {}; this.sig = ''; this.queue = []; this.busy = 0; this.banners.replaceChildren(); this.lootEl.replaceChildren(); this.lootT = 0; this.ws.replaceChildren(); this.ps.replaceChildren(); }
   update(w: World, dt: number): void {
     const p = w.player, s = w.stats;
     this.style('xp', this.xp, `scaleX(${Math.min(1, w.xp / w.xpNext).toFixed(3)})`); this.set('lv', this.lv, `Lv.${w.level}`);
@@ -33,6 +34,7 @@ export class Hud {
     const big = s.streak >= 100 ? 'streak hot' : 'streak'; if (this.memo.sc !== big) { this.memo.sc = big; this.streak.className = big; }
     this.style('hp', this.hp, `scaleX(${Math.max(0, p.hp / p.stats.maxHp).toFixed(3)})`); this.set('hpt', this.hpT, `${Math.ceil(p.hp)} / ${Math.round(p.stats.maxHp)}`);
     this.slots(w); this.bossBars(w);
+    if (this.lootT > 0 && w.phase === 'playing' && (this.lootT -= dt) <= 0) this.lootEl.replaceChildren();
     this.busy -= dt;
     if (this.busy <= 0 && this.queue.length) { const q = this.queue.shift()!; const b = el('div', `banner ${q.c}`, q.t); this.banners.replaceChildren(b); this.busy = q.c === 'ex' ? 3.6 : 2.4; b.addEventListener('animationend', () => b.remove()); b.style.animationDuration = `${this.busy}s`; }
   }
@@ -62,6 +64,13 @@ export class Hud {
     for (let i = n; i < this.bars.length; i++) if (!this.bars[i].root.hidden) this.bars[i].root.hidden = true;
   }
   setSpeed(n: number): void { this.speed.textContent = `${n}×`; this.speed.className = 'speedbtn' + (n > 1 ? ' fast' : ''); }
+  /** 跳過轉盤時的獎勵清單：獨立於橫幅佇列，戰鬥畫面中停留數秒，不會被擠掉或蓋住 */
+  loot(tier: number, items: { id: string; name: string; tag: string; evo: boolean }[]): void {
+    const d = el('div', 'lootbox'), l = el('div', 'loots'); d.append(el('b', '', `寶箱 ${tier} 獎`), l);
+    for (const x of items) { const r = el('span', 'lootit'); r.append(iconEl(x.id, x.evo), el('span', '', `${x.name}　${x.tag}`)); l.append(r); }
+    this.lootEl.prepend(d); while (this.lootEl.children.length > 2) this.lootEl.lastChild?.remove();
+    this.lootT = 5;
+  }
   banner(t: string, c = ''): void { if (this.queue.length < 6) this.queue.push({ t, c }); }
   consume(w: World): void {
     for (let i = 0; i < w.evN; i++) {

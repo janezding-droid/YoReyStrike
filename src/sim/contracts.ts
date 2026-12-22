@@ -20,6 +20,9 @@ export interface PlayerStats {
   dmgMult: number; critRate: number; critMult: number; projSpeed: number;
   amount: number; pierce: number; durMult: number; haste: number;
   kbMult: number; leech: number; areaMult: number; luck: number; xpMult: number;
+  bossDmg: number; execDmg: number; thorns: number; rage: number; dodge: number;
+  /** 受控時間縮短比例；iframe 為受傷後無敵秒數 */
+  ccRes: number; iframe: number;
 }
 export interface Player {
   x: number; y: number; px: number; py: number;
@@ -113,7 +116,8 @@ export interface Projectile extends Poolable {
 // ── 地面區域 ──────────────────────────────────────────────
 export type ZoneKind =
   | 'fire' | 'ember' | 'poison' | 'thunder' | 'shock' | 'frost' | 'mine' | 'banner'
-  | 'chrono' | 'acid' | 'ring' | 'blast' | 'net' | 'windup' | 'ghostfire';
+  | 'chrono' | 'acid' | 'ring' | 'blast' | 'net' | 'windup' | 'ghostfire'
+  | 'vortex' | 'turret' | 'beam';
 export interface Zone extends Poolable {
   kind: ZoneKind; evolved: boolean;
   x: number; y: number; r: number; r0: number; r1: number;
@@ -224,7 +228,7 @@ export interface Chunk { cx: number; cy: number; key: number; biome: number; see
 export type SimEventType =
   | 'dmg' | 'kill' | 'bossKill' | 'playerHurt' | 'playerCC' | 'heal' | 'gem' | 'levelup' | 'pickup' | 'shot'
   | 'arc' | 'line' | 'burst' | 'ring' | 'chain' | 'crate' | 'bomb' | 'bossSpawn' | 'bossRage'
-  | 'exBoss' | 'slam' | 'evolve' | 'slot' | 'gameover' | 'block' | 'execute' | 'chestOpen' | 'toast' | 'dash';
+  | 'exBoss' | 'slam' | 'evolve' | 'slot' | 'gameover' | 'block' | 'execute' | 'chestOpen' | 'toast' | 'dash' | 'dodge';
 export interface SimEvent {
   type: SimEventType; x: number; y: number;
   a: number; b: number; c: number; d: number; s: string;

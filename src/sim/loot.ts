@@ -2,7 +2,7 @@
 import { HITSTOP, SLOTS, STREAK } from '../config/balance';
 import { PICKUPS, GEM_VALUES } from '../config/pickups';
 import { bossName } from '../config/bosses';
-import type { Crate, Enemy, PickupKind, WeaponInst } from './contracts';
+import type { Crate, Enemy, Pickup, PickupKind, WeaponInst } from './contracts';
 import { slotBreak } from './progression';
 import { mergeCell, dropIntoExisting } from './pickupsSystem';
 import { spawnZone, spawnProjectile } from './spawn';
@@ -26,11 +26,21 @@ export function dropGem(w: World, x: number, y: number, value: number): void {
   mergeCell(w, g);
 }
 export function dropPickup(w: World, kind: PickupKind, x: number, y: number, value = 0): void {
-  const p = w.pickups.acquire();
+  // 場上道具滿了：汰換離玩家最遠的一般道具，確保寶箱與新掉落一定看得到
+  const p = w.pickups.acquire() ?? recyclePickup(w);
   if (!p) { if (kind === 'chest') w.chestQueue++; return; }
-  p.kind = kind; p.x = x; p.y = y; p.t = 0; p.value = value;
+  p.alive = true; p.kind = kind; p.x = x; p.y = y; p.t = 0; p.value = value;
 }
 
+function recyclePickup(w: World): Pickup | null {
+  let far: Pickup | null = null, best = -1;
+  for (const q of w.pickups.live) {
+    if (!q.alive) return q;
+    const d = (q.x - w.player.x) ** 2 + (q.y - w.player.y) ** 2;
+    if (q.kind !== 'chest' && d > best) { best = d; far = q; }
+  }
+  return far;
+}
 const chestReady = (w: World): boolean => w.time >= w.wave.nextChest;
 export function onEnemyKilled(w: World, e: Enemy, src: WeaponInst | null): void {
   const st = w.stats, P = PICKUPS, m = minutes(w), luck = w.player.stats.luck;

@@ -76,6 +76,14 @@ export const AGGRO = {
 /** 玩家受控上限：暈眩最長秒數與其後的免疫秒數、最低緩速倍率與最長秒數 */
 export const PLAYER_CC = { stunMax: 0.9, immune: 1.5, slowMin: 0.45, slowTMax: 2.5 };
 
+/** 新被動的規則常數：漸近上限與觸發門檻 */
+export const TRAITS = {
+  execGate: 0.35,
+  dodgeMax: 0.4, dodgeTau: 0.6, dodgeIframe: 0.3,
+  toughMax: 0.75, toughTau: 0.9, toughIframe: 0.6,
+  thornsR: 130,
+};
+
 export const ARMOR = { k: 100, minDenom: 40 };
 export const COOLDOWN = { floorAbs: 0.08, floorPct: 0.25 };
 export const CRIT = { overflowToMult: 1.5, tier2: 1.0, tier3: 2.0 };
@@ -109,7 +117,7 @@ export const ENEMY = {
 
 export const LEVELUP = {
   choices: 3, rerolls: 3, banishes: 3, rerollEveryLevels: 10,
-  skipHealPct: 1, skipScore: 250,
+  skipHealPct: 0.2, skipScore: 250,
   /** newWeapon/newPassive 為「整組」總權重，均分給所有新候選，避免 30 把武器稀釋選牌池 */
   weight: {
     ownedWeapon: 9, ownedPassive: 6, evoPassiveBoost: 1.5, evoMissing: 15, newWeaponGroup: 15, newPassiveGroup: 12, pairedWeapon: 4,

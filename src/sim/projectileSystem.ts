@@ -40,8 +40,22 @@ function onHit(w: World, p: Projectile, e: Enemy): void {
     case 'flail_chain':
       if (p.evolved && i.t - i.n >= i.p.blastCd) { i.n = i.t; blast(w, e.x, e.y, i.p.blastR, p.dmg * i.p.blast, p); }
       break;
+    case 'turret_bolt': if (p.evolved) blast(w, e.x, e.y, i.p.blastR, p.dmg * i.p.blast, p); break;
+    case 'splinter_star': case 'splinter_bit': splinter(w, p, e); break;
     case 'bastion_wave': e.shoveT = 0.45; e.shoveDmg = p.dmg * i.p.wall; e.shoveSrc = i; break;
   }
+}
+/** 裂星：命中後分裂成追蹤碎星；b 為剩餘可分裂代數，只在首次命中時分裂 */
+function splinter(w: World, p: Projectile, e: Enemy): void {
+  const P = p.src.p;
+  if (p.b <= 0 || w.projectiles.count > 620) return;
+  const a0 = w.rng.angle(), n = p.vis === 'splinter_bit' ? 2 : P.split;
+  for (let k = 0; k < n; k++) {
+    const a = a0 + (k / n) * TAU, q = spawnProjectile(w, 'splinter_bit', Motion.Homing, p.x, p.y, Math.cos(a) * 360, Math.sin(a) * 360, p.src);
+    if (!q) return;
+    q.r = 7; q.dmg = p.dmg * P.bitDmg; q.life = P.bitLife; q.a = P.turn * 1.5; q.b = p.b - 1; q.pierce = 0; q.kb = 15; remember(q, e.uid);
+  }
+  p.b = 0;
 }
 function blast(w: World, x: number, y: number, r: number, dmg: number, p: Projectile): void {
   emit(w, 'burst', x, y, r, 0, 0, 0, 'rock');

@@ -82,7 +82,7 @@ export class PauseModal extends Modal {
       r.append(eq, el('p', '', e.desc)); if (st) r.append(el('span', 'st', st)); d.append(r);
     }
     const ph = el('div', 'plist'); for (const p of PASSIVES) { const o = findPassive(w, p.id), r = el('div', 'own' + (o ? ' have' : '')); r.append(iconEl(p.id), el('b', '', p.name), el('span', '', o ? `Lv.${o.level}` : ''), el('small', '', p.desc)); ph.append(r); }
-    all.append(el('h3', '', '超武配方（29 組）'), d, el('h3', '', '被動（14 種，可無限疊加）'), ph); return all;
+    all.append(el('h3', '', `超武配方（${WEAPONS.filter((x) => !x.fusesInto).length} 組）`), d, el('h3', '', `被動（${PASSIVES.length} 種，可無限疊加）`), ph); return all;
   }
   private sets(): HTMLElement {
     const S = this.h.settings, d = el('div', 'sets');

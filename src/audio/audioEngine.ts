@@ -84,11 +84,11 @@ export class AudioEngine {
   private shot(id: string, boss: number): void {
     if (boss) { if (this.ok('orb')) this.tone(420, 190, 0.13, 0.1, 'square'); return; }
     switch (id) {
-      case 'throwing_dagger': case 'bolt': case 'holy_nails': if (this.ok('bolt')) { this.hiss(5200, 2400, 0.045, 0.1, 2.5); this.tone(1200, 700, 0.04, 0.03, 'triangle'); } break;
+      case 'throwing_dagger': case 'bolt': case 'holy_nails': case 'splinter_star': if (this.ok('bolt')) { this.hiss(5200, 2400, 0.045, 0.1, 2.5); this.tone(1200, 700, 0.04, 0.03, 'triangle'); } break;
       case 'ballista_bolt': case 'cavalry_lance': if (this.ok('heavy')) { this.hiss(900, 260, 0.12, 0.22, 1.2); this.tone(210, 70, 0.1, 0.16, 'square'); } break;
       case 'resonance_bell': if (this.ok('bell')) { this.tone(196, 194, 0.8, 0.15, 'sine'); this.tone(523, 520, 0.5, 0.06, 'sine'); this.tone(831, 828, 0.3, 0.035, 'sine'); } break;
-      case 'cursed_banner': if (this.ok('heavy')) this.tone(130, 60, 0.16, 0.18, 'square'); break;
-      case 'chrono_hourglass': if (this.ok('heavy')) this.tone(300, 900, 0.3, 0.06, 'sine'); break;
+      case 'cursed_banner': case 'siege_turret': case 'martyr_sigil': if (this.ok('heavy')) this.tone(130, 60, 0.16, 0.18, 'square'); break;
+      case 'chrono_hourglass': case 'abyss_vortex': if (this.ok('heavy')) this.tone(300, 900, 0.3, 0.06, 'sine'); break;
       default: if (this.ok('whoosh')) this.hiss(700, 1700, 0.09, 0.08, 1.4);
     }
   }

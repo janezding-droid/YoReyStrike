@@ -1,5 +1,5 @@
 /** 經驗、升級三選一、重抽／排除／跳過、進化／合體／超限、寶箱開獎。 */
-import { COOLDOWN, LEVELUP, SUSTAIN, OVERLEVEL, PLAYER, SLOT_MODE, SLOTS } from '../config/balance';
+import { COOLDOWN, LEVELUP, SUSTAIN, TRAITS, OVERLEVEL, PLAYER, SLOT_MODE, SLOTS } from '../config/balance';
 import { BLESSINGS, BLESSING_MAP, PASSIVES, PASSIVE_MAP, PASSIVE_MAX, type PassiveId, type RawBonus } from '../config/passives';
 import { OVER_CD_MUL, OVER_CD_STEPS, WEAPONS, WEAPON_MAP, WEAPON_MAX, type StatDelta, type WeaponDef, type WeaponId } from '../config/weapons';
 import { PICKUPS } from '../config/pickups';
@@ -29,6 +29,8 @@ export function refreshStats(w: World): void {
   s.durMult = 1 + Math.min(2, raw.dur); s.moveSpeed = moveSpeed(PLAYER.speed, raw.move); s.maxHp = PLAYER.hp * (1 + raw.hp);
   s.haste = raw.haste; s.kbMult = 1 + Math.min(2, raw.kb); s.leech = raw.leech; s.areaMult = areaMult(raw.area);
   s.luck = raw.luck; s.xpMult = 1 + raw.xp; s.regenFlat = softCap(raw.regen, SUSTAIN.regenFlatMax, SUSTAIN.regenFlatTau) * w.diff.heal; s.regenPct = softCap(raw.regenPct, SUSTAIN.regenPctMax, SUSTAIN.regenPctTau) * w.diff.heal; s.pickupRadius = PLAYER.pickup * (1 + raw.pickup);
+  s.bossDmg = raw.bossDmg; s.execDmg = raw.exec; s.thorns = raw.thorns; s.rage = raw.rage;
+  s.dodge = softCap(raw.dodge, TRAITS.dodgeMax, TRAITS.dodgeTau); s.ccRes = softCap(raw.tough, TRAITS.toughMax, TRAITS.toughTau); s.iframe = PLAYER.iframe * (1 + s.ccRes * TRAITS.toughIframe);
   if (s.maxHp !== oldMax) w.player.hp = Math.min(s.maxHp, w.player.hp * (s.maxHp / oldMax));
   for (const i of w.weapons) computeWeapon(w, i);
 }
@@ -53,7 +55,7 @@ export function weaponStatsFor(d: WeaponDef, level: number, evolved: boolean, st
   s.dmg *= overlevelDmgMult(over) * st.dmgMult;
   const ar = (1 + OVERLEVEL.areaPerMilestone * Math.min(ms, OVERLEVEL.areaMilestones)) * st.areaMult;
   s.radius *= ar;
-  if (d.id === 'holy_shield' || d.id === 'flail_chain' || d.id === 'blood_whip' || d.id === 'twin_scythes') s.range *= Math.sqrt(ar);
+  if (d.id === 'holy_shield' || d.id === 'flail_chain' || d.id === 'blood_whip' || d.id === 'twin_scythes' || d.id === 'dawn_beam') s.range *= Math.sqrt(ar);
   let count = s.count;
   if (d.maxCount > 1) count += st.amount + Math.min(ms, OVERLEVEL.countMilestones) * OVERLEVEL.countPerMilestone;
   else s.dmg *= 1 + 0.12 * st.amount;

@@ -205,3 +205,8 @@ button.brow{width:100%;text-align:left;font:inherit;color:inherit;border:none;cu
 .ldtable{display:grid;gap:2px}.ldrow{display:grid;grid-template-columns:30px 1fr 64px 70px 60px 80px;gap:6px;align-items:center;font-size:12px;font-variant-numeric:tabular-nums}.ldrow.head{color:var(--ash)}.ldrow .ico{width:28px;height:28px}
 .ldpas{display:flex;flex-wrap:wrap;gap:4px}.chip{display:flex;align-items:center;gap:4px;background:var(--iron2);padding:2px 6px 2px 2px;font-size:12px}.chip .ico{width:22px;height:22px}
 @media (max-width:560px){.ldrow{grid-template-columns:26px 1fr 56px 52px 64px}.ldrow>:nth-child(4){display:none}}
+/* ── 跳過轉盤的獎勵清單、36 把武器起手 ── */
+.lootwrap{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 84px);display:grid;gap:6px;justify-items:center;pointer-events:none;width:min(640px,94vw)}
+.lootbox{display:grid;gap:4px;justify-items:center;background:rgba(14,11,8,.86);border:1px solid var(--gold);padding:6px 12px;animation:pop .22s both}.lootbox>b{color:var(--gold);font:900 15px var(--serif)}
+.loots{display:flex;flex-wrap:wrap;gap:4px 10px;justify-content:center}.lootit{display:flex;align-items:center;gap:4px;font-size:13px}.lootit .ico{width:26px;height:26px}
+@media (min-width:701px){.starters.all{grid-template-columns:repeat(12,minmax(0,1fr))}.titlebox{max-width:820px}.starters.all{width:min(800px,100%)}}
