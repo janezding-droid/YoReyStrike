@@ -5,6 +5,9 @@ import { canEvolve, damageRows, describeDelta, findPassive, findWeapon, weaponNa
 import { short } from '../render/fxRenderer';
 import { HEAL_NOTES, passiveSheet, weaponSheet } from './statDetail';
 import type { AutoPlan, World } from '../sim/world';
+import { fxSheet, schoolBadge, schoolPanel } from './schoolUi';
+import { affinityText } from '../sim/schools';
+import { baseStats } from '../sim/world';
 import { passiveLv, wishPanel } from './wishPanel';
 import { AUTO_SPEED } from './autoSpeed';
 import type { AimMode, ControlMode } from '../input/inputManager';
@@ -17,7 +20,7 @@ export interface Settings { mode: ControlMode; aim: AimMode; muted: boolean; sha
   kbCut: number;
   auto: AutoPlan }
 export interface PauseHooks { resume(): void; restart(): void; quit(): void; endRun(): void; settings: Settings; apply(): void; debug(): void; diag(): void }
-type Tab = 'state' | 'dmg' | 'wish' | 'codex' | 'set';
+type Tab = 'state' | 'dmg' | 'school' | 'wish' | 'codex' | 'set';
 type DmgTab = 'all' | 'boss' | 'boss60';
 type CodexTab = 'recipe' | 'weapons' | 'passives';
 /** 分頁標籤列 */
@@ -27,14 +30,14 @@ export class PauseModal extends Modal {
   constructor(host: HTMLElement, private h: PauseHooks) { super(host, 'pause'); }
   present(w: World, tab?: Tab): void { this.w = w; if (tab) this.tab = tab; this.render(); this.show(); }
   private render(): void {
-    const tabs = el('nav', 'tabs'); for (const [t, n] of [['state', '戰況'], ['dmg', '出傷'], ['wish', '志願'], ['codex', '合成圖鑑'], ['set', '設定']] as const) tabs.append(btn(n, 'tab' + (this.tab === t ? ' on' : ''), () => { this.tab = t; this.render(); }));
-    const body = el('div', 'body'); body.append(this.tab === 'state' ? this.state() : this.tab === 'dmg' ? this.dmg() : this.tab === 'wish' ? wishPanel(this.w!, this.h.settings.auto, () => this.h.apply()) : this.tab === 'codex' ? this.codex() : this.sets());
+    const tabs = el('nav', 'tabs'); for (const [t, n] of [['state', '戰況'], ['dmg', '出傷'], ['school', '流派'], ['wish', '志願'], ['codex', '合成圖鑑'], ['set', '設定']] as const) tabs.append(btn(n, 'tab' + (this.tab === t ? ' on' : ''), () => { this.tab = t; this.render(); }));
+    const body = el('div', 'body'); body.append(this.tab === 'state' ? this.state() : this.tab === 'dmg' ? this.dmg() : this.tab === 'school' ? schoolPanel(this.w!) : this.tab === 'wish' ? wishPanel(this.w!, this.h.settings.auto, () => this.h.apply()) : this.tab === 'codex' ? this.codex() : this.sets());
     const bar = el('div', 'bar'); bar.append(btn('繼續戰鬥', 'btn primary', () => this.h.resume()), btn('提早結算', 'btn', () => this.h.endRun()), btn('重新開始', 'btn', () => this.h.restart()), btn('回到標題', 'btn', () => this.h.quit()));
     const p = el('div', 'panel wide'); p.append(tabs, body, bar); this.root.replaceChildren(p);
   }
   private state(): HTMLElement {
     const w = this.w!, s = w.player.stats, d = el('div', 'state'), pc = (v: number): string => `${Math.round(v * 100)}%`;
-    const rows: [string, string][] = [['難度', w.diff.name], ['存活', clock(w.time)], ['等級', String(w.level)], ['生命', `${Math.ceil(w.player.hp)} / ${Math.round(s.maxHp)}`], ['傷害', pc(s.dmgMult)], ['暴擊率', pc(s.critRate)], ['攻速', `+${pc(s.haste)}`], ['範圍', pc(s.areaMult)], ['護甲', s.armor.toFixed(0)], ['移速', s.moveSpeed.toFixed(0)], ['幸運', s.luck.toFixed(0)], ['經驗', pc(s.xpMult)], ['回復／秒', (s.regenFlat + s.regenPct * s.maxHp).toFixed(1)]];
+    const rows: [string, string][] = [['難度', w.diff.name], ['存活', clock(w.time)], ['等級', String(w.level)], ['生命', `${Math.ceil(w.player.hp)} / ${Math.round(s.maxHp)}`], ['傷害', pc(s.dmgMult)], ['暴擊率', pc(s.critRate) + (w.buffCrit ? `（增幅 +${pc(w.buffCrit)}）` : '')], ['攻速', `+${pc(s.haste)}` + (w.buffHaste ? `（增幅 ×${(1 + w.buffHaste).toFixed(2)}）` : '')], ['範圍', pc(s.areaMult)], ['護甲', s.armor.toFixed(0)], ['移速', s.moveSpeed.toFixed(0)], ['幸運', s.luck.toFixed(0)], ['經驗', pc(s.xpMult)], ['回復／秒', (s.regenFlat + s.regenPct * s.maxHp).toFixed(1)]];
     const dl = el('dl', 'stats'); for (const [a, b] of rows) { const r = el('div'); r.append(el('dt', '', a), el('dd', '', b)); dl.append(r); }
     const list = el('div', 'owned'); for (const i of w.weapons) { const r = el('div', 'own'); r.append(iconEl(i.id, i.evolved), el('b', '', weaponName(i)), el('span', '', i.level > WEAPON_MAX ? `超限 +${i.level - WEAPON_MAX}` : `Lv.${i.level}`)); list.append(r); }
     for (const i of w.passives) { const r = el('div', 'own'); r.append(iconEl(i.id), el('b', '', PASSIVE_MAP[i.id].name), el('span', '', passiveLv(i.id, i.level))); list.append(r); }
@@ -64,17 +67,18 @@ export class PauseModal extends Modal {
     const all = el('div');
     all.append(subTabs(this.ctab, [['recipe', '超武配方'], ['weapons', '武器數值'], ['passives', '被動數值']], (v) => { this.ctab = v; this.render(); }));
     if (this.ctab === 'weapons') {
-      all.append(el('p', 'hint', '不含任何被動加成的數值。超限 +1＝Lv.5 再升 1 級；進化＋超限 +1＝進化後再超限 1 級。武器升級的百分比互相連乘；超限傷害每級 +18%，超過 +25 後逐漸遞減。'));
+      all.append(el('p', 'hint', '不含任何被動加成的數值。超限 +1＝Lv.5 再升 1 級；進化＋超限 +1＝進化後再超限 1 級。特殊效果依序為 Lv.1 ／ 超限 +1 ／ 進化＋超限 +1。武器升級的百分比互相連乘；超限傷害每級 +18%，超過 +25 後逐漸遞減。'));
       for (const x of WEAPONS) {
         const r = el('article', 'wsheet' + (findWeapon(this.w!, x.id) ? ' have' : '')), h = el('div', 'wsh');
-        h.append(iconEl(x.id), el('b', '', x.name), el('small', '', x.fusesInto ? `合體素材 → ${WEAPON_MAP[x.fusesInto].evo.name}` : `進化 → ${x.evo.name}（${describeDelta(x.evo.mul)}）`));
-        r.append(h, el('p', '', x.desc), weaponSheet(x)); all.append(r);
+        h.append(iconEl(x.id), el('b', '', x.name), schoolBadge(x.id), el('small', '', x.fusesInto ? `合體素材 → ${WEAPON_MAP[x.fusesInto].evo.name}` : `進化 → ${x.evo.name}（${describeDelta(x.evo.mul)}）`));
+        r.append(h, el('p', '', x.desc), weaponSheet(x)); const fx = fxSheet(x, x.fusesInto ? [{ lv: 1, evo: false }, { lv: 6, evo: false }] : [{ lv: 1, evo: false }, { lv: 6, evo: false }, { lv: 6, evo: true }], baseStats()); if (fx) r.append(fx); all.append(r);
       }
       return all;
     }
     if (this.ctab === 'passives') {
       all.append(el('p', 'hint', '原始值為各層相加的結果，括號內為套用上限後實際生效的數值。治療相關的難度倍率另計。'));
-      for (const p of PASSIVES) { const r = el('article', 'wsheet' + (findPassive(this.w!, p.id) ? ' have' : '')), h = el('div', 'wsh'); h.append(iconEl(p.id), el('b', '', p.name), el('small', '', p.desc)); r.append(h, passiveSheet(p.id)); all.append(r); }
+      for (const p of PASSIVES) { const r = el('article', 'wsheet' + (findPassive(this.w!, p.id) ? ' have' : '')), h = el('div', 'wsh'); h.append(iconEl(p.id), el('b', '', p.name), schoolBadge(p.id), el('small', '', p.desc)); const a1 = affinityText(p.id, 1), a5 = affinityText(p.id, 5), tail = (s: string): string => s.slice(s.indexOf('+'));
+        r.append(h, passiveSheet(p.id), el('p', '', `${a1.pair}（Lv.5 ${tail(a5.pair)}）`), el('p', '', `${a1.ally}（Lv.5 ${tail(a5.ally)}）`)); all.append(r); }
       const hn = el('article', 'wsheet'); hn.append(el('b', '', '其他治療來源')); for (const s of HEAL_NOTES()) hn.append(el('p', '', s)); all.append(hn);
       return all;
     }
@@ -104,10 +108,10 @@ export class PauseModal extends Modal {
     grp('降低擊退', String(S.kbCut), [['0', '不降低（原值）'], ['25', '−25%'], ['50', '−50%'], ['75', '−75%'], ['100', '完全不擊退']], (v) => (S.kbCut = Number(v)));
     d.append(el('p', 'hint', `你的武器把敵人推開的力道${S.kbCut ? `目前為原本的 ${100 - S.kbCut}%` : '目前為原值'}。覺得敵人被推出攻擊範圍時可以調低。`));
     grp('寶箱轉盤', S.chestSkip ? 'skip' : 'play', [['play', '播放動畫'], ['skip', '每次都立即跳過']], (v) => (S.chestSkip = v === 'skip'));
-    grp('升級詳細數值', S.detail ? 'on' : 'off', [['off', '收起'], ['on', '展開']], (v) => (S.detail = v === 'on'));
+    grp('升級計算方式', S.detail ? 'on' : 'off', [['off', '收起'], ['on', '展開']], (v) => (S.detail = v === 'on'));
     grp('畫面震動', S.shake ? 'on' : 'off', [['on', '開啟'], ['off', '關閉']], (v) => (S.shake = v === 'on'));
     const r = el('div', 'set'); r.append(el('b', '', '測試工具'), btn('開關除錯面板（F3）', 'btn', () => this.h.debug()), btn('觸控診斷', 'btn', () => this.h.diag())); d.append(r);
-    d.append(el('p', 'hint', 'WASD／方向鍵移動。Esc 或 P 暫停。升級時按 1、2、3 選牌，R 重抽、X 排除、C 跳過、V 詳細數值。空白鍵或 Enter 跳過轉盤。遊戲速度：畫面右上角的倍速鈕或按 F 切換 1×／2×／3×。'));
+    d.append(el('p', 'hint', 'WASD／方向鍵移動。Esc 或 P 暫停。升級時按 1、2、3 選牌，R 重抽、X 排除、C 跳過、V 計算方式。空白鍵或 Enter 跳過轉盤。遊戲速度：畫面右上角的倍速鈕或按 F 切換 1×／2×／3×。'));
     return d;
   }
 }

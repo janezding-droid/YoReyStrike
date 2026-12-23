@@ -1,7 +1,8 @@
 /** 投射型：飛刀、戰斧、騎槍、重弩、飛輪、渡鴉、飛鐮、聖釘、盾波。 */
 import type { WeaponInst } from '../contracts';
 import { Motion } from '../contracts';
-import { F_PIERCE_SHIELD, F_PROJ, F_WALLSTOP } from '../combat';
+import { PLAYER } from '../../config/balance';
+import { F_CLEARSHOT, F_PIERCE_SHIELD, F_PROJ, F_WALLSTOP } from '../combat';
 import { TAU } from '../math';
 import { LANCE_FLAGS } from '../projectileSystem';
 import { spawnProjectile } from '../spawn';
@@ -51,12 +52,14 @@ const war_axe: WeaponBehavior = {
 const cavalry_lance: WeaponBehavior = {
   fire(w, i) {
     const p = w.player, a0 = lineAim(w, i.s.speed * i.s.dur, i.s.radius);
+    // 衝刺：移動中傷害依移速提高
+    const rush = 1 + (p.moving ? i.p.rush * (p.stats.moveSpeed / PLAYER.speed) : 0);
     for (let d = 0; d < (i.p.both ? 2 : 1); d++) {
       const a = a0 + d * Math.PI, c = Math.cos(a), s = Math.sin(a);
       for (let k = 0; k < i.s.count; k++) {
         const o = (k - (i.s.count - 1) / 2) * i.p.gap, back = Math.abs(o) * 0.5;
         const q = spawnProjectile(w, 'cavalry_lance', Motion.Linear, p.x - s * o - c * back, p.y + c * o - s * back, c * i.s.speed, s * i.s.speed, i);
-        if (q) { q.life = i.s.dur; q.flags = i.evolved ? F_PROJ | F_PIERCE_SHIELD : LANCE_FLAGS; }
+        if (q) { q.life = i.s.dur; q.dmg *= rush; q.flags = i.evolved ? F_PROJ | F_PIERCE_SHIELD : LANCE_FLAGS; }
       }
     }
     shot(w, i);
@@ -105,7 +108,7 @@ const twin_scythes: WeaponBehavior = {
     const sets = i.p.counter ? 2 : 1, a0 = w.rng.angle();
     // 同時存在上限兩輪：避免攻速過高時整圈鐮刃無限重疊
     let live = 0;
-    for (const q of w.projectiles.live) if (q.alive && q.src === i) live++;
+    for (const q of w.projectiles.live) if (q.alive && q.src === i && q.motion === Motion.Spiral) live++;
     if (live > i.s.count * sets) return false;
     for (let s = 0; s < sets; s++) for (let k = 0; k < i.s.count; k++) {
       const q = spawnProjectile(w, 'twin_scythes', Motion.Spiral, w.player.x, w.player.y, 0, 0, i);
@@ -134,7 +137,7 @@ const bastion_wave: WeaponBehavior = {
     for (let k = 0; k < i.s.count; k++) {
       const a = a0 + (k === 0 ? 0 : k % 2 ? Math.PI : (Math.PI / 2) * (k > 2 ? -1 : 1)), c = Math.cos(a), s = Math.sin(a);
       const q = spawnProjectile(w, 'bastion_wave', Motion.Wall, p.x + c * 20, p.y + s * 20, c * i.s.speed, s * i.s.speed, i);
-      if (q) { q.life = i.s.dur; q.pierce = 1e9; q.ang = a; q.flags = F_PIERCE_SHIELD; }
+      if (q) { q.life = i.s.dur; q.pierce = 1e9; q.ang = a; q.flags = F_PIERCE_SHIELD | F_CLEARSHOT; }
     }
     shot(w, i);
   },

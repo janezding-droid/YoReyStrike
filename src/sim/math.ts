@@ -25,7 +25,7 @@ export const xpValueMult = (min: number): number => { const m = pos(min); return
 export const earlyEase = (min: number, from: number): number => from + (1 - from) * Math.min(1, pos(min) / EARLY_EASE.minutes);
 export function hpMult(min: number): number {
   const m = Math.min(5000, pos(min));
-  return cap(earlyEase(m, EARLY_EASE.hp) * (1 + S.hpLin * m + S.hpQuad * m * m) * Math.pow(S.hpExp, Math.max(0, m - S.hpExpFrom)));
+  return cap(earlyEase(m, EARLY_EASE.hp) * (1 + S.hpLin * m + S.hpQuad * m * m) * Math.pow(S.hpExp, Math.max(0, m - S.hpExpFrom)) * Math.pow(S.hpLate, Math.max(0, m - S.hpLateFrom)));
 }
 export const dmgMult = (min: number): number => { const m = pos(min); return cap(earlyEase(m, EARLY_EASE.dmg) * (1 + S.dmgLin * m + S.dmgPow * Math.pow(m, S.dmgExp))); };
 export const spdMult = (min: number): number => 1 + S.spdMax * (1 - Math.exp(-pos(min) / S.spdTau));

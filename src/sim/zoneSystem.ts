@@ -8,7 +8,7 @@ import { TAU } from './math';
 import { spawnZone } from './spawn';
 import { emit, popBuf, pushBuf, type World } from './world';
 import { turretShoot, vortexEnd, vortexTick } from './weapons/arcane';
-import { bannerGrowth } from './weapons/zonal';
+import { bannerGrowth } from './weaponFx';
 
 // 命中附帶效果（模組級函式，避免熱迴圈建立 closure）
 const hitFire = (w: World, e: Enemy, i: WeaponInst): void => { burn(w, e, i.s.dmg * i.p.burn, i.p.burnDur, i); if (i.p.vuln) vulnerable(e, i.p.vuln, 1); };
@@ -23,6 +23,12 @@ const hitChrono = (w: World, e: Enemy, i: WeaponInst): void => slow(e, i.p.slow,
 export function updateZones(w: World, dt: number): void {
   const n = w.zones.live.length, pl = w.player;
   w.buffHaste = 0; w.buffCrit = 0;
+  // 環身武器自帶的小型增幅：與戰旗取較高者，不相加
+  for (const i of w.weapons) {
+    if (i.p.auraHaste) w.buffHaste = Math.max(w.buffHaste, i.p.auraHaste);
+    if (i.p.auraCrit) w.buffCrit = Math.max(w.buffCrit, i.p.auraCrit);
+    if (i.p.shotSlow) slowShots(w, { x: pl.x, y: pl.y, r: i.s.radius }, i.p.shotSlow, dt);
+  }
   for (let k = 0; k < n; k++) {
     const z = w.zones.live[k];
     if (!z.alive) continue;
@@ -63,7 +69,7 @@ function tick(w: World, z: Zone): void {
     case 'turret': turretShoot(w, z); break;
   }
 }
-function slowShots(w: World, z: Zone, mul: number, dt: number): void {
+function slowShots(w: World, z: { x: number; y: number; r: number }, mul: number, dt: number): void {
   const buf = pushBuf(w), n = w.shotGrid.query(z.x, z.y, z.r, buf);
   for (let k = 0; k < n; k++) { const s = w.shots.items[buf[k]]; if (s.alive && s.orbitR <= 0) { const k2 = (1 - mul) * (s.heavy ? PARRY.bossSlow : 1); s.x -= s.vx * dt * k2; s.y -= s.vy * dt * k2; } }
   popBuf(w);

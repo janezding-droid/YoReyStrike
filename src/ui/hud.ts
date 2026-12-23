@@ -2,6 +2,7 @@
 import { BOSSES, bossName } from '../config/bosses';
 import { PASSIVE_MAX, passiveCap } from '../config/passives';
 import { WEAPON_MAX } from '../config/weapons';
+import { SCHOOLS, SET } from '../config/schools';
 import type { Enemy } from '../sim/contracts';
 import type { World } from '../sim/world';
 import { btn, clock, el, iconEl } from './dom';
@@ -10,7 +11,7 @@ interface BossBar { root: HTMLElement; name: HTMLElement; fill: HTMLElement; tag
 export class Hud {
   readonly root: HTMLElement;
   private xp = el('i'); private lv = el('b', 'lv'); private time = el('div', 'time'); private diff = el('div', 'diff'); private kills = el('div', 'kills'); private streak = el('div', 'streak');
-  private hp = el('i'); private hpT = el('span'); private ws = el('div', 'slots'); private ps = el('div', 'slots p'); private bosses = el('div', 'bosses'); private banners = el('div', 'banners');
+  private hp = el('i'); private hpT = el('span'); private ws = el('div', 'slots'); private ps = el('div', 'slots p'); private sch = el('div', 'schbar'); private tiers: Record<string, number> = {}; private bosses = el('div', 'bosses'); private banners = el('div', 'banners');
   private bars: BossBar[] = []; private memo: Record<string, string> = {}; private sig = ''; private queue: { t: string; c: string }[] = []; private busy = 0;
   private lootEl = el('div', 'lootwrap'); private lootT = 0; private autoEl = el('div', 'autowrap'); private autoN: { t: number; e: HTMLElement }[] = [];
   private speed = el('button', 'speedbtn', '1×');
@@ -19,20 +20,20 @@ export class Hud {
     this.root = el('div', 'hud'); this.root.hidden = true;
     const xp = el('div', 'xpbar'); xp.append(this.xp);
     const hp = el('div', 'hpbar'); hp.append(this.hp, this.hpT);
-    const left = el('div', 'hud-l'); const row = el('div', 'hud-row'); row.append(this.lv, hp); left.append(row, this.ws, this.ps);
+    const left = el('div', 'hud-l'); const row = el('div', 'hud-row'); row.append(this.lv, hp); left.append(row, this.ws, this.ps, this.sch);
     const right = el('div', 'hud-r'); const tr = el('div', 'hud-btns'); tr.append(this.speed, btn('暫停', 'pausebtn', onPause)); right.append(tr, this.diff, this.kills, this.streak);
     this.root.append(xp, left, this.time, right, this.bosses, this.banners, this.lootEl, this.autoEl); host.append(this.root);
   }
   private set(k: string, e: HTMLElement, v: string): void { if (this.memo[k] !== v) { this.memo[k] = v; e.textContent = v; } }
   private style(k: string, e: HTMLElement, v: string): void { if (this.memo[k] !== v) { this.memo[k] = v; e.style.transform = v; } }
-  reset(): void { this.memo = {}; this.sig = ''; this.queue = []; this.busy = 0; this.banners.replaceChildren(); this.lootEl.replaceChildren(); this.lootT = 0; this.autoN = []; this.autoEl.replaceChildren(); this.ws.replaceChildren(); this.ps.replaceChildren(); }
+  reset(): void { this.memo = {}; this.sig = ''; this.queue = []; this.busy = 0; this.banners.replaceChildren(); this.tiers = {}; this.sch.replaceChildren(); this.lootEl.replaceChildren(); this.lootT = 0; this.autoN = []; this.autoEl.replaceChildren(); this.ws.replaceChildren(); this.ps.replaceChildren(); }
   update(w: World, dt: number): void {
     const p = w.player, s = w.stats;
     this.style('xp', this.xp, `scaleX(${Math.min(1, w.xp / w.xpNext).toFixed(3)})`); this.set('lv', this.lv, `Lv.${w.level}`);
     this.set('d', this.diff, w.diff.name); this.set('t', this.time, clock(w.time)); this.set('k', this.kills, `擊殺 ${s.kills.toLocaleString()}`);
     this.set('s', this.streak, s.streak >= 15 ? `${s.streak} 連殺` : '');
     const big = s.streak >= 100 ? 'streak hot' : 'streak'; if (this.memo.sc !== big) { this.memo.sc = big; this.streak.className = big; }
-    this.style('hp', this.hp, `scaleX(${Math.max(0, p.hp / p.stats.maxHp).toFixed(3)})`); this.set('hpt', this.hpT, `${Math.ceil(p.hp)} / ${Math.round(p.stats.maxHp)}`);
+    this.style('hp', this.hp, `scaleX(${Math.max(0, p.hp / p.stats.maxHp).toFixed(3)})`); this.set('hpt', this.hpT, `${Math.min(Math.ceil(p.hp), Math.round(p.stats.maxHp))} / ${Math.round(p.stats.maxHp)}`);
     this.slots(w); this.bossBars(w);
     if (this.lootT > 0 && w.phase === 'playing' && (this.lootT -= dt) <= 0) this.lootEl.replaceChildren();
     if (this.autoN.length) { for (const n of this.autoN) n.t -= dt; while (this.autoN.length && (this.autoN[0].t <= 0 || this.autoN.length > 4)) this.autoN.shift()!.e.remove(); }
@@ -41,7 +42,16 @@ export class Hud {
   }
   private slots(w: World): void {
     const sig = w.weapons.map((i) => i.id + i.level + i.evolved).join() + '|' + w.passives.map((i) => i.id + i.level).join() + w.slotsW + w.slotsP;
-    if (sig === this.sig) return; this.sig = sig;
+    if (sig === this.sig) return; const first = this.sig === ''; this.sig = sig;
+    // 流派件數：2 件以上才顯示；跨過門檻時以橫幅提示
+    const chips: HTMLElement[] = [];
+    for (const s of SCHOOLS) {
+      const x = w.sets[s.id], was = this.tiers[s.id] ?? 0; this.tiers[s.id] = x.tier;
+      if (!first && x.tier > was) this.banner(`${s.name} ${SET.tiers[x.tier - 1]} 件效果啟動${x.tier === 2 ? `：${s.fxName}` : ''}`, 'good');
+      if (x.n < 2) continue;
+      const c = el('span', 'schip' + (x.tier ? ' on' : ''), `${s.name} ${x.n}/${x.tier === 0 ? SET.tiers[0] : SET.tiers[1]}`); c.style.setProperty('--sc', s.color); chips.push(c);
+    }
+    this.sch.replaceChildren(...chips);
     const mk = (id: string, lv: number, max: number, evo: boolean, cap = Infinity): HTMLElement => { const d = el('div', 'slot' + (evo ? ' evo' : lv >= max ? ' max' : '')); d.append(iconEl(id, evo), el('em', '', lv >= cap ? 'MAX' : lv > max ? `+${lv - max}` : String(lv))); return d; };
     const pad = (n: number): HTMLElement[] => Array.from({ length: Math.max(0, n) }, () => el('div', 'slot empty'));
     this.ws.replaceChildren(...w.weapons.map((i) => mk(i.id, i.level, WEAPON_MAX, i.evolved)), ...pad(w.slotsW - w.weapons.length));

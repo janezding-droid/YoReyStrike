@@ -80,7 +80,9 @@ const martyr_sigil: WeaponBehavior = {
     const p = w.player, mul = 1 + i.p.low * Math.max(0, 1 - p.hp / p.stats.maxHp), r = i.s.radius * (1 + i.p.step * k);
     strikeCircle(w, p.x, p.y, r, i.s.dmg * mul, i, i.s.kb);
     emit(w, 'burst', p.x, p.y, r, 0, 0, 0, 'martyr'); shot(w, i);
-    if (k > 0 || !i.p.waves) return;
+    if (k > 0) return;
+    const venge = i.venge; i.venge = false;
+    if (!venge || !i.p.waves) return;
     const a0 = w.rng.angle();
     for (let n = 0; n < i.p.waves; n++) {
       const a = a0 + (n / i.p.waves) * TAU, q = spawnProjectile(w, 'blood_wave', Motion.Linear, p.x, p.y, Math.cos(a) * i.p.waveSpeed, Math.sin(a) * i.p.waveSpeed, i);

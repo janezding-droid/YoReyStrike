@@ -82,19 +82,32 @@ function collide(w: World, p: Projectile): void {
     remember(p, e.uid);
     onHit(w, p, e);
     hurtEnemy(w, e, p.dmg, p.src, p.kb, dx, dy, p.flags);
-    if (p.motion === Motion.Bounce) { bounceOff(p, e.x, e.y); break; }
+    if (p.vis === 'ballista_bolt' && p.c < p.src.p.skewerMax) { const k = p.src.p.skewer; p.dmg *= (1 + p.c + k) / (1 + p.c); p.c += k; }
+    if (p.motion === Motion.Bounce) { bounceOff(w, p, e); break; }
     if (p.pierce-- <= 0 && p.rehit <= 0) { p.alive = false; end(w, p); }
   }
   popBuf(w);
 }
-function bounceOff(p: Projectile, x: number, y: number): void {
-  const dx = p.x - x, dy = p.y - y, d = Math.hypot(dx, dy) || 1, nx = dx / d, ny = dy / d, vn = p.vx * nx + p.vy * ny;
-  if (vn < 0) { p.vx -= 2 * vn * nx; p.vy -= 2 * vn * ny; }
-  ramp(p);
+/** 飛輪：命中後直接彈向另一個敵人；沒有其他目標才以物理反彈離開 */
+function bounceOff(w: World, p: Projectile, e: Enemy): void {
+  if (!aimNext(w, p, e.uid)) {
+    const dx = p.x - e.x, dy = p.y - e.y, d = Math.hypot(dx, dy) || 1, nx = dx / d, ny = dy / d, vn = p.vx * nx + p.vy * ny;
+    if (vn < 0) { p.vx -= 2 * vn * nx; p.vy -= 2 * vn * ny; }
+  }
+  ramp(w, p);
 }
-function ramp(p: Projectile): void {
-  p.bounces++;
-  if (p.evolved && p.b < p.src.p.rampMax) { const k = p.src.p.ramp; p.dmg *= (1 + p.b + k) / (1 + p.b); p.b += k; }
+function aimNext(w: World, p: Projectile, skip: number): boolean {
+  let t = nearestEnemy(w, p.x, p.y, 420, skip);
+  if (t && seen(p, t.uid)) t = null;
+  if (!t) return false;
+  const sp = Math.hypot(p.vx, p.vy), a = Math.atan2(t.y - p.y, t.x - p.x); p.vx = Math.cos(a) * sp; p.vy = Math.sin(a) * sp;
+  return true;
+}
+/** 每次彈跳遞增傷害；進化後每彈數次炸出一圈血齒 */
+function ramp(w: World, p: Projectile): void {
+  const P = p.src.p; p.bounces++;
+  if (P.ramp && p.b < P.rampMax) { p.dmg *= (1 + p.b + P.ramp) / (1 + p.b); p.b += P.ramp; }
+  if (P.every && p.bounces % P.every === 0) blast(w, p.x, p.y, P.blastR, p.dmg * P.blast, p);
 }
 /** 壽命結束／耗盡 */
 function end(w: World, p: Projectile): void {
@@ -160,10 +173,10 @@ export function updateProjectiles(w: World, dt: number): void {
       case Motion.Bounce: {
         p.x += p.vx * dt; p.y += p.vy * dt; p.spin += dt * 20;
         const o = w.map.hitsObstacle(p.x, p.y, p.r);
-        if (o && separateCircleBox(p.x, p.y, p.r, o)) { p.x = sep.x; p.y = sep.y; const vn = p.vx * sep.nx + p.vy * sep.ny; if (vn < 0) { p.vx -= 2 * vn * sep.nx; p.vy -= 2 * vn * sep.ny; ramp(p); } }
+        if (o && separateCircleBox(p.x, p.y, p.r, o)) { p.x = sep.x; p.y = sep.y; const vn = p.vx * sep.nx + p.vy * sep.ny; if (vn < 0) { p.vx -= 2 * vn * sep.nx; p.vy -= 2 * vn * sep.ny; ramp(w, p); aimNext(w, p, 0); } }
         const L = pl.x - w.view.hw, R = pl.x + w.view.hw, T = pl.y - w.view.hh, B = pl.y + w.view.hh;
-        if (p.x < L + p.r) { p.x = L + p.r; if (p.vx < 0) { p.vx = -p.vx; ramp(p); } } else if (p.x > R - p.r) { p.x = R - p.r; if (p.vx > 0) { p.vx = -p.vx; ramp(p); } }
-        if (p.y < T + p.r) { p.y = T + p.r; if (p.vy < 0) { p.vy = -p.vy; ramp(p); } } else if (p.y > B - p.r) { p.y = B - p.r; if (p.vy > 0) { p.vy = -p.vy; ramp(p); } }
+        if (p.x < L + p.r) { p.x = L + p.r; if (p.vx < 0) { p.vx = -p.vx; ramp(w, p); } } else if (p.x > R - p.r) { p.x = R - p.r; if (p.vx > 0) { p.vx = -p.vx; ramp(w, p); } }
+        if (p.y < T + p.r) { p.y = T + p.r; if (p.vy < 0) { p.vy = -p.vy; ramp(w, p); } } else if (p.y > B - p.r) { p.y = B - p.r; if (p.vy > 0) { p.vy = -p.vy; ramp(w, p); } }
         break;
       }
       case Motion.Roll:

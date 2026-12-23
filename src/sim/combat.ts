@@ -5,9 +5,10 @@ import type { Enemy, WeaponInst } from './contracts';
 import { EState } from './contracts';
 import { crateBroken, onEnemyKilled } from './loot';
 import { angDiff, critMultOf, critRateOf, critTierOf, knockbackImpulse, mitigate, softCap } from './math';
+import { onPlayerHurt, onWeaponHit, onWeaponKill } from './schools';
 import { emit, popBuf, pushBuf, type World } from './world';
 
-export const F_PROJ = 1, F_PIERCE_SHIELD = 2, F_NOCRIT = 4, F_DOT = 8, F_PARTIAL_SHIELD = 16, F_WALLSTOP = 32, F_CLEARSHOT = 64, F_CRATE = 128, F_NOFLASH = 256;
+export const F_PROJ = 1, F_PIERCE_SHIELD = 2, F_NOCRIT = 4, F_DOT = 8, F_PARTIAL_SHIELD = 16, F_WALLSTOP = 32, F_CLEARSHOT = 64, F_CRATE = 128, F_NOFLASH = 256, F_PROC = 512;
 
 export const isBig = (e: Enemy): boolean => e.role === 'boss' || e.role === 'exElite' || e.role === 'elite';
 
@@ -18,12 +19,13 @@ export const isBig = (e: Enemy): boolean => e.role === 'boss' || e.role === 'exE
 export function hurtEnemy(w: World, e: Enemy, raw: number, src: WeaponInst | null, kb: number, dx: number, dy: number, flags: number): boolean {
   if (!e.alive || !(raw > 0)) return false;
   const st = w.player.stats;
-  let dmg = raw, tier = 0;
+  let dmg = raw, tier = 0, critHit = false;
   if (!(flags & F_NOCRIT)) {
-    const cr = st.critRate + w.buffCrit;
-    if (w.rng.next() < critRateOf(cr)) { dmg *= critMultOf(cr, st.critMult); tier = critTierOf(cr); }
+    const cr = st.critRate + w.buffCrit + (src?.mCrit ?? 0);
+    if (w.rng.next() < critRateOf(cr)) { dmg *= critMultOf(cr, st.critMult); tier = critTierOf(cr); critHit = true; }
   }
-  if (st.bossDmg > 0 && isBig(e)) dmg *= 1 + st.bossDmg;
+  const bd = st.bossDmg + (src?.mBoss ?? 0);
+  if (bd > 0 && isBig(e)) dmg *= 1 + bd;
   if (st.execDmg > 0 && e.hp < e.maxHp * TRAITS.execGate) dmg *= 1 + st.execDmg;
   if (st.rage > 0) dmg *= 1 + st.rage * Math.max(0, 1 - w.player.hp / st.maxHp);
   if (e.vulnT > 0) dmg *= 1 + e.vuln;
@@ -62,8 +64,11 @@ export function hurtEnemy(w: World, e: Enemy, raw: number, src: WeaponInst | nul
     flushDamageText(w, e);
     if (src) src.kills++;
     onEnemyKilled(w, e, src);
+    if (src) onWeaponKill(w, e.x, e.y, src);
+    if (src && !(flags & (F_DOT | F_PROC))) onWeaponHit(w, e, src, dmg, critHit);
     return true;
   }
+  if (src && !(flags & (F_DOT | F_PROC))) onWeaponHit(w, e, src, dmg, critHit);
   return false;
 }
 /** 記錄對首領傷害（含最近 60 秒分格） */
@@ -253,12 +258,17 @@ export function hurtPlayer(w: World, raw: number, fromX: number, fromY: number, 
   const p = w.player;
   if ((heavy ? p.shotT : p.iframe) > 0 || w.cheats.god || w.phase !== 'playing' || !(raw > 0)) return false;
   if (p.stats.dodge > 0 && w.rng.next() < p.stats.dodge) { if (heavy) p.shotT = TRAITS.dodgeIframe; else p.iframe = TRAITS.dodgeIframe; emit(w, 'dodge', p.x, p.y); return false; }
-  const d = mitigate(raw, p.stats.armor);
+  const d = mitigate(raw, p.stats.armor) * (1 - p.stats.cut);
   p.hp -= d; if (heavy) p.shotT = BOSS_SHOT.icd; else p.iframe = p.stats.iframe; p.hurtFlash = 0.25;
   w.stats.damageTaken += d;
   emit(w, 'playerHurt', p.x, p.y, d, fromX, fromY);
   if (p.hp <= 0) { p.hp = 0; w.phase = 'gameover'; emit(w, 'gameover', p.x, p.y); }
-  else if (p.stats.thorns > 0) thorns(w, raw * p.stats.thorns * p.stats.dmgMult);
+  else {
+    if (p.stats.thorns > 0) thorns(w, raw * p.stats.thorns * p.stats.dmgMult);
+    onPlayerHurt(w);
+    // 殉道血印：受傷立即反擊
+    for (const i of w.weapons) if (i.p.vengeCd && i.t >= i.p.vengeCd) { i.t = 0; i.seq = i.s.count; i.n = 0; i.venge = true; }
+  }
   return true;
 }
 /** 荊棘戰甲：以減傷前的傷害反彈周圍敵人 */

@@ -7,6 +7,7 @@ import { spawnProjectile, spawnZone } from '../spawn';
 import { densestSpot, nearestEnemy, randomEnemy, spot, valuableEnemy } from '../targeting';
 import { emit, type World } from '../world';
 import { totalDamage } from '../zoneSystem';
+import { bannerGrowth } from '../weaponFx';
 import { aimAngle, type WeaponBehavior } from './types';
 
 function lob(w: World, i: WeaponInst, vis: string, x: number, y: number, t: number, h: number): void {
@@ -35,7 +36,7 @@ const judgment_thunder: WeaponBehavior = {
       const t = valuableEnemy(w, p.x, p.y, i.s.range, k === 0 ? 0.1 : 0.85);
       if (!t) break;
       const z = spawnZone(w, 'thunder', t.x + t.vx * 0.3, t.y + t.vy * 0.3, i.s.radius, 1, i.s.dmg, i);
-      if (z) z.delay = z.b = i.p.delay + k * 0.07;
+      if (z) { z.delay = z.b = i.p.delay + k * 0.07; z.dmg *= 1 + i.p.focus * k; }
     }
     return true;
   },
@@ -97,11 +98,6 @@ const acid_mortar: WeaponBehavior = {
     shot(w, i);
   },
 };
-/** 不屈王旗的成長倍率：超出 Lv.5 的每一級都擴大範圍與加成（漸近上限） */
-export function bannerGrowth(i: WeaponInst): { r: number; buff: number } {
-  const over = Math.max(0, i.level - 5);
-  return { r: 1 + Math.min(i.p.growRMax ?? 0, over * (i.p.growR ?? 0)), buff: 1 + Math.min(i.p.growBuffMax ?? 0, over * (i.p.growBuff ?? 0)) };
-}
 const cursed_banner: WeaponBehavior = {
   update(w, i) {
     if (!i.p.follow) return;

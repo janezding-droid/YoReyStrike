@@ -5,6 +5,7 @@
 import { DIFFICULTY_MAP, type DifficultyId } from '../src/config/difficulty';
 import { WEAPON_MAP, type WeaponId } from '../src/config/weapons';
 import type { PassiveId } from '../src/config/passives';
+import { SCHOOLS } from '../src/config/schools';
 import { Bot } from '../src/sim/bot';
 import { createWorld, step } from '../src/sim/engine';
 import { evolve, findWeapon, grantPassive, grantWeapon, refreshStats } from '../src/sim/progression';
@@ -13,6 +14,8 @@ import { jumpToMinute } from '../src/sim/waveDirector';
 const core: PassiveId[] = ['might_crest', 'iron_anvil', 'steel_cuirass', 'quiver_haste', 'clover_relic', 'vital_chalice', 'eagle_eye', 'scroll_area', 'leech_fang', 'lode_charm'];
 const DEF: PassiveId[] = ['phantom_cloak', 'stoic_seal', 'herb_poultice', 'swift_boots'];
 export const BUILDS: Record<string, { w: WeaponId[]; p: PassiveId[] }> = {
+  ...Object.fromEntries(SCHOOLS.map((s) => [s.id, { w: [...s.weapons], p: [...new Set([...s.passives, ...core])].slice(0, 12) }])),
+  ampLantern: { w: ['cursed_banner', 'chrono_hourglass', 'resonance_bell', 'frost_rune', 'silver_chain', 'soul_lantern'], p: ['quiver_haste', 'scroll_area', 'scholar_tome', 'lode_charm', 'might_crest', 'iron_anvil', 'steel_cuirass', 'clover_relic', 'vital_chalice', 'eagle_eye', 'leech_fang', 'giant_slayer'] },
   trio: { w: ['chrono_hourglass', 'resonance_bell', 'holy_shield'], p: [...core, ...DEF] },
   trioBanner: { w: ['chrono_hourglass', 'resonance_bell', 'holy_shield', 'cursed_banner', 'twin_scythes'], p: [...core, ...DEF] },
   ultra1: { w: ['siege_turret', 'resonance_bell', 'cursed_banner'], p: ['lode_charm', 'thorn_mail', 'clover_relic', 'iron_anvil', 'vital_chalice', 'steel_cuirass', 'eagle_eye', 'phantom_cloak', 'swift_boots', 'might_crest', 'giant_slayer', 'quiver_haste'] },

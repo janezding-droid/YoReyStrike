@@ -5,7 +5,7 @@
 import { GROWTH, AREA, ARMOR, CAPS, COOLDOWN, CRIT, LEVELUP, MOVE, OVERLEVEL, PLAYER, SUSTAIN, TRAITS } from '../config/balance';
 import { BLESSING_MAP, ASYMPTOTIC, PASSIVE_CAP, PASSIVE_MAP, PASSIVE_MAX, passiveCap, type PassiveId, type RawBonus } from '../config/passives';
 import { PICKUPS } from '../config/pickups';
-import { OVER_CD_MUL, OVER_CD_STEPS, WEAPON_MAP, WEAPON_MAX, type WeaponDef } from '../config/weapons';
+import { OVER_CD_MUL, OVER_CD_STEPS, WEAPON_MAX, type WeaponDef } from '../config/weapons';
 import type { Choice, WStat } from '../sim/contracts';
 import { areaMult, areaOverflowDmg, diminish, mitigate, moveSpeed, softCap } from '../sim/math';
 import { findPassive, findWeapon, weaponStatsFor } from '../sim/progression';
@@ -22,7 +22,7 @@ const WLABEL: [keyof WStat, string, (v: number) => string][] = [
   ['kb', '擊退', (v) => num(v, 0)], ['tick', '打擊間隔', (v) => `${v.toFixed(2)} 秒`],
 ];
 /** 這把武器有意義的欄位（基礎值為 0 的不顯示；打擊間隔只給有持續時間的武器） */
-const fieldsOf = (d: WeaponDef): [keyof WStat, string, (v: number) => string][] =>
+export const fieldsOf = (d: WeaponDef): [keyof WStat, string, (v: number) => string][] =>
   WLABEL.filter(([k]) => (k === 'tick' ? d.base.dur > 0 && (d.base.speed < 20 || d.base.tick !== 0.5) : k === 'count' || k === 'cd' || k === 'dmg' || d.base[k] !== 0));
 
 /** 不含任何被動加成的 Lv1 與超限 +1（未進化／進化後）數值表 */
@@ -114,19 +114,14 @@ export function passiveSheet(id: PassiveId): HTMLElement {
 }
 
 // ── 升級選項詳細數值 ──────────────────────────────────────
-/** 依玩家目前屬性比較「現在 → 選了之後」 */
+/** 計算方式說明；實際數值變化由 schoolUi.quickLines 直接列在卡片上 */
 export function choiceDetail(w: World, c: Choice): HTMLElement {
-  const box = el('div', 'detail'), line = (a: string, b = ''): void => { const r = el('div', 'dl2'); r.append(el('b', '', a), el('span', '', b)); box.append(r); };
+  const box = el('div', 'detail'), line = (a: string): void => { const r = el('div', 'dl2'); r.append(el('b', '', a)); box.append(r); };
   const note = (s: string): void => { box.append(el('small', 'rule', s)); };
   if (c.kind === 'weapon') {
-    const d = WEAPON_MAP[c.id as keyof typeof WEAPON_MAP], o = findWeapon(w, d.id), st = w.player.stats;
-    const now = o ? weaponStatsFor(d, o.level, o.evolved, st).s : null, nx = weaponStatsFor(d, c.toLevel, o?.evolved ?? false, st).s;
-    for (const [k, n, fmt] of fieldsOf(d)) {
-      if (now && Math.abs(now[k] - nx[k]) < 1e-9) continue;
-      line(n, now ? `${fmt(now[k])} → ${fmt(nx[k])}` : fmt(nx[k]));
-    }
-    if (!o) note('以上已含你目前的被動加成。');
-    else if (c.toLevel <= WEAPON_MAX) note('武器升級的百分比為乘算：與前幾級的加成連乘（例：+25% 兩次＝×1.5625）。數值已含你目前的被動加成。');
+    const o = findWeapon(w, c.id);
+    if (!o) note('上方數值已含你目前的被動與流派加成。');
+    else if (c.toLevel <= WEAPON_MAX) note('武器升級的百分比為乘算：與前幾級的加成連乘（例：+25% 兩次＝×1.5625）。數值已含你目前的被動與流派加成。');
     else note(`超限傷害：n 級＝×（1 + ${OVERLEVEL.dmgPer} × n），不是 ${1 + OVERLEVEL.dmgPer} 的 n 次方；n 超過 ${GROWTH.weaponKnee} 後改以 ${GROWTH.weaponKnee} ×（1 + ln(n ÷ ${GROWTH.weaponKnee})）計算，越高越少。冷卻每級 ×${OVER_CD_MUL}（最多 ${OVER_CD_STEPS} 級）。每 ${OVERLEVEL.milestone} 級里程碑：範圍 +${pc(OVERLEVEL.areaPerMilestone)}（最多 ${OVERLEVEL.areaMilestones} 次）、數量 +${OVERLEVEL.countPerMilestone}（最多 ${OVERLEVEL.countMilestones} 次）。`);
     return box;
   }
@@ -136,10 +131,9 @@ export function choiceDetail(w: World, c: Choice): HTMLElement {
       const lv = findPassive(w, c.id)?.level ?? 0, a = passiveRawAt(c.id as PassiveId, lv), b = passiveRawAt(c.id as PassiveId, lv + 1);
       give = {}; for (const k of Object.keys(b) as (keyof RawBonus)[]) if (b[k] !== a[k]) give[k] = b[k] - a[k];
     } else give = BLESSING_MAP[c.id].give;
-    const raw = w.raw;
     for (const k of keysOf(give)) {
-      const I = RAW_INFO[k], v0 = raw[k], v1 = v0 + (give[k] ?? 0);
-      line(I.label, `${I.raw(v0)} → ${I.raw(v1)}${I.eff ? `　｜　${I.eff(v0, w)} → ${I.eff(v1, w)}` : ''}`);
+      const I = RAW_INFO[k];
+      line(I.label);
       note(I.rule(w));
     }
     if (c.kind === 'passive' && c.toLevel >= passiveCap(c.id as PassiveId)) note(`這一級達到超限 +${PASSIVE_CAP} 封頂（MAX）：漸近屬性直接取極限值，之後不再出現在升級與寶箱。`);

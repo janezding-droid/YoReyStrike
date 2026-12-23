@@ -22,7 +22,7 @@ export interface PlayerStats {
   kbMult: number; leech: number; areaMult: number; luck: number; xpMult: number;
   bossDmg: number; execDmg: number; thorns: number; rage: number; dodge: number;
   /** 受控時間縮短比例；iframe 為受傷後無敵秒數 */
-  ccRes: number; iframe: number;
+  /** 守護流派減傷比例 */ cut: number; ccRes: number; iframe: number;
 }
 export interface Player {
   x: number; y: number; px: number; py: number;
@@ -206,6 +206,10 @@ export interface WStat {
   radius: number; range: number; dur: number; kb: number; tick: number;
 }
 export interface WeaponInst {
+  /** 流派加成中只對本武器生效的暴擊率、對首領增傷 */
+  mCrit?: number; mBoss?: number;
+  /** 殉道血印：本次爆發由受傷觸發 */
+  venge?: boolean;
   def: WeaponDef; id: WeaponId;
   level: number; evolved: boolean;
   cdT: number; t: number; seq: number; n: number;

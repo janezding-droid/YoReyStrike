@@ -8,6 +8,7 @@ import { short } from '../render/fxRenderer';
 import { damageRows } from '../sim/progression';
 import type { World } from '../sim/world';
 import type { RunRecord, Store } from './store';
+import { schoolBadge } from './schoolUi';
 import { btn, clock, el, iconEl, Modal } from './dom';
 
 export class GameOverModal extends Modal {
@@ -43,7 +44,8 @@ export class TitleModal extends Modal {
     const go = btn('開戰', 'btn primary big', () => this.start(this.pick, seed.value.trim(), diff)), seed = el('input', 'seedin'); seed.placeholder = '種子碼（選填）'; seed.setAttribute('aria-label', '種子碼'); seed.maxLength = 24; seed.value = keepSeed; seed.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') go.click(); });
     const dr = el('div', 'diffs'); for (const x of DIFFICULTIES) { const q = btn(x.name, 'dbtn' + (x.id === diff ? ' on' : ''), () => { const keep = seed.value; this.store.diff = x.id; this.present(keep); }); q.style.setProperty('--dc', x.color); dr.append(q); }
     const b = this.store.best(diff), best = el('p', 'best', b ? `${DIFFICULTY_MAP[diff].name}最佳 ${clock(b.time)}　Lv.${b.level}　擊殺 ${b.kills.toLocaleString()}` : '擊敗曾逼你逃命的王，再看著他們淪為雜兵。');
-    p.append(h, who, el('p', 'desc pickname', `起始武器：${WEAPON_MAP[this.pick].name}`), el('p', 'desc', WEAPON_MAP[this.pick].desc), cards, dr, el('p', 'desc dd', DIFFICULTY_MAP[diff].desc), go);
+    const pn = el('p', 'desc pickname', `起始武器：${WEAPON_MAP[this.pick].name}　`); pn.append(schoolBadge(this.pick));
+    p.append(h, who, pn, el('p', 'desc', WEAPON_MAP[this.pick].desc), cards, dr, el('p', 'desc dd', DIFFICULTY_MAP[diff].desc), go);
     const m = runMeta();
     if (m) { const r = btn(`繼續上一局　${DIFFICULTY_MAP[m.diff].name}　${clock(m.time)}　Lv.${m.level}`, 'btn resume', () => this.resume()); p.append(r); }
     const net = el('div', 'netrow'); net.append(btn('排行榜', 'btn small', () => this.cloud('board')), btn('數據總覽', 'btn small', () => this.cloud('stats')), btn('同種子對決', 'btn small', () => this.cloud('duel')));

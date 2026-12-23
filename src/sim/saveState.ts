@@ -16,6 +16,7 @@ import * as weapons from '../config/weapons';
 import { WorldMap } from './mapGen';
 import { Pool } from './pool';
 import { SeededRng } from './rng';
+import { refreshStats } from './progression';
 import { SpatialGrid } from './spatialGrid';
 import { baseStats, createWorldState, emptyRaw, type World } from './world';
 
@@ -129,5 +130,7 @@ export function loadWorld(text: string): World {
   for (const k in raw0) raw[k] ??= 0;
   for (const i of w.weapons) { i.bossDmg ??= 0; i.bossAt ??= 0; i.bossRing ??= new Array<number>(60).fill(0); i.bossStamp ??= new Array<number>(60).fill(-1); }
   for (const r of w.retired) { r.bossDmg ??= 0; r.bossDps ??= 0; r.boss60 ??= 0; }
+  // 重算屬性：config 與流派加成可能已隨版本更新
+  const hp = w.player.hp; refreshStats(w); w.player.hp = Math.min(hp, w.player.stats.maxHp);
   return w;
 }

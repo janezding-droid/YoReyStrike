@@ -40,7 +40,7 @@ describe('八件被動於超限 +30 封頂', () => {
   });
   it('舊存檔超過上限的等級會自動收回，且新欄位補齊', () => {
     const w = quiet(); grantPassive(w, 'swift_boots'); spawnBoss(w, 0, 300, 0); w.passives[0].level = 130;
-    const r = loadWorld(saveWorld(w).replace(/"(stunCd|kbFat|volT|shotT|parry|kbScale|shotHits|parried|heavy|volley)":[^,}]+,?/g, '').replace(/,}/g, '}'));
+    const r = loadWorld(saveWorld(w).replace(/"(stunCd|kbFat|volT|shotT|parry|kbScale|shotHits|parried|volley)":[^,}]+,?/g, '').replace(/"heavy":(true|false),?/g, '').replace(/,}/g, '}'));
     grantPassive(r, 'swift_boots'); expect(r.passives[0].level).toBe(passiveCap('swift_boots'));
     for (let k = 0; k < 600; k++) { r.evN = 0; r.player.hp = 1e6; step(r, still); r.pendingLevels = 0; }
     expect(Number.isFinite(r.player.x + r.player.hp + r.parry)).toBe(true);

@@ -46,7 +46,7 @@ export class RouletteModal extends Modal {
   private reveal(): void { const n = this.w!.chest!.tier; this.stage = 'reveal'; this.t = REVEAL; this.title.textContent = n === 5 ? '頭獎！五重恩賜' : n === 3 ? '三重恩賜' : '獲得一項恩賜'; this.root.classList.add('revealed'); this.disk.style.transform = `rotate(${this.end}rad)`; this.sfx.jackpot(n); }
   private next(): void {
     const ps = this.w!.chest!.prizes;
-    if (this.shown < ps.length) { const c = ps[this.shown].choice, evo = !!this.w!.weapons.find((x) => x.id === c.id)?.evolved; this.list.append(choiceCard(c, evo)); this.sfx.prize(this.shown); this.shown++; if (this.shown < ps.length) return; }
+    if (this.shown < ps.length) { const c = ps[this.shown].choice, evo = !!this.w!.weapons.find((x) => x.id === c.id)?.evolved; this.list.append(choiceCard(c, evo, this.w!)); this.sfx.prize(this.shown); this.shown++; if (this.shown < ps.length) return; }
     this.stage = 'done'; this.foot.replaceChildren(btn('收下', 'btn primary', () => this.close()));
   }
   /** 第一次：直接開獎並列出全部；第二次：收下 */

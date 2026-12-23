@@ -5,6 +5,7 @@ import { PASSIVE_MAP } from '../config/passives';
 import { WEAPONS, WEAPON_MAP, WEAPON_MAX } from '../config/weapons';
 import { findPassive, findWeapon, weaponName } from '../sim/progression';
 import type { AutoPlan, World } from '../sim/world';
+import { schoolBadge } from './schoolUi';
 import { btn, el, iconEl } from './dom';
 
 export const defaultPlan = (): AutoPlan => ({ on: true, list: [], healAt: 0.5, takeNew: true, others: true, reroll: true, banish: false });
@@ -72,7 +73,7 @@ export function wishPanel(w: World, a: AutoPlan, changed: () => void): HTMLEleme
     for (const x of list) {
       const k = rank.get(x.id), pos = on.indexOf(x), r = el('div', 'wrow' + (k !== undefined && !x.max ? ' on' : '') + (x.max ? ' max' : ''));
       const swap = (o: WishItem | undefined): void => { if (!o) return; const i = a.list.indexOf(x.id), j = a.list.indexOf(o.id); a.list[i] = o.id; a.list[j] = x.id; save(); };
-      const mid = el('div', 'wmid'), h = el('div', 'wname'); h.append(el('b', '', x.name), el('span', '', x.lv)); mid.append(h, el('small', x.ready ? 'ready' : '', x.cond));
+      const mid = el('div', 'wmid'), h = el('div', 'wname'); h.append(el('b', '', x.name), el('span', '', x.lv)); if (!BLESSINGS.some((b) => b.id === x.id)) h.append(schoolBadge(x.id)); mid.append(h, el('small', x.ready ? 'ready' : '', x.cond));
       const act = el('div', 'wact');
       if (!x.max) {
         if (k === undefined) act.classList.add('one'), act.append(btn('加入', 'btn small', () => { a.list.push(x.id); save(); }));

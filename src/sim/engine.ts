@@ -12,6 +12,7 @@ import { updatePickups } from './pickupsSystem';
 import { updateProjectiles } from './projectileSystem';
 import { grantWeapon, refreshStats, settlePhase } from './progression';
 import { initWaves, updateWaves } from './waveDirector';
+import { updateSchools } from './schools';
 import { updateWeapons } from './weaponsSystem';
 import { createWorldState, DEFAULT_START, type World } from './world';
 import { updateZones } from './zoneSystem';
@@ -39,6 +40,7 @@ export function step(w: World, input: SimInput): void {
   updateWeapons(w, dt);
   updateProjectiles(w, dt);
   updateZones(w, dt);
+  updateSchools(w);
   updatePickups(w, dt);
   const p = w.player, s = w.stats;
   heal(w, (p.stats.regenFlat + p.stats.regenPct * p.stats.maxHp) * dt, true);

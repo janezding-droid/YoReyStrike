@@ -1,0 +1,79 @@
+import { describe, expect, it } from 'vitest';
+import { PASSIVES } from '../src/config/passives';
+import { AMP_FIT, PASSIVE_AFFINITY, SCHOOLS, schoolOf, type SchoolId } from '../src/config/schools';
+import { WEAPONS, WEAPON_MAP, type WeaponId } from '../src/config/weapons';
+import { hurtPlayer } from '../src/sim/combat';
+import { createWorld, step } from '../src/sim/engine';
+import { damageRows, findWeapon, grantWeapon, refreshStats, weaponStatsFor } from '../src/sim/progression';
+import { loadWorld, saveWorld } from '../src/sim/saveState';
+import { modsFor, setScale } from '../src/sim/schools';
+import { spawnEnemy } from '../src/sim/spawn';
+import { weaponFx } from '../src/sim/weaponFx';
+import { baseStats, type World } from '../src/sim/world';
+
+const still = { mx: 0, my: 0, aim: false, ax: 1, ay: 0 };
+const kit = (ids: readonly WeaponId[], lv = 5): World => { const w = createWorld(7, ids[0], 'normal'); w.cheats.noSpawn = true; w.cheats.god = true; for (const id of ids.slice(1)) grantWeapon(w, id); for (const i of w.weapons) i.level = lv; refreshStats(w); return w; };
+const school = (id: SchoolId): readonly WeaponId[] => SCHOOLS.find((s) => s.id === id)!.weapons;
+
+describe('流派設定', () => {
+  it('五流派各五把核心武器、四件被動，物品不重複；其餘 11 把為通用', () => {
+    expect(SCHOOLS.length).toBe(5); const all = SCHOOLS.flatMap((s) => [...s.weapons, ...s.passives]); expect(new Set(all).size).toBe(all.length);
+    for (const s of SCHOOLS) { expect(s.weapons.length).toBe(5); expect(s.passives.length).toBe(4); for (const id of s.weapons) expect(WEAPON_MAP[id]).toBeTruthy(); }
+    expect(WEAPONS.filter((d) => schoolOf(d.id) === null).length).toBe(11); expect(PASSIVES.every((p) => schoolOf(p.id) && PASSIVE_AFFINITY[p.id])).toBe(true);
+  });
+  it('增幅類能力都有替代品，不會只有一件武器提供', () => {
+    const has = (...k: string[]): string[] => WEAPONS.filter((d) => k.some((x) => d.p[x] || d.evo.p?.[x])).map((d) => d.id);
+    expect(has('haste', 'auraHaste').length).toBeGreaterThan(1); expect(has('crit', 'auraCrit').length).toBeGreaterThan(1);
+    expect(has('vuln', 'mark', 'brittle', 'shockVuln').length).toBeGreaterThan(4); expect(has('shred').length).toBeGreaterThan(1); expect(has('stun').length + 2).toBeGreaterThan(1); expect(has('leech').length).toBeGreaterThan(1);
+  });
+});
+describe('湊件效果', () => {
+  it('三件、五件依序啟動，強度取決於湊件中最低等級', () => {
+    const ids = school('heavy'), two = kit(ids.slice(0, 2)), three = kit(ids.slice(0, 3)), five = kit(ids);
+    expect(two.sets.heavy.tier).toBe(0); expect(three.sets.heavy.tier).toBe(1); expect(five.sets.heavy.tier).toBe(2);
+    const m = (w: World): number => modsFor(w.weapons, w.passives, 'knight_sword').dmg; expect(m(two)).toBe(0); expect(m(three)).toBeGreaterThan(0); expect(m(five)).toBeGreaterThan(m(three));
+    five.weapons[0].level = 80; refreshStats(five); expect(five.sets.heavy.lv5).toBe(5); const low = m(five);
+    for (const i of five.weapons) i.level = 80; refreshStats(five); expect(five.sets.heavy.lv5).toBe(80); expect(m(five)).toBeGreaterThan(low);
+  });
+  it('多拿一把低等武器不會拉低已啟動的三件效果', () => {
+    const w = kit(school('blight').slice(0, 3), 20); expect(w.sets.blight.lv3).toBe(20); grantWeapon(w, 'powder_mine'); expect(w.sets.blight.n).toBe(4); expect(w.sets.blight.lv3).toBe(20);
+  });
+  it('等級係數單調遞增且有上限；通用武器分到部分增益、其他流派沒有', () => {
+    for (let l = 1; l < 300; l++) expect(setScale(l + 1)).toBeGreaterThanOrEqual(setScale(l)); expect(setScale(5)).toBe(1); expect(setScale(1e6)).toBeLessThanOrEqual(2);
+    const ws = [...school('throw')].map((id) => ({ id, level: 5 })), own = modsFor(ws, [], 'war_axe'), free = modsFor(ws, [], 'judgment_thunder'), other = modsFor(ws, [], 'knight_sword');
+    expect(free.dmg).toBeCloseTo(own.dmg * 0.6, 6); expect(other.dmg).toBe(0);
+  });
+  it('五件效果都會觸發並記入傷害帳本', () => {
+    for (const s of SCHOOLS) {
+      const w = kit(s.weapons, 12); let fired = false;
+      for (let k = 0; k < 60 * 12; k++) {
+        if (k % 20 === 0) for (let q = 0; q < 6; q++) { const e = spawnEnemy(w, 'serf', w.player.x + 60 + q * 15, w.player.y + (q - 3) * 25); if (e) { e.hp = e.maxHp = 60; } }
+        if (k % 120 === 0) { w.cheats.god = false; w.player.iframe = 0; w.player.hp = w.player.stats.maxHp; hurtPlayer(w, 5, 0, 0); w.cheats.god = true; }
+        w.evN = 0; step(w, still); w.phase = 'playing'; w.pendingLevels = 0; if (w.setCd[s.id] > 0) fired = true;
+      }
+      expect(fired, s.name).toBe(true); expect(damageRows(w).every((r) => Number.isFinite(r.dmg))).toBe(true);
+    }
+  }, 60000);
+  it('守護流派減傷有限；讀檔後流派狀態一致，舊存檔可補齊', () => {
+    const w = kit(school('guard'), 300); expect(w.player.stats.cut).toBeLessThan(0.1);
+    const txt = saveWorld(w), a = loadWorld(txt); expect(a.sets.guard).toEqual(w.sets.guard);
+    const o = JSON.parse(txt); delete o.w.sets; delete o.w.setCd; const b = loadWorld(JSON.stringify(o)); expect(b.sets.guard.n).toBe(5); expect(b.setCd.guard).toBe(0); step(b, still);
+  });
+});
+describe('裝備契合', () => {
+  it('被動對配方武器加成最高、同流派次之、其他流派沒有', () => {
+    const own = [{ id: 'knight_sword', level: 5 }], p = [{ id: 'might_crest', level: 5 }];
+    const a = modsFor(own, p, 'knight_sword').dmg, b = modsFor(own, p, 'ballista_bolt').dmg, c = modsFor(own, p, 'fire_pot').dmg; expect(a).toBeGreaterThan(b); expect(b).toBeGreaterThan(0); expect(c).toBe(0);
+  });
+  it('增幅武器各自輔助不同流派', () => {
+    const to = Object.values(AMP_FIT).map((f) => f!.to); expect(new Set(to).size).toBe(5);
+    const w = kit(['cursed_banner', 'war_axe'], 5), before = kit(['war_axe'], 5); expect(findWeapon(w, 'war_axe')!.s.cd).toBeLessThan(findWeapon(before, 'war_axe')!.s.cd);
+  });
+});
+describe('數值顯示', () => {
+  it('王旗每次超限都看得到增幅變化；所有進化武器的特殊參數都有數值', () => {
+    const d = WEAPON_MAP.cursed_banner, st = baseStats(), at = (lv: number): Map<string, string> => { const r = weaponStatsFor(d, lv, true, st); return new Map(weaponFx(d, lv, r.s, r.p).map((x) => [x.label, x.text])); };
+    const a = at(6), b = at(7); for (const k of ['自身攻速', '自身暴擊率', '敵人易傷', '領域半徑']) { expect(a.get(k), k).toBeTruthy(); expect(b.get(k)).not.toBe(a.get(k)); }
+    for (const x of WEAPONS) for (const evo of [false, true]) { const r = weaponStatsFor(x, 9, evo, st); for (const l of weaponFx(x, 9, r.s, r.p)) { expect(Number.isFinite(l.v), x.id + l.label).toBe(true); expect(l.text).not.toContain('NaN'); } }
+  });
+});

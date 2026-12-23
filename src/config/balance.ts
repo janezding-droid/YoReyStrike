@@ -35,6 +35,8 @@ export const XP = {
 
 export const SCALING = {
   hpLin: 0.24, hpQuad: 0.085, hpExp: 1.09, hpExpFrom: 8,
+  /** 超長局再加一段成長：讓任何配裝終究有極限（28 威脅分鐘前完全不變） */
+  hpLate: 1.035, hpLateFrom: 28,
   dmgLin: 0.16, dmgPow: 0.015, dmgExp: 1.6,
   spdMax: 0.45, spdTau: 18,
   spawnBase: 2.8, spawnLin: 1.5, spawnPow: 0.32, spawnExp: 1.5, spawnMax: 60,

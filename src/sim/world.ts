@@ -1,6 +1,8 @@
 /** 單局世界狀態容器。所有執行期狀態都在這裡；重開 = 重新 createWorld，保證零殘留。 */
 import { GRID, PARRY, PLAYER, POOL, SLOTS, LEVELUP } from '../config/balance';
 import type { RawBonus } from '../config/passives';
+import type { SchoolId } from '../config/schools';
+import type { SetState } from './schools';
 import { STARTERS, type WeaponId } from '../config/weapons';
 import { DIFFICULTY_MAP, type DifficultyDef } from '../config/difficulty';
 import { ENEMIES } from '../config/enemies';
@@ -41,6 +43,8 @@ export interface World {
   /** 已被合體消耗的武器 id（不再進入升級池） */
   consumed: Set<WeaponId>; retired: DamageRow[]; banished: Set<string>;
   raw: RawBonus; buffHaste: number; buffCrit: number;
+  /** 各流派目前件數與等級（refreshStats 更新）；五件效果的下次可用時間 */
+  sets: Record<SchoolId, SetState>; setCd: Record<SchoolId, number>;
   /** 敵彈攔截額度（所有擋彈武器共用） */
   parry: number;
   /** 玩家設定：我方擊退保留比例（1＝原值） */
@@ -87,6 +91,7 @@ const newZone = (): Zone => ({
   dmg: 0, kb: 0, src: NO_SRC, a: 0, b: 0, c: 0, fired: false, nodes: new Float32Array(32), nodeN: 0,
 });
 
+const newSets = (): Record<SchoolId, SetState> => { const z = (): SetState => ({ n: 0, tier: 0, lv3: 0, lv5: 0 }); return { throw: z(), heavy: z(), guard: z(), blight: z(), amp: z() }; };
 export function emptyRaw(): RawBonus {
   return { dmg: 0, crit: 0, projSpeed: 0, amount: 0, pierce: 0, armor: 0, dur: 0, move: 0, hp: 0, haste: 0, kb: 0, leech: 0, area: 0, luck: 0, xp: 0, regen: 0, regenPct: 0, pickup: 0,
     bossDmg: 0, exec: 0, thorns: 0, rage: 0, dodge: 0, tough: 0 };
@@ -96,7 +101,7 @@ export function baseStats(): PlayerStats {
     maxHp: PLAYER.hp, armor: 0, regenFlat: 0, regenPct: 0, moveSpeed: PLAYER.speed, pickupRadius: PLAYER.pickup,
     dmgMult: 1, critRate: PLAYER.critRate, critMult: PLAYER.critMult, projSpeed: 1, amount: 0, pierce: 0, durMult: 1,
     haste: 0, kbMult: 1, leech: 0, areaMult: 1, luck: 0, xpMult: 1,
-    bossDmg: 0, execDmg: 0, thorns: 0, rage: 0, dodge: 0, ccRes: 0, iframe: PLAYER.iframe,
+    bossDmg: 0, execDmg: 0, thorns: 0, rage: 0, dodge: 0, ccRes: 0, cut: 0, iframe: PLAYER.iframe,
   };
 }
 
@@ -110,7 +115,7 @@ export function createWorldState(seed: number, diff: DifficultyDef = DIFFICULTY_
     },
     input: { mx: 0, my: 0, aim: false, ax: 1, ay: 0 },
     weapons: [], passives: [], blessings: new Map(), consumed: new Set(), retired: [], banished: new Set(),
-    raw: emptyRaw(), buffHaste: 0, buffCrit: 0, parry: PARRY.cap, kbScale: 1, auto: null, level: 1, xp: 0, xpNext: 1, pendingLevels: 0,
+    raw: emptyRaw(), buffHaste: 0, buffCrit: 0, sets: newSets(), setCd: { throw: 0, heavy: 0, guard: 0, blight: 0, amp: 0 }, parry: PARRY.cap, kbScale: 1, auto: null, level: 1, xp: 0, xpNext: 1, pendingLevels: 0,
     choices: [], rerolls: LEVELUP.rerolls, banishes: LEVELUP.banishes, slotsW: SLOTS.weapons, slotsP: SLOTS.passives,
     chestQueue: 0, chest: null,
     enemies: new Pool(POOL.enemies, newEnemy), projectiles: new Pool(POOL.projectiles, newProjectile), zones: new Pool(POOL.zones, newZone),

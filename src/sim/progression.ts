@@ -6,6 +6,8 @@ import { PICKUPS } from '../config/pickups';
 import type { Choice, DamageRow, PassiveInst, PlayerStats, WeaponInst, WStat } from './contracts';
 import { boss60, heal } from './combat';
 import { areaMult, areaOverflowDmg, calcCooldown, chestWeights, diminish, moveSpeed, overlevelDmgMult, softCap, xpToNextLevel } from './math';
+import { SET, schoolOf, type Mods } from '../config/schools';
+import { allSets, ampBoost, guardCut, modsFor, noMods } from './schools';
 import { emit, emptyRaw, type World } from './world';
 
 // ── 屬性彙算 ──────────────────────────────────────────────
@@ -43,6 +45,7 @@ export function refreshStats(w: World): void {
   s.luck = diminish(raw.luck, G.luck); s.xpMult = 1 + diminish(raw.xp, G.xp); s.regenFlat = softCap(at('regen'), SUSTAIN.regenFlatMax, SUSTAIN.regenFlatTau) * w.diff.heal; s.regenPct = softCap(at('regenPct'), SUSTAIN.regenPctMax, SUSTAIN.regenPctTau) * w.diff.heal; s.pickupRadius = PLAYER.pickup * (1 + diminish(raw.pickup, G.pickup));
   s.bossDmg = diminish(raw.bossDmg, G.bossDmg); s.execDmg = diminish(raw.exec, G.exec); s.thorns = diminish(raw.thorns, G.thorns); s.rage = diminish(raw.rage, G.rage);
   s.dodge = softCap(at('dodge'), TRAITS.dodgeMax, TRAITS.dodgeTau); s.ccRes = softCap(at('tough'), TRAITS.toughMax, TRAITS.toughTau); s.iframe = PLAYER.iframe * (1 + s.ccRes * TRAITS.toughIframe);
+  w.sets = allSets(w.weapons); s.cut = guardCut(w.sets);
   if (s.maxHp !== oldMax) w.player.hp = Math.min(s.maxHp, w.player.hp * (s.maxHp / oldMax));
   for (const i of w.weapons) computeWeapon(w, i);
 }
@@ -54,29 +57,33 @@ function applyDelta(s: WStat, d: StatDelta): void {
 }
 /** 由 config 複製出執行期數值，永不回寫 config */
 export function computeWeapon(w: World, i: WeaponInst): void {
-  const r = weaponStatsFor(i.def, i.level, i.evolved, w.player.stats);
-  i.s = r.s; i.p = r.p;
+  const m = modsFor(w.weapons, w.passives, i.id, w.player.stats.armor), r = weaponStatsFor(i.def, i.level, i.evolved, w.player.stats, m, ampBoost(w.sets));
+  i.s = r.s; i.p = r.p; i.mCrit = m.crit; i.mBoss = m.boss;
 }
+const NO_MODS = noMods();
+/** 增幅流派會放大的參數 */
+const BOOSTED = ['haste', 'crit', 'vuln', 'auraHaste', 'auraCrit', 'mark', 'brittle', 'shockVuln'];
 /** 依等級、是否進化與玩家屬性算出武器數值（純函式，圖鑑與升級詳情也用它） */
-export function weaponStatsFor(d: WeaponDef, level: number, evolved: boolean, st: PlayerStats): { s: WStat; p: Record<string, number> } {
+export function weaponStatsFor(d: WeaponDef, level: number, evolved: boolean, st: PlayerStats, m: Mods = NO_MODS, boost = 1): { s: WStat; p: Record<string, number> } {
   const s: WStat = { ...d.base };
   for (let l = 0; l < Math.min(level, WEAPON_MAX) - 1; l++) applyDelta(s, d.levels[l]);
   const p = { ...d.p };
   if (evolved) { applyDelta(s, d.evo.mul); Object.assign(p, d.evo.p); }
+  if (boost !== 1) for (const k of BOOSTED) if (p[k]) p[k] *= boost;
   const over = Math.max(0, level - WEAPON_MAX), ms = Math.floor(over / OVERLEVEL.milestone);
-  s.dmg *= overlevelDmgMult(over) * st.dmgMult;
-  const ar = (1 + OVERLEVEL.areaPerMilestone * Math.min(ms, OVERLEVEL.areaMilestones)) * st.areaMult;
+  s.dmg *= overlevelDmgMult(over) * st.dmgMult * (1 + m.dmg);
+  const ar = (1 + OVERLEVEL.areaPerMilestone * Math.min(ms, OVERLEVEL.areaMilestones)) * st.areaMult * (1 + m.area);
   s.radius *= ar;
   if (d.id === 'holy_shield' || d.id === 'flail_chain' || d.id === 'blood_whip' || d.id === 'twin_scythes' || d.id === 'dawn_beam') s.range *= Math.sqrt(ar);
-  let count = s.count;
+  let count = s.count + m.count;
   if (d.maxCount > 1) count += st.amount + Math.min(ms, OVERLEVEL.countMilestones) * OVERLEVEL.countPerMilestone;
   else s.dmg *= 1 + 0.12 * st.amount;
   if (count > d.maxCount) { s.dmg *= count / d.maxCount; count = d.maxCount; }
   s.count = Math.round(count);
-  s.pierce += st.pierce; s.speed *= st.projSpeed; s.dur *= st.durMult;
+  s.pierce += st.pierce + m.pierce; if (s.speed >= 20) s.speed *= st.projSpeed * (1 + m.speed); else s.speed *= st.projSpeed; s.dur *= st.durMult * (1 + m.dur);
   const cd = s.cd * Math.pow(OVER_CD_MUL, Math.min(over, OVER_CD_STEPS));
-  s.cd = calcCooldown(cd, st.haste);
-  s.tick = Math.max(COOLDOWN.floorAbs, calcCooldown(s.tick, st.haste * 0.5));
+  s.cd = calcCooldown(cd, st.haste + m.haste);
+  s.tick = Math.max(COOLDOWN.floorAbs, calcCooldown(s.tick, (st.haste + m.haste) * 0.5));
   return { s, p };
 }
 
@@ -198,7 +205,7 @@ export function candidates(w: World, ownedOnly = false): Cand[] {
     } else if (openW) {
       const partner = d.evo.partner ? findWeapon(w, d.evo.partner) : undefined;
       if (partner) out.push({ c: weaponChoice(w, d.id), w: W.evoMissing * (0.4 + 0.12 * Math.min(5, partner.level)) });
-      else newW.push({ c: weaponChoice(w, d.id), w: d.evo.passive && findPassive(w, d.evo.passive) ? W.pairedWeapon : 1 });
+      else newW.push({ c: weaponChoice(w, d.id), w: (d.evo.passive && findPassive(w, d.evo.passive) ? W.pairedWeapon : 1) * lean(w, d.id) });
     }
   }
   for (const d of PASSIVES) {
@@ -208,13 +215,15 @@ export function candidates(w: World, ownedOnly = false): Cand[] {
     if (o) { if (o.level < passiveCap(d.id)) out.push({ c: passiveChoice(w, d.id), w: o.level < PASSIVE_MAX ? W.ownedPassive * (need ? W.evoPassiveBoost : 1) : W.overPassive }); }
     else if (openP) {
       if (need) out.push({ c: passiveChoice(w, d.id), w: W.evoMissing * (0.3 + 0.14 * Math.min(5, need)) });
-      else newP.push({ c: passiveChoice(w, d.id), w: 1 });
+      else newP.push({ c: passiveChoice(w, d.id), w: lean(w, d.id) });
     }
   }
   spread(newW, W.newWeaponGroup, out); spread(newP, W.newPassiveGroup, out);
   if (!openW && !openP) for (const b of BLESSINGS) out.push({ c: blessingChoice(w, b.id), w: W.blessing });
   return out;
 }
+/** 已有 2 件以上的流派：同流派新裝備較容易出現 */
+const lean = (w: World, id: string): number => { const s = schoolOf(id); return s && w.sets[s].n >= 2 ? SET.weight : 1; };
 function spread(src: Cand[], total: number, out: Cand[]): void {
   const sum = src.reduce((a, c) => a + c.w, 0) || 1;
   for (const c of src) { c.w = (c.w / sum) * total; out.push(c); }
