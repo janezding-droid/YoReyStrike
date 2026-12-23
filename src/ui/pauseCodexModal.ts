@@ -19,7 +19,7 @@ export interface Settings { mode: ControlMode; aim: AimMode; muted: boolean; sha
   /** 降低我方擊退的百分比（0＝原值） */
   kbCut: number;
   auto: AutoPlan }
-export interface PauseHooks { resume(): void; restart(): void; quit(): void; endRun(): void; settings: Settings; apply(): void; debug(): void; diag(): void }
+export interface PauseHooks { resume(): void; restart(): void; quit(): void; endRun(): void; settings: Settings; apply(): void; debug(): void; diag(): void; feedback(): void }
 type Tab = 'state' | 'dmg' | 'school' | 'wish' | 'codex' | 'set';
 type DmgTab = 'all' | 'boss' | 'boss60';
 type CodexTab = 'recipe' | 'weapons' | 'passives';
@@ -32,7 +32,7 @@ export class PauseModal extends Modal {
   private render(): void {
     const tabs = el('nav', 'tabs'); for (const [t, n] of [['state', '戰況'], ['dmg', '出傷'], ['school', '流派'], ['wish', '志願'], ['codex', '合成圖鑑'], ['set', '設定']] as const) tabs.append(btn(n, 'tab' + (this.tab === t ? ' on' : ''), () => { this.tab = t; this.render(); }));
     const body = el('div', 'body'); body.append(this.tab === 'state' ? this.state() : this.tab === 'dmg' ? this.dmg() : this.tab === 'school' ? schoolPanel(this.w!, () => this.render()) : this.tab === 'wish' ? wishPanel(this.w!, this.h.settings.auto, () => this.h.apply()) : this.tab === 'codex' ? this.codex() : this.sets());
-    const bar = el('div', 'bar'); bar.append(btn('繼續戰鬥', 'btn primary', () => this.h.resume()), btn('提早結算', 'btn', () => this.h.endRun()), btn('重新開始', 'btn', () => this.h.restart()), btn('回到標題', 'btn', () => this.h.quit()));
+    const bar = el('div', 'bar'); bar.append(btn('繼續戰鬥', 'btn primary', () => this.h.resume()), btn('提早結算', 'btn', () => this.h.endRun()), btn('重新開始', 'btn', () => this.h.restart()), btn('回到標題', 'btn', () => this.h.quit()), btn('意見反饋', 'btn', () => this.h.feedback()));
     const p = el('div', 'panel wide'); p.append(tabs, body, bar); this.root.replaceChildren(p);
   }
   private state(): HTMLElement {

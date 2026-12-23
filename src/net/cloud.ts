@@ -12,7 +12,7 @@ const DB = ((): string => {
 })();
 const ROOT = 'yoreystrike';
 export const SERVER_TIME = { '.sv': 'timestamp' } as const;
-const url = (path: string, q = ''): string => `${DB}/${ROOT}/${path}.json${q}`;
+const url = (path: string, q = ''): string => (path.startsWith('../') ? `${DB}/${path.slice(3)}.json${q}` : `${DB}/${ROOT}/${path}.json${q}`);
 
 async function req<T>(method: string, path: string, body?: unknown, q = '', headers: Record<string, string> = {}): Promise<{ ok: boolean; status: number; data: T | null; etag: string | null }> {
   const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 8000);
@@ -29,6 +29,11 @@ export const patch = (path: string, v: unknown): Promise<boolean> => req('PATCH'
 export const putGet = <T>(path: string, v: unknown): Promise<T | null> => req<T>('PUT', path, v).then((r) => (r.ok ? r.data : null));
 export const del = (path: string): Promise<boolean> => req('DELETE', path).then((r) => r.ok);
 export const post = (path: string, v: unknown): Promise<string | null> => req<{ name: string }>('POST', path, v).then((r) => (r.ok && r.data ? r.data.name : null));
+
+/** 玩家反饋：獨立根節點，只能寫入、不公開讀取；與時間戳一起原子寫入，規則據此限制頻率 */
+export async function writeFeedback(pid: string, id: string, item: unknown, last: unknown): Promise<boolean> {
+  return (await req('PATCH', `../yoreystrikeFeedback/${pid}`, { last, [`items/${id}`]: item }, '?print=silent')).ok;
+}
 
 /** 樂觀鎖交易：讀 ETag → 改 → if-match 寫回，衝突時重試 */
 export async function transact<T>(path: string, fn: (cur: T | null) => T | null, tries = 6): Promise<T | null> {

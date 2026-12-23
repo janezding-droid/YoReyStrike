@@ -242,3 +242,8 @@
 - **符文石**（`sim/runes.ts`、`config/biomes.ts`）：祝福／審判／召戰三型，每 `RUNE_EVERY`＝120 秒全圖恢復並重抽類型。畫面外有方向提示。
 - **首頁**：宣傳文案與分享在 `ui/share.ts`；手機走系統分享，電腦複製，都不行就顯示可手動複製的文字。
 - 自動跳過轉盤時不可呼叫 `input.clear()`，否則按住的方向會失效。
+
+## 意見反饋（2026-12-23）
+- `net/feedback.ts`＋`ui/feedbackModal.ts`：首頁與暫停選單都可開。先存 localStorage（草稿、最近 20 則、送達狀態），再寫雲端；失敗留著，開遊戲或開視窗時補送。
+- 限制：10 分鐘一則、24 小時最多 5 則（本機）；資料庫規則另以 `last` 時間戳強制同一玩家 10 分鐘一則。
+- 雲端路徑 `/yoreystrikeFeedback/$pid/items/$id`，只能新增、不公開讀取，作者在 Firebase 控制台查看。規則見 `firebase/database.rules.json`，需手動發布。
