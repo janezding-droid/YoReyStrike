@@ -43,10 +43,10 @@ describe('新被動', () => {
     const d = quiet(); for (let i = 0; i < 80; i++) grantPassive(d, 'phantom_cloak');
     expect(d.player.stats.dodge).toBeLessThanOrEqual(TRAITS.dodgeMax);
     let dodged = 0; for (let i = 0; i < 1000; i++) { d.player.hp = 100; d.player.iframe = 0; if (!hurtPlayer(d, 1, 0, 0)) dodged++; }
-    expect(dodged).toBeGreaterThan(330); expect(dodged).toBeLessThan(470);
+    expect(dodged).toBeGreaterThan(200); expect(dodged).toBeLessThan(310);
     const s = quiet(); grantPassive(s, 'stoic_seal'); expect(s.player.stats.iframe).toBeGreaterThan(PLAYER.iframe); expect(s.player.stats.ccRes).toBeGreaterThan(0.1);
   });
-  it('升級跳過只回 20% 生命', () => expect(LEVELUP.skipHealPct).toBe(0.2));
+  it('升級跳過回復 50% 生命', () => expect(LEVELUP.skipHealPct).toBe(0.5));
 });
 describe('新武器', () => {
   it('六把新武器進化前後都能造成傷害，且實體不殘留累積', () => {

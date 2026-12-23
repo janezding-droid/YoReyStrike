@@ -1,16 +1,23 @@
 /** 暫停選單：戰況、完整合成圖鑑、設定。 */
-import { BLESSING_MAP, PASSIVES, PASSIVE_MAP, PASSIVE_MAX } from '../config/passives';
+import { BLESSING_MAP, PASSIVES, PASSIVE_CAP, PASSIVE_MAP } from '../config/passives';
 import { WEAPONS, WEAPON_MAP, WEAPON_MAX } from '../config/weapons';
 import { canEvolve, damageRows, describeDelta, findPassive, findWeapon, weaponName } from '../sim/progression';
 import { short } from '../render/fxRenderer';
 import { HEAL_NOTES, passiveSheet, weaponSheet } from './statDetail';
-import type { World } from '../sim/world';
+import type { AutoPlan, World } from '../sim/world';
+import { passiveLv, wishPanel } from './wishPanel';
+import { AUTO_SPEED } from './autoSpeed';
 import type { AimMode, ControlMode } from '../input/inputManager';
 import { btn, clock, el, iconEl, Modal } from './dom';
 
-export interface Settings { mode: ControlMode; aim: AimMode; muted: boolean; shake: boolean; fx: 'full' | 'clear'; dmgText: 'all' | 'crit' | 'off'; detail: boolean; chestSkip: boolean }
+export interface Settings { mode: ControlMode; aim: AimMode; muted: boolean; shake: boolean; fx: 'full' | 'clear'; dmgText: 'all' | 'crit' | 'off'; detail: boolean; chestSkip: boolean;
+  /** 首領在場或低血量時自動回到 1 倍速 */
+  autoSlow: boolean;
+  /** 降低我方擊退的百分比（0＝原值） */
+  kbCut: number;
+  auto: AutoPlan }
 export interface PauseHooks { resume(): void; restart(): void; quit(): void; endRun(): void; settings: Settings; apply(): void; debug(): void; diag(): void }
-type Tab = 'state' | 'dmg' | 'codex' | 'set';
+type Tab = 'state' | 'dmg' | 'wish' | 'codex' | 'set';
 type DmgTab = 'all' | 'boss' | 'boss60';
 type CodexTab = 'recipe' | 'weapons' | 'passives';
 /** 分頁標籤列 */
@@ -18,10 +25,10 @@ export function subTabs<T extends string>(cur: T, opts: readonly (readonly [T, s
 export class PauseModal extends Modal {
   private tab: Tab = 'state'; private dtab: DmgTab = 'all'; private ctab: CodexTab = 'recipe'; private w: World | null = null;
   constructor(host: HTMLElement, private h: PauseHooks) { super(host, 'pause'); }
-  present(w: World): void { this.w = w; this.render(); this.show(); }
+  present(w: World, tab?: Tab): void { this.w = w; if (tab) this.tab = tab; this.render(); this.show(); }
   private render(): void {
-    const tabs = el('nav', 'tabs'); for (const [t, n] of [['state', '戰況'], ['dmg', '出傷'], ['codex', '合成圖鑑'], ['set', '設定']] as const) tabs.append(btn(n, 'tab' + (this.tab === t ? ' on' : ''), () => { this.tab = t; this.render(); }));
-    const body = el('div', 'body'); body.append(this.tab === 'state' ? this.state() : this.tab === 'dmg' ? this.dmg() : this.tab === 'codex' ? this.codex() : this.sets());
+    const tabs = el('nav', 'tabs'); for (const [t, n] of [['state', '戰況'], ['dmg', '出傷'], ['wish', '志願'], ['codex', '合成圖鑑'], ['set', '設定']] as const) tabs.append(btn(n, 'tab' + (this.tab === t ? ' on' : ''), () => { this.tab = t; this.render(); }));
+    const body = el('div', 'body'); body.append(this.tab === 'state' ? this.state() : this.tab === 'dmg' ? this.dmg() : this.tab === 'wish' ? wishPanel(this.w!, this.h.settings.auto, () => this.h.apply()) : this.tab === 'codex' ? this.codex() : this.sets());
     const bar = el('div', 'bar'); bar.append(btn('繼續戰鬥', 'btn primary', () => this.h.resume()), btn('提早結算', 'btn', () => this.h.endRun()), btn('重新開始', 'btn', () => this.h.restart()), btn('回到標題', 'btn', () => this.h.quit()));
     const p = el('div', 'panel wide'); p.append(tabs, body, bar); this.root.replaceChildren(p);
   }
@@ -30,7 +37,7 @@ export class PauseModal extends Modal {
     const rows: [string, string][] = [['難度', w.diff.name], ['存活', clock(w.time)], ['等級', String(w.level)], ['生命', `${Math.ceil(w.player.hp)} / ${Math.round(s.maxHp)}`], ['傷害', pc(s.dmgMult)], ['暴擊率', pc(s.critRate)], ['攻速', `+${pc(s.haste)}`], ['範圍', pc(s.areaMult)], ['護甲', s.armor.toFixed(0)], ['移速', s.moveSpeed.toFixed(0)], ['幸運', s.luck.toFixed(0)], ['經驗', pc(s.xpMult)], ['回復／秒', (s.regenFlat + s.regenPct * s.maxHp).toFixed(1)]];
     const dl = el('dl', 'stats'); for (const [a, b] of rows) { const r = el('div'); r.append(el('dt', '', a), el('dd', '', b)); dl.append(r); }
     const list = el('div', 'owned'); for (const i of w.weapons) { const r = el('div', 'own'); r.append(iconEl(i.id, i.evolved), el('b', '', weaponName(i)), el('span', '', i.level > WEAPON_MAX ? `超限 +${i.level - WEAPON_MAX}` : `Lv.${i.level}`)); list.append(r); }
-    for (const i of w.passives) { const r = el('div', 'own'); r.append(iconEl(i.id), el('b', '', PASSIVE_MAP[i.id].name), el('span', '', i.level > PASSIVE_MAX ? `超限 +${i.level - PASSIVE_MAX}` : `Lv.${i.level}`)); list.append(r); }
+    for (const i of w.passives) { const r = el('div', 'own'); r.append(iconEl(i.id), el('b', '', PASSIVE_MAP[i.id].name), el('span', '', passiveLv(i.id, i.level))); list.append(r); }
     for (const [id, n] of w.blessings) { const r = el('div', 'own'); r.append(iconEl(id), el('b', '', BLESSING_MAP[id].name), el('span', '', `${n} 層`)); list.append(r); }
     d.append(dl, list, el('p', 'seed', `種子碼 ${w.seed}`)); return d;
   }
@@ -45,19 +52,19 @@ export class PauseModal extends Modal {
     if (!sorted.length) { box.append(el('p', 'note', this.dtab === 'all' ? '還沒有造成傷害。' : this.dtab === 'boss' ? '還沒有對首領造成傷害。' : '最近 60 秒沒有對首領造成傷害。')); return box; }
     const tb = el('div', 'dmg');
     for (const r of sorted) {
-      const v = val(r), dps = this.dtab === 'all' ? `DPS ${short(r.dps)}` : this.dtab === 'boss' ? `對首領 DPS ${short(r.bossDps)}` : `每秒 ${short(v / 60)}`;
+      const v = val(r), dps = this.dtab === 'all' ? `DPS ${short(r.dps)}（取得後 ${short(r.ownDps)}）` : this.dtab === 'boss' ? `對首領 DPS ${short(r.bossDps)}（取得後 ${short(r.ownBossDps)}）` : `每秒 ${short(v / 60)}`;
       const q = el('div', 'drow'), bar = el('div', 'dbar'), f = el('i'); f.style.transform = `scaleX(${(v / top).toFixed(3)})`; bar.append(f);
       const mid = el('div', 'dmid'), l = el('div', 'dl'); l.append(el('b', '', r.name), el('span', '', `${short(v)}　${((v / (sum || 1)) * 100).toFixed(1)}%　${dps}`)); mid.append(l, bar); q.append(iconEl(r.id, r.evolved), mid); tb.append(q);
     }
     box.append(tb);
-    box.append(el('p', 'hint', this.dtab === 'all' ? 'DPS＝該武器傷害 ÷ 取得後經過的時間。' : this.dtab === 'boss' ? '對首領 DPS＝對首領傷害 ÷ 取得後首領在場的時間。' : '只計算最近 60 秒內打在首領身上的傷害。'));
+    box.append(el('p', 'hint', this.dtab === 'all' ? 'DPS＝該武器傷害 ÷ 本局總時間，各武器相加等於總 DPS。「取得後」只從拿到武器那一刻起算，適合比較較晚取得的武器。' : this.dtab === 'boss' ? '對首領 DPS＝對首領傷害 ÷ 本局首領在場總時間，各武器相加等於總對首領 DPS。' : '只計算最近 60 秒內打在首領身上的傷害。'));
     return box;
   }
   private codex(): HTMLElement {
     const all = el('div');
     all.append(subTabs(this.ctab, [['recipe', '超武配方'], ['weapons', '武器數值'], ['passives', '被動數值']], (v) => { this.ctab = v; this.render(); }));
     if (this.ctab === 'weapons') {
-      all.append(el('p', 'hint', '不含任何被動加成的數值。超限 +1＝Lv.5 再升 1 級；進化＋超限 +1＝進化後再超限 1 級。武器升級的百分比互相連乘；超限傷害為線性（每級 +18%）。'));
+      all.append(el('p', 'hint', '不含任何被動加成的數值。超限 +1＝Lv.5 再升 1 級；進化＋超限 +1＝進化後再超限 1 級。武器升級的百分比互相連乘；超限傷害每級 +18%，超過 +25 後逐漸遞減。'));
       for (const x of WEAPONS) {
         const r = el('article', 'wsheet' + (findWeapon(this.w!, x.id) ? ' have' : '')), h = el('div', 'wsh');
         h.append(iconEl(x.id), el('b', '', x.name), el('small', '', x.fusesInto ? `合體素材 → ${WEAPON_MAP[x.fusesInto].evo.name}` : `進化 → ${x.evo.name}（${describeDelta(x.evo.mul)}）`));
@@ -81,8 +88,8 @@ export class PauseModal extends Modal {
       const st = o?.evolved ? (o.level > WEAPON_MAX ? `已超限 +${o.level - WEAPON_MAX}` : '已進化') : ready ? '就緒可進化：擊破首領或菁英取得寶箱' : o ? `已擁有 Lv.${o.level}` : '';
       r.append(eq, el('p', '', e.desc)); if (st) r.append(el('span', 'st', st)); d.append(r);
     }
-    const ph = el('div', 'plist'); for (const p of PASSIVES) { const o = findPassive(w, p.id), r = el('div', 'own' + (o ? ' have' : '')); r.append(iconEl(p.id), el('b', '', p.name), el('span', '', o ? `Lv.${o.level}` : ''), el('small', '', p.desc)); ph.append(r); }
-    all.append(el('h3', '', `超武配方（${WEAPONS.filter((x) => !x.fusesInto).length} 組）`), d, el('h3', '', `被動（${PASSIVES.length} 種，可無限疊加）`), ph); return all;
+    const ph = el('div', 'plist'); for (const p of PASSIVES) { const o = findPassive(w, p.id), r = el('div', 'own' + (o ? ' have' : '')); r.append(iconEl(p.id), el('b', '', p.name), el('span', '', o ? passiveLv(p.id, o.level) : ''), el('small', '', p.desc)); ph.append(r); }
+    all.append(el('h3', '', `超武配方（${WEAPONS.filter((x) => !x.fusesInto).length} 組）`), d, el('h3', '', `被動（${PASSIVES.length} 種；其中 ${PASSIVES.filter((x) => x.capped).length} 種於超限 +${PASSIVE_CAP} 封頂）`), ph); return all;
   }
   private sets(): HTMLElement {
     const S = this.h.settings, d = el('div', 'sets');
@@ -92,6 +99,10 @@ export class PauseModal extends Modal {
     grp('音效', S.muted ? 'off' : 'on', [['on', '開啟'], ['off', '靜音']], (v) => (S.muted = v === 'off'));
     grp('我方特效', S.fx, [['clear', '清晰（淡化）'], ['full', '標準']], (v) => (S.fx = v));
     grp('傷害數字', S.dmgText, [['all', '全部'], ['crit', '只看暴擊'], ['off', '關閉']], (v) => (S.dmgText = v));
+    grp('自動回到 1 倍速', S.autoSlow ? 'on' : 'off', [['on', '開啟'], ['off', '關閉']], (v) => (S.autoSlow = v === 'on'));
+    d.append(el('p', 'hint', `首領在場，或生命降到 ${AUTO_SPEED.low * 100}% 以下時改為 1×；首領清空且生命回到 ${AUTO_SPEED.safe * 100}% 以上超過 ${AUTO_SPEED.hold} 秒後恢復原倍速。期間手動改過倍速就以你的設定為準。`));
+    grp('降低擊退', String(S.kbCut), [['0', '不降低（原值）'], ['25', '−25%'], ['50', '−50%'], ['75', '−75%'], ['100', '完全不擊退']], (v) => (S.kbCut = Number(v)));
+    d.append(el('p', 'hint', `你的武器把敵人推開的力道${S.kbCut ? `目前為原本的 ${100 - S.kbCut}%` : '目前為原值'}。覺得敵人被推出攻擊範圍時可以調低。`));
     grp('寶箱轉盤', S.chestSkip ? 'skip' : 'play', [['play', '播放動畫'], ['skip', '每次都立即跳過']], (v) => (S.chestSkip = v === 'skip'));
     grp('升級詳細數值', S.detail ? 'on' : 'off', [['off', '收起'], ['on', '展開']], (v) => (S.detail = v === 'on'));
     grp('畫面震動', S.shake ? 'on' : 'off', [['on', '開啟'], ['off', '關閉']], (v) => (S.shake = v === 'on'));

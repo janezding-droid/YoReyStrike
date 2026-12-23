@@ -1,5 +1,5 @@
 /** 實體生成工廠：集中重設所有欄位，避免物件池殘留狀態。 */
-import { ENEMY, SCALING } from '../config/balance';
+import { BOSS_SHOT, ENEMY, PLAYER, SCALING } from '../config/balance';
 import { BOSS, BOSSES } from '../config/bosses';
 import { ELITE, ENEMIES, EX_BOSS, type EnemyId } from '../config/enemies';
 import type { Enemy, EnemyRole, EnemyShot, Hazard, Motion, Projectile, Telegraph, TeleShape, WeaponInst, Zone, ZoneKind } from './contracts';
@@ -31,7 +31,7 @@ function resetEnemy(w: World, e: Enemy, x: number, y: number): void {
   e.uid = w.uid++; e.boss = -1; e.x = e.px = x; e.y = e.py = y; e.vx = e.vy = e.kbx = e.kby = 0;
   e.face = Math.atan2(w.player.y - y, w.player.x - x);
   e.state = EState.Chase; e.stateT = 0; e.atkCd = 0.6 + w.rng.next() * 1.4; e.dashX = e.dashY = e.dashSpd = 0; e.touchCd = 0;
-  e.slowT = 0; e.slowMul = 1; e.stunT = 0; e.frozen = false; e.ten = 0; e.vulnT = e.vuln = e.markT = e.mark = e.shredT = e.shred = e.silenceT = 0;
+  e.slowT = 0; e.slowMul = 1; e.stunT = 0; e.frozen = false; e.ten = 0; e.stunCd = e.kbFat = 0; e.vulnT = e.vuln = e.markT = e.mark = e.shredT = e.shred = e.silenceT = 0;
   e.burnT = e.burnDps = e.poisonT = e.poisonN = e.poisonDps = e.bleedT = e.bleedN = e.bleedDps = 0;
   e.burnSrc = e.poisonSrc = e.bleedSrc = null; e.statusT = w.rng.next() * ENEMY.statusTick;
   e.shoveT = 0; e.shoveDmg = 0; e.shoveSrc = null; e.flash = -1; e.dmgAcc = e.dmgTier = e.dmgT = 0; e.bossRt = null;
@@ -68,7 +68,7 @@ export function spawnBoss(w: World, order: number, x: number, y: number): Enemy 
   e.hp = e.maxHp = foeBossHp(w, order) * B.hpMul * (1 + cycle * BOSS.cyclePower);
   e.dmg = BOSS.touchDmg * B.dmg * foeDmg(w); e.r = B.r; e.mass = BOSS.mass; e.kbResist = Math.min(0.97, BOSS.kbResist + kbResistBonus(w) * 0.2); e.ten = tenacity(w); e.armor = BOSS.armor + cycle * 10;
   e.xp = 90 + order * 22; e.speed = B.speed * Math.min(1.35, foeSpeed(w));
-  e.bossRt = { def: B, cycle, order, phase: 1, enraging: 0, skillIdx: 0, gapT: 1.2, skill: null, step: 0, stepT: 0, skillT: 0, ang: 0, guardT: 0, guardShotT: 0, offT: 0, memX: 0, memY: 0 };
+  e.bossRt = { def: B, cycle, order, phase: 1, enraging: 0, skillIdx: 0, gapT: 1.2, skill: null, step: 0, stepT: 0, skillT: 0, ang: 0, guardT: 0, guardShotT: 0, offT: 0, volT: 2, memX: 0, memY: 0 };
   w.grid.insert(e.idx, x, y, e.r);
   w.wave.bossesAlive++;
   if (w.wave.bossesAlive > w.stats.peakBosses) w.stats.peakBosses = w.wave.bossesAlive;
@@ -79,14 +79,18 @@ export function spawnTelegraph(w: World, shape: TeleShape, x: number, y: number,
   const t = w.telegraphs.acquire();
   if (!t) return null;
   t.shape = shape; t.x = x; t.y = y; t.ang = ang; t.r = r; t.w = width; t.t = 0; t.dur = Math.max(0.1, dur); t.dmg = dmg;
-  t.owner = owner ? owner.idx : -1; t.ownerUid = owner ? owner.uid : 0; t.arrow = false; t.burstN = 0; t.burstSpd = 0; t.hazard = 0; t.pull = 0; t.stun = 0; t.slow = 0; t.slowT = 0;
+  t.owner = owner ? owner.idx : -1; t.ownerUid = owner ? owner.uid : 0; t.arrow = false; t.burstN = 0; t.burstSpd = 0; t.hazard = 0; t.pull = 0; t.stun = 0; t.slow = 0; t.slowT = 0; t.volley = 0;
   return t;
 }
+/** 首領彈速倍率：玩家跑得越快，彈也跟著加快一部分，靴子無法單純甩開 */
+export const bossShotSpeed = (w: World): number => BOSS_SHOT.speed * (1 + (w.player.stats.moveSpeed / PLAYER.speed - 1) * BOSS_SHOT.mobility);
 export function spawnShot(w: World, vis: EnemyShot['vis'], x: number, y: number, ang: number, speed: number, dmg: number, owner: Enemy | null, r = 7, life = 6): EnemyShot | null {
   const s = w.shots.acquire();
   if (!s) return null;
+  const heavy = owner?.role === 'boss';
+  if (heavy) { speed *= bossShotSpeed(w); dmg *= BOSS_SHOT.dmg; r *= BOSS_SHOT.size; }
   s.vis = vis; s.x = s.px = x; s.y = s.py = y; s.vx = Math.cos(ang) * speed; s.vy = Math.sin(ang) * speed; s.r = r; s.dmg = dmg; s.life = life; s.age = 0;
-  s.turn = 0; s.homing = 0; s.owner = owner ? owner.idx : -1; s.ownerUid = owner ? owner.uid : 0; s.orbitR = 0; s.orbitA = 0; s.slow = 0;
+  s.turn = 0; s.homing = 0; s.owner = owner ? owner.idx : -1; s.ownerUid = owner ? owner.uid : 0; s.orbitR = 0; s.orbitA = 0; s.slow = 0; s.heavy = heavy;
   w.shotGrid.insert(s.idx, x, y, r);
   return s;
 }

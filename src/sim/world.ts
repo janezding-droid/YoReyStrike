@@ -1,5 +1,5 @@
 /** 單局世界狀態容器。所有執行期狀態都在這裡；重開 = 重新 createWorld，保證零殘留。 */
-import { GRID, PLAYER, POOL, SLOTS, LEVELUP } from '../config/balance';
+import { GRID, PARRY, PLAYER, POOL, SLOTS, LEVELUP } from '../config/balance';
 import type { RawBonus } from '../config/passives';
 import { STARTERS, type WeaponId } from '../config/weapons';
 import { DIFFICULTY_MAP, type DifficultyDef } from '../config/difficulty';
@@ -16,6 +16,16 @@ import { SpatialGrid } from './spatialGrid';
 
 export interface ChestPrize { choice: Choice }
 export interface ChestState { tier: 1 | 3 | 5; prizes: ChestPrize[] }
+/** 依志願自動升級的設定（由 UI 寫入，模擬只讀） */
+export interface AutoPlan {
+  on: boolean; list: string[];
+  /** 血量低於此比例時優先選回血（0＝不使用） */
+  healAt: number;
+  /** 是否允許自動取得志願內尚未持有的裝備；是否允許志願外的已持有裝備作為備案 */
+  takeNew: boolean; others: boolean;
+  /** 志願都沒出現時自動重抽；自動排除不在志願內的新裝備 */
+  reroll: boolean; banish: boolean;
+}
 export interface WaveState {
   budget: number; overflow: number; density: number;
   nextBoss: number; bossOrder: number; nextHeavy: number; nextSurge: number; nextExElite: number;
@@ -31,6 +41,12 @@ export interface World {
   /** 已被合體消耗的武器 id（不再進入升級池） */
   consumed: Set<WeaponId>; retired: DamageRow[]; banished: Set<string>;
   raw: RawBonus; buffHaste: number; buffCrit: number;
+  /** 敵彈攔截額度（所有擋彈武器共用） */
+  parry: number;
+  /** 玩家設定：我方擊退保留比例（1＝原值） */
+  kbScale: number;
+  /** 志願自動升級設定；null＝手動 */
+  auto: AutoPlan | null;
   level: number; xp: number; xpNext: number; pendingLevels: number;
   choices: Choice[]; rerolls: number; banishes: number; slotsW: number; slotsP: number;
   chestQueue: number; chest: ChestState | null;
@@ -55,7 +71,7 @@ const newEnemy = (): Enemy => ({
   ...base, uid: 0, def: ENEMIES.serf, role: 'normal', boss: -1, x: 0, y: 0, px: 0, py: 0, vx: 0, vy: 0, kbx: 0, kby: 0, face: 0,
   r: 10, mass: 1, kbResist: 0, hp: 1, maxHp: 1, armor: 0, speed: 0, dmg: 0, xp: 0, density: 0,
   state: EState.Chase, stateT: 0, atkCd: 0, dashX: 0, dashY: 0, dashSpd: 0, touchCd: 0,
-  slowT: 0, slowMul: 1, stunT: 0, frozen: false, ten: 0, vulnT: 0, vuln: 0, markT: 0, mark: 0, shredT: 0, shred: 0, silenceT: 0,
+  slowT: 0, slowMul: 1, stunT: 0, frozen: false, ten: 0, stunCd: 0, kbFat: 0, vulnT: 0, vuln: 0, markT: 0, mark: 0, shredT: 0, shred: 0, silenceT: 0,
   burnT: 0, burnDps: 0, burnSrc: null, poisonT: 0, poisonN: 0, poisonDps: 0, poisonSrc: null,
   bleedT: 0, bleedN: 0, bleedDps: 0, bleedSrc: null, statusT: 0, shoveT: 0, shoveDmg: 0, shoveSrc: null,
   flash: 0, dmgAcc: 0, dmgTier: 0, dmgT: 0, bossRt: null,
@@ -90,16 +106,16 @@ export function createWorldState(seed: number, diff: DifficultyDef = DIFFICULTY_
     seed: s, diff, rng: new SeededRng(s ^ 0xa5a5a5a5), map: new WorldMap(s), tick: 0, time: 0, phase: 'playing',
     player: {
       x: 0, y: 0, px: 0, py: 0, fx: 1, fy: 0, moving: false, hp: PLAYER.hp, iframe: 0, hurtFlash: 0, leechCd: 0,
-      pushX: 0, pushY: 0, slowT: 0, slowMul: 1, stunT: 0, ccImmuneT: 0, stats: baseStats(),
+      pushX: 0, pushY: 0, slowT: 0, slowMul: 1, stunT: 0, ccImmuneT: 0, shotT: 0, stats: baseStats(),
     },
     input: { mx: 0, my: 0, aim: false, ax: 1, ay: 0 },
     weapons: [], passives: [], blessings: new Map(), consumed: new Set(), retired: [], banished: new Set(),
-    raw: emptyRaw(), buffHaste: 0, buffCrit: 0, level: 1, xp: 0, xpNext: 1, pendingLevels: 0,
+    raw: emptyRaw(), buffHaste: 0, buffCrit: 0, parry: PARRY.cap, kbScale: 1, auto: null, level: 1, xp: 0, xpNext: 1, pendingLevels: 0,
     choices: [], rerolls: LEVELUP.rerolls, banishes: LEVELUP.banishes, slotsW: SLOTS.weapons, slotsP: SLOTS.passives,
     chestQueue: 0, chest: null,
     enemies: new Pool(POOL.enemies, newEnemy), projectiles: new Pool(POOL.projectiles, newProjectile), zones: new Pool(POOL.zones, newZone),
-    shots: new Pool<EnemyShot>(POOL.shots, () => ({ ...base, vis: 'orb', x: 0, y: 0, px: 0, py: 0, vx: 0, vy: 0, r: 0, dmg: 0, life: 0, age: 0, turn: 0, homing: 0, owner: -1, ownerUid: 0, orbitR: 0, orbitA: 0, slow: 0 })),
-    telegraphs: new Pool<Telegraph>(POOL.telegraphs, () => ({ ...base, shape: 'circle', x: 0, y: 0, ang: 0, r: 0, w: 0, t: 0, dur: 1, dmg: 0, owner: -1, ownerUid: 0, arrow: false, burstN: 0, burstSpd: 0, hazard: 0, pull: 0, stun: 0, slow: 0, slowT: 0 })),
+    shots: new Pool<EnemyShot>(POOL.shots, () => ({ ...base, vis: 'orb', x: 0, y: 0, px: 0, py: 0, vx: 0, vy: 0, r: 0, dmg: 0, life: 0, age: 0, turn: 0, homing: 0, owner: -1, ownerUid: 0, orbitR: 0, orbitA: 0, slow: 0, heavy: false })),
+    telegraphs: new Pool<Telegraph>(POOL.telegraphs, () => ({ ...base, shape: 'circle', x: 0, y: 0, ang: 0, r: 0, w: 0, t: 0, dur: 1, dmg: 0, owner: -1, ownerUid: 0, arrow: false, burstN: 0, burstSpd: 0, hazard: 0, pull: 0, stun: 0, slow: 0, slowT: 0, volley: 0 })),
     hazards: new Pool<Hazard>(POOL.hazards, () => ({ ...base, kind: 'pool', x: 0, y: 0, r: 0, ang: 0, spin: 0, len: 0, dmg: 0, t: 0, dur: 0, owner: -1, ownerUid: 0, slow: 0 })),
     gems: new Pool<Gem>(POOL.gems, () => ({ ...base, x: 0, y: 0, px: 0, py: 0, value: 0, tier: 0, state: 0, t: 0, vx: 0, vy: 0, spd: 0 })),
     pickups: new Pool<Pickup>(POOL.pickups, () => ({ ...base, kind: 'meat', x: 0, y: 0, t: 0, value: 0 })),
@@ -109,7 +125,7 @@ export function createWorldState(seed: number, diff: DifficultyDef = DIFFICULTY_
     wave: { budget: 0, overflow: 0, density: 0, nextBoss: 0, bossOrder: 0, nextHeavy: 0, nextSurge: 0, nextExElite: 0, defeated: [], announced: new Set(), archers: 0, cavalry: 0, bossesAlive: 0, lastBossAt: 0, nextChest: 0 },
     stats: {
       kills: 0, streak: 0, streakT: 0, bestStreak: 0, bossKills: 0, defeated: [], topEx: -1, score: 0, damageTaken: 0, healed: 0,
-      gemMerges: 0, xpGained: 0, chests: 0, bossTimes: [], peakBosses: 0, bossLifeSum: 0, tainted: false, bossTime: 0, offers: {}, picks: {}, exEliteSpawned: 0, exGruntSpawned: 0, evolutions: 0, endedEarly: false,
+      gemMerges: 0, xpGained: 0, chests: 0, bossTimes: [], peakBosses: 0, bossLifeSum: 0, tainted: false, bossTime: 0, shotHits: 0, parried: 0, offers: {}, picks: {}, exEliteSpawned: 0, exGruntSpawned: 0, evolutions: 0, endedEarly: false,
     },
     view: { hw: 640, hh: 360 },
     events: Array.from({ length: POOL.events }, () => ({ type: 'dmg' as SimEventType, x: 0, y: 0, a: 0, b: 0, c: 0, d: 0, s: '' })), evN: 0, evDropped: 0,

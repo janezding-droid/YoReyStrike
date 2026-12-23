@@ -51,7 +51,10 @@ const splinter_star: WeaponBehavior = {
 };
 const siege_turret: WeaponBehavior = {
   fire(w, i) {
-    const p = w.player, a0 = w.rng.angle();
+    const p = w.player, a0 = w.rng.angle(), cap = i.s.count + i.p.extra;
+    // 同時存在上限：攻速與持續時間再高也不會疊出整排弩塔
+    let live = 0;
+    for (let k = w.zones.live.length - 1; k >= 0; k--) { const z = w.zones.live[k]; if (z.alive && z.kind === 'turret' && z.src === i && ++live > cap - i.s.count) z.alive = false; }
     for (let k = 0; k < i.s.count; k++) {
       const a = a0 + (k / i.s.count) * TAU, z = spawnZone(w, 'turret', p.x + Math.cos(a) * i.p.offset, p.y + Math.sin(a) * i.p.offset, 18, i.s.dur, i.s.dmg, i);
       if (z) { z.a = a; z.tickT = 0.25 + k * 0.07; }
@@ -125,7 +128,7 @@ export function vortexTick(w: World, z: Zone): void {
     hurtEnemy(w, e, z.dmg, i, 0, 0, 0, F_NOFLASH);
   }
   popBuf(w);
-  if (i.p.eat) clearShots(w, z.x, z.y, z.r);
+  if (i.p.eat) clearShots(w, z.x, z.y, z.r, false);
 }
 export function vortexEnd(w: World, z: Zone): void {
   emit(w, 'burst', z.x, z.y, z.r, 0, 0, 0, 'vortex');

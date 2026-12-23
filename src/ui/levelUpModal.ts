@@ -15,7 +15,7 @@ export function choiceCard(c: Choice, evolved: boolean): HTMLElement {
 }
 export class LevelUpModal extends Modal {
   private w: World | null = null; private banish = false; private openedAt = 0;
-  constructor(host: HTMLElement, private done: () => void, private sfx: () => void, private opt: { detail: boolean }, private saveOpt: () => void) { super(host, 'levelup'); }
+  constructor(host: HTMLElement, private done: () => void, private sfx: () => void, private opt: { detail: boolean }, private saveOpt: () => void, private toAuto: () => void) { super(host, 'levelup'); }
   present(w: World): void { this.w = w; this.banish = false; this.openedAt = performance.now(); this.render(); this.show(); }
   private render(): void {
     const w = this.w!, cards = el('div', 'cards' + (this.banish ? ' banishing' : ''));
@@ -27,7 +27,7 @@ export class LevelUpModal extends Modal {
     });
     const r = btn(`重抽（${w.rerolls}）`, 'btn', () => { if (rerollChoices(w)) { this.sfx(); this.render(); } }), b = btn(this.banish ? '取消排除' : `排除（${w.banishes}）`, 'btn' + (this.banish ? ' on' : ''), () => { if (w.banishes > 0) { this.banish = !this.banish; this.render(); } }), s = btn(`跳過，回復 ${Math.round(LEVELUP.skipHealPct * 100)}% 生命`, 'btn', () => { if (skipLevelUp(w)) this.finish(); }), dt = btn(this.opt.detail ? '隱藏詳細數值' : '顯示詳細數值', 'btn' + (this.opt.detail ? ' on' : ''), () => { this.opt.detail = !this.opt.detail; this.saveOpt(); this.render(); });
     r.disabled = w.rerolls <= 0; b.disabled = w.banishes <= 0 || !w.choices.some((c) => c.isNew);
-    const bar = el('div', 'bar'); bar.append(r, b, s, dt);
+    const bar = el('div', 'bar'); bar.append(r, b, s, dt); if (w.level >= LEVELUP.autoLevel) bar.append(btn('改為依志願自動升級', 'btn', () => this.toAuto()));
     const head = el('header'); head.append(el('h2', '', `等級 ${w.level - w.pendingLevels}`), el('p', '', this.banish ? '點選一張「新」牌，本局不再出現' : w.pendingLevels > 0 ? `還有 ${w.pendingLevels} 次升級` : '選擇一項強化'));
     const panel = el('div', 'panel' + (this.opt.detail ? ' wide' : '')); panel.append(head, cards, bar); this.root.replaceChildren(panel);
   }

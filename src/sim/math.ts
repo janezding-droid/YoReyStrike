@@ -1,5 +1,5 @@
 /** 純公式模組：所有輸入皆先消毒，保證不產生 NaN / Infinity / 負冷卻。 */
-import { AREA, ARMOR, CHEST, COOLDOWN, CRIT, EARLY_EASE, KNOCKBACK, MOVE, OVERLEVEL, SCALING as S, XP } from '../config/balance';
+import { AREA, ARMOR, CHEST, COOLDOWN, CRIT, EARLY_EASE, GROWTH, KNOCKBACK, MOVE, OVERLEVEL, SCALING as S, XP } from '../config/balance';
 
 const BIG = 1e15;
 export const fin = (v: number, d = 0): number => (Number.isFinite(v) ? v : v === Infinity ? BIG : d);
@@ -48,18 +48,20 @@ export function calcCooldown(baseCd: number, haste: number): number {
   return Math.max(COOLDOWN.floorAbs, b * COOLDOWN.floorPct, b / (1 + pos(haste)));
 }
 export const critRateOf = (raw: number): number => clamp(fin(raw), 0, 1);
-export const critMultOf = (raw: number, base: number): number => cap(Math.max(1, fin(base, 1)) + Math.max(0, pos(raw) - 1) * CRIT.overflowToMult);
+/** 高疊層遞減：knee 以內線性，之後對數成長（在 knee 處連續且斜率相同） */
+export const diminish = (raw: number, knee: number): number => { const v = pos(raw); return v <= knee ? v : knee * (1 + Math.log(v / knee)); };
+export const critMultOf = (raw: number, base: number): number => cap(Math.max(1, fin(base, 1)) + diminish(Math.max(0, pos(raw) - 1), GROWTH.critKnee) * CRIT.overflowToMult);
 export const critTierOf = (raw: number): 1 | 2 | 3 => (raw >= CRIT.tier3 ? 3 : raw >= CRIT.tier2 ? 2 : 1);
 export function calcCrit(raw: number, base = 1.6): { rate: number; mult: number; tier: number } {
   return { rate: critRateOf(raw), mult: critMultOf(raw, base), tier: critTierOf(fin(raw)) };
 }
 /** 漸近上限：raw 越大越接近 max，但永不超過 */
 export const softCap = (raw: number, max: number, tau: number): number => max * (1 - Math.exp(-pos(raw) / Math.max(1e-9, tau)));
-export const overlevelDmgMult = (over: number): number => cap(1 + OVERLEVEL.dmgPer * pos(over));
+export const overlevelDmgMult = (over: number): number => cap(1 + OVERLEVEL.dmgPer * diminish(over, GROWTH.weaponKnee));
 export const moveSpeed = (base: number, bonus: number): number => pos(base) * (1 + MOVE.gain * (1 - Math.exp(-pos(bonus) / MOVE.tau)));
 /** 範圍漸近上限；溢出部分轉為傷害乘數 */
 export const areaMult = (bonus: number): number => 1 + AREA.softMax * (1 - Math.exp(-pos(bonus) / AREA.tau));
-export const areaOverflowDmg = (bonus: number): number => 1 + AREA.overflowToDmg * Math.max(0, pos(bonus) - (areaMult(bonus) - 1));
+export const areaOverflowDmg = (bonus: number, mult = areaMult(bonus)): number => 1 + AREA.overflowToDmg * Math.max(0, pos(bonus) - (mult - 1));
 export const knockbackImpulse = (kb: number, resist: number, mass: number): number =>
   (pos(kb) * (1 - clamp(fin(resist), 0, KNOCKBACK.maxResist))) / Math.sqrt(Math.max(KNOCKBACK.minMass, fin(mass, 1)));
 export function chestWeights(luck: number): { one: number; three: number; five: number } {

@@ -32,9 +32,9 @@ const knight_sword: WeaponBehavior = {
       const b = a + s * Math.PI;
       strikeArc(w, p.x, p.y, i.s.radius, b, i.p.arc, i.s.dmg, i, i.s.kb);
       emit(w, 'arc', p.x, p.y, i.s.radius, b, i.p.arc, k % 2, both ? 'sword2' : 'sword');
-      if (both) {
-        const q = spawnProjectile(w, 'blood_wave', Motion.Linear, p.x, p.y, Math.cos(b) * i.p.waveSpeed, Math.sin(b) * i.p.waveSpeed, i);
-        if (q) { q.r = i.p.waveR * (i.s.radius / 130); q.life = i.p.waveLife; q.dmg = i.s.dmg * i.p.waveDmg; q.pierce = 99; q.kb = 60; }
+      {
+        const q = spawnProjectile(w, both ? 'blood_wave' : 'spirit_wave', Motion.Linear, p.x, p.y, Math.cos(b) * i.p.waveSpeed, Math.sin(b) * i.p.waveSpeed, i);
+        if (q) { q.r = i.p.waveR * (i.s.radius / 140); q.life = i.p.waveLife; q.dmg = i.s.dmg * i.p.waveDmg; q.pierce = 99; q.kb = 60; }
       }
     }
   },
@@ -85,7 +85,7 @@ const flail_chain: WeaponBehavior = {
       const q = spawnProjectile(w, 'flail_chain', Motion.Flail, w.player.x, w.player.y, 0, 0, i);
       if (!q) return;
       const ccw = i.p.counter && k % 2 ? -1 : 1;
-      q.ang = (k / i.s.count) * TAU; q.angV = i.s.speed * ccw; q.a = i.s.range; q.b = i.p.swing; q.c = k * 1.3;
+      q.ang = (k / i.s.count) * TAU; q.angV = i.s.speed * ccw; q.a = i.s.range; q.tx = q.ty = 1; q.b = i.p.swing; q.c = k * 1.3;
       q.life = 1e9; q.pierce = 1e9; q.rehit = i.s.tick; q.rehitT = i.s.tick; q.flags = 0;
     }
   },

@@ -2,7 +2,7 @@
 import type { Enemy, Projectile } from './contracts';
 import { EState, Motion } from './contracts';
 import {
-  F_CLEARSHOT, F_PARTIAL_SHIELD, F_PIERCE_SHIELD, F_PROJ, F_WALLSTOP, clearShots, hitCrates, hurtEnemy, shred, slow, strikeCircle, stun,
+  F_CLEARSHOT, F_PARTIAL_SHIELD, F_PIERCE_SHIELD, F_PROJ, F_WALLSTOP, clearShots, hitCrates, hurtEnemy, isBig, shred, slow, strikeCircle, stun,
 } from './combat';
 import { angDiff, clamp, TAU } from './math';
 import { separateCircleBox, sep } from './movement';
@@ -50,10 +50,12 @@ function splinter(w: World, p: Projectile, e: Enemy): void {
   const P = p.src.p;
   if (p.b <= 0 || w.projectiles.count > 620) return;
   const a0 = w.rng.angle(), n = p.vis === 'splinter_bit' ? 2 : P.split;
+  // 對單一大型目標時碎星改為回擊原目標，不再依賴身邊有小怪
+  const solo = isBig(e) && !nearestEnemy(w, p.x, p.y, 260, e.uid);
   for (let k = 0; k < n; k++) {
     const a = a0 + (k / n) * TAU, q = spawnProjectile(w, 'splinter_bit', Motion.Homing, p.x, p.y, Math.cos(a) * 360, Math.sin(a) * 360, p.src);
     if (!q) return;
-    q.r = 7; q.dmg = p.dmg * P.bitDmg; q.life = P.bitLife; q.a = P.turn * 1.5; q.b = p.b - 1; q.pierce = 0; q.kb = 15; remember(q, e.uid);
+    q.r = 7; q.dmg = p.dmg * P.bitDmg; q.life = P.bitLife; q.a = P.turn * 1.5; q.b = p.b - 1; q.pierce = 0; q.kb = 15; if (!solo) remember(q, e.uid);
   }
   p.b = 0;
 }
@@ -172,7 +174,10 @@ export function updateProjectiles(w: World, dt: number): void {
         // 角速度以正弦調變模擬鏈球慣性：快甩時半徑外張、慢擺時收回
         const osc = Math.sin(p.age * 2.1 + p.c);
         p.ang += p.angV * (1 + p.b * osc) * dt;
-        const R = p.a * (0.72 + 0.28 * (0.5 + 0.5 * osc)) * Math.min(1, p.age / 0.3);
+        // 錘頭主動伸向最近敵人的距離，不用跑動也打得到
+        if ((p.targetUid = p.targetUid + 1) % 8 === 1) { const t = nearestEnemy(w, pl.x, pl.y, p.a * 1.7); p.tx = t ? clamp(Math.hypot(t.x - pl.x, t.y - pl.y) / p.a, 0.85, 1.5) : 1; }
+        p.ty = clamp(p.ty + (p.tx - p.ty) * Math.min(1, dt * 5), 0.85, 1.5);
+        const R = p.a * p.ty * (0.85 + 0.15 * osc) * Math.min(1, p.age / 0.3);
         p.x = pl.x + Math.cos(p.ang) * R; p.y = pl.y + Math.sin(p.ang) * R;
         break;
       }
@@ -192,8 +197,8 @@ export function updateProjectiles(w: World, dt: number): void {
 /** 聖盾／聖劍環：摧毀敵彈；超武反彈為飛劍 */
 function shield(w: World, p: Projectile): void {
   const rf = p.src.p.reflect ?? 0;
-  if (rf <= 0) { clearShots(w, p.x, p.y, p.r + 4); return; }
-  clearShots(w, p.x, p.y, p.r + 6, (sx, sy, vx, vy) => {
+  if (rf <= 0) { clearShots(w, p.x, p.y, p.r + 4, true); return; }
+  clearShots(w, p.x, p.y, p.r + 6, true, (sx, sy, vx, vy) => {
     const t = nearestEnemy(w, sx, sy, 520), a = t ? Math.atan2(t.y - sy, t.x - sx) : Math.atan2(-vy, -vx);
     const q = spawnProjectile(w, 'holy_sword', Motion.Homing, sx, sy, Math.cos(a) * 560, Math.sin(a) * 560, p.src);
     if (q) { q.r = 10; q.dmg = p.dmg * rf; q.pierce = 3; q.life = 1.2; q.a = 6; q.kb = 90; q.flags = F_PROJ | F_PIERCE_SHIELD; }

@@ -122,7 +122,8 @@ export function loadWorld(text: string): World {
   const w = dec(root.w, fresh) as World;
   w.evN = 0; w.depth = 0;
   // 舊存檔沒有首領傷害欄位：補上預設值
-  w.stats.bossTime ??= 0;
+  w.stats.bossTime ??= 0; w.stats.shotHits ??= 0; w.stats.parried ??= 0; w.player.shotT ??= 0;
+  for (const e of w.enemies.live) { e.stunCd ??= 0; e.kbFat ??= 0; if (e.bossRt) e.bossRt.volT ??= 2; }
   const st = w.player.stats as unknown as Record<string, number>, def = baseStats() as unknown as Record<string, number>, raw = w.raw as unknown as Record<string, number>, raw0 = emptyRaw() as unknown as Record<string, number>;
   for (const k in def) st[k] ??= def[k];
   for (const k in raw0) raw[k] ??= 0;

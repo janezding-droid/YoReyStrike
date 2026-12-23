@@ -1,36 +1,48 @@
 /** 經驗、升級三選一、重抽／排除／跳過、進化／合體／超限、寶箱開獎。 */
-import { COOLDOWN, LEVELUP, SUSTAIN, TRAITS, OVERLEVEL, PLAYER, SLOT_MODE, SLOTS } from '../config/balance';
-import { BLESSINGS, BLESSING_MAP, PASSIVES, PASSIVE_MAP, PASSIVE_MAX, type PassiveId, type RawBonus } from '../config/passives';
+import { COOLDOWN, GROWTH, LEVELUP, SUSTAIN, TRAITS, OVERLEVEL, PLAYER, SLOT_MODE, SLOTS } from '../config/balance';
+import { BLESSINGS, BLESSING_MAP, PASSIVES, PASSIVE_MAP, ASYMPTOTIC, PASSIVE_MAX, passiveCap, type PassiveId, type RawBonus } from '../config/passives';
 import { OVER_CD_MUL, OVER_CD_STEPS, WEAPONS, WEAPON_MAP, WEAPON_MAX, type StatDelta, type WeaponDef, type WeaponId } from '../config/weapons';
 import { PICKUPS } from '../config/pickups';
 import type { Choice, DamageRow, PassiveInst, PlayerStats, WeaponInst, WStat } from './contracts';
 import { boss60, heal } from './combat';
-import { areaMult, areaOverflowDmg, calcCooldown, chestWeights, moveSpeed, overlevelDmgMult, softCap, xpToNextLevel } from './math';
+import { areaMult, areaOverflowDmg, calcCooldown, chestWeights, diminish, moveSpeed, overlevelDmgMult, softCap, xpToNextLevel } from './math';
 import { emit, emptyRaw, type World } from './world';
 
 // ── 屬性彙算 ──────────────────────────────────────────────
 function addRaw(to: RawBonus, from: Partial<RawBonus>, mul: number): void {
   for (const k in from) { const key = k as keyof RawBonus; to[key] += (from[key] ?? 0) * mul; }
 }
+/** 已封頂的漸近屬性以此代入，等同「等級趨近無限」 */
+const LIMIT = 1e6;
+/** 封頂的被動所帶的漸近屬性：直接取極限值 */
+export function limitKeys(w: World): Set<keyof RawBonus> {
+  const s = new Set<keyof RawBonus>();
+  for (const p of w.passives) if (p.level >= passiveCap(p.id)) for (const k of ASYMPTOTIC) if (PASSIVE_MAP[p.id].per[k]) s.add(k);
+  return s;
+}
 export function refreshStats(w: World): void {
   const raw = emptyRaw();
   for (const p of w.passives) {
     const d = PASSIVE_MAP[p.id];
+    p.level = Math.min(p.level, passiveCap(p.id));
     addRaw(raw, d.per, p.level);
     if (d.at) for (const lv in d.at) if (p.level >= Number(lv)) addRaw(raw, d.at[lv as unknown as number], 1);
     if (d.overEvery && p.level > PASSIVE_MAX) addRaw(raw, d.overEvery.give, Math.floor((p.level - PASSIVE_MAX) / d.overEvery.n));
   }
   for (const [id, n] of w.blessings) addRaw(raw, BLESSING_MAP[id].give, n);
   w.raw = raw;
-  const s = w.player.stats, oldMax = s.maxHp;
-  s.dmgMult = (1 + raw.dmg) * areaOverflowDmg(raw.area);
+  const s = w.player.stats, oldMax = s.maxHp, lim = limitKeys(w), G = GROWTH.raw;
+  /** 漸近屬性的代入值；線性屬性一律走遞減 */
+  const at = (k: keyof RawBonus): number => (lim.has(k) ? LIMIT : raw[k]);
+  s.areaMult = areaMult(at('area'));
+  s.dmgMult = (1 + diminish(raw.dmg, G.dmg)) * areaOverflowDmg(raw.area, s.areaMult);
   s.critRate = PLAYER.critRate + raw.crit; s.critMult = PLAYER.critMult;
-  s.projSpeed = 1 + Math.min(1, raw.projSpeed); s.amount = raw.amount; s.pierce = raw.pierce; s.armor = softCap(raw.armor, SUSTAIN.armorMax, SUSTAIN.armorTau);
-  s.durMult = 1 + Math.min(2, raw.dur); s.moveSpeed = moveSpeed(PLAYER.speed, raw.move); s.maxHp = PLAYER.hp * (1 + raw.hp);
-  s.haste = raw.haste; s.kbMult = 1 + Math.min(2, raw.kb); s.leech = raw.leech; s.areaMult = areaMult(raw.area);
-  s.luck = raw.luck; s.xpMult = 1 + raw.xp; s.regenFlat = softCap(raw.regen, SUSTAIN.regenFlatMax, SUSTAIN.regenFlatTau) * w.diff.heal; s.regenPct = softCap(raw.regenPct, SUSTAIN.regenPctMax, SUSTAIN.regenPctTau) * w.diff.heal; s.pickupRadius = PLAYER.pickup * (1 + raw.pickup);
-  s.bossDmg = raw.bossDmg; s.execDmg = raw.exec; s.thorns = raw.thorns; s.rage = raw.rage;
-  s.dodge = softCap(raw.dodge, TRAITS.dodgeMax, TRAITS.dodgeTau); s.ccRes = softCap(raw.tough, TRAITS.toughMax, TRAITS.toughTau); s.iframe = PLAYER.iframe * (1 + s.ccRes * TRAITS.toughIframe);
+  s.projSpeed = 1 + Math.min(1, raw.projSpeed); s.amount = raw.amount; s.pierce = raw.pierce; s.armor = softCap(at('armor'), SUSTAIN.armorMax, SUSTAIN.armorTau);
+  s.durMult = 1 + Math.min(2, raw.dur); s.moveSpeed = moveSpeed(PLAYER.speed, at('move')); s.maxHp = PLAYER.hp * (1 + diminish(raw.hp, G.hp));
+  s.haste = diminish(raw.haste, G.haste); s.kbMult = 1 + Math.min(2, raw.kb); s.leech = at('leech');
+  s.luck = diminish(raw.luck, G.luck); s.xpMult = 1 + diminish(raw.xp, G.xp); s.regenFlat = softCap(at('regen'), SUSTAIN.regenFlatMax, SUSTAIN.regenFlatTau) * w.diff.heal; s.regenPct = softCap(at('regenPct'), SUSTAIN.regenPctMax, SUSTAIN.regenPctTau) * w.diff.heal; s.pickupRadius = PLAYER.pickup * (1 + diminish(raw.pickup, G.pickup));
+  s.bossDmg = diminish(raw.bossDmg, G.bossDmg); s.execDmg = diminish(raw.exec, G.exec); s.thorns = diminish(raw.thorns, G.thorns); s.rage = diminish(raw.rage, G.rage);
+  s.dodge = softCap(at('dodge'), TRAITS.dodgeMax, TRAITS.dodgeTau); s.ccRes = softCap(at('tough'), TRAITS.toughMax, TRAITS.toughTau); s.iframe = PLAYER.iframe * (1 + s.ccRes * TRAITS.toughIframe);
   if (s.maxHp !== oldMax) w.player.hp = Math.min(s.maxHp, w.player.hp * (s.maxHp / oldMax));
   for (const i of w.weapons) computeWeapon(w, i);
 }
@@ -84,7 +96,7 @@ export function grantWeapon(w: World, id: WeaponId): WeaponInst {
 }
 export function grantPassive(w: World, id: PassiveId): void {
   const p = findPassive(w, id);
-  if (p) p.level++; else w.passives.push({ id, level: 1 });
+  if (p) p.level = Math.min(p.level + 1, passiveCap(id)); else w.passives.push({ id, level: 1 });
   refreshStats(w);
 }
 export function grantBlessing(w: World, id: string): void { w.blessings.set(id, (w.blessings.get(id) ?? 0) + 1); refreshStats(w); }
@@ -118,9 +130,13 @@ export function evolve(w: World, i: WeaponInst): boolean {
   return true;
 }
 export const weaponName = (i: WeaponInst): string => (i.evolved ? i.def.evo.name : i.def.name);
-const rowOf = (w: World, i: WeaponInst): DamageRow => ({ id: i.id, name: weaponName(i), evolved: i.evolved, level: i.level, dmg: i.dmgDone, dps: i.dmgDone / Math.max(1, w.time - i.gotAt), kills: i.kills, bossDmg: i.bossDmg, bossDps: i.bossDmg / Math.max(1, w.stats.bossTime - i.bossAt), boss60: boss60(w, i) });
+const rowOf = (w: World, i: WeaponInst): DamageRow => ({ id: i.id, name: weaponName(i), evolved: i.evolved, level: i.level, dmg: i.dmgDone, dps: 0, kills: i.kills, bossDmg: i.bossDmg, bossDps: 0, boss60: boss60(w, i), ownDps: i.dmgDone / Math.max(1, w.time - i.gotAt), ownBossDps: i.bossDmg / Math.max(1, w.stats.bossTime - i.bossAt) });
+/** 傷害帳本。dps／bossDps 的分母一律是整局時間／整局首領在場時間，因此各列相加必等於總 DPS */
 export function damageRows(w: World): DamageRow[] {
-  return [...w.weapons.map((i) => rowOf(w, i)), ...w.retired.map((r) => ({ ...r, boss60: r.ring ? boss60(w, r.ring) : 0 }))].sort((a, b) => b.dmg - a.dmg);
+  const T = Math.max(1, w.time), B = Math.max(1, w.stats.bossTime);
+  const rows = [...w.weapons.map((i) => rowOf(w, i)), ...w.retired.map((r) => ({ ...r, boss60: r.ring ? boss60(w, r.ring) : 0 }))];
+  for (const r of rows) { r.dps = r.dmg / T; r.bossDps = r.bossDmg / B; }
+  return rows.sort((a, b) => b.dmg - a.dmg);
 }
 
 // ── 選項產生 ──────────────────────────────────────────────
@@ -162,7 +178,7 @@ export function passiveChoice(w: World, id: PassiveId): Choice {
   const ready = !o ? w.weapons.find((i) => !i.evolved && i.level >= WEAPON_MAX && i.def.evo.passive === id) : undefined;
   return {
     kind: 'passive', id, name: d.name, desc: d.desc, isNew: !o, toLevel: to,
-    tag: !o ? '新被動' : to > PASSIVE_MAX ? `超限 +${to - PASSIVE_MAX}` : `Lv.${to}`, enablesEvo: ready ? ready.def.evo.name : null,
+    tag: !o ? '新被動' : to >= passiveCap(id) ? `超限 +${to - PASSIVE_MAX}（MAX）` : to > PASSIVE_MAX ? `超限 +${to - PASSIVE_MAX}` : `Lv.${to}`, enablesEvo: ready ? ready.def.evo.name : null,
   };
 }
 export function blessingChoice(w: World, id: string): Choice {
@@ -189,7 +205,7 @@ export function candidates(w: World, ownedOnly = false): Cand[] {
     if (w.banished.has(d.id)) continue;
     const o = findPassive(w, d.id);
     const need = w.weapons.filter((i) => !i.evolved && i.def.evo.passive === d.id).reduce((m, i) => Math.max(m, i.level), 0);
-    if (o) out.push({ c: passiveChoice(w, d.id), w: o.level < PASSIVE_MAX ? W.ownedPassive * (need ? W.evoPassiveBoost : 1) : W.overPassive });
+    if (o) { if (o.level < passiveCap(d.id)) out.push({ c: passiveChoice(w, d.id), w: o.level < PASSIVE_MAX ? W.ownedPassive * (need ? W.evoPassiveBoost : 1) : W.overPassive }); }
     else if (openP) {
       if (need) out.push({ c: passiveChoice(w, d.id), w: W.evoMissing * (0.3 + 0.14 * Math.min(5, need)) });
       else newP.push({ c: passiveChoice(w, d.id), w: 1 });
@@ -239,10 +255,44 @@ export function slotBreak(w: World, why: string): void { w.slotsW++; w.slotsP++;
 export function settlePhase(w: World): void {
   if (w.phase !== 'playing') return;
   if (w.chestQueue > 0) { w.chestQueue--; openChest(w); return; }
+  // 達門檻且玩家開啟志願：不彈窗，直接依志願處理
+  while (w.pendingLevels > 0 && autoActive(w)) { w.pendingLevels--; w.choices = rollChoices(w); trackOffers(w, w.choices); autoResolve(w); w.choices = []; }
   if (w.pendingLevels > 0) {
     w.pendingLevels--; w.choices = rollChoices(w); trackOffers(w, w.choices); w.phase = 'levelup';
     emit(w, 'levelup', w.player.x, w.player.y, w.level);
   }
+}
+/** 是否正在使用志願自動升級 */
+export const autoActive = (w: World): boolean => !!w.auto?.on && w.level >= LEVELUP.autoLevel;
+/**
+ * 依志願處理一次升級（與手動相同，先抽出三個選項再挑）：
+ * 低血量先回血 → 選項中志願最高者 → 排除不要的新裝備／重抽再試 → 已持有的其他項目 → 直接強化任一已持有項目 → 回血。
+ */
+export function autoResolve(w: World): void {
+  const A = w.auto!, p = w.player, done = (c: Choice, why = ''): void => {
+    if (c.isNew && (c.kind === 'weapon' || c.kind === 'passive')) w.stats.picks[c.id] = (w.stats.picks[c.id] ?? 0) + 1;
+    applyChoice(w, c); emit(w, 'autoUp', p.x, p.y, 0, 0, 0, 0, `${c.id}|${c.name}|${c.tag}${why}`);
+  };
+  const rest = (): void => { heal(w, p.stats.maxHp * LEVELUP.skipHealPct); w.stats.score += LEVELUP.skipScore; emit(w, 'autoUp', p.x, p.y, 0, 0, 0, 0, `heal|回復 ${Math.round(LEVELUP.skipHealPct * 100)}% 生命|`); };
+  if (A.healAt > 0 && p.hp <= p.stats.maxHp * A.healAt) { rest(); return; }
+  const rank = new Map(A.list.map((id, k) => [id, k]));
+  for (let t = 0; t < 40; t++) {
+    let best: Choice | null = null, br = Infinity;
+    for (const c of w.choices) { const r = rank.get(c.id); if (r !== undefined && r < br && (!c.isNew || A.takeNew)) { br = r; best = c; } }
+    if (best) { done(best); return; }
+    const junk = A.banish ? w.choices.findIndex((c) => c.isNew && !rank.has(c.id)) : -1;
+    if (junk >= 0 && w.banishes > 0 && banish(w, junk)) continue;
+    if (!A.reroll || w.rerolls <= 0 || !rank.size) break;
+    w.rerolls--; w.choices = rollChoices(w); trackOffers(w, w.choices);
+  }
+  if (A.others) {
+    const own = w.choices.find((c) => c.enablesEvo && !c.isNew) ?? w.choices.find((c) => !c.isNew && c.kind !== 'blessing') ?? w.choices.find((c) => !c.isNew);
+    // 三個選項都是不要的新裝備時，改抽一個已持有項目，不浪費這次升級
+    const pool = candidates(w, true), gear = pool.filter((x) => x.c.kind !== 'blessing');
+    const c = own ?? pick(w, gear.length ? gear : pool);
+    if (c) { done(c, '（備案）'); return; }
+  }
+  rest();
 }
 export function applyChoice(w: World, c: Choice): void {
   if (c.kind === 'weapon') grantWeapon(w, c.id as WeaponId);
@@ -265,8 +315,11 @@ export function rerollChoices(w: World): boolean {
 }
 /** 排除：該項本局不再出現（已持有者不可排除，避免鎖死成長） */
 export function banishChoice(w: World, idx: number): boolean {
+  return w.phase === 'levelup' && banish(w, idx);
+}
+function banish(w: World, idx: number): boolean {
   const c = w.choices[idx];
-  if (w.phase !== 'levelup' || w.banishes <= 0 || !c || !c.isNew) return false;
+  if (w.banishes <= 0 || !c || !c.isNew) return false;
   w.banishes--; w.banished.add(c.id);
   const keep = w.choices.filter((_, i) => i !== idx);
   const pool = candidates(w).filter((x) => !keep.some((k) => k.id === x.c.id));

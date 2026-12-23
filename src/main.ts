@@ -1,6 +1,6 @@
 /** 啟動入口：生命週期組裝、DPR／視窗自適應、暫停規則。 */
 import { AudioEngine } from './audio/audioEngine';
-import { MAX_FRAME_DT } from './config/balance';
+import { LEVELUP, MAX_FRAME_DT } from './config/balance';
 import type { WeaponId } from './config/weapons';
 import { InputManager } from './input/inputManager';
 import { Renderer } from './render/renderer';
@@ -18,27 +18,46 @@ import { RouletteModal } from './ui/rouletteModal';
 import { Store } from './ui/store';
 import { clearRun, loadRun, runMeta, saveRun } from './ui/runSave';
 import type { World } from './sim/world';
-import { closeChest, evolve, grantPassive, grantWeapon, openChest } from './sim/progression';
+import { settlePhase, closeChest, evolve, grantPassive, grantWeapon, openChest } from './sim/progression';
 import { dropPickup } from './sim/loot';
 import { spawnEnemy } from './sim/spawn';
 import { CloudModal } from './ui/cloudModal';
 import { DuelHud } from './ui/duelHud';
 import { runUpload, submitRun, flushOutbox } from './net/board';
 import type { Duel } from './net/duel';
+import { AutoSpeed } from './ui/autoSpeed';
+import { defaultPlan, seedPlan } from './ui/wishPanel';
+import { autoActive, autoResolve } from './sim/progression';
 import './ui/style.css';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement, ui = document.getElementById('ui') as HTMLElement;
 const store = new Store(), audio = new AudioEngine(), renderer = new Renderer(canvas), input = new InputManager(canvas, ui), bot = new Bot();
-const settings: Settings = { mode: 'auto', aim: 'auto', muted: false, shake: true, fx: 'clear', dmgText: 'all', detail: false, chestSkip: false, ...store.settings };
+const settings: Settings = { mode: 'auto', aim: 'auto', muted: false, shake: true, fx: 'clear', dmgText: 'all', detail: false, chestSkip: false, autoSlow: true, kbCut: 0, ...store.settings, auto: { ...defaultPlan(), ...store.settings.auto } };
+let autoTold = false;
 let engine: Engine | null = null, saveT = 0, paused = false, starter: WeaponId = 'knight_sword', last = performance.now(), overT = 0, resizeQueued = true;
 
 const confirm = new ConfirmModal(ui);
 const diag = new InputDiag(ui, input, () => engine, () => paused);
-const hud = new Hud(ui, () => pause(), () => setSpeed(gameSpeed >= 3 ? 1 : gameSpeed + 1));
-/** 遊戲速度 1×／2×／3×：首領登場時自動回到 1×；對決中固定 1× */
-let gameSpeed = 1, lastBosses = 0;
-function setSpeed(n: number): void { gameSpeed = engine?.world.duel ? 1 : n; hud.setSpeed(gameSpeed); }
-const levelUp = new LevelUpModal(ui, resumeFromModal, () => audio.click(), settings, () => store.setSettings(settings));
+const hud = new Hud(ui, () => pause(), () => cycleSpeed());
+/** 遊戲速度 1×／2×／3×：首領在場或低血量時自動降為 1×；對決中固定 1× */
+const speed = new AutoSpeed(settings.autoSlow);
+let gameSpeed = 1;
+function syncSpeed(): void { gameSpeed = engine?.world.duel ? 1 : speed.speed; hud.setSpeed(gameSpeed, engine?.world.duel ? 1 : speed.wish); }
+function cycleSpeed(): void { speed.set(gameSpeed >= 3 ? 1 : gameSpeed + 1); syncSpeed(); }
+/** 每幀檢查是否要自動降速或恢復，切換時提示一次 */
+function autoSpeed(w: World, dt: number): void {
+  const was = speed.reason, wasSp = gameSpeed;
+  speed.update(dt, w.wave.bossesAlive, w.player.hp / w.player.stats.maxHp); syncSpeed();
+  if (gameSpeed === wasSp || w.duel) return;
+  if (speed.reason) hud.banner(speed.reason === 'boss' ? '首領在場，暫時回到 1 倍速' : '生命偏低，暫時回到 1 倍速', '');
+  else if (was) hud.banner(`恢復 ${gameSpeed} 倍速`, '');
+}
+const levelUp = new LevelUpModal(ui, resumeFromModal, () => audio.click(), settings, () => store.setSettings(settings), () => {
+  // 選牌途中切換：這一次就交給志願處理
+  const w = engine?.world; if (!w) return;
+  settings.auto.on = true; seedPlan(w, settings.auto); store.setSettings(settings); levelUp.hide();
+  autoResolve(w); w.choices = []; w.phase = 'playing'; settlePhase(w); resumeFromModal();
+});
 const roulette = new RouletteModal(ui, resumeFromModal, audio, () => { settings.chestSkip = true; store.setSettings(settings); });
 const over = new GameOverModal(ui, (seed) => confirm.ask(seed === undefined ? '再戰一場？' : '以同種子重玩？', '將離開這份戰報並開始新的一局。', '開始', () => begin(starter, seed)), () => confirm.ask('回到標題？', '將離開這份戰報。成績已經保存。', '回到標題', toTitle));
 const title = new TitleModal(ui, store, () => diag.toggle(), (w, s, d) => { starter = w; store.diff = d; const go = (): void => begin(w, s ? seedFromString(s) : undefined); if (runMeta()) confirm.ask('開新的一局？', '上一局的存檔將被覆蓋。', '開新局', go); else go(); }, resumeSaved, (t) => { title.hide(); cloud.present(t); });
@@ -47,7 +66,9 @@ const cloud = new CloudModal(ui, () => store.diff, () => starter, startDuel, () 
 const debug = new DebugHud(ui, () => engine, renderer);
 const pauseUi = new PauseModal(ui, { resume, restart: () => confirm.ask('重新開始？', engine?.world.duel ? '對決中重新開始視同認輸，並開一局一般遊戲。' : '本局進度與存檔都會捨棄，也不會列入紀錄。', '重新開始', () => begin(starter)), quit: () => confirm.ask('回到標題？', engine?.world.duel ? '對決中離開視同認輸，本局以目前成績結算。' : '本局已自動存檔，可從標題的「繼續上一局」接著打。', '回到標題', () => { autosave(); toTitle(); }), endRun: () => confirm.ask('提早結算？', '立即結束本局，以目前的存活時間與擊殺計算成績並列入紀錄。', '結算', endRun), settings, apply, debug: () => debug.toggle(), diag: () => diag.toggle() });
 
-function apply(): void { input.mode = settings.mode; input.aimMode = settings.aim; audio.setMuted(settings.muted); renderer.cam.shakeScale = settings.shake ? 1 : 0; renderer.fxMode = settings.fx; renderer.fx.textMode = settings.dmgText; store.setSettings(settings); layout(); }
+function apply(): void { input.mode = settings.mode; input.aimMode = settings.aim; audio.setMuted(settings.muted); renderer.cam.shakeScale = settings.shake ? 1 : 0; renderer.fxMode = settings.fx; renderer.fx.textMode = settings.dmgText; speed.enabled = settings.autoSlow; if (engine) bindWorld(engine.world); store.setSettings(settings); layout(); }
+/** 把玩家設定交給模擬 */
+function bindWorld(w: World): void { w.auto = settings.auto; w.kbScale = 1 - settings.kbCut / 100; }
 function layout(): void { document.body.dataset.layout = input.layout; }
 function begin(w: WeaponId, seed = (Math.random() * 0xffffffff) >>> 0): void {
   leaveDuel();
@@ -56,10 +77,10 @@ function begin(w: WeaponId, seed = (Math.random() * 0xffffffff) >>> 0): void {
 }
 /** 讓某個世界開始跑（新局或讀檔） */
 function start(world: World): void {
-  gameSpeed = 1; hud.setSpeed(1); lastBosses = world.wave.bossesAlive;
+  speed.reset(); autoTold = world.level >= LEVELUP.autoLevel; bindWorld(world);
   audio.unlock(); over.hide(); title.hide(); pauseUi.hide(); levelUp.hide(); roulette.hide();
   world.view.hw = renderer.cam.hw; world.view.hh = renderer.cam.hh; saveT = 0;
-  engine = new Engine(world); renderer.reset(); hud.reset(); hud.root.hidden = false; input.clear(); input.enabled = true; paused = false; overT = 0; last = performance.now();
+  engine = new Engine(world); syncSpeed(); renderer.reset(); hud.reset(); hud.root.hidden = false; input.clear(); input.enabled = true; paused = false; overT = 0; last = performance.now();
 }
 /** 對決配對成功：同種子、同難度、同起始武器建立世界，倒數結束才開始跑 */
 function startDuel(d: Duel): void {
@@ -119,11 +140,11 @@ function frame(now: number): void {
     if (raw < 0.25 && w.phase === 'playing') renderer.lod.push(raw * 1000);
     if (debug.auto || debug.scale !== 1) w.stats.tainted = true;
     saveT += raw; if (saveT > 30 && w.phase === 'playing') { saveT = 0; autosave(); }
+    if (settings.auto.on && w.level >= LEVELUP.autoLevel - 1) seedPlan(w, settings.auto);
+    if (!autoTold && autoActive(w)) { autoTold = true; hud.banner(`Lv.${LEVELUP.autoLevel}：改為依志願自動升級（暫停 → 志願 可調整）`, 'good'); }
     const t0 = performance.now(); w.evN = 0;
     engine.advance(dt, debug.auto ? bot.think(w) : input.read(renderer.cam, w.player.x, w.player.y), debug.scale * gameSpeed); engine.simMs = performance.now() - t0;
-    // 首領數變多（任何方式登場）就回到 1 倍速
-    if (w.wave.bossesAlive > lastBosses && gameSpeed !== 1) { setSpeed(1); hud.banner('首領登場，已回到 1 倍速', ''); }
-    lastBosses = w.wave.bossesAlive;
+    if (w.phase === 'playing') autoSpeed(w, raw);
     renderer.consume(w); audio.consume(w); hud.consume(w); w.evN = 0;
     openPhase(); roulette.update(dt);
     if (w.phase === 'gameover' && !over.open) {
@@ -147,7 +168,7 @@ addEventListener('keydown', (e) => {
   if (!paused) audio.unlock();
   if (cloud.key(e.code)) return;
   if (title.key(e.code) || roulette.key(e.code) || levelUp.key(e.code)) { e.preventDefault(); return; }
-  if (e.code === 'KeyF' && engine && engine.world.phase === 'playing' && !paused) { setSpeed(gameSpeed >= 3 ? 1 : gameSpeed + 1); return; }
+  if (e.code === 'KeyF' && engine && engine.world.phase === 'playing' && !paused) { cycleSpeed(); return; }
   if (e.code === 'Escape' || e.code === 'KeyP') { if (pauseUi.open) resume(); else if (!levelUp.open && !roulette.open) pause(); }
 });
 apply(); toTitle(); requestAnimationFrame(frame); void flushOutbox();

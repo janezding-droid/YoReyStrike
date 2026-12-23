@@ -6,9 +6,9 @@ import { EState } from './contracts';
 import { cancelTelegraphs } from './enemyAttacks';
 import { TAU } from './math';
 import { ccTele, runCC } from './bossSkillsCC';
-import { AGGRO } from '../config/balance';
+import { AGGRO, BOSS_SHOT } from '../config/balance';
 import { aggro, foeDmg, react } from './threat';
-import { shotRing, spawnEnemy, spawnHazard, spawnShot, spawnTelegraph } from './spawn';
+import { bossShotSpeed, shotRing, spawnEnemy, spawnHazard, spawnShot, spawnTelegraph } from './spawn';
 import { pickSpawnPos, spawnPos } from './waveDirector';
 import { emit, type World } from './world';
 
@@ -30,6 +30,13 @@ export function updateBoss(w: World, e: Enemy, nx: number, ny: number, d: number
     const sp = e.speed * (rt.phase === 2 ? BOSS.rageSpeed : 1);
     want.x = nx * sp * k; want.y = ny * sp * k;
     rt.gapT -= dt;
+    // 招式空檔的壓制射擊：先亮瞄準線，讀條完成才開火
+    rt.volT -= dt;
+    if (rt.volT <= 0 && d > 90) {
+      rt.volT = BOSS_SHOT.volleyEvery / aggro(w);
+      const t = spawnTelegraph(w, 'line', e.x, e.y, leadAngle(w, e, BOSS_SHOT.volleySpeed), 300, 16, Math.max(BOSS.minTele, BOSS_SHOT.volleyTele * react(w)), 0, e);
+      if (t) t.volley = BOSS_SHOT.volleyN + (rt.phase === 2 ? 2 : 0);
+    }
     if (rt.gapT <= 0) {
       rt.skill = nextSkill(rt); rt.step = 0; rt.stepT = 0; rt.skillT = 0; rt.ang = Math.atan2(ny, nx);
       e.state = EState.Cast; e.vx = e.vy = 0;
@@ -57,6 +64,11 @@ function hunt(w: World, e: Enemy, rt: BossRuntime, nx: number, ny: number, dt: n
   want.x = nx * sp; want.y = ny * sp;
   rt.gapT = Math.max(rt.gapT, BOSS.entryGap);
   return true;
+}
+/** 預判射角：依玩家目前移動速度推估彈著點 */
+function leadAngle(w: World, e: Enemy, speed: number, k = 1): number {
+  const p = w.player, dt = w.dt || 1 / 60, sp = speed * bossShotSpeed(w), T = Math.min(BOSS_SHOT.leadMax, Math.hypot(p.x - e.x, p.y - e.y) / Math.max(60, sp)) * k;
+  return Math.atan2(p.y + ((p.y - p.py) / dt) * T - e.y, p.x + ((p.x - p.px) / dt) * T - e.x);
 }
 function nextSkill(rt: BossRuntime): SkillSpec {
   const { p1, p2 } = rt.def, i = rt.skillIdx++;
@@ -156,17 +168,21 @@ function runSkill(w: World, e: Enemy, rt: BossRuntime, s: SkillSpec, nx: number,
     case 'fan': case 'ring': {
       const waves = s.waves ?? 1, g = s.type === 'fan' ? 0.3 : 0.5, arc = s.arc ?? 1;
       if (enter === 0) {
-        if (s.type === 'fan') tgC(w, 'sector', e.x, e.y, ang, 190, arc + 0.25, tele, 0, e); else tgC(w, 'circle', e.x, e.y, 0, e.r + 46, 0, tele, 0, e);
-        rt.ang = ang; fire(1);
+        if (s.type === 'fan') { rt.ang = leadAngle(w, e, s.speed ?? 200, 0.6); tgC(w, 'sector', e.x, e.y, rt.ang, 190, arc + 0.25, tele, 0, e); } else tgC(w, 'circle', e.x, e.y, 0, e.r + 46, 0, tele, 0, e);
+        if (s.type === 'ring') rt.ang = ang;
+        fire(1);
       } else if (rt.stepT >= (enter === 1 ? tele : g) && enter <= waves) {
         const vis = s.vis ?? 'orb', sp = s.speed ?? 200, cnt = scaleN(rt, n);
         if (s.type === 'fan') {
-          const a0 = enter === 1 ? rt.ang : ang;
+          const a0 = enter === 1 ? rt.ang : leadAngle(w, e, sp, enter % 2 ? 0 : 1);
           for (let i = 0; i < cnt; i++) { const b = shotC(w, vis, e.x, e.y, a0 + (cnt > 1 ? (i / (cnt - 1) - 0.5) * arc : 0), sp, shotD, e, vis === 'stone' ? 11 : 7); if (b) b.homing = s.homing ?? 0; }
         } else {
           const a0 = rt.ang + (s.spin ?? Math.PI / cnt) * enter;
           if (s.homing) for (let i = 0; i < cnt; i++) { const b = shotC(w, vis, e.x, e.y, a0 + (i / cnt) * TAU, sp, shotD, e, 9); if (b) b.homing = s.homing; }
           else ringC(w, vis, e.x, e.y, cnt, sp, shotD, e, a0);
+          // 環形彈在遠處縫隙很大：補上瞄準玩家去向的三發，逼玩家換方向
+          const la = leadAngle(w, e, sp * 1.15);
+          for (let i = 0; i < BOSS_SHOT.ringAimed; i++) shotC(w, vis, e.x, e.y, la + (i - (BOSS_SHOT.ringAimed - 1) / 2) * 0.16, sp * 1.15, shotD, e, 8);
         }
         emit(w, 'shot', e.x, e.y, 1, 0, 0, 0, vis);
         fire(enter + 1);
@@ -180,7 +196,7 @@ function runSkill(w: World, e: Enemy, rt: BossRuntime, s: SkillSpec, nx: number,
       while (rt.stepT >= (rt.step - 2) * every && rt.stepT < (s.dur ?? 2.5)) {
         const a = rt.ang + (rt.step - 2) * every * (s.spin ?? 2);
         ringC(w, s.vis ?? 'orb', e.x, e.y, n, s.speed ?? 180, shotD, e, a);
-        if ((rt.step & 3) === 0) emit(w, 'shot', e.x, e.y, 1, 0, 0, 0, 'orb');
+        if ((rt.step & 3) === 0) { emit(w, 'shot', e.x, e.y, 1, 0, 0, 0, 'orb'); shotC(w, s.vis ?? 'orb', e.x, e.y, leadAngle(w, e, 230), 230, shotD, e, 8); }
         rt.step++;
       }
       return rt.stepT >= (s.dur ?? 2.5) + 0.3;
@@ -189,8 +205,8 @@ function runSkill(w: World, e: Enemy, rt: BossRuntime, s: SkillSpec, nx: number,
       const waves = s.waves ?? 1, gap = s.gap ?? 3;
       if (enter === 0) { tgC(w, 'sector', e.x, e.y, ang, 230, 1.9, tele, 0, e); fire(1); }
       else if (enter <= waves && rt.stepT >= (enter === 1 ? tele : 0.9)) {
-        const c = Math.cos(ang), sn = Math.sin(ang), hole = 2 + w.rng.int(Math.max(1, n - gap - 4));
-        for (let i = 0; i < n; i++) if (i < hole || i >= hole + gap) { const o = (i - (n - 1) / 2) * 28; shotC(w, s.vis ?? 'orb', e.x - sn * o, e.y + c * o, ang, s.speed ?? 190, shotD, e, 9); }
+        const ang = leadAngle(w, e, s.speed ?? 190, 0.7), c = Math.cos(ang), sn = Math.sin(ang), hole = 2 + w.rng.int(Math.max(1, n - gap - 4));
+        for (let i = 0; i < n; i++) if (i < hole || i >= hole + gap) { const o = (i - (n - 1) / 2) * 30; shotC(w, s.vis ?? 'orb', e.x - sn * o, e.y + c * o, ang, s.speed ?? 190, shotD, e, 9); }
         emit(w, 'shot', e.x, e.y, 1, 0, 0, 0, 'orb');
         fire(enter + 1);
       }

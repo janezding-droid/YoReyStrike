@@ -1,5 +1,5 @@
 /** 我方地面區域：火海、毒霧、冰陣、地雷、戰旗、時空泡、擴張聲波等。 */
-import { HITSTOP, PLAYER } from '../config/balance';
+import { HITSTOP, PARRY, PLAYER } from '../config/balance';
 import type { Enemy, WeaponInst, Zone } from './contracts';
 import {
   F_CRATE, F_NOCRIT, F_NOFLASH, burn, clearShots, hitCrates, hurtEnemy, poison, requestHitStop, shred, slow, strikeCircle, strikeLine, stun, vulnerable,
@@ -13,7 +13,7 @@ import { bannerGrowth } from './weapons/zonal';
 // 命中附帶效果（模組級函式，避免熱迴圈建立 closure）
 const hitFire = (w: World, e: Enemy, i: WeaponInst): void => { burn(w, e, i.s.dmg * i.p.burn, i.p.burnDur, i); if (i.p.vuln) vulnerable(e, i.p.vuln, 1); };
 const hitPoison = (w: World, e: Enemy, i: WeaponInst): void => poison(w, e, i.s.dmg * i.p.stack, i.p.stackMax, i.p.stackDur, i);
-const hitFrost = (w: World, e: Enemy, i: WeaponInst): void => { stun(e, i.s.dur, true); slow(e, i.p.slow, i.s.dur + 1.2); };
+const hitFrost = (w: World, e: Enemy, i: WeaponInst): void => { stun(e, i.s.dur, true); slow(e, i.p.slow, i.s.dur + 1.2); if (e.frozen) vulnerable(e, i.p.brittle, i.s.dur); };
 const hitAcid = (w: World, e: Enemy, i: WeaponInst): void => { shred(w, e, i.p.shred * (i.evolved ? 0.4 : 1), i.p.shredMax, i.p.shredDur); slow(e, 0.85, 0.5); };
 const hitBanner = (w: World, e: Enemy, i: WeaponInst): void => vulnerable(e, i.p.vuln * (i.p.follow ? bannerGrowth(i).buff : 1), 0.9);
 const hitShock = (w: World, e: Enemy, i: WeaponInst): void => vulnerable(e, i.p.shockVuln, 0.8);
@@ -52,7 +52,7 @@ function tick(w: World, z: Zone): void {
     case 'shock': strikeCircle(w, z.x, z.y, z.r, z.dmg, i, 0, F_NOCRIT | F_NOFLASH, hitShock); break;
     case 'banner': strikeCircle(w, z.x, z.y, z.r, z.dmg, i, 0, F_NOFLASH, hitBanner); break;
     case 'chrono': {
-      // 泡內敵人於本 tick 期間承受的總傷害（含其他武器）以血量差記錄
+      // 泡內持續小傷害與緩速
       const buf = pushBuf(w), n = w.grid.query(z.x, z.y, z.r, buf);
       for (let k = 0; k < n; k++) { const e = w.enemies.items[buf[k]]; if (e.alive) { hitChrono(w, e, i); hurtEnemy(w, e, z.dmg, i, 0, 0, 0, F_NOFLASH); } }
       popBuf(w);
@@ -65,7 +65,7 @@ function tick(w: World, z: Zone): void {
 }
 function slowShots(w: World, z: Zone, mul: number, dt: number): void {
   const buf = pushBuf(w), n = w.shotGrid.query(z.x, z.y, z.r, buf);
-  for (let k = 0; k < n; k++) { const s = w.shots.items[buf[k]]; if (s.alive && s.orbitR <= 0) { s.x -= s.vx * dt * (1 - mul); s.y -= s.vy * dt * (1 - mul); } }
+  for (let k = 0; k < n; k++) { const s = w.shots.items[buf[k]]; if (s.alive && s.orbitR <= 0) { const k2 = (1 - mul) * (s.heavy ? PARRY.bossSlow : 1); s.x -= s.vx * dt * k2; s.y -= s.vy * dt * k2; } }
   popBuf(w);
 }
 /** 延遲型區域引爆 */
@@ -99,6 +99,9 @@ function trigger(w: World, z: Zone): void {
     }
     popBuf(w);
     hitCrates(w, pl.x, pl.y, z.r, z.dmg);
+    // 外圈斬波：後期敵人進不了身時仍有輸出
+    const o = spawnZone(w, 'ring', pl.x, pl.y, z.r, 9, z.dmg * P.outer, i);
+    if (o) { o.r1 = z.r * P.outerR; o.a = 520; o.kb = 0; }
     if (P.refund) i.cdT -= Math.min(P.refundMax, P.refund * (i.evolved ? i.kills - before : execs)) * i.s.cd;
     z.alive = false;
   }
@@ -118,7 +121,7 @@ function ring(w: World, z: Zone, dt: number): void {
     hurtEnemy(w, e, z.dmg, i, z.kb, dx / d, dy / d, 0);
   }
   popBuf(w);
-  if (z.b) clearShots(w, z.x, z.y, z.r);
+  if (z.b) clearShots(w, z.x, z.y, z.r, false);
   if (z.r >= z.r1) z.alive = false;
 }
 function mine(w: World, z: Zone, dt: number): void {
@@ -145,11 +148,15 @@ function mine(w: World, z: Zone, dt: number): void {
 }
 /** 永劫靜滯儀／時裂沙鐘：結束時爆出記錄傷害 */
 function chronoBurst(w: World, z: Zone): void {
-  const i = z.src, rec = Math.min(z.dmg * i.p.recordCap, Math.max(0, totalDamage(w) - z.a) * i.p.record);
+  const i = z.src, buf = pushBuf(w), n = w.grid.query(z.x, z.y, z.r, buf);
+  popBuf(w);
+  i.n = i.p.rest;
   emit(w, 'burst', z.x, z.y, z.r, 0, 0, 0, 'chrono');
-  if (rec > 1) strikeCircle(w, z.x, z.y, z.r, rec, i, 140, F_NOCRIT);
+  // 只記錄其他武器的傷害，並由範圍內敵人分攤，避免自我回饋與多目標倍增
+  const rec = Math.min(z.dmg * i.p.recordCap, Math.max(0, totalDamage(w, i) - z.a) * i.p.record) / Math.sqrt(Math.max(1, n));
+  if (rec > 1) strikeCircle(w, z.x, z.y, z.r, rec, i, 100, F_NOCRIT);
 }
-export function totalDamage(w: World): number { let s = 0; for (const i of w.weapons) s += i.dmgDone; return s; }
+export function totalDamage(w: World, skip: WeaponInst): number { let s = 0; for (const i of w.weapons) if (i !== skip) s += i.dmgDone; return s; }
 /** 審判天鎖：節點網持續傷害並向中心微扯 */
 function net(w: World, z: Zone): void {
   const i = z.src;

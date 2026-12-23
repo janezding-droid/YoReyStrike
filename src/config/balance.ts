@@ -55,11 +55,11 @@ export const EARLY_EASE = { minutes: 7, hp: 0.85, dmg: 0.7, spawn: 0.85 };
  */
 export const SUSTAIN = {
   /** 每次吸血觸發（間隔 CAPS.leechIcd）回復量上限與成長常數 */
-  leechMax: 3, leechTau: 1.5,
+  leechMax: 2.4, leechTau: 1.5,
   regenFlatMax: 2, regenFlatTau: 2.5,
   regenPctMax: 0.003, regenPctTau: 0.004,
-  /** 護甲同樣趨近上限：120 護甲約減傷 55% */
-  armorMax: 120, armorTau: 110,
+  /** 護甲同樣趨近上限：90 護甲約減傷 47% */
+  armorMax: 90, armorTau: 90,
 };
 
 /**
@@ -79,8 +79,8 @@ export const PLAYER_CC = { stunMax: 0.9, immune: 1.5, slowMin: 0.45, slowTMax: 2
 /** 新被動的規則常數：漸近上限與觸發門檻 */
 export const TRAITS = {
   execGate: 0.35,
-  dodgeMax: 0.4, dodgeTau: 0.6, dodgeIframe: 0.3,
-  toughMax: 0.75, toughTau: 0.9, toughIframe: 0.6,
+  dodgeMax: 0.25, dodgeTau: 0.6, dodgeIframe: 0.25,
+  toughMax: 0.7, toughTau: 0.9, toughIframe: 0.35,
   thornsR: 130,
 };
 
@@ -92,6 +92,30 @@ export const OVERLEVEL = {
   areaPerMilestone: 0.05, areaMilestones: 6,
   countPerMilestone: 1, countMilestones: 3,
 };
+/**
+ * 高疊層遞減：原始值在 knee 以內完全線性，之後改為 knee ×（1 + ln(值 ÷ knee)）。
+ * 傷害、暴擊溢出、攻速、對首領增傷等彼此相乘，若全部線性，疊到 +100 以上會以五六次方膨脹並輾過敵人成長。
+ */
+export const GROWTH = {
+  /** 武器超限等級 */
+  weaponKnee: 25,
+  /** 暴擊率超過 100% 的溢出量 */
+  critKnee: 0.8,
+  raw: { dmg: 1.5, hp: 1.5, haste: 1, bossDmg: 0.6, exec: 0.6, rage: 0.8, thorns: 20, xp: 0.8, luck: 40, pickup: 4 },
+};
+/**
+ * 攔截額度：所有能消除敵彈的武器（聖盾、鐘槌、黑洞）共用同一池，疊再多件也不會增加。
+ * 首領飛行物是重彈，消耗 boss 點；沙鐘對它的減速效果也只剩 bossSlow 比例。
+ */
+export const PARRY = { cap: 6, regen: 2.2, boss: 3, bossSlow: 0.35 };
+/** 首領飛行物：體積、速度、傷害倍率；mobility＝跟隨玩家移速加成的比例；icd＝連續命中的最短間隔（不受接觸無敵影響） */
+export const BOSS_SHOT = {
+  size: 1.3, speed: 1.3, dmg: 1.25, mobility: 0.7, icd: 0.45, leadMax: 0.9,
+  /** 環形彈附帶的瞄準彈；招式空檔的壓制射擊（間隔、預警、發數、扇角、彈速） */
+  ringAimed: 3, volleyEvery: 2.6, volleyTele: 0.55, volleyN: 3, volleyArc: 0.34, volleySpeed: 270,
+};
+/** 控場疲勞：暈眩結束後的免疫秒數（再加上韌性）、連續擊退遞減 */
+export const FATIGUE = { stunImmune: 1.2, stunImmuneTen: 1.6, kbUnit: 260, kbMax: 4, kbDecay: 0.7 };
 export const MOVE = { gain: 0.85, tau: 0.85 };
 export const AREA = { softMax: 1.4, tau: 1.4, overflowToDmg: 0.5 };
 export const KNOCKBACK = { maxResist: 0.95, minMass: 0.25, decay: 9, maxSpeed: 900 };
@@ -117,7 +141,7 @@ export const ENEMY = {
 
 export const LEVELUP = {
   choices: 3, rerolls: 3, banishes: 3, rerollEveryLevels: 10,
-  skipHealPct: 0.2, skipScore: 250,
+  skipHealPct: 0.5, autoLevel: 50, skipScore: 250,
   /** newWeapon/newPassive 為「整組」總權重，均分給所有新候選，避免 30 把武器稀釋選牌池 */
   weight: {
     ownedWeapon: 9, ownedPassive: 6, evoPassiveBoost: 1.5, evoMissing: 15, newWeaponGroup: 15, newPassiveGroup: 12, pairedWeapon: 4,

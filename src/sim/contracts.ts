@@ -36,6 +36,8 @@ export interface Player {
   slowT: number; slowMul: number;
   /** 暈眩剩餘秒數；ccImmuneT 為暈眩後的免疫時間，避免連續控死 */
   stunT: number; ccImmuneT: number;
+  /** 首領飛行物的獨立命中間隔 */
+  shotT: number;
   stats: PlayerStats;
 }
 
@@ -64,6 +66,8 @@ export interface Enemy extends Poolable {
   slowT: number; slowMul: number; stunT: number; frozen: boolean;
   /** 韌性：縮短受到的暈眩／緩速（0–1，生成時依威脅時間決定） */
   ten: number;
+  /** 控場疲勞：暈眩免疫剩餘秒數、擊退疲勞值 */
+  stunCd: number; kbFat: number;
   vulnT: number; vuln: number; markT: number; mark: number;
   shredT: number; shred: number; silenceT: number;
   burnT: number; burnDps: number; burnSrc: WeaponInst | null;
@@ -87,6 +91,8 @@ export interface BossRuntime {
   memX: number; memY: number;
   /** 連續落在畫面外的秒數 */
   offT: number;
+  /** 壓制射擊倒數 */
+  volT: number;
 }
 
 // ── 投射物 ────────────────────────────────────────────────
@@ -159,6 +165,8 @@ export interface Telegraph extends Poolable {
   pull: number;
   /** 命中時附帶：暈眩秒數、緩速倍率（0＝無）與秒數；殘留區域也沿用 slow */
   stun: number; slow: number; slowT: number;
+  /** 讀條完成時朝 ang 方向射出的瞄準彈數（首領壓制射擊） */
+  volley: number;
 }
 export interface EnemyShot extends Poolable {
   vis: 'bolt' | 'orb' | 'fire' | 'stone';
@@ -168,6 +176,8 @@ export interface EnemyShot extends Poolable {
   owner: number; ownerUid: number; orbitR: number; orbitA: number;
   /** 命中時緩速倍率（0＝無） */
   slow: number;
+  /** 首領重彈：攔截耗較多額度、不吃接觸無敵 */
+  heavy: boolean;
 }
 /** 敵方持續危險區／旋轉光束 */
 export interface Hazard extends Poolable {
@@ -228,7 +238,7 @@ export interface Chunk { cx: number; cy: number; key: number; biome: number; see
 export type SimEventType =
   | 'dmg' | 'kill' | 'bossKill' | 'playerHurt' | 'playerCC' | 'heal' | 'gem' | 'levelup' | 'pickup' | 'shot'
   | 'arc' | 'line' | 'burst' | 'ring' | 'chain' | 'crate' | 'bomb' | 'bossSpawn' | 'bossRage'
-  | 'exBoss' | 'slam' | 'evolve' | 'slot' | 'gameover' | 'block' | 'execute' | 'chestOpen' | 'toast' | 'dash' | 'dodge';
+  | 'exBoss' | 'slam' | 'evolve' | 'slot' | 'gameover' | 'block' | 'execute' | 'chestOpen' | 'toast' | 'dash' | 'dodge' | 'autoUp';
 export interface SimEvent {
   type: SimEventType; x: number; y: number;
   a: number; b: number; c: number; d: number; s: string;
@@ -253,6 +263,8 @@ export interface RunStats {
   tainted: boolean;
   /** 至少一位首領在場的累計秒數 */
   bossTime: number;
+  /** 被首領飛行物命中次數、攔截掉的敵彈數 */
+  shotHits: number; parried: number;
   /** 升級選項中「新取得」武器／被動出現與被選的次數（雲端統計選取率） */
   offers: Record<string, number>; picks: Record<string, number>;
   exEliteSpawned: number; exGruntSpawned: number; evolutions: number;
@@ -261,6 +273,8 @@ export interface RunStats {
 }
 /** 已退場武器（合體素材）的傷害帳本，避免結算遺失 */
 export interface DamageRow { id: WeaponId; name: string; evolved: boolean; level: number; dmg: number; dps: number; kills: number; bossDmg: number; bossDps: number; boss60: number;
+  /** dps／bossDps 以整局時間為分母（各列相加＝總 DPS）；own 開頭者自取得後起算 */
+  ownDps: number; ownBossDps: number;
   /** 合體後移除的素材武器保留分格，讓「最近 60 秒」持續正確 */
   ring?: { bossRing: number[]; bossStamp: number[] };
 }

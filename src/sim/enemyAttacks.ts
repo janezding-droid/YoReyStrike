@@ -1,11 +1,11 @@
 /** 敵方預警、敵彈、持續危險區。所有傷害都在預警讀條完成後才結算。 */
-import { PLAYER } from '../config/balance';
+import { BOSS_SHOT, PARRY, PLAYER } from '../config/balance';
 import { BOSS } from '../config/bosses';
 import type { Enemy, Telegraph } from './contracts';
 import { ccPlayer, hurtPlayer } from './combat';
 import { angDiff } from './math';
 import { foeDmg } from './threat';
-import { shotRing, spawnHazard } from './spawn';
+import { shotRing, spawnHazard, spawnShot } from './spawn';
 import { emit, type World } from './world';
 
 const HURT_R = PLAYER.radius - 3;
@@ -36,6 +36,10 @@ export function updateTelegraphs(w: World, dt: number): void {
     t.t += dt;
     if (t.t < t.dur) continue;
     t.alive = false;
+    if (t.volley > 0 && own) {
+      for (let k = 0; k < t.volley; k++) spawnShot(w, 'bolt', own.x, own.y, t.ang + (t.volley > 1 ? k / (t.volley - 1) - 0.5 : 0) * BOSS_SHOT.volleyArc, BOSS_SHOT.volleySpeed, BOSS.shotDmg * foeDmg(w), own, 8);
+      emit(w, 'shot', own.x, own.y, 1, 0, 0, 0, 'bolt');
+    }
     if (t.dmg <= 0) continue;
     emit(w, 'slam', t.x, t.y, t.r, t.shape === 'circle' ? 0 : t.shape === 'line' ? 1 : t.shape === 'sector' ? 2 : 3, t.ang, t.w);
     if (inTelegraph(t, p.x, p.y, HURT_R) && hurtPlayer(w, t.dmg, t.x, t.y)) {
@@ -48,6 +52,7 @@ export function updateTelegraphs(w: World, dt: number): void {
 }
 export function updateShots(w: World, dt: number): void {
   const p = w.player;
+  w.parry = Math.min(PARRY.cap, w.parry + PARRY.regen * dt);
   for (const s of w.shots.live) {
     if (!s.alive) continue;
     s.px = s.x; s.py = s.y; s.age += dt;
@@ -70,7 +75,8 @@ export function updateShots(w: World, dt: number): void {
     const dx = p.x - s.x, dy = p.y - s.y, d2 = dx * dx + dy * dy;
     if (d2 > 1500 * 1500) { s.alive = false; continue; }
     if (d2 < (s.r + HURT_R) ** 2) {
-      const hit = hurtPlayer(w, s.dmg, s.x, s.y);
+      const hit = hurtPlayer(w, s.dmg, s.x, s.y, s.heavy);
+      if (hit && s.heavy) w.stats.shotHits++;
       if (hit && s.slow > 0) ccPlayer(w, 0, s.slow, 1.2);
       if (hit && s.orbitR <= 0) { s.alive = false; continue; }
     }

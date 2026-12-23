@@ -13,7 +13,7 @@ import { Bot } from '../src/sim/bot';
 import { createWorld, step } from '../src/sim/engine';
 import { dropGem } from '../src/sim/loot';
 import { damageRows, grantWeapon } from '../src/sim/progression';
-import { spawnEnemy, spawnProjectile } from '../src/sim/spawn';
+import { spawnBoss, spawnEnemy, spawnProjectile } from '../src/sim/spawn';
 import { jumpToMinute, pickSpawnPos, spawnPos } from '../src/sim/waveDirector';
 import { minutes, type World } from '../src/sim/world';
 
@@ -109,7 +109,20 @@ function weapons(): void {
     }
     return t / 3;
   };
-  for (const d of WEAPONS) console.log(`  ${d.name.padEnd(6, '　')} ${run(d.id, false).toFixed(0).padStart(6)} → ${d.fusesInto ? '  —' : run(d.id, true).toFixed(0).padStart(6)}`);
+  /** 單體：只有一位打不死的首領，檢查武器會不會依賴小怪 */
+  const solo = (id: (typeof WEAPONS)[number]['id'], evo: boolean): number => {
+    let t = 0;
+    for (const seed of [1, 2, 3]) {
+      const w = createWorld(seed, id), bot = new Bot(); w.cheats.god = true; w.cheats.noSpawn = true;
+      for (const e of w.enemies.live) e.alive = false;
+      const i = w.weapons[0]; i.evolved = evo; i.level = 4; grantWeapon(w, id);
+      const b = spawnBoss(w, seed, 260, 0)!; b.hp = b.maxHp = 1e12; b.armor = 0;
+      for (let k = 0; k < 2400; k++) { if (w.phase !== 'playing') { w.phase = 'playing'; w.pendingLevels = 0; } step(w, bot.think(w)); w.evN = 0; }
+      t += i.bossDmg / 40;
+    }
+    return t / 3;
+  };
+  for (const d of WEAPONS) console.log(`  ${d.name.padEnd(6, '　')} ${run(d.id, false).toFixed(0).padStart(6)} → ${d.fusesInto ? '  —' : run(d.id, true).toFixed(0).padStart(6)}｜單體 ${solo(d.id, false).toFixed(0).padStart(5)} → ${d.fusesInto ? '  —' : solo(d.id, true).toFixed(0).padStart(6)}`);
 }
 function survive(n: number, diffs: DifficultyId[]): void {
   for (const d of diffs) {

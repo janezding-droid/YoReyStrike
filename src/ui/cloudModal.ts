@@ -19,11 +19,14 @@ function loadout(r: BoardRow): HTMLElement {
   if (!r.ld || !r.ld.length) { d.append(el('p', 'note', '這筆是舊版紀錄，當時還沒有記錄武器與 DPS。')); return d; }
   const sum = el('div', 'ldsum'); sum.append(el('span', '', `總 DPS ${short(r.dps ?? 0)}`), el('span', '', `對首領 DPS ${short(r.bdps ?? 0)}`)); d.append(sum);
   const tb = el('div', 'ldtable'), head = el('div', 'ldrow head'); for (const h of ['', '武器', '等級', '總傷害', 'DPS', '對首領 DPS']) head.append(el('span', '', h)); tb.append(head);
+  // 舊紀錄的 DPS 以「取得後」為分母，加總會大於總 DPS：總傷害與存活時間都在，可重算；對首領則缺少原始傷害，只能標示
+  const old = Math.abs(r.ld.reduce((a, x) => a + x.dps, 0) - (r.dps ?? 0)) > Math.max(2, (r.dps ?? 0) * 0.01);
   for (const x of r.ld) {
     const def = WEAPON_MAP[x.id as WeaponId]; if (!def) continue;
-    const q = el('div', 'ldrow'); q.append(iconEl(x.id, x.evo), el('b', '', x.evo ? def.evo.name : def.name), el('span', '', x.lv > WEAPON_MAX ? `超限 +${x.lv - WEAPON_MAX}` : `Lv.${x.lv}`), el('span', '', short(x.dmg)), el('span', '', short(x.dps)), el('span', '', short(x.bdps))); tb.append(q);
+    const q = el('div', 'ldrow'); q.append(iconEl(x.id, x.evo), el('b', '', x.evo ? def.evo.name : def.name), el('span', '', x.lv > WEAPON_MAX ? `超限 +${x.lv - WEAPON_MAX}` : `Lv.${x.lv}`), el('span', '', short(x.dmg)), el('span', '', short(old ? x.dmg / Math.max(1, r.time) : x.dps)), el('span', '', short(x.bdps) + (old ? '＊' : ''))); tb.append(q);
   }
   d.append(tb);
+  if (old) d.append(el('p', 'hint', '＊這筆紀錄來自舊版：各武器的對首領 DPS 是從取得該武器後才起算，所以相加會大於上方的總對首領 DPS。其他欄位已用同一時間換算。'));
   if (r.pas?.length) { const ps = el('div', 'ldpas'); for (const p of r.pas) { const m = PASSIVE_MAP[p.id as PassiveId]; if (!m) continue; const c = el('span', 'chip'); c.append(iconEl(p.id), el('span', '', `${m.name} ${p.lv > PASSIVE_MAX ? `超限 +${p.lv - PASSIVE_MAX}` : `Lv.${p.lv}`}`)); ps.append(c); } d.append(ps); }
   return d;
 }

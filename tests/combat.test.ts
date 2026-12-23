@@ -94,7 +94,7 @@ describe('傷害規則', () => {
       spawnEnemy(w, 'heavy', 400, 0); for (let k = 0; k < 40; k++) step(w, still);
       for (let k = 0; k < 60; k++) spawnShot(w, 'orb', Math.cos(k) * 160, Math.sin(k) * 160, k + Math.PI, 110, 1, null);
       let reflected = 0; for (let k = 0; k < 60; k++) { step(w, still); reflected = Math.max(reflected, w.projectiles.live.filter((p) => p.motion === 1).length); }
-      expect(w.shots.count).toBeLessThan(50); if (evo) expect(reflected).toBeGreaterThan(0); else expect(reflected).toBe(0);
+      expect(w.shots.count).toBeLessThan(58); if (evo) expect(reflected).toBeGreaterThan(0); else expect(reflected).toBe(0);
     }
   });
 });

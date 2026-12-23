@@ -57,6 +57,8 @@ export class TelegraphRenderer {
       const x = s.px + (s.x - s.px) * alpha, y = s.py + (s.y - s.py) * alpha;
       if (!cam.visible(x, y, 30)) continue;
       blitRot(c, sprites.enemyShot(s.vis, s.r), x, y, 1, s.orbitR > 0 ? s.orbitA : Math.atan2(s.vy, s.vx));
+      // 首領重彈加上警示外框，和雜兵箭矢區分
+      if (s.heavy) { c.strokeStyle = PAL.dangerEdge; c.lineWidth = 2; c.beginPath(); c.arc(x, y, s.r + 3, 0, Math.PI * 2); c.stroke(); }
     }
   }
   private arrows(c: Ctx, t: Telegraph, k: number): void {

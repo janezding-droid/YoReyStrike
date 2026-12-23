@@ -7,7 +7,7 @@ import { LANCE_FLAGS } from '../projectileSystem';
 import { spawnProjectile } from '../spawn';
 import { nearestEnemy, randomEnemy } from '../targeting';
 import { emit, type World } from '../world';
-import { aimAngle, type WeaponBehavior } from './types';
+import { aimAngle, lineAim, type WeaponBehavior } from './types';
 
 const shot = (w: World, i: WeaponInst): void => emit(w, 'shot', w.player.x, w.player.y, 0, 0, 0, 0, i.id);
 
@@ -38,9 +38,11 @@ const war_axe: WeaponBehavior = {
     } else {
       const t = nearestEnemy(w, p.x, p.y, 500), dir = t ? Math.sign(t.x - p.x) || 1 : p.fx >= 0 ? 1 : -1;
       for (let k = 0; k < i.s.count; k++) {
-        const vx = dir * (60 + 75 * ((k % 4) + w.rng.next() * 0.7)) * (k % 2 && i.s.count > 2 ? -1 : 1);
-        const q = spawnProjectile(w, 'war_axe', Motion.Arc, p.x, p.y, vx, -i.s.speed * w.rng.range(0.9, 1.08), i);
-        if (q) { q.a = i.p.gravity; q.life = i.s.dur; }
+        // 依目標位置反推拋物線初速，輪流瞄準最近與隨機敵人
+        const e = k === 0 ? t : randomEnemy(w, p.x, p.y, 460), T = 0.75, g = i.p.gravity;
+        const vx = e ? (e.x - p.x) / T : dir * (60 + 75 * (k % 4)), vy = e ? (e.y - p.y) / T - (g * T) / 2 : -i.s.speed;
+        const q = spawnProjectile(w, 'war_axe', Motion.Arc, p.x, p.y, vx, vy, i);
+        if (q) { q.a = g; q.life = i.s.dur; }
       }
     }
     shot(w, i);
@@ -48,7 +50,7 @@ const war_axe: WeaponBehavior = {
 };
 const cavalry_lance: WeaponBehavior = {
   fire(w, i) {
-    const p = w.player, a0 = aimAngle(w, false);
+    const p = w.player, a0 = lineAim(w, i.s.speed * i.s.dur, i.s.radius);
     for (let d = 0; d < (i.p.both ? 2 : 1); d++) {
       const a = a0 + d * Math.PI, c = Math.cos(a), s = Math.sin(a);
       for (let k = 0; k < i.s.count; k++) {
@@ -64,7 +66,7 @@ const ballista_bolt: WeaponBehavior = {
   fire(w, i) {
     const p = w.player;
     if (!w.input.aim && !nearestEnemy(w, p.x, p.y, i.s.range)) return false;
-    const a0 = aimAngle(w, true, i.s.range);
+    const a0 = lineAim(w, i.s.range, i.s.radius);
     for (let k = 0; k < i.s.count; k++) {
       const a = a0 + (k - (i.s.count - 1) / 2) * i.p.spread;
       const q = spawnProjectile(w, 'ballista_bolt', Motion.Linear, p.x, p.y, Math.cos(a) * i.s.speed, Math.sin(a) * i.s.speed, i);
@@ -101,19 +103,26 @@ const raven_swarm: WeaponBehavior = {
 const twin_scythes: WeaponBehavior = {
   fire(w, i) {
     const sets = i.p.counter ? 2 : 1, a0 = w.rng.angle();
+    // 同時存在上限兩輪：避免攻速過高時整圈鐮刃無限重疊
+    let live = 0;
+    for (const q of w.projectiles.live) if (q.alive && q.src === i) live++;
+    if (live > i.s.count * sets) return false;
     for (let s = 0; s < sets; s++) for (let k = 0; k < i.s.count; k++) {
       const q = spawnProjectile(w, 'twin_scythes', Motion.Spiral, w.player.x, w.player.y, 0, 0, i);
       if (q) { q.ang = a0 + (k / i.s.count) * TAU; q.angV = i.s.speed * (s ? -1 : 1); q.a = i.s.range * (s ? 0.7 : 1); q.life = i.s.dur; q.pierce = 1e9; q.rehit = i.s.tick; q.rehitT = i.s.tick; q.flags = 0; }
     }
     shot(w, i);
+    return true;
   },
 };
 const holy_nails: WeaponBehavior = {
   fire(w, i) {
     const p = w.player, inner = i.p.alternate && i.t > 0 && (i.n = 1 - i.n) === 1, a0 = w.rng.angle(), R = i.s.range;
+    // 收網中心放在最近敵人與玩家之間，不再只絞殺貼身的敵人
+    const near = inner ? null : nearestEnemy(w, p.x, p.y, R), cx = near ? p.x + (near.x - p.x) * 0.6 : p.x, cy = near ? p.y + (near.y - p.y) * 0.6 : p.y;
     for (let k = 0; k < i.s.count; k++) {
       const a = a0 + (k / i.s.count) * TAU, c = Math.cos(a), s = Math.sin(a), dir = inner ? 1 : -1, r = inner ? 12 : R;
-      const q = spawnProjectile(w, 'holy_nails', Motion.Linear, p.x + c * r, p.y + s * r, c * dir * i.s.speed, s * dir * i.s.speed, i);
+      const q = spawnProjectile(w, 'holy_nails', Motion.Linear, cx + c * r, cy + s * r, c * dir * i.s.speed, s * dir * i.s.speed, i);
       if (q) q.life = Math.max(0.2, (R * 0.96) / i.s.speed);
     }
     shot(w, i);

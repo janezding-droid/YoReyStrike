@@ -1,7 +1,7 @@
 /** 區域與拋射型：火油罐、雷霆、冰陣、地雷、巨礫、香爐、酸液、戰旗、沙鐘、鐘槌、尖刺、鎖鏈。 */
-import type { WeaponInst } from '../contracts';
+import type { Enemy, WeaponInst } from '../contracts';
 import { Motion } from '../contracts';
-import { hurtEnemy, stun } from '../combat';
+import { hurtEnemy, isBig, stun } from '../combat';
 import { TAU } from '../math';
 import { spawnProjectile, spawnZone } from '../spawn';
 import { densestSpot, nearestEnemy, randomEnemy, spot, valuableEnemy } from '../targeting';
@@ -56,8 +56,11 @@ const powder_mine: WeaponBehavior = {
   fire(w, i) {
     const p = w.player;
     for (let k = 0; k < i.s.count; k++) {
-      const a = w.rng.angle(), r = k === 0 ? 0 : 46;
-      spawnZone(w, 'mine', p.x - p.fx * 18 + Math.cos(a) * r, p.y - p.fy * 18 + Math.sin(a) * r, i.s.radius, i.s.dur, i.s.dmg, i);
+      // 埋在敵人往玩家走的路線上；周圍沒有敵人時才埋腳下
+      const t = k === 0 ? nearestEnemy(w, p.x, p.y, 520) : randomEnemy(w, p.x, p.y, 420);
+      let x = p.x, y = p.y;
+      if (t) { const dx = t.x - p.x, dy = t.y - p.y, d = Math.hypot(dx, dy) || 1, r = Math.min(i.s.range, Math.max(30, d - t.r - 30)); x += (dx / d) * r; y += (dy / d) * r; }
+      spawnZone(w, 'mine', x + w.rng.range(-14, 14), y + w.rng.range(-14, 14), i.s.radius, i.s.dur, i.s.dmg, i);
     }
   },
 };
@@ -120,14 +123,19 @@ const cursed_banner: WeaponBehavior = {
   },
 };
 const chrono_hourglass: WeaponBehavior = {
+  update(_w, i, dt) { if (i.n > 0) i.n -= dt; },
   fire(w, i) {
     const p = w.player;
+    // 同時只存在一組；結束後還要重新充能，攻速再高也無法無縫銜接
+    if (i.n > 0) return false;
+    for (const q of w.zones.live) if (q.alive && q.kind === 'chrono' && q.src === i) return false;
     for (let k = 0; k < i.s.count; k++) {
       const ok = densestSpot(w, p.x, p.y, i.s.range, i.s.radius, 4);
-      const z = spawnZone(w, 'chrono', ok ? spot.x : p.x, ok ? spot.y : p.y, i.s.radius, i.s.dur, i.s.dmg, i);
-      if (z) z.a = totalDamage(w);
+      const z = spawnZone(w, 'chrono', ok ? spot.x : p.x, ok ? spot.y : p.y, i.s.radius, Math.min(i.p.durMax, i.s.dur), i.s.dmg, i);
+      if (z) z.a = totalDamage(w, i);
     }
     shot(w, i);
+    return true;
   },
 };
 const resonance_bell: WeaponBehavior = {
@@ -158,12 +166,12 @@ const chainSeen = new Int32Array(32);
 const silver_chain: WeaponBehavior = {
   fire(w, i) {
     const p = w.player;
-    let cur = nearestEnemy(w, p.x, p.y, i.s.range);
+    let cur = valuableEnemy(w, p.x, p.y, i.s.range, 0.3);
     if (!cur) return false;
     let x = p.x, y = p.y, n = 0, dmg = i.s.dmg;
     const z = i.evolved ? spawnZone(w, 'net', p.x, p.y, 150, i.p.netDur, i.s.dmg * i.p.netDmg, i) : null;
     while (cur && n < i.s.count) {
-      const e = cur;
+      const e: Enemy = cur;
       chainSeen[n++] = e.uid;
       emit(w, 'chain', x, y, e.x, e.y, 0, 0, i.evolved ? 'chain2' : 'chain');
       if (z && z.nodeN < 16) { z.nodes[z.nodeN * 2] = e.x; z.nodes[z.nodeN * 2 + 1] = e.y; z.nodeN++; }
@@ -172,6 +180,7 @@ const silver_chain: WeaponBehavior = {
       stun(e, i.s.dur);
       hurtEnemy(w, e, dmg, i, 0, dx / d, dy / d, 0);
       dmg *= 0.95;
+      if (n > 1 && chainSeen[n - 2] === e.uid) dmg *= 0.85;
       cur = null;
       for (let t = 0; t < 5 && !cur; t++) {
         const c = randomEnemy(w, x, y, i.s.radius);
@@ -180,6 +189,8 @@ const silver_chain: WeaponBehavior = {
         for (let k = 0; k < n; k++) if (chainSeen[k] === c.uid) used = true;
         if (!used) cur = c;
       }
+      // 附近只剩大型目標時，鎖鏈回跳同一目標
+      if (!cur && isBig(e) && e.alive) cur = e;
     }
     if (z) {
       let cx = 0, cy = 0;

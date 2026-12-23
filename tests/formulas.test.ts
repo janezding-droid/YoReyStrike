@@ -30,7 +30,7 @@ describe('公式防護', () => {
   });
   it('暴擊：溢出轉暴傷並分級', () => {
     expect(M.calcCrit(0.5)).toEqual({ rate: 0.5, mult: 1.6, tier: 1 });
-    const c = M.calcCrit(2.4); expect(c.rate).toBe(1); expect(c.mult).toBeCloseTo(3.7); expect(c.tier).toBe(3);
+    const c = M.calcCrit(2.4); expect(c.rate).toBe(1); expect(c.mult).toBeCloseTo(1.6 + 1.5 * M.diminish(1.4, 0.8), 5); expect(M.diminish(0.8, 0.8)).toBe(0.8); expect(c.tier).toBe(3);
     expect(M.calcCrit(1.2).tier).toBe(2);
   });
   it('移速與範圍有漸近上限', () => { expect(M.moveSpeed(100, 1e6)).toBeCloseTo(185); expect(M.areaMult(1e6)).toBeLessThanOrEqual(2.4); });

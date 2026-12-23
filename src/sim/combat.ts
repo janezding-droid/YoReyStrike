@@ -1,5 +1,5 @@
 /** 傷害結算：命中、爆擊、盾弧、破甲、吸血、異常狀態、範圍打擊、玩家受傷。 */
-import { CAPS, ENEMY, HITSTOP, KNOCKBACK, MAP, PLAYER_CC, SUSTAIN, TRAITS } from '../config/balance';
+import { BOSS_SHOT, CAPS, ENEMY, FATIGUE, HITSTOP, KNOCKBACK, MAP, PARRY, PLAYER_CC, SUSTAIN, TRAITS } from '../config/balance';
 import { BOSS } from '../config/bosses';
 import type { Enemy, WeaponInst } from './contracts';
 import { EState } from './contracts';
@@ -48,7 +48,9 @@ export function hurtEnemy(w: World, e: Enemy, raw: number, src: WeaponInst | nul
     // 同一敵人的閃白有最短間隔，避免多武器連擊時整片敵群持續全白
     if (e.flash <= -ENEMY.flashGap && !(flags & F_NOFLASH)) e.flash = ENEMY.flash;
     if (kb > 0 && (dx !== 0 || dy !== 0)) {
-      const k = knockbackImpulse(kb * st.kbMult, e.kbResist, e.mass);
+      // 連續擊退會疲勞：多件擊退武器疊加也無法把整圈敵人永遠擋在外面
+      const k = knockbackImpulse(kb * st.kbMult * w.kbScale, e.kbResist, e.mass) / (1 + e.kbFat);
+      e.kbFat = Math.min(FATIGUE.kbMax, e.kbFat + k / FATIGUE.kbUnit);
       e.kbx += dx * k; e.kby += dy * k;
       const s = Math.hypot(e.kbx, e.kby);
       if (s > KNOCKBACK.maxSpeed) { e.kbx *= KNOCKBACK.maxSpeed / s; e.kby *= KNOCKBACK.maxSpeed / s; }
@@ -99,8 +101,10 @@ export function stun(e: Enemy, t: number, freeze = false): void {
   const m = e.role === 'boss' ? ENEMY.bossStunMul : isBig(e) ? ENEMY.eliteStunMul : 1;
   // 首領施放中不可被打斷，保證預警與實際傷害一致
   if (e.role === 'boss' && e.state !== EState.Chase) return;
+  if (e.stunCd > 0) return;
   const k = t * m * (1 - e.ten);
-  if (k > e.stunT) e.stunT = k;
+  if (k <= e.stunT) return;
+  e.stunT = k; e.stunCd = k + FATIGUE.stunImmune + FATIGUE.stunImmuneTen * e.ten;
   if (freeze) e.frozen = true;
 }
 export function slow(e: Enemy, mul: number, t: number): void {
@@ -131,6 +135,8 @@ export function bleed(w: World, e: Enemy, dps: number, t: number, src: WeaponIns
 export function tickStatus(w: World, e: Enemy, dt: number): void {
   if (e.slowT > 0 && (e.slowT -= dt) <= 0) e.slowMul = 1;
   if (e.stunT > 0 && (e.stunT -= dt) <= 0) e.frozen = false;
+  if (e.stunCd > 0) e.stunCd -= dt;
+  if (e.kbFat > 0) e.kbFat = Math.max(0, e.kbFat - FATIGUE.kbDecay * dt);
   if (e.vulnT > 0) e.vulnT -= dt;
   if (e.markT > 0) e.markT -= dt;
   if (e.shredT > 0) e.shredT -= dt;
@@ -223,15 +229,17 @@ export function hitCrates(w: World, x: number, y: number, r: number, dmg: number
     }
   }
 }
-/** 清除圓內敵彈，回傳數量；reflect 時由呼叫端自行生成反彈彈 */
-export function clearShots(w: World, x: number, y: number, r: number, fn?: (sx: number, sy: number, vx: number, vy: number, dmg: number) => void): number {
+/** 攔截圓內敵彈，回傳數量；消耗全域共用額度 w.parry，額度不足就穿過去。canHeavy＝能否擋下首領重彈 */
+export function clearShots(w: World, x: number, y: number, r: number, canHeavy: boolean, fn?: (sx: number, sy: number, vx: number, vy: number, dmg: number) => void): number {
+  if (w.parry < 1) return 0;
   const buf = pushBuf(w);
   const n = w.shotGrid.query(x, y, r, buf);
   let c = 0;
   for (let i = 0; i < n; i++) {
     const s = w.shots.items[buf[i]];
-    if (!s.alive) continue;
-    s.alive = false; c++;
+    const cost = s.heavy ? PARRY.boss : 1;
+    if (!s.alive || (s.heavy && !canHeavy) || w.parry < cost) continue;
+    s.alive = false; c++; w.parry -= cost; w.stats.parried++;
     fn?.(s.x, s.y, s.vx, s.vy, s.dmg);
     emit(w, 'block', s.x, s.y, 1);
   }
@@ -240,12 +248,13 @@ export function clearShots(w: World, x: number, y: number, r: number, fn?: (sx: 
 }
 
 // ── 玩家受傷 ──────────────────────────────────────────────
-export function hurtPlayer(w: World, raw: number, fromX: number, fromY: number): boolean {
+/** heavy：首領飛行物走獨立命中間隔，不會被雜兵接觸的無敵時間吃掉 */
+export function hurtPlayer(w: World, raw: number, fromX: number, fromY: number, heavy = false): boolean {
   const p = w.player;
-  if (p.iframe > 0 || w.cheats.god || w.phase !== 'playing' || !(raw > 0)) return false;
-  if (p.stats.dodge > 0 && w.rng.next() < p.stats.dodge) { p.iframe = TRAITS.dodgeIframe; emit(w, 'dodge', p.x, p.y); return false; }
+  if ((heavy ? p.shotT : p.iframe) > 0 || w.cheats.god || w.phase !== 'playing' || !(raw > 0)) return false;
+  if (p.stats.dodge > 0 && w.rng.next() < p.stats.dodge) { if (heavy) p.shotT = TRAITS.dodgeIframe; else p.iframe = TRAITS.dodgeIframe; emit(w, 'dodge', p.x, p.y); return false; }
   const d = mitigate(raw, p.stats.armor);
-  p.hp -= d; p.iframe = p.stats.iframe; p.hurtFlash = 0.25;
+  p.hp -= d; if (heavy) p.shotT = BOSS_SHOT.icd; else p.iframe = p.stats.iframe; p.hurtFlash = 0.25;
   w.stats.damageTaken += d;
   emit(w, 'playerHurt', p.x, p.y, d, fromX, fromY);
   if (p.hp <= 0) { p.hp = 0; w.phase = 'gameover'; emit(w, 'gameover', p.x, p.y); }

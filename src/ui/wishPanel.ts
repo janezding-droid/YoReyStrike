@@ -1,0 +1,91 @@
+/** 升級志願面板：排定優先序、顯示進化缺少的條件、自動升級的各項規則。 */
+import { LEVELUP, SLOTS } from '../config/balance';
+import { BLESSINGS, PASSIVES, PASSIVE_MAX, passiveCap, type PassiveId } from '../config/passives';
+import { PASSIVE_MAP } from '../config/passives';
+import { WEAPONS, WEAPON_MAP, WEAPON_MAX } from '../config/weapons';
+import { findPassive, findWeapon, weaponName } from '../sim/progression';
+import type { AutoPlan, World } from '../sim/world';
+import { btn, el, iconEl } from './dom';
+
+export const defaultPlan = (): AutoPlan => ({ on: true, list: [], healAt: 0.5, takeNew: true, others: true, reroll: true, banish: false });
+/** 志願是空的時，以目前持有的裝備當作預設志願（不會主動開新裝備） */
+export function seedPlan(w: World, a: AutoPlan): void { if (!a.list.length) a.list.push(...w.weapons.map((i) => i.id), ...w.passives.map((p) => p.id)); }
+/** 被動等級文字；封頂顯示 MAX */
+export const passiveLv = (id: string, lv: number): string => { const cap = passiveCap(id as PassiveId); return lv >= cap ? `MAX（超限 +${cap - PASSIVE_MAX}）` : lv > PASSIVE_MAX ? `超限 +${lv - PASSIVE_MAX}` : `Lv.${lv}`; };
+
+export interface WishItem { id: string; name: string; lv: string; owned: boolean; max: boolean; evo: boolean; cond: string; ready: boolean }
+const slotNote = (w: World, kind: string): string => {
+  const lv = (Math.floor(w.level / SLOTS.everyLevels) + 1) * SLOTS.everyLevels, b = SLOTS.bossMilestones.find((n) => n > w.stats.bossKills);
+  return `${kind}槽已滿：Lv.${lv}${b ? ` 或擊破第 ${b} 位首領` : ''}時 +1`;
+};
+/** 全部項目與各自缺少的條件 */
+export function wishItems(w: World): WishItem[] {
+  const out: WishItem[] = [];
+  const fullW = w.weapons.length >= w.slotsW, fullP = w.passives.length >= w.slotsP;
+  for (const d of WEAPONS) {
+    if (w.consumed.has(d.id)) continue;
+    const o = findWeapon(w, d.id), miss: string[] = [];
+    let ready = false, cond = '';
+    if (o?.evolved) cond = '已進化';
+    else {
+      const e = d.evo, main = d.fusesInto ? WEAPON_MAP[d.fusesInto] : d, goal = main.evo.name;
+      if (!o || o.level < WEAPON_MAX) miss.push(`本武器 Lv.${WEAPON_MAX}${o ? `（目前 ${o.level}）` : ''}`);
+      if (e.partner) { const q = findWeapon(w, e.partner); if (!q || q.level < WEAPON_MAX) miss.push(`${WEAPON_MAP[e.partner].name} Lv.${WEAPON_MAX}${q ? `（目前 ${q.level}）` : ''}`); }
+      else if (e.passive && !findPassive(w, e.passive)) miss.push(PASSIVE_MAP[e.passive].name);
+      ready = !miss.length;
+      cond = ready ? `可進化「${goal}」：開寶箱即可` : `進化「${goal}」還缺：${miss.join('、')}`;
+    }
+    if (!o && w.banished.has(d.id)) cond = '本局已排除，不會再出現'; else if (!o && fullW) cond = `${slotNote(w, '武器')}　${cond}`;
+    out.push({ id: d.id, name: o ? weaponName(o) : d.name, lv: !o ? '未獲得' : o.level > WEAPON_MAX ? `超限 +${o.level - WEAPON_MAX}` : `Lv.${o.level}`, owned: !!o, max: false, evo: !!o?.evolved, cond, ready });
+  }
+  for (const d of PASSIVES) {
+    const o = findPassive(w, d.id), use = w.weapons.filter((i) => !i.evolved && i.def.evo.passive === d.id).map((i) => i.def.name);
+    let cond = use.length && !o ? `${use.join('、')} 的進化條件` : d.desc;
+    if (!o && w.banished.has(d.id)) cond = '本局已排除，不會再出現'; else if (!o && fullP) cond = `${slotNote(w, '被動')}　${cond}`;
+    out.push({ id: d.id, name: d.name, lv: o ? passiveLv(d.id, o.level) : '未獲得', owned: !!o, max: !!o && o.level >= passiveCap(d.id), evo: false, cond, ready: false });
+  }
+  for (const b of BLESSINGS) { const n = w.blessings.get(b.id) ?? 0; out.push({ id: b.id, name: b.name, lv: n ? `${n} 層` : '未獲得', owned: n > 0, max: false, evo: false, cond: `${b.desc}。武器與被動欄位全滿後才會出現`, ready: false }); }
+  return out;
+}
+
+export function wishPanel(w: World, a: AutoPlan, changed: () => void): HTMLElement {
+  const box = el('div', 'wish');
+  const redraw = (): void => { const top = box.parentElement?.scrollTop ?? 0; const n = wishPanel(w, a, changed); box.replaceWith(n); if (n.parentElement) n.parentElement.scrollTop = top; };
+  const save = (): void => { changed(); redraw(); };
+  const seg = <T>(label: string, cur: T, opts: [T, string][], set: (v: T) => void): void => { const r = el('div', 'set'), g = el('div', 'seg'); r.append(el('b', '', label)); for (const [v, n] of opts) g.append(btn(n, v === cur ? 'on' : '', () => { set(v); save(); })); r.append(g); box.append(r); };
+  box.append(el('p', 'note', `Lv.${LEVELUP.autoLevel} 起生效：每次升級照常抽出三個選項，自動拿志願最前面的那一項，不中斷戰鬥。目前 Lv.${w.level}${w.level >= LEVELUP.autoLevel ? (a.on ? '，自動升級中。' : '，手動選牌中。') : '。'}`));
+  seg('升級方式', a.on, [[true, '依志願自動'], [false, '手動三選一']], (v) => (a.on = v));
+  if (a.on) {
+    seg('低血量先回血 50%', a.healAt, [[0, '不使用'], [0.3, '≤30%'], [0.5, '≤50%'], [0.7, '≤70%']], (v) => (a.healAt = v));
+    seg('新裝備', a.takeNew, [[true, '只拿志願內的'], [false, '一律不拿']], (v) => (a.takeNew = v));
+    seg('志願都沒出現時', a.reroll, [[true, '先用重抽'], [false, '保留重抽']], (v) => (a.reroll = v));
+    seg('志願外的新裝備', a.banish, [[false, '略過'], [true, '用排除次數移除']], (v) => (a.banish = v));
+    seg('最後備案', a.others, [[true, '強化其他已持有'], [false, '回血 50%']], (v) => (a.others = v));
+  }
+  const items = wishItems(w), rank = new Map(a.list.map((id, k) => [id, k]));
+  const sortKey = (x: WishItem): number => (x.max ? 1e6 : 0) + (rank.get(x.id) ?? 1e3);
+  const section = (title: string, list: WishItem[]): void => {
+    list.sort((p, q) => sortKey(p) - sortKey(q));
+    const on = list.filter((x) => rank.has(x.id) && !x.max);
+    box.append(el('h3', '', title));
+    const g = el('div', 'wlist');
+    for (const x of list) {
+      const k = rank.get(x.id), pos = on.indexOf(x), r = el('div', 'wrow' + (k !== undefined && !x.max ? ' on' : '') + (x.max ? ' max' : ''));
+      const swap = (o: WishItem | undefined): void => { if (!o) return; const i = a.list.indexOf(x.id), j = a.list.indexOf(o.id); a.list[i] = o.id; a.list[j] = x.id; save(); };
+      const mid = el('div', 'wmid'), h = el('div', 'wname'); h.append(el('b', '', x.name), el('span', '', x.lv)); mid.append(h, el('small', x.ready ? 'ready' : '', x.cond));
+      const act = el('div', 'wact');
+      if (!x.max) {
+        if (k === undefined) act.classList.add('one'), act.append(btn('加入', 'btn small', () => { a.list.push(x.id); save(); }));
+        else {
+          const top = btn('置頂', 'btn small', () => { a.list.splice(k, 1); a.list.unshift(x.id); save(); }), up = btn('↑', 'btn small sq', () => swap(on[pos - 1])), dn = btn('↓', 'btn small sq', () => swap(on[pos + 1]));
+          up.ariaLabel = '上移'; dn.ariaLabel = '下移'; up.disabled = pos <= 0; dn.disabled = pos >= on.length - 1; top.disabled = k === 0;
+          act.append(top, up, dn, btn('移除', 'btn small', () => { a.list.splice(k, 1); save(); }));
+        }
+      }
+      r.append(el('span', 'wrank', x.max ? 'MAX' : k === undefined ? '—' : String(k + 1)), iconEl(x.id, x.evo), mid, act); g.append(r);
+    }
+    box.append(g);
+  };
+  section('已獲得', items.filter((x) => x.owned)); section('未獲得', items.filter((x) => !x.owned));
+  return box;
+}
