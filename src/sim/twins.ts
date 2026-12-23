@@ -1,0 +1,61 @@
+/** 雙生首領：兩位同場，先倒下的留下殘魂；限時內沒擊殺另一位就會復活。 */
+import { BOSSES, bossName, TWIN, TWIN_PAIRS } from '../config/bosses';
+import { PASSIVE_MAX } from '../config/passives';
+import type { Enemy } from './contracts';
+import { spawnBoss } from './spawn';
+import { emit, type World } from './world';
+
+/** 倒下者的殘魂；xp 為雙方都倒下時才結算的經驗 */
+export interface TwinSoul { order: number; x: number; y: number; r: number; left: number; total: number; hold: number; maxHp: number; xp: number }
+export interface TwinPair { a: number; b: number; revives: number; soul: TwinSoul | null }
+
+/** 這個序號若是雙生組的第一位，回傳搭檔序號；否則 -1 */
+export function twinPartner(order: number): number {
+  const n = BOSSES.length, id = BOSSES[order % n].id, next = BOSSES[(order + 1) % n].id;
+  return TWIN_PAIRS.some((p) => p[0] === id && p[1] === next) ? order + 1 : -1;
+}
+/** 登場：兩位分站兩側，各自生命較低 */
+export function spawnTwins(w: World, a: number, x: number, y: number, x2: number, y2: number): boolean {
+  const p = spawnBoss(w, a, x, y), q = p && spawnBoss(w, a + 1, x2, y2);
+  if (!p) return false;
+  if (q) { for (const e of [p, q]) e.hp = e.maxHp = e.maxHp * TWIN.hpMul; w.twins.push({ a, b: a + 1, revives: 0, soul: null }); }
+  return true;
+}
+const pairOf = (w: World, order: number): TwinPair | undefined => w.twins.find((t) => t.a === order || t.b === order);
+const living = (w: World, order: number): Enemy | null => { for (const e of w.enemies.live) if (e.alive && e.role === 'boss' && e.boss === order) return e; return null; };
+
+/** 靈魂系裝備合計能多囚住殘魂幾秒 */
+export function soulHold(w: World): number {
+  let s = 0;
+  for (const i of w.weapons) s += i.p.soulHold ?? 0;
+  const e = w.passives.find((p) => p.id === 'soul_ember');
+  if (e) s += TWIN.emberHold * Math.min(1, e.level / PASSIVE_MAX);
+  return Math.min(TWIN.holdMax, s);
+}
+/** 雙生首領倒下。回傳 true＝只是化為殘魂，尚未真正擊敗 */
+export function twinFell(w: World, e: Enemy, xp: number): boolean {
+  const t = pairOf(w, e.boss);
+  if (!t || t.soul || t.revives >= TWIN.revive.length || !living(w, t.a === e.boss ? t.b : t.a)) return false;
+  const hold = soulHold(w), total = TWIN.window + hold;
+  t.soul = { order: e.boss, x: e.x, y: e.y, r: e.r, left: total, total, hold, maxHp: e.maxHp, xp };
+  emit(w, 'twinFall', e.x, e.y, e.boss, total, hold, TWIN.revive[t.revives], bossName(e.boss));
+  return true;
+}
+/** 真正擊敗一位後：若搭檔正是殘魂就一併消散，回傳該殘魂供結算獎勵 */
+export function twinSettle(w: World, order: number): TwinSoul | null {
+  const t = pairOf(w, order);
+  if (!t) return null;
+  const s = t.soul; t.soul = null;
+  if (s || !living(w, t.a === order ? t.b : t.a)) w.twins.splice(w.twins.indexOf(t), 1);
+  return s;
+}
+export function updateTwins(w: World, dt: number): void {
+  for (const t of w.twins) {
+    const s = t.soul;
+    if (!s || (s.left -= dt) > 0) continue;
+    const e = spawnBoss(w, s.order, s.x, s.y);
+    if (!e) { s.left = 0.5; continue; }
+    e.maxHp = s.maxHp; e.hp = s.maxHp * TWIN.revive[t.revives++]; t.soul = null;
+    emit(w, 'twinRise', s.x, s.y, s.order, t.revives, TWIN.revive.length, 0, bossName(s.order));
+  }
+}

@@ -1,10 +1,12 @@
 /** 無盡波次導演：預算產怪、軟上限密度轉換、首領節奏、舊王降格生成。 */
 import { CAPS, ENEMY } from '../config/balance';
-import { bossName } from '../config/bosses';
+import { bossName, TWIN } from '../config/bosses';
 import { ENEMIES, type EnemyId } from '../config/enemies';
 import { WAVES } from '../config/waves';
 import type { EnemyRole } from './contracts';
 import { clamp, TAU } from './math';
+import { attractAll } from './pickupsSystem';
+import { spawnTwins, twinPartner } from './twins';
 import { foeSpawnRate } from './threat';
 import { spawnBoss, spawnEnemy } from './spawn';
 import { emit, minutes, type World } from './world';
@@ -76,13 +78,17 @@ export function updateWaves(w: World, dt: number): void {
   const v = w.wave, m = minutes(w), t = w.time, rate = foeSpawnRate(w);
   const room = (): number => w.diff.cap - w.enemies.count;
   // ── 首領
-  if (t >= v.nextBoss && (v.bossesAlive < 3 || t - v.lastBossAt >= WAVES.bossMax)) {
+  const twin = twinPartner(v.bossOrder), need = twin >= 0 ? 2 : 1;
+  if (!v.vacT && t >= v.nextBoss - WAVES.vacuum && (v.bossesAlive + need <= WAVES.maxBosses || t + WAVES.vacuum - v.lastBossAt >= WAVES.bossMax)) { v.vacT = t; attractAll(w); emit(w, 'vacuum', w.player.x, w.player.y); }
+  if (v.vacT > 0 && t >= v.nextBoss && t >= v.vacT + WAVES.vacuum) {
     pickSpawnPos(w, 50);
-    const k = v.bossOrder;
-    if (spawnBoss(w, k, spawnPos.x, spawnPos.y)) {
-      v.bossOrder++; v.lastBossAt = t; w.stats.bossTimes.push(t);
-      v.nextBoss = t + clamp(w.diff.bossEvery + w.rng.range(-WAVES.bossJitter, WAVES.bossJitter), 60, WAVES.bossMax);
-      emit(w, 'bossSpawn', spawnPos.x, spawnPos.y, k, 0, 0, 0, bossName(k));
+    const k = v.bossOrder, x = spawnPos.x, y = spawnPos.y;
+    let ok: boolean;
+    if (twin >= 0) { pickSpawnPos(w, 50, (Math.atan2(w.player.y - y, w.player.x - x) + TAU) % TAU); ok = spawnTwins(w, k, x, y, spawnPos.x, spawnPos.y); } else ok = !!spawnBoss(w, k, x, y);
+    if (ok) {
+      v.bossOrder += need; v.lastBossAt = t; v.vacT = 0; for (let i = 0; i < need; i++) w.stats.bossTimes.push(t);
+      v.nextBoss = t + clamp((w.diff.bossEvery + w.rng.range(-WAVES.bossJitter, WAVES.bossJitter)) * (twin >= 0 ? TWIN.gapMul : 1), 60, WAVES.bossMax);
+      emit(w, 'bossSpawn', x, y, k, twin >= 0 ? 1 : 0, 0, 0, twin >= 0 ? `${bossName(k)}＆${bossName(twin)}` : bossName(k));
     }
   }
   // ── 常規預算
@@ -129,10 +135,11 @@ export function updateWaves(w: World, dt: number): void {
 export function jumpToMinute(w: World, min: number): void {
   const t = Math.max(0, min) * 60, v = w.wave;
   if (t > w.time) {
-    const due = Math.max(v.bossOrder, t < WAVES.firstBoss ? 0 : Math.floor((t - WAVES.firstBoss) / w.diff.bossEvery) + 1);
+    let due = Math.max(v.bossOrder, t < WAVES.firstBoss ? 0 : Math.floor((t - WAVES.firstBoss) / w.diff.bossEvery) + 1);
+    if (due > 0 && due > v.bossOrder && twinPartner(due - 1) >= 0) due--; // 不從雙生組中間切開
     for (let k = v.bossOrder; k < due; k++) v.defeated.push(k);
     v.bossOrder = due;
   }
-  w.time = t; v.nextBoss = t + 8; v.nextSurge = t + 6; v.nextHeavy = t + 10; v.nextExElite = t + 4; v.lastBossAt = t; v.nextChest = 0;
+  w.time = t; v.nextBoss = t + 8; v.nextSurge = t + 6; v.nextHeavy = t + 10; v.nextExElite = t + 4; v.lastBossAt = t; v.nextChest = 0; v.vacT = 0;
 }
 export const exUnlocked = (w: World): number => w.wave.defeated.filter((k) => w.wave.bossOrder - 1 - k >= WAVES.exGrunt.lag).length;

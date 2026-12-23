@@ -1,5 +1,5 @@
 /** 單位層：障礙、木箱、掉落物、敵人、玩家、召喚物依 y 排序繪製；我方投射物另層。 */
-import { SHRINES, SHRINE_KINDS } from '../config/biomes';
+import { RUNES, RUNE_KINDS } from '../config/biomes';
 import { BOSS_SIGS } from '../config/bossSigs';
 import { BOSSES } from '../config/bosses';
 import { CYCLE_COLORS, PAL } from '../config/palette';
@@ -39,7 +39,7 @@ export class EntityRenderer {
   }
   private gem(c: Ctx, g: Gem, a: number, t: number): void { blit(c, this.sp.gem(g.tier), g.px + (g.x - g.px) * a, g.py + (g.y - g.py) * a + (g.state ? 0 : Math.sin(t * 3 + g.idx) * 1.8)); }
   private pickup(c: Ctx, p: Pickup, t: number): void {
-    const col = p.kind === 'chest' ? PAL.gold : p.kind === 'meat' ? '#ff9a6a' : p.kind === 'bomb' ? PAL.holy : p.kind === 'magnet' ? '#ff6a7a' : PAL.gold;
+    const col = p.kind === 'chest' ? PAL.gold : p.kind === 'meat' ? '#ff9a6a' : p.kind === 'bomb' ? PAL.holy : PAL.gold;
     c.globalAlpha = 0.5 + 0.2 * Math.sin(t * 5); blit(c, this.sp.disc('pk' + p.kind, col, 0.55, 0), p.x, p.y, p.kind === 'chest' ? 0.75 : 0.45); c.globalAlpha = 1;
     if (p.kind === 'chest') { c.globalAlpha = 0.6; blitRot(c, this.sp.runeRing(PAL.gold), p.x, p.y + 4, 0.5, t * 0.6); c.globalAlpha = 1; }
     blit(c, this.sp.glyph(p.kind, '#fff'), p.x, p.y + Math.sin(t * 3.5 + p.idx) * 3 - 3, p.kind === 'chest' ? 0.72 : 0.55);
@@ -63,7 +63,7 @@ export class EntityRenderer {
       const it = L[i];
       if (it.k === K.Enemy) this.enemy(c, it.ref as Enemy, a, t);
       else if (it.k === K.Obstacle) this.map.obstacle(c, it.ref as Obstacle, w.map);
-      else if (it.k === K.Crate) { const k = it.ref as Crate, s = this.sp.crate(k.kind, k.v); if (k.kind === 'shrine') { const col = SHRINES[SHRINE_KINDS[(k.v ?? 0) % 4]].color; c.globalAlpha = 0.6; blitRot(c, this.sp.runeRing(col), k.x, k.y, 0.95 + Math.sin(t * 2) * 0.04, t * 0.5); c.globalAlpha = 1; } blit(c, k.flash > 0 ? this.sp.white('crate:' + k.kind + (k.v ?? ''), s) : s, k.x, k.y); k.flash = Math.max(0, k.flash - 1 / 60); }
+      else if (it.k === K.Crate) { const k = it.ref as Crate, s = this.sp.crate(k.kind, k.v); if (k.kind === 'shrine') { const col = RUNES[RUNE_KINDS[(k.v ?? 0) % RUNE_KINDS.length]].color; c.globalAlpha = 0.6; blitRot(c, this.sp.runeRing(col), k.x, k.y, 0.95 + Math.sin(t * 2) * 0.04, t * 0.5); c.globalAlpha = 1; } blit(c, k.flash > 0 ? this.sp.white('crate:' + k.kind + (k.v ?? ''), s) : s, k.x, k.y); k.flash = Math.max(0, k.flash - 1 / 60); }
       else if (it.k === K.Companion) this.companion(c, it.ref as Companion, a, t);
       else this.player(c, w, a, t);
     }
@@ -82,6 +82,8 @@ export class EntityRenderer {
       c.globalAlpha = 1;
     } else if (e.role === 'elite') { c.globalAlpha = 0.55; arcLine(c, x, feet - 2, e.r * 1.25, 0, TAU, PAL.gold, 2.5); c.globalAlpha = 1; }
     else if (e.role === 'exElite') { c.globalAlpha = 0.6; arcLine(c, x, feet - 2, e.r * 1.2, 0, TAU, '#a07a4a', 3); c.globalAlpha = 1; }
+    if (e.bounty === 2) { c.globalAlpha = 0.8; blitRot(c, this.sp.runeRing('#ff7a4a'), x, feet - 2, (e.r * 3.4) / 128, t * 1.2); c.globalAlpha = 1; }
+    else if (e.bounty === 1) { c.globalAlpha = 0.55; arcLine(c, x, feet - 1, e.r * 1.15, 0, TAU, '#ff7a4a', 2); c.globalAlpha = 1; }
     if (e.state === EState.Dash) { for (let g = 1; g <= 3; g++) { c.globalAlpha = 0.24 / g; blit(c, s, x - e.dashX * g * 22, feet - e.dashY * g * 22, k); } c.globalAlpha = 1; }
     blit(c, e.flash > 0 ? this.sp.white(key, s) : s, x, feet, k);
     const top = feet - 58 * k;

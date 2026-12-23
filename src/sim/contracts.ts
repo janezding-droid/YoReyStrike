@@ -20,7 +20,7 @@ export interface PlayerStats {
   dmgMult: number; critRate: number; critMult: number; projSpeed: number;
   amount: number; pierce: number; durMult: number; haste: number;
   kbMult: number; leech: number; areaMult: number; luck: number; xpMult: number;
-  bossDmg: number; execDmg: number; thorns: number; rage: number; dodge: number;
+  bossDmg: number; execDmg: number; rage: number; dodge: number;
   /** 受控時間縮短比例；iframe 為受傷後無敵秒數 */
   /** 守護流派減傷比例 */ cut: number; ccRes: number; iframe: number;
   /** 第二批被動換算後的數值 */
@@ -81,6 +81,8 @@ export interface Enemy extends Poolable {
   // 視覺回饋
   flash: number; dmgAcc: number; dmgTier: number; dmgT: number;
   bossRt: BossRuntime | null;
+  /** 召戰符文石：1＝小怪、2＝首腦 */
+  bounty: number;
 }
 
 export interface BossRuntime {
@@ -199,7 +201,7 @@ export interface Gem extends Poolable {
   /** 0 靜置、1 回彈、2 加速吸附 */
   state: number; t: number; vx: number; vy: number; spd: number;
 }
-export type PickupKind = 'meat' | 'magnet' | 'bomb' | 'coin' | 'chest';
+export type PickupKind = 'meat' | 'bomb' | 'coin' | 'chest';
 export interface Pickup extends Poolable {
   kind: PickupKind; x: number; y: number; t: number; value: number;
 }
@@ -239,14 +241,14 @@ export type Phase = 'playing' | 'levelup' | 'chest' | 'gameover';
 
 // ── 地圖 ──────────────────────────────────────────────────
 export interface Obstacle { x: number; y: number; hw: number; hh: number; kind: 'pillar' | 'wall'; v: number }
-export interface Crate { /** 祭壇種類 */ v?: number; x: number; y: number; r: number; hp: number; broken: boolean; kind: 'crate' | 'jar' | 'shrine'; bit: number; flash: number }
+export interface Crate { /** 符文石類型索引 */ v?: number; x: number; y: number; r: number; hp: number; broken: boolean; kind: 'crate' | 'jar' | 'shrine'; bit: number; flash: number }
 export interface Chunk { cx: number; cy: number; key: number; biome: number; seed: number; obstacles: Obstacle[]; crates: Crate[] }
 
 // ── 事件（模擬 → 渲染／音效／UI） ─────────────────────────
 export type SimEventType =
   | 'dmg' | 'kill' | 'bossKill' | 'playerHurt' | 'playerCC' | 'heal' | 'gem' | 'levelup' | 'pickup' | 'shot'
   | 'arc' | 'line' | 'burst' | 'ring' | 'chain' | 'crate' | 'bomb' | 'bossSpawn' | 'bossRage'
-  | 'exBoss' | 'slam' | 'evolve' | 'slot' | 'gameover' | 'block' | 'execute' | 'chestOpen' | 'toast' | 'dash' | 'dodge' | 'autoUp' | 'ult' | 'revive' | 'shrine' | 'sig';
+  | 'exBoss' | 'slam' | 'evolve' | 'slot' | 'gameover' | 'block' | 'execute' | 'chestOpen' | 'toast' | 'dash' | 'dodge' | 'autoUp' | 'ult' | 'revive' | 'shrine' | 'runes' | 'vacuum' | 'twinFall' | 'twinRise' | 'sig';
 export interface SimEvent {
   type: SimEventType; x: number; y: number;
   a: number; b: number; c: number; d: number; s: string;

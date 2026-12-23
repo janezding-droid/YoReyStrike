@@ -84,7 +84,7 @@ function play(seed: number, mins: number, god: boolean, log: boolean, diff: Diff
 }
 function balance(mins: number, seed: number): void {
   console.log(`\n■ 平衡模擬：${mins} 分鐘無盡對局（種子 ${seed}，倒下自動復活以取得完整曲線）`);
-  const w = play(seed, mins, true, true), bt = w.stats.bossTimes, gaps = bt.slice(1).map((t, i) => t - bt[i]);
+  const w = play(seed, mins, true, true), bt = [...new Set(w.stats.bossTimes)], gaps = bt.slice(1).map((t, i) => t - bt[i]);
   console.log(`  首領登場：${bt.map((t) => t.toFixed(0)).join(', ')} s`);
   check(bt[0] >= 60 && bt[0] <= 120, `首位首領於 1–2 分鐘登場（${bt[0]?.toFixed(0)}s）`);
   check(gaps.every((g) => g >= 59.9 && g <= 120.1), `首領間隔皆落在 60–120 秒（${Math.min(...gaps).toFixed(0)}–${Math.max(...gaps).toFixed(0)}）`);

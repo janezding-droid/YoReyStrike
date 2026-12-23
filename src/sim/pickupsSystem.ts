@@ -91,6 +91,8 @@ export function updatePickups(w: World, dt: number): void {
     if (d < PICKUPS.itemRadius + PLAYER.radius) { it.alive = false; collect(w, it.kind, it.value); }
   }
 }
+/** 吸取全場經驗（首領登場前） */
+export function attractAll(w: World): void { for (const g of w.gems.live) if (g.alive && g.state === 0) attract(w, g); }
 export function attract(w: World, g: Gem): void {
   const p = w.player, dx = g.x - p.x, dy = g.y - p.y, d = Math.hypot(dx, dy) || 1;
   g.state = 1; g.t = 0;
@@ -103,7 +105,6 @@ export function collect(w: World, kind: string, value: number): void {
   switch (kind) {
     case 'meat': heal(w, p.stats.maxHp * PICKUPS.meatHeal); break;
     case 'coin': w.stats.score += value; break;
-    case 'magnet': for (const g of w.gems.live) if (g.alive && g.state === 0) attract(w, g); break;
     case 'bomb': holyBomb(w); break;
     case 'chest': w.chestQueue++; break;
   }

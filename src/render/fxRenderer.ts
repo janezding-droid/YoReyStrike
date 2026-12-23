@@ -1,6 +1,7 @@
 /** 裝飾特效：粒子、刀光、爆裂、跳字。皆為固定容量環形緩衝，僅讀取模擬事件，不影響模擬。 */
 import { POOL } from '../config/balance';
 import { BOSSES } from '../config/bosses';
+import { RUNES, RUNE_KINDS } from '../config/biomes';
 import { BOSS_SIGS } from '../config/bossSigs';
 import { PAL } from '../config/palette';
 import { SCHOOLS } from '../config/schools';
@@ -99,7 +100,10 @@ export class FxRenderer {
       case 'ult': { const k = SCHOOLS[e.a]?.color ?? '#fff'; cam.addShake(5); this.shape('pillar', e.x, e.y, 34, 0, 0, 0, 0.6, k); for (let i = 0; i < 3; i++) this.shape('ring', e.x, e.y, 130 + i * 90, 0, 0, 0, 0.45 + i * 0.12, k); this.spray(e.x, e.y, 34, 380, k, 5, 0.7); this.shape('sigil', e.x, e.y, 95, 0, 0, 0, 0.75, k); this.word(e.x, e.y - 70, e.s, k); break; }
       case 'sig': cam.addShake(6); this.shape('sigil', e.x, e.y, 120, 0, 0, 0, 1.1, `#${(e.c >>> 0).toString(16).padStart(6, '0')}`); this.shape('ring', e.x, e.y, 210, 0, 0, 0, 0.6, `#${(e.c >>> 0).toString(16).padStart(6, '0')}`); this.word(e.x, e.y - 92, e.s, `#${(e.c >>> 0).toString(16).padStart(6, '0')}`, 1.7); break;
       case 'revive': cam.addShake(9); this.bombFlash = 0.25; this.shape('pillar', e.x, e.y, 60, 0, 0, 0, 1.2, '#ffe8b0'); for (let i = 0; i < 3; i++) this.shape('ring', e.x, e.y, 160 + i * 120, 0, 0, 0, 0.6 + i * 0.15, '#ffe8b0'); this.spray(e.x, e.y, 60, 420, '#ffe8b0', 5, 1); break;
-      case 'shrine': this.shape('pillar', e.x, e.y, 36, 0, 0, 0, 0.9, '#a8f0ff'); this.shape('sigil', e.x, e.y, 90, 0, 0, 0, 0.9, '#a8f0ff'); this.spray(e.x, e.y, 40, 300, '#a8f0ff', 5, 0.8, -60); break;
+      case 'shrine': { const k = RUNES[RUNE_KINDS[e.a % RUNE_KINDS.length]].color; this.shape('pillar', e.x, e.y, 36, 0, 0, 0, 0.9, k); this.shape('sigil', e.x, e.y, 90, 0, 0, 0, 0.9, k); this.spray(e.x, e.y, 40, 300, k, 5, 0.8, -60); break; }
+      case 'vacuum': for (let i = 0; i < 3; i++) this.shape('ring', e.x, e.y, 420 - i * 120, 0, 0, 0, 0.5 + i * 0.12, '#8fd8ff'); break;
+      case 'twinFall': cam.addShake(6); this.shape('sigil', e.x, e.y, 130, 0, 0, 0, 1.1, '#7ad0ff'); this.spray(e.x, e.y, 40, 260, '#9fe8ff', 5, 0.9, -80); break;
+      case 'twinRise': cam.addShake(8); this.shape('pillar', e.x, e.y, 56, 0, 0, 0, 1, '#7ad0ff'); this.shape('ring', e.x, e.y, 240, 0, 0, 0, 0.6, '#7ad0ff'); this.spray(e.x, e.y, 50, 320, '#7ad0ff', 5, 0.8); break;
       case 'levelup': this.shape('pillar', e.x, e.y, 26, 0, 0, 0, 0.8, '#8fd8ff'); this.spray(e.x, e.y, 24, 200, '#8fd8ff', 4, 0.7, -80); break;
       case 'evolve': this.shape('pillar', e.x, e.y, 40, 0, 0, 0, 1.1, PAL.gold); this.spray(e.x, e.y, 50, 300, PAL.gold, 5, 0.9, -60); break;
     }

@@ -1,6 +1,6 @@
 /** 跨裝置排行榜與全體數據總覽。上傳失敗的成績留在離線佇列，下次開啟時補傳。 */
 import type { DifficultyId } from '../config/difficulty';
-import { PASSIVES } from '../config/passives';
+import { LEGACY_PASSIVES, PASSIVES } from '../config/passives';
 import { damageRows } from '../sim/progression';
 import type { World } from '../sim/world';
 import { get, post, profile, put, SERVER_TIME, transact } from './cloud';
@@ -18,7 +18,7 @@ export interface RunUpload {
   offers: Record<string, number>; picks: Record<string, number>;
 }
 const OUTBOX = 'yourui-tegong-outbox';
-const PASSIVE_IDS = new Set<string>(PASSIVES.map((p) => p.id));
+const PASSIVE_IDS = new Set<string>([...PASSIVES.map((p) => p.id), ...Object.keys(LEGACY_PASSIVES)]);
 
 /** 由結束的世界整理出上傳資料；用過除錯功能的局回傳 null */
 export function runUpload(w: World): RunUpload | null {

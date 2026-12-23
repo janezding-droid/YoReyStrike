@@ -8,8 +8,8 @@ import { blit, type SpriteCache } from './spriteCache';
 
 const PAD = 34;
 /** 把世界座標夾到畫面邊緣，畫出底盤與箭頭；回傳底盤中心 */
-const at = { x: 0, y: 0 };
-function badge(c: Ctx, cam: Camera, tx: number, ty: number, topInset: number, col: string, bg: string): void {
+export const at = { x: 0, y: 0 };
+export function badge(c: Ctx, cam: Camera, tx: number, ty: number, topInset: number, col: string, bg: string): void {
   const dx = tx - cam.x, dy = ty - cam.y, hw = cam.hw - PAD, up = cam.hh - PAD - topInset, dn = cam.hh - PAD;
   const k = Math.min(hw / Math.max(1, Math.abs(dx)), (dy < 0 ? up : dn) / Math.max(1, Math.abs(dy)), 1), x = cam.x + dx * k, y = cam.y + dy * k, a = Math.atan2(dy, dx), u = Math.cos(a), v = Math.sin(a);
   c.fillStyle = bg; c.beginPath(); c.arc(x, y, 17, 0, 7); c.fill(); c.strokeStyle = col; c.lineWidth = 2.5; c.stroke();

@@ -33,7 +33,7 @@ describe('公式防護', () => {
     const c = M.calcCrit(2.4); expect(c.rate).toBe(1); expect(c.mult).toBeCloseTo(1.6 + 1.5 * M.diminish(1.4, 0.8), 5); expect(M.diminish(0.8, 0.8)).toBe(0.8); expect(c.tier).toBe(3);
     expect(M.calcCrit(1.2).tier).toBe(2);
   });
-  it('移速與範圍有漸近上限', () => { expect(M.moveSpeed(100, 1e6)).toBeCloseTo(185); expect(M.areaMult(1e6)).toBeLessThanOrEqual(2.4); });
+  it('移速與範圍有漸近上限', () => { expect(M.moveSpeed(100, 1e6)).toBeCloseTo(195); expect(M.areaMult(1e6)).toBeLessThanOrEqual(2.5); });
   it('轉盤權重：幸運提高大獎機率', () => {
     for (const v of EX) { const c = M.chestWeights(v); ok(c.one); ok(c.three); ok(c.five); expect(c.one).toBeGreaterThan(0); }
     const p5 = (l: number): number => { const c = M.chestWeights(l); return c.five / (c.one + c.three + c.five); };

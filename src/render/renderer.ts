@@ -12,6 +12,7 @@ import { EntityRenderer } from './entityRenderer';
 import { FxRenderer } from './fxRenderer';
 import { LodManager } from './lodManager';
 import { MapRenderer } from './mapRenderer';
+import { drawCircles, drawRuneCompass, drawSouls } from './eventRenderer';
 import { blit, SpriteCache, type SpriteProvider } from './spriteCache';
 import { TelegraphRenderer } from './telegraphRenderer';
 import { ZoneRenderer } from './zoneRenderer';
@@ -83,17 +84,20 @@ export class Renderer {
     this.map.draw(c, w, cam);
     if (this.lod.glow) { c.globalCompositeOperation = 'lighter'; blit(c, this.sprites.disc('torch', '#6a5236', 0.34, 0), cam.x, cam.y, 4.6); c.globalCompositeOperation = 'source-over'; }
     this.zones.draw(w, cam, t, (x, y, col) => this.fx.particle(x, y, 0, -40 - Math.random() * 40, 0.6, 4, col, -30, 1), this.lod.particleRate, dense);
+    drawCircles(c, w, cam, this.sprites, t);
     this.tele.drawFill(c, w, cam);
     this.ent.drawLoot(c, w, cam, alpha, t);
     // 我方武器與刀光畫在敵人底下並依密度淡化：敵人、首領與敵方攻擊永遠清楚
     this.ent.drawProjectiles(c, w, cam, alpha, dense);
     this.fx.drawShapes(c, cam, dense);
     this.ent.drawUnits(c, w, cam, alpha, t);
+    drawSouls(c, w, cam, this.sprites, t);
     this.ent.drawChests(c, w, cam, t);
     this.fx.drawParticles(c, cam);
     this.ambient(w);
     this.tele.drawEdge(c, w, cam, this.sprites, alpha);
     this.ent.playerMarker(c, w, alpha, t);
+    drawRuneCompass(c, w, cam, this.sprites, 92 / cam.scale, t);
     drawChestCompass(c, w, cam, this.sprites, 92 / cam.scale);
     drawBossCompass(c, w, cam, this.sprites, 92 / cam.scale);
     this.fx.drawTexts(c, cam); this.fx.drawWords(c);

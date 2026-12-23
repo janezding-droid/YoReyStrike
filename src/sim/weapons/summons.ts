@@ -3,13 +3,14 @@ import type { Companion, CompanionKind, Enemy, WeaponInst } from '../contracts';
 import { Motion } from '../contracts';
 import { mark, strikeArc, strikeCircle } from '../combat';
 import { angDiff, TAU } from '../math';
-import { attract } from '../pickupsSystem';
 import { spawnProjectile, spawnZone } from '../spawn';
 import { nearestEnemy, randomEnemy, valuableEnemy } from '../targeting';
-import { emit, popBuf, pushBuf, type World } from '../world';
+import { emit, type World } from '../world';
 import { groundling } from './pack2b';
 import type { WeaponBehavior } from './types';
 
+/** 提燈最多為幾位首領分身 */
+const LANTERN_BOSSES = 4;
 /** 依目前數值補齊／裁減召喚物 */
 function ensure(w: World, i: WeaponInst, kind: CompanionKind, n: number): void {
   let have = 0;
@@ -62,11 +63,20 @@ function knight(w: World, c: Companion, n: number, dt: number, legion: boolean):
   emit(w, 'arc', c.x, c.y, R, c.ang, 2.3, c.slot & 1, legion ? 'legion' : 'spirit');
   if (legion) swordWave(w, i, c.x, c.y, c.ang, 0.7);
 }
+/** 第 k 位在場首領（依池內順序循環）；沒有首領時為 null */
+function nthBoss(w: World, k: number): Enemy | null {
+  const n = w.wave.bossesAlive; if (n <= 0) return null;
+  let j = k % n;
+  for (const e of w.enemies.live) if (e.alive && e.role === 'boss' && j-- === 0) return e;
+  return null;
+}
 function lantern(w: World, c: Companion, n: number, dt: number): void {
   const i = c.src, p = w.player;
   c.cd -= dt; c.t += dt;
-  let t = target(w, c);
-  if (!t || c.t > 2.5 || Math.hypot(t.x - p.x, t.y - p.y) > i.s.range) { c.t = 0; t = valuableEnemy(w, p.x, p.y, i.s.range * 0.8, 0.35 + c.slot * 0.2); c.targetIdx = t ? t.idx : -1; c.targetUid = t ? t.uid : 0; }
+  // 多出來的提燈各自盯住一位首領
+  const b0 = c.slot >= i.s.count ? nthBoss(w, c.slot - i.s.count) : null, hunt = b0 && Math.hypot(b0.x - p.x, b0.y - p.y) < i.s.range * 1.6 ? b0 : null;
+  let t = hunt ?? target(w, c);
+  if (!hunt && (!t || c.t > 2.5 || Math.hypot(t.x - p.x, t.y - p.y) > i.s.range)) { c.t = 0; t = valuableEnemy(w, p.x, p.y, i.s.range * 0.8, 0.35 + c.slot * 0.2); c.targetIdx = t ? t.idx : -1; c.targetUid = t ? t.uid : 0; }
   const a = w.time * 1.1 + (c.slot / n) * TAU;
   let gx = p.x + Math.cos(a) * 120, gy = p.y + Math.sin(a) * 120;
   if (t) { gx = t.x + Math.cos(a) * 90; gy = t.y + Math.sin(a) * 90; }
@@ -75,7 +85,7 @@ function lantern(w: World, c: Companion, n: number, dt: number): void {
   if (t && c.cd <= 0) {
     c.cd = i.s.cd;
     const b = Math.atan2(t.y - c.y, t.x - c.x), q = spawnProjectile(w, 'ghost_bolt', Motion.Homing, c.x, c.y, Math.cos(b) * i.s.speed, Math.sin(b) * i.s.speed, i);
-    if (q) { q.a = i.p.turn; q.life = i.s.dur; q.pierce += i.evolved ? 1 : 0; }
+    if (q) { q.a = i.p.turn; q.life = i.s.dur; q.pierce += i.evolved ? 1 : 0; q.b = 1; }
   }
   if (!i.p.trail) return;
   c.tx += dt;
@@ -83,16 +93,16 @@ function lantern(w: World, c: Companion, n: number, dt: number): void {
     c.tx = 0;
     const z = spawnZone(w, 'ghostfire', c.x, c.y, i.p.trailR * w.player.stats.areaMult, i.p.trailDur, i.s.dmg * 0.35, i);
     if (z) z.tick = 0.4;
-    const buf = pushBuf(w), k = w.gemGrid.query(c.x, c.y, i.p.gemPull, buf);
-    for (let g = 0; g < k; g++) { const m = w.gems.items[buf[g]]; if (m.alive && m.state === 0) attract(w, m); }
-    popBuf(w);
-  }
+      }
 }
 const scout_falcon: WeaponBehavior = {
   update(w, i) { ensure(w, i, 'falcon', i.s.count); if (i.p.legion) ensure(w, i, 'knight', Math.min(5, i.p.legion + Math.floor(Math.max(0, i.level - 5) / 10))); },
 };
 const phantom_knight: WeaponBehavior = { update(w, i) { ensure(w, i, 'knight', i.s.count); } };
-const soul_lantern: WeaponBehavior = { update(w, i) { ensure(w, i, 'lantern', i.s.count); } };
+const soul_lantern: WeaponBehavior = { update(w, i) {
+  ensure(w, i, 'lantern', i.s.count + Math.min(LANTERN_BOSSES, w.wave.bossesAlive) * i.p.perBoss);
+  let k = 0; for (const c of w.companions) if (c.src === i) c.slot = k++;
+} };
 
 export function updateCompanions(w: World, dt: number): void {
   for (let k = w.companions.length - 1; k >= 0; k--) {
@@ -101,7 +111,7 @@ export function updateCompanions(w: World, dt: number): void {
     // 傳送保護：離玩家過遠直接召回
     if (Math.hypot(c.x - w.player.x, c.y - w.player.y) > 1200) { c.x = c.px = w.player.x; c.y = c.py = w.player.y; c.state = 0; }
     if (c.kind === 'wolf' || c.kind === 'bone') { if (!groundling(w, c, dt)) w.companions.splice(k, 1); continue; }
-    const legion = c.src.id === 'scout_falcon' && c.kind === 'knight', n = legion ? c.src.p.legion : c.src.s.count;
+    const legion = c.src.id === 'scout_falcon' && c.kind === 'knight', n = legion ? c.src.p.legion : c.kind === 'lantern' ? Math.max(1, c.src.s.count + Math.min(LANTERN_BOSSES, w.wave.bossesAlive) * c.src.p.perBoss) : c.src.s.count;
     if (c.kind === 'falcon') falcon(w, c, n, dt); else if (c.kind === 'knight') knight(w, c, n, dt, legion); else lantern(w, c, n, dt);
   }
 }

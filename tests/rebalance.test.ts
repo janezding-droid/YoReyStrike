@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { AREA, BOSS_SHOT, MOVE, PARRY, PLAYER, SUSTAIN, TRAITS } from '../src/config/balance';
-import type { PassiveId } from '../src/config/passives';
+import { CAP_LEVEL, type PassiveId } from '../src/config/passives';
 import { WEAPONS } from '../src/config/weapons';
 import { clearShots, hurtEnemy, hurtPlayer, stun } from '../src/sim/combat';
 import { createWorld, step } from '../src/sim/engine';
 import { updateShots } from '../src/sim/enemyAttacks';
-import { addXp, applyChoice, autoActive, candidates, damageRows, evolve, findPassive, findWeapon, grantPassive, grantWeapon, passiveChoice, settlePhase } from '../src/sim/progression';
+import { addXp, applyChoice, autoActive, candidates, damageRows, evolve, findPassive, findWeapon, grantPassive, grantWeapon, passiveChoice, refreshStats, settlePhase } from '../src/sim/progression';
 import { loadWorld, saveWorld } from '../src/sim/saveState';
 import { spawnBoss, spawnEnemy, spawnShot } from '../src/sim/spawn';
 import type { World } from '../src/sim/world';
@@ -17,16 +17,15 @@ const quiet = (): World => { const w = createWorld(7, 'knight_sword', 'normal');
 const CAPPED: PassiveId[] = ['swift_boots', 'quiver_haste', 'leech_fang', 'scroll_area', 'herb_poultice', 'phantom_cloak', 'stoic_seal', 'steel_cuirass'];
 const plan = (list: string[], o = {}): NonNullable<World['auto']> => ({ on: true, list, healAt: 0.5, takeNew: true, others: true, reroll: true, banish: false, ...o });
 
-describe('被動沒有等級上限，效果逐漸遞減', () => {
-  it('升再多都還在升級池；漸近屬性不超過極限，不會免傷或負冷卻', () => {
+describe('有上限的被動超限 +20 到頂', () => {
+  it('到頂後離開升級池並顯示 MAX；屬性不超過極限，不會免傷或負冷卻', () => {
     const w = quiet(); for (const id of CAPPED) grantPassive(w, id);
-    for (const p of w.passives) p.level = 400; for (const x of WEAPONS) if (!x.fusesInto) grantWeapon(w, x.id);
-    expect(candidates(w, true).filter((c) => CAPPED.includes(c.c.id as PassiveId)).length).toBe(CAPPED.length);
-    expect(passiveChoice(w, 'swift_boots').tag).toBe('超限 +396');
+    expect(passiveChoice(w, 'swift_boots').tag).toBe('Lv.2'); for (const p of w.passives) p.level = 24; expect(passiveChoice(w, 'swift_boots').tag).toBe('超限 +20（MAX）'); for (const p of w.passives) p.level = 400; refreshStats(w); for (const p of w.passives) expect(p.level).toBe(CAP_LEVEL); grantPassive(w, 'swift_boots'); expect(findPassive(w, 'swift_boots')!.level).toBe(CAP_LEVEL); for (const x of WEAPONS) if (!x.fusesInto) grantWeapon(w, x.id);
+    expect(candidates(w, true).filter((c) => CAPPED.includes(c.c.id as PassiveId)).length).toBe(0);
     const s = w.player.stats;
-    expect(s.moveSpeed).toBeLessThanOrEqual(PLAYER.speed * (1 + MOVE.gain)); expect(s.areaMult).toBeLessThanOrEqual(1 + AREA.softMax);
-    expect(s.dodge).toBeLessThanOrEqual(TRAITS.dodgeMax); expect(s.ccRes).toBeLessThanOrEqual(TRAITS.toughMax); expect(s.armor).toBeLessThanOrEqual(SUSTAIN.armorMax);
-    expect(s.haste).toBeLessThan(w.raw.haste * 0.2); expect(s.iframe).toBeLessThan(0.9);
+    expect(s.moveSpeed).toBeLessThanOrEqual(PLAYER.speed * (1 + MOVE.cap[0]) + 1e-6); expect(s.areaMult).toBeLessThanOrEqual(1 + AREA.cap[0] + 1e-9);
+    expect(s.dodge).toBeLessThanOrEqual(TRAITS.dodge[0]); expect(s.ccRes).toBeLessThanOrEqual(TRAITS.tough[0]); expect(s.armor).toBeLessThanOrEqual(SUSTAIN.armor[0]);
+    expect(s.iframe).toBeLessThan(0.9);
     for (const i of w.weapons) { expect(i.s.cd, i.id).toBeGreaterThanOrEqual(0.08); expect(i.s.tick).toBeGreaterThan(0); expect(Number.isFinite(i.s.dmg)).toBe(true); }
     w.ward = 0; w.wardAt = 1e9; w.rng.next(); let hurt = 0; for (let k = 0; k < 200; k++) { w.player.hp = 100; w.player.iframe = 0; if (hurtPlayer(w, 20, 0, 0)) { hurt++; expect(w.player.hp).toBeLessThan(94); } } expect(hurt).toBeGreaterThan(120);
   });
@@ -38,7 +37,7 @@ describe('被動沒有等級上限，效果逐漸遞減', () => {
   it('舊存檔的新欄位會補齊', () => {
     const w = quiet(); grantPassive(w, 'swift_boots'); spawnBoss(w, 0, 300, 0); w.passives[0].level = 130;
     const r = loadWorld(saveWorld(w).replace(/"(stunCd|kbFat|volT|shotT|parry|kbScale|shotHits|parried|volley)":[^,}]+,?/g, '').replace(/"heavy":(true|false),?/g, '').replace(/,}/g, '}'));
-    grantPassive(r, 'swift_boots'); expect(r.passives[0].level).toBe(131);
+    grantPassive(r, 'swift_boots'); expect(r.passives[0].level).toBe(CAP_LEVEL);
     for (let k = 0; k < 600; k++) { r.evN = 0; r.player.hp = 1e6; step(r, still); r.pendingLevels = 0; }
     expect(Number.isFinite(r.player.x + r.player.hp + r.parry)).toBe(true);
     for (const e of r.enemies.live) expect(Number.isFinite(e.x + e.hp + e.kbx + e.stunCd)).toBe(true);

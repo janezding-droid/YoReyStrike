@@ -6,7 +6,7 @@ import { Motion } from './contracts';
 import { F_NOCRIT, F_NOFLASH, F_PROC, F_PROJ, burn, hurtEnemy, poison, strikeCircle } from './combat';
 import { spawnProjectile, spawnZone } from './spawn';
 import { nearestEnemy, randomEnemy, valuableEnemy } from './targeting';
-import { softCap } from './math';
+import { capCurve } from './math';
 import { EX_CAP, EX_RULE } from '../config/balance';
 import { PASSIVE_MAP } from '../config/passives';
 import { emit, popBuf, pushBuf, type World } from './world';
@@ -18,7 +18,7 @@ export interface SetState { n: number; tier: 0 | 1 | 2 | 3; lv3: number; lv5: nu
   /** 回音石對湊件效果的倍率 */ pw: number }
 type Owned = readonly { id: string; level: number; evolved?: boolean }[];
 /** 回音石：湊件效果倍率 */
-export const setPowerOf = (passives: Owned): number => { const p = passives.find((x) => x.id === 'echo_stone'); return p ? 1 + softCap(PASSIVE_MAP.echo_stone.per.setPower! * p.level, EX_CAP.setPower[0], EX_CAP.setPower[1]) : 1; };
+export const setPowerOf = (passives: Owned): number => { const p = passives.find((x) => x.id === 'echo_stone'); return p ? 1 + capCurve(PASSIVE_MAP.echo_stone.per.setPower! * p.level, EX_CAP.setPower) : 1; };
 /** 某流派目前件數與各階層的計算等級（湊件中等級最低者；件數多於門檻時取等級較高的幾件） */
 export function setState(weapons: Owned, id: SchoolId, pw = 1): SetState {
   const lv = weapons.filter((x) => schoolOf(x.id) === id).map((x) => x.level), [a, b, c] = SET.tiers;

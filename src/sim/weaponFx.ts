@@ -18,6 +18,7 @@ const P: Record<string, [string, Kind]> = {
   rollDmg: ['滾動傷害', 'dmg'], interrupt: ['對衝鋒敵人', 'mul'], wall: ['撞牆傷害', 'dmg'], split: ['分裂數', 'num'], bitDmg: ['碎星傷害', 'dmg'], shardDmg: ['冰錐傷害', 'dmg'],
   big: ['對首領與菁英', 'mul'], cross: ['十字斬傷害', 'dmg'], splash: ['濺射傷害', 'dmg'], low: ['殘血最多增傷', 'pct'], vengeCd: ['受傷反擊間隔', 'sec'],
   ramp: ['每次遞增', 'pct'], rampMax: ['遞增上限', 'pct'], rush: ['衝刺增傷（依移速）', 'pct'], skewer: ['每貫穿一名增傷', 'pct'], skewerMax: ['貫穿增傷上限', 'pct'], focus: ['連劈遞增', 'pct'], shots: ['每次射擊', 'num'],
+  soulHold: ['囚魂：雙生復活倒數延長', 'sec'], perBoss: ['每位首領分出提燈', 'num'], bossSplit: ['打中首領裂出幽火', 'num'], bossSplitDmg: ['裂出幽火傷害', 'dmg'],
   catchCd: ['接住縮短冷卻', 'pct'], back: ['回程傷害', 'mul'], close: ['貼身最多增傷', 'pct'], finisher: ['第三拳', 'mul'], meteors: ['隕星數', 'num'], meteorDmg: ['隕星傷害', 'dmg'], thrust: ['刺擊倍率', 'mul'],
   after: ['第二波衝擊', 'dmg'], minis: ['小劍數', 'num'], miniDmg: ['小劍傷害', 'dmg'], charge: ['每攔一彈光刃增傷', 'pct'], chargeMax: ['蓄能上限', 'num'], link: ['光壁傷害', 'dmg'], linkSlow: ['光壁緩速', 'inv'],
   hops: ['咒印轉移次數', 'num'], spread: ['傳染數', 'num'], spreadDmg: ['傳染傷害', 'pct'], rays: ['折射目標數', 'num'], songHaste: ['高潮：全武器攻速', 'pct'], songCrit: ['高潮：全武器暴擊', 'pct'], songDur: ['高潮持續', 'sec'],

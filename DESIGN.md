@@ -230,3 +230,15 @@
 - **生態區**：`config/biomes.ts`＋`mapGen.biomeOf`（每 4 區塊一區）；只改外觀、障礙密度與粒子，不影響移動。地標為石柱環＋祭壇（`Crate.kind='shrine'`，走近 260 內才打得破）。
 - **首領絕技**：`config/bossSigs.ts`（名稱、圖案、代表色）＋`sim/bossSigs.ts`（12 種圖案）。狂暴後第一招必出，之後每四招一次。代表色只用在紋樣與外圈，危險範圍一律紅色。
 - **量測工具**：`npx tsx scripts/passive-value.ts`（被動邊際價值）；`build-bench.ts` 新增 chalice4、chaliceGuard、might4、haste4（押注單項）、summonAmp、wide。
+
+## 改版（2026-12-23 深夜）：雙生首領、符文石、有上限被動、分享
+- **有上限的被動**：`PassiveDef.max`。`CAP_LEVEL`＝25（超限 +20）到頂顯示 MAX 並離開升級池。屬性曲線一律 `capCurve(raw, [最大值, 到頂原始值, 指數])`，到頂值＝每級量 × 25；改每級量時要一起改到頂值。
+- **符文鐵砧**：Lv.1／3／5 數量 +1，突破後每 5 級再 +1，每級傷害 +3%，上限超限 +20。
+- **不滅誓約**：上限 6（5+1）。只有 6 級會復活，復活後扣 5 級回升級池，沒有冷卻。
+- **已刪除**：荊棘戰甲、尋蹤磁石、地面磁鐵、拾取半徑屬性（基礎半徑改 110）。舊排行榜名稱留在 `LEGACY_PASSIVES`，圖示仍在 glyphs；舊存檔由 `saveState.ts` 過濾。
+- **出王前全吸**：`WAVES.vacuum` 秒前吸取全場經驗，`wave.vacT` 記錄；首領一定在吸取滿 3 秒後才登場。
+- **引路提燈**：每位在場首領多分出 `perBoss` 盞專屬提燈，幽火打中首領裂成 `bossSplit` 枚。
+- **雙生首領**（`sim/twins.ts`、`config/bosses.ts` 的 `TWIN_PAIRS`／`TWIN`）：同組在 BOSSES 必須相鄰，一次推進兩個序號。先倒下者化為殘魂，18 秒內沒殺另一位就以 50%、再 25% 復活，兩位共用兩次；都倒下才結算獎勵。武器參數 `p.soulHold` 與殘魂燼火延長倒數，合計上限 `holdMax`。
+- **符文石**（`sim/runes.ts`、`config/biomes.ts`）：祝福／審判／召戰三型，每 `RUNE_EVERY`＝120 秒全圖恢復並重抽類型。畫面外有方向提示。
+- **首頁**：宣傳文案與分享在 `ui/share.ts`；手機走系統分享，電腦複製，都不行就顯示可手動複製的文字。
+- 自動跳過轉盤時不可呼叫 `input.clear()`，否則按住的方向會失效。

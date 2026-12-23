@@ -42,6 +42,7 @@ function onHit(w: World, p: Projectile, e: Enemy): void {
       if (p.evolved && i.t - i.n >= i.p.blastCd) { i.n = i.t; blast(w, e.x, e.y, i.p.blastR, p.dmg * i.p.blast, p); }
       break;
     case 'turret_bolt': if (p.evolved) blast(w, e.x, e.y, i.p.blastR, p.dmg * i.p.blast, p); break;
+    case 'ghost_bolt': if (p.b > 0 && e.role === 'boss' && i.p.bossSplit) ghostSplit(w, p, e); break;
     case 'splinter_star': case 'splinter_bit': splinter(w, p, e); break;
     case 'oath_hammer': if (p.evolved && i.t - i.n >= 0.14) { i.n = i.t; blast(w, e.x, e.y, i.p.blastR, p.dmg * i.p.blast, p); } break;
     case 'venom_serpent': poisonHit(w, e, i); break;
@@ -63,6 +64,16 @@ function splinter(w: World, p: Projectile, e: Enemy): void {
     q.r = 7; q.dmg = p.dmg * P.bitDmg; q.life = P.bitLife; q.a = P.turn * 1.5; q.b = p.b - 1; q.pierce = 0; q.kb = 15; if (!solo) remember(q, e.uid);
   }
   p.b = 0;
+}
+/** 引路提燈：幽火打中首領時裂開，繞出去再回擊；b＝剩餘可分裂次數 */
+function ghostSplit(w: World, p: Projectile, e: Enemy): void {
+  const P = p.src.p, a0 = w.rng.angle(); p.b = 0;
+  if (w.projectiles.count > 620) return;
+  for (let k = 0; k < P.bossSplit; k++) {
+    const a = a0 + (k / P.bossSplit) * TAU, q = spawnProjectile(w, 'ghost_bolt', Motion.Homing, e.x + Math.cos(a) * (e.r + 30), e.y + Math.sin(a) * (e.r + 30), Math.cos(a) * 340, Math.sin(a) * 340, p.src);
+    if (!q) return;
+    q.dmg = p.dmg * P.bossSplitDmg; q.life = 1.4; q.a = P.turn * 1.2; q.r *= 0.8; q.pierce = 0; q.targetIdx = e.idx; q.targetUid = e.uid;
+  }
 }
 function blast(w: World, x: number, y: number, r: number, dmg: number, p: Projectile): void {
   emit(w, 'burst', x, y, r, 0, 0, 0, 'rock');

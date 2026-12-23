@@ -2,7 +2,7 @@
 import { MAP } from '../config/balance';
 import { BIOMES } from '../config/biomes';
 import { BOSSES, bossName } from '../config/bosses';
-import { PASSIVE_MAX } from '../config/passives';
+import { PASSIVE_MAX, passiveCap } from '../config/passives';
 import { WEAPON_MAX } from '../config/weapons';
 import { SCHOOLS, SET, type SchoolId } from '../config/schools';
 import { SLOTTED } from '../sim/progression';
@@ -58,12 +58,17 @@ export class Hud {
       if (x.tier === 2) c.addEventListener('click', (e) => { e.stopPropagation(); c.blur(); this.onFx(s.id); }); c.style.setProperty('--sc', s.color); chips.push(c);
     }
     this.sch.replaceChildren(...chips);
-    const mk = (id: string, lv: number, max: number, evo: boolean): HTMLElement => { const d = el('div', 'slot' + (evo ? ' evo' : lv >= max ? ' max' : '')); d.append(iconEl(id, evo), el('em', '', lv > max ? `+${lv - max}` : String(lv))); return d; };
+    const mk = (id: string, lv: number, max: number, evo: boolean, cap = Infinity): HTMLElement => { const d = el('div', 'slot' + (evo ? ' evo' : lv >= max ? ' max' : '')); d.append(iconEl(id, evo), el('em', lv >= cap ? 'mx' : '', lv >= cap ? 'MAX' : lv > max ? `+${lv - max}` : String(lv))); return d; };
     const pad = (n: number): HTMLElement[] => Array.from({ length: Math.max(0, n) }, () => el('div', 'slot empty'));
     // 持有種類多時縮小圖示，避免佔掉戰場
     this.ws.classList.toggle('many', w.weapons.length > 10); this.ps.classList.toggle('many', w.passives.length > 12);
     this.ws.replaceChildren(...w.weapons.map((i) => mk(i.id, i.level, WEAPON_MAX, i.evolved)), ...(SLOTTED ? pad(w.slotsW - w.weapons.length) : []));
-    this.ps.replaceChildren(...w.passives.map((i) => mk(i.id, i.level, PASSIVE_MAX, false)), ...(SLOTTED ? pad(w.slotsP - w.passives.length) : []));
+    this.ps.replaceChildren(...w.passives.map((i) => mk(i.id, i.level, PASSIVE_MAX, false, passiveCap(i.id))), ...(SLOTTED ? pad(w.slotsP - w.passives.length) : []));
+  }
+  private bar(n: number): BossBar {
+    let b = this.bars[n];
+    if (!b) { b = { root: el('div', 'boss'), name: el('span', 'bn'), fill: el('i'), tag: el('span', 'bt') }; const bar = el('div', 'bossbar'); bar.append(b.fill); const top = el('div', 'bosstop'); top.append(b.name, b.tag); b.root.append(top, bar); this.bosses.append(b.root); this.bars[n] = b; }
+    return b;
   }
   private bossBars(w: World): void {
     let n = 0, below = Infinity;
@@ -73,11 +78,17 @@ export class Hud {
       for (const x of w.enemies.live) if (x.role === 'boss' && x.alive && x.boss < below && (!e || x.boss > e.boss)) e = x;
       if (!e) break;
       below = e.boss;
-      let b = this.bars[n];
-      if (!b) { b = { root: el('div', 'boss'), name: el('span', 'bn'), fill: el('i'), tag: el('span', 'bt') }; const bar = el('div', 'bossbar'); bar.append(b.fill); const top = el('div', 'bosstop'); top.append(b.name, b.tag); b.root.append(top, bar); this.bosses.append(b.root); this.bars[n] = b; }
+      const b = this.bar(n);
       const k = `b${n}`, rage = e.bossRt?.phase === 2;
       this.set(k + 'n', b.name, bossName(e.boss)); this.set(k + 't', b.tag, `${BOSSES[e.boss % BOSSES.length].title}${rage ? '｜狂暴' : ''}`); this.style(k + 'f', b.fill, `scaleX(${(e.hp / e.maxHp).toFixed(3)})`);
       const c = rage ? 'boss rage' : 'boss'; if (b.root.className !== c) b.root.className = c;
+      if (b.root.hidden) b.root.hidden = false; n++;
+    }
+    for (const t of w.twins) {
+      const s = t.soul; if (!s) continue;
+      const b = this.bar(n), k = `b${n}`;
+      this.set(k + 'n', b.name, bossName(s.order)); this.set(k + 't', b.tag, `殘魂｜${Math.ceil(s.left)} 秒後復活`); this.style(k + 'f', b.fill, `scaleX(${(s.left / s.total).toFixed(3)})`);
+      if (b.root.className !== 'boss soul') b.root.className = 'boss soul';
       if (b.root.hidden) b.root.hidden = false; n++;
     }
     for (let i = n; i < this.bars.length; i++) if (!this.bars[i].root.hidden) this.bars[i].root.hidden = true;
@@ -99,12 +110,15 @@ export class Hud {
   consume(w: World): void {
     for (let i = 0; i < w.evN; i++) {
       const e = w.events[i];
-      if (e.type === 'bossSpawn') this.banner(`${BOSSES[e.a % BOSSES.length].title}　${e.s}　降臨`, 'boss-in');
+      if (e.type === 'bossSpawn') this.banner(e.b ? `雙生首領　${e.s}　降臨：須接連擊殺` : `${BOSSES[e.a % BOSSES.length].title}　${e.s}　降臨`, 'boss-in');
+      else if (e.type === 'twinFall') this.banner(`${e.s} 化為殘魂！${Math.round(e.b)} 秒內擊殺另一位${e.c > 0 ? `（囚魂 +${Math.round(e.c)} 秒）` : ''}`, 'boss-in');
+      else if (e.type === 'twinRise') this.banner(`${e.s} 復活（${e.b}／${e.c}）`, 'boss-in');
+      else if (e.type === 'runes') this.banner('符文石重新點亮', 'good');
       else if (e.type === 'bossRage') this.banner(`${e.s} 進入狂暴`, 'boss-in');
       else if (e.type === 'bossKill') this.banner(`${e.s} 已伏誅`, 'good');
       else if (e.type === 'exBoss') this.banner(e.s, 'ex');
       else if (e.type === 'evolve') this.banner(`超武覺醒：${e.s}`, 'good');
-      else if (e.type === 'revive') this.banner('不滅誓約：再起！', 'good');
+      else if (e.type === 'revive') this.banner('不滅誓約：再起！誓約退回 Lv.1', 'good');
       else if (e.type === 'shrine') this.banner(e.s, 'good');
       else if (e.type === 'autoUp') { const [id, name, tag] = e.s.split('|'); this.autoNote(id, name, tag); }
       else if (e.type === 'slot') this.banner(`${e.s}，軍械槽突破 +1`, 'good');

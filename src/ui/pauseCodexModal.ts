@@ -93,7 +93,7 @@ export class PauseModal extends Modal {
       r.append(eq, el('p', '', e.desc)); if (st) r.append(el('span', 'st', st)); d.append(r);
     }
     const ph = el('div', 'plist'); for (const p of PASSIVES) { const o = findPassive(w, p.id), r = el('div', 'own' + (o ? ' have' : '')); r.append(iconEl(p.id), el('b', '', p.name), el('span', '', o ? passiveLv(p.id, o.level) : ''), el('small', '', p.desc)); ph.append(r); }
-    all.append(el('h3', '', `超武配方（${WEAPONS.filter((x) => !x.fusesInto).length} 組）`), d, el('h3', '', `被動（${PASSIVES.length} 種，全部可無限升級，高層數逐漸遞減）`), ph); return all;
+    all.append(el('h3', '', `超武配方（${WEAPONS.filter((x) => !x.fusesInto).length} 組）`), d, el('h3', '', `被動（${PASSIVES.length} 種；標示 MAX 者最高超限 +20，其餘可無限升級）`), ph); return all;
   }
   private sets(): HTMLElement {
     const S = this.h.settings, d = el('div', 'sets');

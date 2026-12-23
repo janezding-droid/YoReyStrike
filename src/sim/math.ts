@@ -1,5 +1,5 @@
 /** 純公式模組：所有輸入皆先消毒，保證不產生 NaN / Infinity / 負冷卻。 */
-import { AREA, ARMOR, CHEST, COOLDOWN, CRIT, EARLY_EASE, GROWTH, KNOCKBACK, MOVE, OVERLEVEL, SCALING as S, XP } from '../config/balance';
+import { AREA, ARMOR, CHEST, COOLDOWN, CRIT, EARLY_EASE, GROWTH, KNOCKBACK, MOVE, OVERLEVEL, SCALING as S, XP, type Cap } from '../config/balance';
 
 const BIG = 1e15;
 export const fin = (v: number, d = 0): number => (Number.isFinite(v) ? v : v === Infinity ? BIG : d);
@@ -55,12 +55,12 @@ export const critTierOf = (raw: number): 1 | 2 | 3 => (raw >= CRIT.tier3 ? 3 : r
 export function calcCrit(raw: number, base = 1.6): { rate: number; mult: number; tier: number } {
   return { rate: critRateOf(raw), mult: critMultOf(raw, base), tier: critTierOf(fin(raw)) };
 }
-/** 漸近上限：raw 越大越接近 max，但永不超過 */
-export const softCap = (raw: number, max: number, tau: number): number => max * (1 - Math.exp(-pos(raw) / Math.max(1e-9, tau)));
+/** 有上限的屬性：raw 到達 full 時剛好等於 max，之後不再增加；pow 越大前段越快 */
+export const capCurve = (raw: number, c: Cap): number => c[0] * (1 - Math.pow(1 - Math.min(1, pos(raw) / c[1]), c[2]));
 export const overlevelDmgMult = (over: number): number => cap(1 + OVERLEVEL.dmgPer * diminish(over, GROWTH.weaponKnee));
-export const moveSpeed = (base: number, bonus: number): number => pos(base) * (1 + MOVE.gain * (1 - Math.exp(-pos(bonus) / MOVE.tau)));
-/** 範圍漸近上限；溢出部分轉為傷害乘數 */
-export const areaMult = (bonus: number): number => 1 + AREA.softMax * (1 - Math.exp(-pos(bonus) / AREA.tau));
+export const moveSpeed = (base: number, bonus: number): number => pos(base) * (1 + capCurve(bonus, MOVE.cap));
+/** 範圍有上限；溢出部分轉為傷害乘數 */
+export const areaMult = (bonus: number): number => 1 + capCurve(bonus, AREA.cap);
 export const areaOverflowDmg = (bonus: number, mult = areaMult(bonus)): number => 1 + AREA.overflowToDmg * diminish(Math.max(0, pos(bonus) - (mult - 1)), GROWTH.areaDmgKnee);
 export const knockbackImpulse = (kb: number, resist: number, mass: number): number =>
   (pos(kb) * (1 - clamp(fin(resist), 0, KNOCKBACK.maxResist))) / Math.sqrt(Math.max(KNOCKBACK.minMass, fin(mass, 1)));

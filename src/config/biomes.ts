@@ -17,15 +17,30 @@ export const BIOMES: readonly BiomeDef[] = [
   { id: 'blood', name: '血月枯林', base: '#28191f', soil: ['#331e25', '#3a222a', '#28181d', '#40262b'], stone: ['#2e2228', '#35272d', '#271d22', '#3a2b31'], seam: '#170f13', tuft: '#7a3038', accent: '#c83c4c', wallTop: '#5c444a', wallSide: '#33242a', wallEdge: '#9a6a70', dense: 1.35, crates: 0.9, wall: 0.12, pave: 0.8, ambient: 'petal', mote: '#e04858' },
   { id: 'crystal', name: '幽晶深谷', base: '#1d2036', soil: ['#23284a', '#282c50', '#1c203a', '#2e3056'], stone: ['#282c44', '#2d324c', '#23273c', '#333852'], seam: '#151829', tuft: '#4a5aa0', accent: '#8ab0ff', wallTop: '#4e568c', wallSide: '#292e54', wallEdge: '#9ab0ff', dense: 0.95, crates: 1.1, wall: 0.2, pave: 0.7, ambient: 'glint', mote: '#a8c8ff' },
 ];
-/** 區域邊長（區塊數）；地標與祭壇 */
+/** 區域邊長（區塊數）；地標與符文石 */
 export const BIOME_SPAN = 4;
 export const LANDMARK = { chance: 0.13, ringR: 204, ringN: 9, shrineHp: 90 };
-export type ShrineKind = 'fury' | 'gale' | 'aegis' | 'star';
-export const SHRINES: Record<ShrineKind, { name: string; desc: string; color: string }> = {
-  fury: { name: '怒火祭壇', desc: '全部傷害 +25%，持續 25 秒', color: '#ff6a4a' },
-  gale: { name: '疾風祭壇', desc: '全部武器攻速 +25%，持續 25 秒', color: '#8fe8ff' },
-  aegis: { name: '聖佑祭壇', desc: '立刻獲得最大生命 30% 的護壁', color: '#ffe8a0' },
-  star: { name: '星隕祭壇', desc: '吸來全場寶石並降下聖炎', color: '#c8a0ff' },
+/** 符文石刷新間隔（秒）與三種類型；索引即 Crate.v */
+export const RUNE_EVERY = 120;
+export type RuneKind = 'boon' | 'circle' | 'bounty';
+export const RUNES: Record<RuneKind, { name: string; desc: string; color: string }> = {
+  boon: { name: '祝福符文石', desc: '隨機獲得一種強化', color: '#8fe8ff' },
+  circle: { name: '審判符文石', desc: '原地展開法陣，持續灼傷踏入的敵人', color: '#c8a0ff' },
+  bounty: { name: '召戰符文石', desc: '懸賞敵群現身，擊敗首腦可得寶箱或大量經驗', color: '#ff7a4a' },
 };
-export const SHRINE_KINDS: readonly ShrineKind[] = ['fury', 'gale', 'aegis', 'star'];
-export const SHRINE = { dmg: 0.25, haste: 0.25, dur: 25, ward: 0.3 };
+export const RUNE_KINDS: readonly RuneKind[] = ['boon', 'circle', 'bounty'];
+/** 祝福符文石的隨機池 */
+export type ShrineKind = 'fury' | 'gale' | 'aegis' | 'star' | 'thorn';
+export const BOONS: Record<ShrineKind, { name: string; desc: string }> = {
+  fury: { name: '怒火符文', desc: '全部傷害 +25%，持續 25 秒' },
+  gale: { name: '疾風符文', desc: '全部武器攻速 +25%，持續 25 秒' },
+  aegis: { name: '聖佑符文', desc: '立刻獲得最大生命 30% 的護壁' },
+  star: { name: '星隕符文', desc: '降下聖炎並回復 15% 生命' },
+  thorn: { name: '荊棘符文', desc: '受到的傷害降低 15%，並以 12 倍反彈給周圍敵人，持續 25 秒' },
+};
+export const BOON_KINDS: readonly ShrineKind[] = ['fury', 'gale', 'aegis', 'star', 'thorn'];
+export const SHRINE = { dmg: 0.25, haste: 0.25, dur: 25, ward: 0.3, starHeal: 0.15, thorns: 12, thornCut: 0.15 };
+/** 審判法陣：每跳造成最大生命的比例傷害（一般、菁英、首領） */
+export const CIRCLE = { r: 240, dur: 10, tick: 0.5, grunt: 0.12, elite: 0.05, boss: 0.006, flat: 6 };
+/** 召戰：小怪圈＋一名首腦；chest＝掉寶箱機率，否則給予 xpLevels 級份的經驗 */
+export const BOUNTY = { minions: 10, ringR: 330, leadR: 300, leadHp: 1.8, minionXp: 3, chest: 0.5, xpLevels: 0.9 };

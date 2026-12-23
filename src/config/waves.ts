@@ -5,6 +5,10 @@ export const WAVES = {
   firstBoss: 80, bossJitter: 8,
   /** 首領存活過久時，下一位最多延後到間隔的此倍數（避免無限堆疊，也不會拖過 120 秒） */
   bossMax: 118,
+  /** 首領登場前幾秒自動吸取全場經驗 */
+  vacuum: 3,
+  /** 同場首領上限（雙生算兩位） */
+  maxBosses: 3,
   startBurst: 22,
   /** 各兵種登場分鐘與權重：weight = base + perMin * (m - from)，夾在 [0,max] */
   mix: [

@@ -10,9 +10,9 @@ describe('續航上限', () => {
       const w = createWorld(1, undefined, d);
       for (let k = 0; k < 400; k++) { grantPassive(w, 'herb_poultice'); grantPassive(w, 'steel_cuirass'); grantPassive(w, 'leech_fang'); }
       const s = w.player.stats;
-      expect(s.regenFlat).toBeLessThanOrEqual(SUSTAIN.regenFlatMax * w.diff.heal + 1e-9);
-      expect(s.regenPct).toBeLessThanOrEqual(SUSTAIN.regenPctMax * w.diff.heal + 1e-9);
-      expect(s.armor).toBeLessThanOrEqual(SUSTAIN.armorMax);
+      expect(s.regenFlat).toBeLessThanOrEqual(SUSTAIN.regenFlat[0] * w.diff.heal + 1e-9);
+      expect(s.regenPct).toBeLessThanOrEqual(SUSTAIN.regenPct[0] * w.diff.heal + 1e-9);
+      expect(s.armor).toBeLessThanOrEqual(SUSTAIN.armor[0]);
       for (const v of Object.values({ ...s, ...s.ex, ex: 0 })) expect(Number.isFinite(v)).toBe(true);
     }
   });

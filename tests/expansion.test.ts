@@ -1,16 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { BOSSES } from '../src/config/bosses';
 import { BOSS_SIGS } from '../src/config/bossSigs';
-import { BIOMES, SHRINE_KINDS } from '../src/config/biomes';
+import { BIOMES } from '../src/config/biomes';
 import { EX_KEYS, PASSIVES } from '../src/config/passives';
 import { WEAPONS } from '../src/config/weapons';
 import { WEAPONS2 } from '../src/config/weapons2';
 import { Bot } from '../src/sim/bot';
 import { hurtEnemy, hurtPlayer } from '../src/sim/combat';
 import { createWorld, step } from '../src/sim/engine';
-import { crateBroken } from '../src/sim/loot';
 import { WorldMap } from '../src/sim/mapGen';
-import { evolve, findWeapon, grantPassive, grantWeapon, refreshStats } from '../src/sim/progression';
+import { candidates, evolve, findWeapon, grantPassive, grantWeapon, passiveChoice, refreshStats } from '../src/sim/progression';
 import { loadWorld, saveWorld } from '../src/sim/saveState';
 import { spawnBoss, spawnEnemy } from '../src/sim/spawn';
 import { jumpToMinute } from '../src/sim/waveDirector';
@@ -38,11 +37,14 @@ describe('第二批被動', () => {
     expect(hit(one('wind_feather'), low) / base).toBeCloseTo(1, 4); expect(hit(one('wind_feather'), low, 600) / base).toBeCloseTo(1.1, 4);
     expect(hit(one('dawn_paint'), low) / base).toBeCloseTo(1, 4); expect(hit(one('dawn_paint'), () => {}) / base).toBeCloseTo(1.13, 4);
     expect(hit(one('astral_lens'), (e) => { e.hp = 5e5; e.slowT = 1; e.slowMul = 0.9; }) / base).toBeCloseTo(1.08, 4);
-    expect(hit(one('venom_vial'), low, 100, 12) / base).toBeCloseTo(1.13, 4); expect(hit(one('sunder_gauntlet'), low) / base).toBeGreaterThan(1.03);
+    expect(hit(one('venom_vial'), low, 100, 12) / base).toBeCloseTo(1.13, 4); expect(hit(one('sunder_gauntlet'), low) / base).toBeGreaterThan(1.02);
   });
-  it('不滅誓約倒下後再起，準備期間不會再次觸發', () => {
-    const w = quiet(); grantPassive(w, 'undying_oath'); w.player.hp = 1; hurtPlayer(w, 50, 0, 0); expect(w.phase).toBe('playing'); expect(w.player.hp).toBeCloseTo(w.player.stats.maxHp * 0.3, 4);
-    w.player.iframe = 0; w.player.hp = 1; hurtPlayer(w, 50, 0, 0); expect(w.phase).toBe('gameover');
+  it('不滅誓約：5 級以下不復活；5+1 復活後退回 1 級並回到升級池', () => {
+    const w = quiet(); for (let k = 0; k < 5; k++) grantPassive(w, 'undying_oath'); expect(passiveChoice(w, 'undying_oath').tag).toBe('5+1 圓滿');
+    const low = quiet(); for (let k = 0; k < 5; k++) grantPassive(low, 'undying_oath'); low.player.hp = 1; hurtPlayer(low, 50, 0, 0); expect(low.phase).toBe('gameover');
+    grantPassive(w, 'undying_oath'); expect(candidates(w, true).some((c) => c.c.id === 'undying_oath')).toBe(false);
+    w.player.hp = 1; hurtPlayer(w, 50, 0, 0); expect(w.phase).toBe('playing'); expect(w.passives[0].level).toBe(1); expect(w.player.hp).toBeCloseTo(w.player.stats.maxHp * 0.3, 4);
+    expect(candidates(w, true).some((c) => c.c.id === 'undying_oath')).toBe(true); w.player.iframe = 0; w.player.hp = 1; hurtPlayer(w, 50, 0, 0); expect(w.phase).toBe('gameover');
   });
   it('庇護圖騰的護壁、收藏加成、召喚數量', () => {
     const w = quiet(); for (let k = 0; k < 5; k++) grantPassive(w, 'ward_totem'); step(w, still); expect(w.ward).toBeGreaterThan(5);
@@ -61,9 +63,8 @@ describe('首領絕技', () => {
   }, 120000);
 });
 describe('地圖', () => {
-  it('六種生態區都會出現；地標有祭壇，擊破後給予效果且只發一次', () => {
+  it('六種生態區都會出現；地標有符文石', () => {
     const m = new WorldMap(5), seen = new Set<number>(); let shrine = 0; for (let x = -24; x < 24; x++) for (let y = -24; y < 24; y++) { const c = m.chunk(x, y); seen.add(c.biome); if (c.crates.some((k) => k.kind === 'shrine')) shrine++; }
     expect(seen.size).toBe(BIOMES.length); expect(shrine).toBeGreaterThan(150); expect(shrine).toBeLessThan(420);
-    for (let v = 0; v < SHRINE_KINDS.length; v++) { const w = quiet(); crateBroken(w, { x: 0, y: 0, r: 20, hp: 0, broken: true, kind: 'shrine', bit: 0, flash: 0, v }); const ok = SHRINE_KINDS[v] === 'aegis' ? w.ward > 0 : SHRINE_KINDS[v] === 'star' ? w.hitStop > 0 : w.shrine === SHRINE_KINDS[v]; expect(ok, SHRINE_KINDS[v]).toBe(true); }
   });
 });

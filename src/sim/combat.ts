@@ -1,11 +1,13 @@
 /** 傷害結算：命中、爆擊、盾弧、破甲、吸血、異常狀態、範圍打擊、玩家受傷。 */
 import { BOSS_SHOT, CAPS, ENEMY, EX_RULE, FATIGUE, HITSTOP, KNOCKBACK, MAP, PARRY, PLAYER_CC, SUSTAIN, TRAITS } from '../config/balance';
+import { refreshStats } from './progression';
+import { OATH_COST, OATH_FULL } from '../config/passives';
 import { SHRINE } from '../config/biomes';
 import { BOSS } from '../config/bosses';
 import type { Enemy, WeaponInst } from './contracts';
 import { EState } from './contracts';
 import { crateBroken, onEnemyKilled } from './loot';
-import { angDiff, critMultOf, critRateOf, critTierOf, knockbackImpulse, mitigate, softCap } from './math';
+import { angDiff, critMultOf, critRateOf, critTierOf, knockbackImpulse, mitigate, capCurve } from './math';
 import { absorb, onPlayerHurt, onKillEx, onWeaponHit, onWeaponKill } from './schools';
 import { emit, popBuf, pushBuf, type World } from './world';
 
@@ -100,7 +102,7 @@ function leech(w: World, amount: number): void {
   const p = w.player;
   if (amount <= 0 || p.leechCd > 0 || p.hp >= p.stats.maxHp) return;
   p.leechCd = CAPS.leechIcd;
-  heal(w, softCap(amount, SUSTAIN.leechMax, SUSTAIN.leechTau) * w.diff.heal, true);
+  heal(w, capCurve(amount, SUSTAIN.leech) * w.diff.heal, true);
 }
 export function heal(w: World, v: number, quiet = false): void {
   const p = w.player, h = Math.min(v, p.stats.maxHp - p.hp);
@@ -237,7 +239,7 @@ export function hitCrates(w: World, x: number, y: number, r: number, dmg: number
     for (let i = 0; i < ch.crates.length; i++) {
       const k = ch.crates[i];
       if (k.broken || (k.x - x) ** 2 + (k.y - y) ** 2 > (r + k.r) ** 2) continue;
-      // 祭壇要走近才打得破，避免在畫面外被範圍武器浪費掉
+      // 符文石要走近才打得破，避免在畫面外被範圍武器浪費掉
       if (k.kind === 'shrine' && (k.x - w.player.x) ** 2 + (k.y - w.player.y) ** 2 > 260 ** 2) continue;
       k.hp -= dmg; k.flash = 0.08;
       if (k.hp <= 0) { w.map.breakCrate(ch, k); crateBroken(w, k); }
@@ -268,28 +270,28 @@ export function hurtPlayer(w: World, raw: number, fromX: number, fromY: number, 
   const p = w.player;
   if ((heavy ? p.shotT : p.iframe) > 0 || w.cheats.god || w.phase !== 'playing' || !(raw > 0)) return false;
   if (p.stats.dodge > 0 && w.rng.next() < p.stats.dodge) { if (heavy) p.shotT = TRAITS.dodgeIframe; else p.iframe = TRAITS.dodgeIframe; emit(w, 'dodge', p.x, p.y); return false; }
-  const d = absorb(w, mitigate(raw, p.stats.armor) * (1 - p.stats.cut));
+  const d = absorb(w, mitigate(raw, p.stats.armor) * (1 - p.stats.cut) * (w.shrine === 'thorn' && w.time < w.shrineT ? 1 - SHRINE.thornCut : 1));
   p.hp -= d; if (heavy) p.shotT = BOSS_SHOT.icd; else p.iframe = p.stats.iframe; p.hurtFlash = 0.25;
   w.stats.damageTaken += d;
   if (d > 0) emit(w, 'playerHurt', p.x, p.y, d, fromX, fromY); else emit(w, 'block', p.x, p.y, 1);
-  if (p.hp <= 0 && p.stats.ex.undying > 0 && w.time >= w.undyingAt) {
-    // 不滅誓約：以部分生命再起，並進入長時間準備
-    p.hp = p.stats.maxHp * EX_RULE.reviveHp; p.iframe = p.shotT = EX_RULE.reviveIframe; w.undyingAt = w.time + reviveCd(p.stats.ex.undying);
+  const oath = p.hp <= 0 ? w.passives.find((x) => x.id === 'undying_oath' && x.level >= OATH_FULL) : undefined;
+  if (oath) {
+    // 不滅誓約：圓滿才會觸發；再起後扣 5 級，須重新升滿
+    oath.level = Math.max(1, oath.level - OATH_COST); p.hp = 1; refreshStats(w);
+    p.hp = p.stats.maxHp * EX_RULE.reviveHp; p.iframe = p.shotT = EX_RULE.reviveIframe;
     emit(w, 'revive', p.x, p.y);
     return true;
   }
   if (p.hp <= 0) { p.hp = 0; w.phase = 'gameover'; emit(w, 'gameover', p.x, p.y); }
   else {
-    if (p.stats.thorns > 0) thorns(w, raw * p.stats.thorns * p.stats.dmgMult);
+    if (w.shrine === 'thorn' && w.time < w.shrineT) thorns(w, raw * SHRINE.thorns * p.stats.dmgMult);
     onPlayerHurt(w);
     // 殉道血印：受傷立即反擊
     for (const i of w.weapons) if (i.p.vengeCd && i.t >= i.p.vengeCd) { i.t = 0; i.seq = i.s.count; i.n = 0; i.venge = true; }
   }
   return true;
 }
-/** 不滅誓約的準備秒數 */
-export const reviveCd = (lv: number): number => EX_RULE.reviveCd - softCap(lv - 1, EX_RULE.reviveCd - EX_RULE.reviveCdMin, EX_RULE.reviveTau);
-/** 荊棘戰甲：以減傷前的傷害反彈周圍敵人 */
+/** 荊棘符文（符文石）：以減傷前的傷害反彈周圍敵人 */
 function thorns(w: World, dmg: number): void {
   const p = w.player, r = TRAITS.thornsR * p.stats.areaMult, buf = pushBuf(w), n = w.grid.query(p.x, p.y, r, buf);
   for (let i = 0; i < n; i++) {

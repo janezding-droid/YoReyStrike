@@ -1,5 +1,5 @@
 /** 離屏精靈快取 + 外部貼圖替換接口（SpriteProvider）。 */
-import { SHRINES, SHRINE_KINDS } from '../config/biomes';
+import { RUNES, RUNE_KINDS } from '../config/biomes';
 import { BOSSES } from '../config/bosses';
 import { PAL } from '../config/palette';
 import { WEAPON_MAP, type WeaponId } from '../config/weapons';
@@ -100,7 +100,7 @@ export class SpriteCache {
     }, 1.5);
   }
   crate(kind: string, v = 0): Sprite {
-    if (kind === 'shrine') { const col = SHRINES[SHRINE_KINDS[v % 4]].color; return this.get(`crate:shrine:${v % 4}`, 84, 96, 0.5, 0.8, (c) => { oval(c, 0, 4, 34, 13, 'rgba(0,0,0,0.42)', null); glow(c, col, 38, 0.4); poly(c, [-28, 2, -21, -9, 21, -9, 28, 2, 20, 10, -20, 10], '#4a4650'); poly(c, [-20, -8, -15, -17, 15, -17, 20, -8], '#5c5864'); poly(c, [0, -66, 13, -44, 8, -20, -8, -20, -13, -44], col); poly(c, [0, -66, 0, -20, -8, -20, -13, -44], shade(col, 0.45), null); line(c, [-13, -44, 0, -39, 13, -44], INK, 1.8); for (const x of [-15, 0, 15]) circ(c, x, 1, 2.4, col, null); }); }
+    if (kind === 'shrine') { const col = RUNES[RUNE_KINDS[v % RUNE_KINDS.length]].color; return this.get(`crate:shrine:${v % RUNE_KINDS.length}`, 84, 96, 0.5, 0.8, (c) => { oval(c, 0, 4, 34, 13, 'rgba(0,0,0,0.42)', null); glow(c, col, 38, 0.4); poly(c, [-28, 2, -21, -9, 21, -9, 28, 2, 20, 10, -20, 10], '#4a4650'); poly(c, [-20, -8, -15, -17, 15, -17, 20, -8], '#5c5864'); poly(c, [0, -66, 13, -44, 8, -20, -8, -20, -13, -44], col); poly(c, [0, -66, 0, -20, -8, -20, -13, -44], shade(col, 0.45), null); line(c, [-13, -44, 0, -39, 13, -44], INK, 1.8); for (const x of [-15, 0, 15]) circ(c, x, 1, 2.4, col, null); const m = v % RUNE_KINDS.length; if (m === 0) { line(c, [0, -52, 0, -28], '#ffffff', 3); line(c, [-7, -42, 7, -42], '#ffffff', 3); } else if (m === 1) { c.strokeStyle = '#ffffff'; c.lineWidth = 3; c.beginPath(); c.arc(0, -38, 7, 0, 7); c.stroke(); } else { line(c, [-7, -48, 7, -28], '#ffffff', 3); line(c, [7, -48, -7, -28], '#ffffff', 3); } }); }
     return this.get(`crate:${kind}`, 48, 48, 0.5, 0.62, (c) => {
       oval(c, 0, 10, 17, 6, 'rgba(0,0,0,0.4)', null);
       if (kind === 'jar') { glow(c, PAL.crateEdge, 20, 0.2); poly(c, [-7, -17, 7, -17, 6, -11, 13, -2, 10, 11, -10, 11, -13, -2, -6, -11], PAL.jar, PAL.outline, 3); rrect(c, -9, -19, 18, 4, 2, PAL.crateEdge, INK, 2); line(c, [-9, -1, 9, -1], '#6a3c22', 2.5); line(c, [-8, -5, -6, 5], '#d89a6a', 2.5); return; }

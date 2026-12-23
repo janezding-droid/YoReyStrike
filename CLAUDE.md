@@ -25,3 +25,5 @@
 - 改平衡後必跑 `npm run sim` 與 `npm test`；動到防禦、控場或成長曲線再跑 `npx tsx scripts/build-bench.ts hell 45 3`，確認沒有配裝承傷接近 0。
 - 調難度：改 `config/difficulty.ts`，再跑 `npm run sim -- survive 40`（三段難度各跑一次；少於 40 局誤差很大）。
 - 發布：`npm run build` 更新 `docs/` 後一起提交，GitHub Pages 從 main 分支的 `/docs` 發布。
+- 有上限的被動：`max: CAP_LEVEL`，並在 `balance.ts` 設 `[最大值, 每級量×25, 指數]`。
+- 新雙生組：`config/bosses.ts` 的 `TWIN_PAIRS`，兩位在 BOSSES 內必須相鄰。靈魂系武器加 `p.soulHold`。

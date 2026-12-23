@@ -12,6 +12,8 @@ import { updatePickups } from './pickupsSystem';
 import { updateProjectiles } from './projectileSystem';
 import { grantWeapon, refreshStats, settlePhase } from './progression';
 import { initWaves, updateWaves } from './waveDirector';
+import { updateRunes } from './runes';
+import { updateTwins } from './twins';
 import { updateSchools } from './schools';
 import { updateWeapons } from './weaponsSystem';
 import { createWorldState, DEFAULT_START, type World } from './world';
@@ -33,6 +35,8 @@ export function step(w: World, input: SimInput): void {
   w.input.mx = input.mx; w.input.my = input.my; w.input.aim = input.aim; w.input.ax = input.ax; w.input.ay = input.ay;
   updatePlayer(w, w.input, dt);
   updateWaves(w, dt);
+  updateTwins(w, dt);
+  updateRunes(w, dt);
   updateEnemies(w, dt);
   updateTelegraphs(w, dt);
   updateShots(w, dt);

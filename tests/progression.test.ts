@@ -8,8 +8,8 @@ import type { World } from '../src/sim/world';
 const lvl = (w: World, id: WeaponId, n: number): void => { for (let i = P.findWeapon(w, id)?.level ?? 0; i < n; i++) P.grantWeapon(w, id); };
 
 describe('進化與超限', () => {
-  it('56 把武器、40 種被動、55 種超武，且每個被動都有配對', () => {
-    expect(WEAPONS.length).toBe(56); expect(PASSIVES.length).toBe(40);
+  it('56 把武器、38 種被動、55 種超武，且每個被動都有配對', () => {
+    expect(WEAPONS.length).toBe(56); expect(PASSIVES.length).toBe(38);
     expect(WEAPONS.filter((w) => !w.fusesInto).length).toBe(55);
     for (const p of PASSIVES) expect(WEAPONS.filter((w) => w.evo.passive === p.id).length).toBeGreaterThanOrEqual(1);
     for (const w of WEAPONS) expect(w.levels.length).toBe(4);

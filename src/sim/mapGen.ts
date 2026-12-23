@@ -1,6 +1,6 @@
 /** 無限地圖：以 (seed, chunkX, chunkY) 確定性生成區塊；破壞狀態以位元遮罩獨立保存，區塊可安全淘汰。 */
 import { MAP } from '../config/balance';
-import { BIOME_SPAN, BIOMES, LANDMARK } from '../config/biomes';
+import { BIOME_SPAN, BIOMES, LANDMARK, RUNE_KINDS } from '../config/biomes';
 import type { Chunk, Crate, Obstacle } from './contracts';
 import { hash2, SeededRng } from './rng';
 
@@ -11,6 +11,9 @@ export class WorldMap {
   private chunks = new Map<number, Chunk>();
   private broken = new Map<number, number>();
   private last: Chunk | null = null;
+  /** 符文石刷新輪次與本輪已打掉的區塊 */
+  epoch = 0;
+  private runeGone = new Set<number>();
   constructor(readonly seed: number) {}
   get size(): number { return this.chunks.size; }
   chunk(cx: number, cy: number): Chunk {
@@ -25,6 +28,14 @@ export class WorldMap {
     this.last = c;
     return c;
   }
+  private runeKind(cx: number, cy: number): number { return (hash2(cx, cy, this.seed ^ 0x7e31 ^ Math.imul(this.epoch + 1, 0x9e3779b1)) >>> 0) % RUNE_KINDS.length; }
+  /** 新一輪：所有符文石恢復並重新決定類型 */
+  refreshRunes(epoch: number): void {
+    this.epoch = epoch; this.runeGone.clear();
+    for (const c of this.chunks.values()) for (const k of c.crates) if (k.kind === 'shrine') { k.broken = false; k.hp = LANDMARK.shrineHp; k.flash = 0; k.v = this.runeKind(c.cx, c.cy); }
+  }
+  /** 舊存檔沒有輪次資料：補上並讓下一個 tick 立即刷新 */
+  migrate(): void { if (!this.runeGone) { this.runeGone = new Set(); this.epoch = -1; } }
   private evict(cx: number, cy: number): void {
     for (const [k, c] of this.chunks) if (Math.abs(c.cx - cx) > 4 || Math.abs(c.cy - cy) > 4) this.chunks.delete(k);
   }
@@ -37,11 +48,11 @@ export class WorldMap {
     const S = MAP.chunk / MAP.slots, M = MAP.slotMargin;
     const mask = this.broken.get(key) ?? 0;
     let bit = 0;
-    // 地標：一圈石柱圍著祭壇，柱間留有足夠通道
+    // 地標：一圈石柱圍著符文石，柱間留有足夠通道
     if ((cx !== 0 || cy !== 0) && (hash2(cx, cy, this.seed ^ 0x1a4d) >>> 0) / 4294967296 < LANDMARK.chance) {
       const mx = (cx + 0.5) * MAP.chunk, my = (cy + 0.5) * MAP.chunk, n = LANDMARK.ringN, a0 = rng.angle(), skip = rng.int(n);
       for (let i = 0; i < n; i++) { if (i === skip) continue; const a = a0 + (i / n) * Math.PI * 2; obstacles.push({ x: mx + Math.cos(a) * LANDMARK.ringR, y: my + Math.sin(a) * LANDMARK.ringR, hw: 17, hh: 17, kind: 'pillar', v: rng.int(1024) }); }
-      crates.push({ x: mx, y: my, r: 20, hp: LANDMARK.shrineHp, broken: (mask & 1) !== 0, kind: 'shrine', bit: 0, flash: 0, v: rng.int(4) });
+      crates.push({ x: mx, y: my, r: 20, hp: LANDMARK.shrineHp, broken: this.runeGone.has(key), kind: 'shrine', bit: 0, flash: 0, v: this.runeKind(cx, cy) });
       return { cx, cy, key, biome, seed, obstacles, crates };
     }
     // 每個障礙都被限制在自己的 slot 內並留 margin，因此任兩障礙間距 >= 2*margin，不會封死道路
@@ -69,6 +80,7 @@ export class WorldMap {
   }
   breakCrate(c: Chunk, crate: Crate): void {
     crate.broken = true;
+    if (crate.kind === 'shrine') { this.runeGone.add(c.key); return; }
     this.broken.set(c.key, (this.broken.get(c.key) ?? 0) | (1 << crate.bit));
   }
   /** 走訪與圓相交之障礙；fn 回傳 true 則中止 */

@@ -76,6 +76,9 @@ export class AudioEngine {
         case 'bossSpawn': if (this.ok('horn')) { [[0, 0], [7, 0.5]].forEach(([n, d]) => { this.tone(73 * semi(n), 72 * semi(n), 1.2, 0.2, 'sawtooth', d); this.tone(110 * semi(n), 109 * semi(n), 1.2, 0.1, 'sawtooth', d); }); } break;
         case 'bossRage': if (this.ok('rage')) { this.tone(70, 130, 0.7, 0.28, 'sawtooth'); this.hiss(200, 1400, 0.6, 0.22, 0.8); } break;
         case 'bossKill': if (this.ok('bkill')) { this.hiss(1200, 40, 1, 0.45, 0.5, 'lowpass'); [0, 5, 12].forEach((n, k) => this.tone(262 * semi(n), 262 * semi(n), 0.7, 0.14, 'triangle', 0.1 + k * 0.1)); } break;
+        case 'vacuum': if (this.ok('vac')) this.tone(260, 1040, 0.5, 0.1, 'triangle'); break;
+        case 'shrine': case 'twinFall': if (this.ok('rune')) [0, 7, 12].forEach((n, k) => this.tone(330 * semi(n), 330 * semi(n), 0.5, 0.09, 'triangle', k * 0.08)); break;
+        case 'twinRise': if (this.ok('rage')) { this.tone(60, 180, 0.8, 0.26, 'sawtooth'); this.hiss(200, 1800, 0.7, 0.2, 0.8); } break;
         case 'dash': if (this.ok('whoosh')) this.hiss(300, 1800, 0.25, 0.22, 1); break;
         case 'exBoss': if (this.ok('ex')) [12, 7, 0].forEach((n, k) => this.tone(196 * semi(n), 196 * semi(n), 0.35, 0.1, 'triangle', k * 0.12)); break;
       }

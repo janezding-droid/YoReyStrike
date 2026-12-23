@@ -43,6 +43,11 @@ export const BOSS = {
   huntSpeed: 1.3, huntMax: 3.5, huntMargin: 20, entryGap: 0.9,
 };
 
+/** 雙生首領：每組在 BOSSES 內必須相鄰，第一位輪到時兩位同場登場；最後一組為整輪壓軸 */
+export const TWIN_PAIRS: readonly (readonly [string, string])[] = [['junqin', 'jinhua'], ['shaoyu', 'shaoqi'], ['juncheng', 'xinfu'], ['yinhao', 'yingxiang']];
+/** window：限時擊殺秒數；revive：第一、二次復活的生命比例（次數由兩位共用）；hold：靈魂系裝備延長秒數 */
+export const TWIN = { window: 18, revive: [0.5, 0.25], hpMul: 0.65, holdMax: 15, emberHold: 3, gapMul: 1.35 };
+
 export const BOSSES: readonly BossDef[] = [
   D('yourui', '右鋭', '裂甲先鋒', L('#7a2f33', '#d8b26a', '#4a1418', 'greatsword', 'horned'), 1, 92, 1, 'charge',
     [{ type: 'charge', n: 1, tele: 1.0, speed: 620, len: 520 }, { type: 'fan', n: 5, arc: 1.0, speed: 210, waves: 1, tele: 0.6 }],
@@ -122,18 +127,18 @@ export const BOSSES: readonly BossDef[] = [
   D('kaizhe', '楷輒', '古林長槍', L('#3a4a24', '#b0c070', '#1e2812', 'spear', 'hood', 1.05), 1.15, 86, 1.15, 'charge',
     [{ type: 'cross', n: 1, len: 700, w: 46, tele: 0.85 }, { type: 'pools', n: 3, r: 72, dur: 4, tele: 1.0, spread: 150 }],
     [{ type: 'cross', n: 6, len: 600, w: 42, tele: 0.95 }, { type: 'mortar', n: 13, r: 48, tele: 0.95, spread: 290 }]),
-  D('yinhao', '陰嚎', '喪鐘巨人', L('#3a3440', '#9a8ab0', '#1c1822', 'bell', 'skull', 1.35), 1.4, 58, 1.2, 'slam',
-    [{ type: 'push', tele: 0.8, r: 260, stun: 0.5 }, { type: 'ring', n: 22, speed: 170, waves: 2, tele: 0.65 }],
-    [{ type: 'quake', n: 4, w: 85, tele: 0.85, stun: 0.4 }, { type: 'cage', n: 10, r: 160, tele: 0.9, stun: 0.6 }, { type: 'slam', n: 6, at: 'player', tele: 0.85, r: 92, gap: 0.28 }]),
-  D('yingxiang', '鷹橡', '荒野獵長', L('#5a4424', '#d8b070', '#302412', 'bow', 'beast', 1.05), 1.1, 100, 1.15, 'shot',
-    [{ type: 'lead', n: 3, r: 62, tele: 0.9, gap: 0.35 }, { type: 'fan', n: 2, arc: 0.5, speed: 210, waves: 3, vis: 'bolt', homing: 1.1, tele: 0.6, slow: 0.7 }, { type: 'pools', n: 4, r: 54, dur: 3.5, tele: 0.95, spread: 200 }],
-    [{ type: 'ring', n: 28, speed: 220, waves: 2, vis: 'bolt', tele: 0.65 }, { type: 'orbit', dur: 3, r: 0, speed: 260, n: 6, tele: 0.6 }]),
   D('huiling', '彙靈', '冥渡鎖手', L('#24383a', '#6ad0c0', '#101e20', 'chain', 'skull', 1.05), 1.15, 80, 1.2, 'charge',
     [{ type: 'pull', n: 1, tele: 0.95, len: 560, w: 40, stun: 0.5 }, { type: 'slam', n: 2, at: 'self', tele: 0.9, r: 150, gap: 0.5 }],
     [{ type: 'blades', n: 12, r: 160, dur: 4.5, spin: 1.8, tele: 0.6 }, { type: 'mortar', n: 10, r: 60, tele: 0.95, spread: 240 }, { type: 'pull', n: 2, tele: 0.8, len: 600, w: 40, gap: 0.5, stun: 0.5 }, { type: 'chain', n: 5, r: 60, gap: 0.22, tele: 0.8, stun: 0.6 }]),
   D('hongyin', '虹胤', '烽火將軍', L('#7a241a', '#ffb050', '#4a0e08', 'torch', 'crown', 1.2), 1.35, 92, 1.25, 'shot',
     [{ type: 'mortar', n: 9, r: 58, tele: 1.1, spread: 260, hazard: 2.4 }, { type: 'charge', n: 1, tele: 0.85, speed: 760, len: 600 }],
     [{ type: 'mortar', n: 22, r: 62, tele: 1.15, spread: 480, gap: 0.05 }, { type: 'ring', n: 24, speed: 210, waves: 3, vis: 'fire', tele: 0.6, spin: 0.13 }, { type: 'charge', n: 2, tele: 0.75, speed: 800, len: 560 }]),
+  D('yinhao', '陰嚎', '喪鐘巨人', L('#3a3440', '#9a8ab0', '#1c1822', 'bell', 'skull', 1.35), 1.4, 58, 1.2, 'slam',
+    [{ type: 'push', tele: 0.8, r: 260, stun: 0.5 }, { type: 'ring', n: 22, speed: 170, waves: 2, tele: 0.65 }],
+    [{ type: 'quake', n: 4, w: 85, tele: 0.85, stun: 0.4 }, { type: 'cage', n: 10, r: 160, tele: 0.9, stun: 0.6 }, { type: 'slam', n: 6, at: 'player', tele: 0.85, r: 92, gap: 0.28 }]),
+  D('yingxiang', '鷹橡', '荒野獵長', L('#5a4424', '#d8b070', '#302412', 'bow', 'beast', 1.05), 1.1, 100, 1.15, 'shot',
+    [{ type: 'lead', n: 3, r: 62, tele: 0.9, gap: 0.35 }, { type: 'fan', n: 2, arc: 0.5, speed: 210, waves: 3, vis: 'bolt', homing: 1.1, tele: 0.6, slow: 0.7 }, { type: 'pools', n: 4, r: 54, dur: 3.5, tele: 0.95, spread: 200 }],
+    [{ type: 'ring', n: 28, speed: 220, waves: 2, vis: 'bolt', tele: 0.65 }, { type: 'orbit', dur: 3, r: 0, speed: 260, n: 6, tele: 0.6 }]),
 ];
 export const CYCLE_NAMES = ['', '貳階', '參階', '肆階', '伍階', '陸階', '柒階', '捌階', '玖階', '拾階'];
 export function bossName(order: number): string {

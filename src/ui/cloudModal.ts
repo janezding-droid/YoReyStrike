@@ -1,6 +1,6 @@
 /** 雲端面板：排行榜、全體數據總覽、對決大廳。 */
 import { DIFFICULTIES, DIFFICULTY_MAP, type DifficultyId } from '../config/difficulty';
-import { PASSIVE_MAP, type PassiveId } from '../config/passives';
+import { LEGACY_PASSIVES, PASSIVE_MAP, type PassiveId } from '../config/passives';
 import { WEAPON_MAP, type WeaponId } from '../config/weapons';
 import { short } from '../render/fxRenderer';
 import { fetchBoard, fetchStats, flushOutbox, pendingUploads, type BoardRow, type ItemStat } from '../net/board';
@@ -27,7 +27,7 @@ function loadout(r: BoardRow): HTMLElement {
   }
   d.append(tb);
   if (old) d.append(el('p', 'hint', '＊這筆紀錄來自舊版：各武器的對首領 DPS 是從取得該武器後才起算，所以相加會大於上方的總對首領 DPS。其他欄位已用同一時間換算。'));
-  if (r.pas?.length) { const ps = el('div', 'ldpas'); for (const p of r.pas) { const m = PASSIVE_MAP[p.id as PassiveId]; if (!m) continue; const c = el('span', 'chip'); c.append(iconEl(p.id), el('span', '', `${m.name} ${p.lv > PASSIVE_MAX ? `超限 +${p.lv - PASSIVE_MAX}` : `Lv.${p.lv}`}`)); ps.append(c); } d.append(ps); }
+  if (r.pas?.length) { const ps = el('div', 'ldpas'); for (const p of r.pas) { const m = PASSIVE_MAP[p.id as PassiveId] ?? LEGACY_PASSIVES[p.id]; if (!m) continue; const c = el('span', 'chip'); c.append(iconEl(p.id), el('span', '', `${m.name} ${p.lv > PASSIVE_MAX ? `超限 +${p.lv - PASSIVE_MAX}` : `Lv.${p.lv}`}`)); ps.append(c); } d.append(ps); }
   return d;
 }
 export class CloudModal extends Modal {
@@ -77,9 +77,9 @@ export class CloudModal extends Modal {
       const box = el('div'), t = el('div', 'itable' + (weapon ? '' : ' p')), head = el('div', 'irow head');
       for (const h of weapon ? ['', '名稱', '出現', '選取率', '持有局數', '平均傷害', '進化率'] : ['', '名稱', '出現', '選取率', '持有率']) head.append(el('span', '', h));
       t.append(head);
-      const rows = Object.entries(data).filter(([id]) => (weapon ? WEAPON_MAP[id as WeaponId] : PASSIVE_MAP[id as PassiveId])).sort((a, b) => (b[1].offer ? b[1].pick / b[1].offer : 0) - (a[1].offer ? a[1].pick / a[1].offer : 0) || b[1].own - a[1].own);
+      const rows = Object.entries(data).filter(([id]) => (weapon ? WEAPON_MAP[id as WeaponId] : PASSIVE_MAP[id as PassiveId] ?? LEGACY_PASSIVES[id])).sort((a, b) => (b[1].offer ? b[1].pick / b[1].offer : 0) - (a[1].offer ? a[1].pick / a[1].offer : 0) || b[1].own - a[1].own);
       for (const [id, v] of rows) {
-        const q = el('div', 'irow'), nm = weapon ? WEAPON_MAP[id as WeaponId].name : PASSIVE_MAP[id as PassiveId].name;
+        const q = el('div', 'irow'), nm = weapon ? WEAPON_MAP[id as WeaponId].name : (PASSIVE_MAP[id as PassiveId] ?? LEGACY_PASSIVES[id]).name;
         q.append(iconEl(id), el('b', '', nm), el('span', '', String(v.offer)), el('span', '', pct(v.pick, v.offer)));
         if (weapon) q.append(el('span', '', String(v.own)), el('span', '', v.own ? short(v.dmg / v.own) : '—'), el('span', '', pct(v.evo, v.own))); else q.append(el('span', '', pct(v.own, s.games)));
         t.append(q);

@@ -2,12 +2,12 @@
  * 數值說明：圖鑑的 Lv1／超限 +1 數值表、升級選項的詳細數值與計算方式。
  * 公式皆直接讀 config 常數，改平衡時說明會自動跟著變。
  */
-import { GROWTH, AREA, ARMOR, CAPS, COOLDOWN, CRIT, LEVELUP, MOVE, OVERLEVEL, PLAYER, SUSTAIN, TRAITS } from '../config/balance';
+import { GROWTH, AREA, ARMOR, type Cap, CAPS, COOLDOWN, CRIT, LEVELUP, MOVE, OVERLEVEL, PLAYER, SUSTAIN, TRAITS } from '../config/balance';
 import { BLESSING_MAP, PASSIVE_MAP, PASSIVE_MAX, type PassiveId, type RawBonus } from '../config/passives';
 import { PICKUPS } from '../config/pickups';
 import { OVER_CD_MUL, OVER_CD_STEPS, WEAPON_MAX, type WeaponDef } from '../config/weapons';
 import type { Choice, WStat } from '../sim/contracts';
-import { areaMult, diminish, mitigate, moveSpeed, softCap } from '../sim/math';
+import { areaMult, diminish, mitigate, moveSpeed, capCurve } from '../sim/math';
 import { findPassive, findWeapon, weaponStatsFor } from '../sim/progression';
 import { baseStats, emptyRaw, type World } from '../sim/world';
 import { EX_INFO } from './exInfo';
@@ -51,6 +51,8 @@ const gv = (k: Grow, v: number): number => diminish(v, GROWTH.raw[k]);
 const PLAIN = new Set<Grow>(['luck']);
 const ge = (k: Grow) => (v: number): string => (PLAIN.has(k) ? `實際 +${num(gv(k, v))}` : `實際 +${pc(gv(k, v), 1)}`);
 const gr = (k: Grow): string => { const n = GROWTH.raw[k], t = PLAIN.has(k) ? `+${n}` : `+${pc(n)}`; return `合計 ${t} 以內完全線性；超過後為 ${t} ×（1 + ln(合計 ÷ ${t})），仍會增加但越疊越少。`; };
+/** 有上限屬性的共同說明 */
+const cap = (c: Cap, what: string, f: (v: number) => string): string => `${what}上限 ${f(c[0])}，對應被動超限 +20（MAX）時剛好到頂；每級增量緩降。`;
 // ── 每種屬性：顯示方式與計算規則 ─────────────────────────
 interface Info { label: string; raw: (v: number) => string; eff?: (v: number, w: World | null) => string; rule: (w: World | null) => string }
 const heal = (w: World | null): number => w?.diff.heal ?? 1;
@@ -62,31 +64,29 @@ export const RAW_INFO: Record<keyof RawBonus, Info> = {
   projSpeed: { label: '投射物速度', raw: (v) => `+${pc(v)}`, eff: (v) => `+${pc(Math.min(1, v))}`, rule: () => '加算，上限 +100%。' },
   amount: { label: '數量', raw: (v) => `+${num(v)}`, rule: () => '加算。多發武器超過該武器的數量上限時，超出部分按比例轉成傷害；單發武器每 +1 數量改為傷害 +12%（加算）。' },
   pierce: { label: '穿透', raw: (v) => `+${num(v)}`, rule: () => '加算，無上限。' },
-  armor: { label: '護甲', raw: (v) => num(v), eff: (v) => { const a = softCap(v, SUSTAIN.armorMax, SUSTAIN.armorTau); return `實際護甲 ${a.toFixed(1)}，減傷 ${pc(1 - mitigate(1000, a) / 1000, 1)}`; },
-    rule: () => `漸近上限：實際護甲 = ${SUSTAIN.armorMax} ×（1 − e^(−原始值 ÷ ${SUSTAIN.armorTau})），永遠到不了 ${SUSTAIN.armorMax}。受到傷害 × ${ARMOR.k} ÷（${ARMOR.k} + 實際護甲），上限約減傷 ${pc(1 - ARMOR.k / (ARMOR.k + SUSTAIN.armorMax), 1)}，每擊至少 1 點。` },
+  armor: { label: '護甲', raw: (v) => num(v), eff: (v) => { const a = capCurve(v, SUSTAIN.armor); return `實際護甲 ${a.toFixed(1)}，減傷 ${pc(1 - mitigate(1000, a) / 1000, 1)}`; },
+    rule: () => `${cap(SUSTAIN.armor, '實際護甲', (v) => v.toFixed(0))}受到傷害 × ${ARMOR.k} ÷（${ARMOR.k} + 實際護甲），最高約減傷 ${pc(1 - ARMOR.k / (ARMOR.k + SUSTAIN.armor[0]), 1)}，每擊至少 1 點。` },
   dur: { label: '持續時間', raw: (v) => `+${pc(v)}`, eff: (v) => `+${pc(Math.min(2, v))}`, rule: () => '加算，上限 +200%。' },
   move: { label: '移動速度', raw: (v) => `+${pc(v)}`, eff: (v) => `移速 ${moveSpeed(PLAYER.speed, v).toFixed(0)}（+${pc(moveSpeed(PLAYER.speed, v) / PLAYER.speed - 1, 1)}）`,
-    rule: () => `漸近上限：移速 = ${PLAYER.speed} ×（1 + ${MOVE.gain} ×（1 − e^(−加成 ÷ ${MOVE.tau})）），上限 +${pc(MOVE.gain)}（約 ${(PLAYER.speed * (1 + MOVE.gain)).toFixed(0)}），越疊越少。` },
+    rule: () => cap(MOVE.cap, '移速加成', (v) => pc(v)) },
   hp: { label: '最大生命', raw: (v) => `+${pc(v)}`, eff: (v) => `最大生命 ${(PLAYER.hp * (1 + gv('hp', v))).toFixed(0)}`, rule: () => `加算（基礎 ${PLAYER.hp}）；提高上限時目前生命按比例一起提高。${gr('hp')}` },
   haste: { label: '攻擊速度', raw: (v) => `+${pc(v)}`, eff: ge('haste'), rule: () => `加算。${gr('haste')}冷卻 = 基礎冷卻 ÷（1 + 攻速），但不低於基礎冷卻的 ${pc(COOLDOWN.floorPct)}，也不低於 ${COOLDOWN.floorAbs} 秒。持續傷害的打擊間隔只吃一半攻速。` },
   kb: { label: '擊退力', raw: (v) => `+${pc(v)}`, eff: (v) => `+${pc(Math.min(2, v))}`, rule: () => '加算，上限 +200%。' },
-  leech: { label: '吸血值', raw: (v) => num(v, 2), eff: (v, w) => `每次回復 ${(softCap(v, SUSTAIN.leechMax, SUSTAIN.leechTau) * heal(w)).toFixed(2)} 點`,
-    rule: (w) => `命中敵人時觸發，每 ${CAPS.leechIcd} 秒最多一次，滿血不觸發。每次回復 = ${SUSTAIN.leechMax} ×（1 − e^(−吸血值 ÷ ${SUSTAIN.leechTau})）× 難度治療倍率${healNote(w)}。漸近上限：每次最多 ${SUSTAIN.leechMax} × 治療倍率，等於每秒最多 ${(SUSTAIN.leechMax / CAPS.leechIcd).toFixed(0)} × 治療倍率點。武器自帶的吸血（血色連斬劍氣）與被動相加後一起套公式。` },
+  leech: { label: '吸血值', raw: (v) => num(v, 2), eff: (v, w) => `每次回復 ${(capCurve(v, SUSTAIN.leech) * heal(w)).toFixed(2)} 點`,
+    rule: (w) => `命中敵人時觸發，每 ${CAPS.leechIcd} 秒最多一次，滿血不觸發。${cap(SUSTAIN.leech, '每次回復', (v) => `${v} 點`)}再乘上難度治療倍率${healNote(w)}。` },
   area: { label: '攻擊範圍', raw: (v) => `+${pc(v)}`, eff: (v) => `範圍 ×${areaMult(v).toFixed(2)}`,
-    rule: () => `漸近上限：範圍倍率 = 1 + ${AREA.softMax} ×（1 − e^(−加成 ÷ ${AREA.tau})），上限 +${pc(AREA.softMax)}。加成中沒有生效的部分 × ${AREA.overflowToDmg} 轉成傷害（與其他傷害相乘），轉換量高了之後逐漸遞減。` },
+    rule: () => `${cap(AREA.cap, '範圍加成', (v) => pc(v))}加成中沒有生效的部分 × ${AREA.overflowToDmg} 轉成傷害（與其他傷害相乘），轉換量高了之後逐漸遞減。` },
   luck: { label: '幸運', raw: (v) => `+${num(v)}`, eff: ge('luck'), rule: () => gr('luck') + '提高寶箱轉盤 3 獎、5 獎的機率（轉盤上的扇區比例就是實際機率）。' },
   xp: { label: '經驗獲取', raw: (v) => `+${pc(v)}`, eff: ge('xp'), rule: () => '加算。' + gr('xp') },
-  regen: { label: '固定回復', raw: (v) => num(v, 2), eff: (v, w) => `每秒 ${(softCap(v, SUSTAIN.regenFlatMax, SUSTAIN.regenFlatTau) * heal(w)).toFixed(2)} 點`,
-    rule: (w) => `漸近上限：每秒回復 = ${SUSTAIN.regenFlatMax} ×（1 − e^(−原始值 ÷ ${SUSTAIN.regenFlatTau})）× 難度治療倍率${healNote(w)}，上限每秒 ${SUSTAIN.regenFlatMax} × 治療倍率點。` },
-  regenPct: { label: '百分比回復', raw: (v) => pc(v, 2), eff: (v, w) => `每秒 ${pc(softCap(v, SUSTAIN.regenPctMax, SUSTAIN.regenPctTau) * heal(w), 3)} 最大生命`,
-    rule: (w) => `漸近上限：每秒回復最大生命的 ${pc(SUSTAIN.regenPctMax, 1)} ×（1 − e^(−原始值 ÷ ${SUSTAIN.regenPctTau})）× 難度治療倍率${healNote(w)}，上限每秒 ${pc(SUSTAIN.regenPctMax, 1)} × 治療倍率。` },
+  regen: { label: '固定回復', raw: (v) => num(v, 2), eff: (v, w) => `每秒 ${(capCurve(v, SUSTAIN.regenFlat) * heal(w)).toFixed(2)} 點`,
+    rule: (w) => `${cap(SUSTAIN.regenFlat, '每秒回復', (v) => `${v} 點`)}再乘上難度治療倍率${healNote(w)}。` },
+  regenPct: { label: '百分比回復', raw: (v) => pc(v, 2), eff: (v, w) => `每秒 ${pc(capCurve(v, SUSTAIN.regenPct) * heal(w), 3)} 最大生命`,
+    rule: (w) => `${cap(SUSTAIN.regenPct, '每秒回復最大生命的', (v) => pc(v, 2))}再乘上難度治療倍率${healNote(w)}。` },
   bossDmg: { label: '對首領與菁英傷害', raw: (v) => `+${pc(v)}`, eff: ge('bossDmg'), rule: () => '各層加算後，再與全部傷害、暴擊等相乘。' + gr('bossDmg') },
   exec: { label: '對低血量敵人傷害', raw: (v) => `+${pc(v)}`, eff: ge('exec'), rule: () => `敵人生命低於 ${pc(TRAITS.execGate)} 時生效（含首領）。各層加算後，再與其他傷害加成相乘。${gr('exec')}` },
-  thorns: { label: '反傷', raw: (v) => pc(v), rule: () => `受傷時對半徑 ${TRAITS.thornsR}（吃範圍加成）內的敵人造成「減傷前的傷害 × 反傷 × 全部傷害倍率」。各層加算；閃避與無敵時間內不觸發。${gr('thorns')}` },
   rage: { label: '殘血增傷', raw: (v) => `最多 +${pc(v)}`, eff: (v, w) => (w ? `目前血量 +${pc(gv('rage', v) * Math.max(0, 1 - w.player.hp / w.player.stats.maxHp), 1)}` : '半血時 +' + pc(gv('rage', v) / 2)), rule: () => '傷害 ×（1 + 數值 × 已損失生命比例），依血量即時變化。各層加算。' + gr('rage') },
-  dodge: { label: '閃避', raw: (v) => pc(v), eff: (v) => `閃避率 ${pc(softCap(v, TRAITS.dodgeMax, TRAITS.dodgeTau), 1)}`, rule: () => `漸近上限：閃避率 = ${pc(TRAITS.dodgeMax)} ×（1 − e^(−原始值 ÷ ${TRAITS.dodgeTau})），永遠到不了 ${pc(TRAITS.dodgeMax)}。閃避時完全不受傷也不受控，並無敵 ${TRAITS.dodgeIframe} 秒。` },
-  tough: { label: '不屈', raw: (v) => num(v, 2), eff: (v) => { const k = softCap(v, TRAITS.toughMax, TRAITS.toughTau); return `受控時間 −${pc(k, 1)}，受傷後無敵 ${(PLAYER.iframe * (1 + k * TRAITS.toughIframe)).toFixed(2)} 秒`; }, rule: () => `漸近上限：受控時間縮短 = ${pc(TRAITS.toughMax)} ×（1 − e^(−原始值 ÷ ${TRAITS.toughTau})），上限 ${pc(TRAITS.toughMax)}。受傷後無敵 = ${PLAYER.iframe} 秒 ×（1 + 縮短比例 × ${TRAITS.toughIframe}），上限 ${(PLAYER.iframe * (1 + TRAITS.toughMax * TRAITS.toughIframe)).toFixed(2)} 秒。` },
-  pickup: { label: '拾取半徑', raw: (v) => `+${pc(v)}`, eff: (v) => `半徑 ${(PLAYER.pickup * (1 + gv('pickup', v))).toFixed(0)}`, rule: () => `加算（基礎 ${PLAYER.pickup}）。${gr('pickup')}` },
+  dodge: { label: '閃避', raw: (v) => pc(v), eff: (v) => `閃避率 ${pc(capCurve(v, TRAITS.dodge), 1)}`, rule: () => `${cap(TRAITS.dodge, '閃避率', (v) => pc(v))}閃避時完全不受傷也不受控，並無敵 ${TRAITS.dodgeIframe} 秒。` },
+  tough: { label: '不屈', raw: (v) => num(v, 2), eff: (v) => { const k = capCurve(v, TRAITS.tough); return `受控時間 −${pc(k, 1)}，受傷後無敵 ${(PLAYER.iframe * (1 + k * TRAITS.toughIframe)).toFixed(2)} 秒`; }, rule: () => `${cap(TRAITS.tough, '受控時間縮短', (v) => pc(v))}受傷後無敵 = ${PLAYER.iframe} 秒 ×（1 + 縮短比例 × ${TRAITS.toughIframe}），上限 ${(PLAYER.iframe * (1 + TRAITS.tough[0] * TRAITS.toughIframe)).toFixed(2)} 秒。` },
 };
 /** 其他治療來源（不在升級選項裡，但玩家常問） */
 export const HEAL_NOTES = (): string[] => [

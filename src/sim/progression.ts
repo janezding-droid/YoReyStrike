@@ -1,11 +1,11 @@
 /** 經驗、升級三選一、重抽／排除／跳過、進化／合體／超限、寶箱開獎。 */
-import { COLLECT, COOLDOWN, EX_CAP, EX_RULE, GROWTH, LEVELUP, SUSTAIN, TRAITS, OVERLEVEL, PLAYER, SLOT_MODE, SLOTS } from '../config/balance';
-import { BLESSINGS, BLESSING_MAP, PASSIVES, PASSIVE_MAP, PASSIVE_MAX, EX_KEYS, type ExKey, type PassiveId, type RawBonus } from '../config/passives';
+import { COLLECT, COOLDOWN, EX_CAP, EX_RULE, GROWTH, LEVELUP, SUSTAIN, TRAITS, OVERLEVEL, PLAYER, SLOT_MODE, SLOTS, type Cap } from '../config/balance';
+import { BLESSINGS, BLESSING_MAP, PASSIVES, PASSIVE_MAP, PASSIVE_MAX, OATH_FULL, passiveCap, EX_KEYS, type ExKey, type PassiveId, type RawBonus } from '../config/passives';
 import { OVER_CD_MUL, OVER_CD_STEPS, WEAPONS, WEAPON_MAP, WEAPON_MAX, type StatDelta, type WeaponDef, type WeaponId } from '../config/weapons';
 import { PICKUPS } from '../config/pickups';
 import type { Choice, DamageRow, PassiveInst, PlayerStats, WeaponInst, WStat } from './contracts';
 import { boss60, heal } from './combat';
-import { areaMult, areaOverflowDmg, calcCooldown, chestWeights, diminish, moveSpeed, overlevelDmgMult, softCap, xpToNextLevel } from './math';
+import { areaMult, areaOverflowDmg, calcCooldown, chestWeights, diminish, moveSpeed, overlevelDmgMult, capCurve, xpToNextLevel } from './math';
 import { SET, schoolOf, type Mods } from '../config/schools';
 import { allSets, ampBoost, guardCut, guardHp, modsFor, noMods, setPowerOf } from './schools';
 import { emit, emptyRaw, type World } from './world';
@@ -16,8 +16,8 @@ function addRaw(to: RawBonus, from: Partial<RawBonus>, mul: number): void {
 }
 /** 第二批被動：原始累積值 → 生效值 */
 export function exStats(raw: RawBonus): Record<ExKey, number> {
-  const out = {} as Record<ExKey, number>, cap = EX_CAP as unknown as Record<string, readonly [number, number]>, knee = GROWTH.ex as unknown as Record<string, number>;
-  for (const k of EX_KEYS) out[k] = cap[k] ? softCap(raw[k], cap[k][0], cap[k][1]) : knee[k] ? diminish(raw[k], knee[k]) : raw[k];
+  const out = {} as Record<ExKey, number>, cap = EX_CAP as unknown as Record<string, Cap>, knee = GROWTH.ex as unknown as Record<string, number>;
+  for (const k of EX_KEYS) out[k] = cap[k] ? capCurve(raw[k], cap[k]) : knee[k] ? diminish(raw[k], knee[k]) : raw[k];
   return out;
 }
 /** 持有種類數；合體後的英靈軍團算兩種 */
@@ -25,6 +25,7 @@ export const kindsOf = (w: World): { w: number; p: number } => ({ w: w.weapons.l
 export function refreshStats(w: World): void {
   const raw = emptyRaw();
   for (const p of w.passives) {
+    p.level = Math.min(p.level, passiveCap(p.id));
     const d = PASSIVE_MAP[p.id];
     addRaw(raw, d.per, p.level);
     if (d.at) for (const lv in d.at) if (p.level >= Number(lv)) addRaw(raw, d.at[lv as unknown as number], 1);
@@ -40,13 +41,13 @@ export function refreshStats(w: World): void {
   s.areaMult = areaMult(raw.area);
   s.dmgMult = (1 + diminish(raw.dmg, G.dmg)) * areaOverflowDmg(raw.area, s.areaMult);
   s.critRate = PLAYER.critRate + raw.crit; s.critMult = PLAYER.critMult;
-  s.projSpeed = 1 + Math.min(1, raw.projSpeed); s.amount = raw.amount; s.pierce = raw.pierce; s.armor = softCap(raw.armor, SUSTAIN.armorMax, SUSTAIN.armorTau);
+  s.projSpeed = 1 + Math.min(1, raw.projSpeed); s.amount = raw.amount; s.pierce = raw.pierce; s.armor = capCurve(raw.armor, SUSTAIN.armor);
   s.durMult = 1 + Math.min(2, raw.dur); s.moveSpeed = moveSpeed(PLAYER.speed, raw.move); s.maxHp = PLAYER.hp * (1 + diminish(raw.hp, G.hp)) * (1 + guardHp(w.sets));
   s.haste = diminish(raw.haste, G.haste); s.kbMult = 1 + Math.min(2, raw.kb); s.leech = raw.leech;
-  s.luck = diminish(raw.luck, G.luck); s.xpMult = 1 + diminish(raw.xp, G.xp); s.regenFlat = softCap(raw.regen, SUSTAIN.regenFlatMax, SUSTAIN.regenFlatTau) * w.diff.heal; s.regenPct = softCap(raw.regenPct, SUSTAIN.regenPctMax, SUSTAIN.regenPctTau) * w.diff.heal; s.pickupRadius = PLAYER.pickup * (1 + diminish(raw.pickup, G.pickup));
-  s.bossDmg = diminish(raw.bossDmg, G.bossDmg); s.execDmg = diminish(raw.exec, G.exec); s.thorns = diminish(raw.thorns, G.thorns); s.rage = diminish(raw.rage, G.rage);
-  s.dodge = softCap(raw.dodge, TRAITS.dodgeMax, TRAITS.dodgeTau); s.ccRes = softCap(raw.tough, TRAITS.toughMax, TRAITS.toughTau); s.iframe = PLAYER.iframe * (1 + s.ccRes * TRAITS.toughIframe);
-  s.cut = 1 - (1 - guardCut(w.sets)) * (1 - softCap(raw.share * w.weapons.filter((i) => schoolOf(i.id) === 'summon').length, EX_CAP.share[0], EX_CAP.share[1]));
+  s.luck = diminish(raw.luck, G.luck); s.xpMult = 1 + diminish(raw.xp, G.xp); s.regenFlat = capCurve(raw.regen, SUSTAIN.regenFlat) * w.diff.heal; s.regenPct = capCurve(raw.regenPct, SUSTAIN.regenPct) * w.diff.heal; s.pickupRadius = PLAYER.pickup;
+  s.bossDmg = diminish(raw.bossDmg, G.bossDmg); s.execDmg = diminish(raw.exec, G.exec); s.rage = diminish(raw.rage, G.rage);
+  s.dodge = capCurve(raw.dodge, TRAITS.dodge); s.ccRes = capCurve(raw.tough, TRAITS.tough); s.iframe = PLAYER.iframe * (1 + s.ccRes * TRAITS.toughIframe);
+  s.cut = 1 - (1 - guardCut(w.sets)) * (1 - capCurve(raw.share * w.weapons.filter((i) => schoolOf(i.id) === 'summon').length, EX_CAP.share));
   if (s.maxHp !== oldMax) w.player.hp = Math.min(s.maxHp, w.player.hp * (s.maxHp / oldMax));
   for (const i of w.weapons) computeWeapon(w, i);
 }
@@ -105,7 +106,7 @@ export function grantWeapon(w: World, id: WeaponId): WeaponInst {
 }
 export function grantPassive(w: World, id: PassiveId): void {
   const p = findPassive(w, id);
-  if (p) p.level++; else w.passives.push({ id, level: 1 });
+  if (p) p.level = Math.min(p.level + 1, passiveCap(id)); else w.passives.push({ id, level: 1 });
   refreshStats(w);
 }
 export function grantBlessing(w: World, id: string): void { w.blessings.set(id, (w.blessings.get(id) ?? 0) + 1); refreshStats(w); }
@@ -188,7 +189,7 @@ export function passiveChoice(w: World, id: PassiveId): Choice {
   const ready = !o ? w.weapons.find((i) => !i.evolved && i.level >= WEAPON_MAX && i.def.evo.passive === id) : undefined;
   return {
     kind: 'passive', id, name: d.name, desc: d.desc, isNew: !o, toLevel: to,
-    tag: !o ? '新被動' : to > PASSIVE_MAX ? `超限 +${to - PASSIVE_MAX}` : `Lv.${to}`, enablesEvo: ready ? ready.def.evo.name : null,
+    tag: !o ? '新被動' : id === 'undying_oath' && to >= OATH_FULL ? '5+1 圓滿' : to > PASSIVE_MAX ? `超限 +${to - PASSIVE_MAX}${to >= passiveCap(id) ? '（MAX）' : ''}` : `Lv.${to}`, enablesEvo: ready ? ready.def.evo.name : null,
   };
 }
 export function blessingChoice(w: World, id: string): Choice {
@@ -215,7 +216,7 @@ export function candidates(w: World, ownedOnly = false): Cand[] {
     if (w.banished.has(d.id)) continue;
     const o = findPassive(w, d.id);
     const need = w.weapons.filter((i) => !i.evolved && i.def.evo.passive === d.id).reduce((m, i) => Math.max(m, i.level), 0);
-    if (o) out.push({ c: passiveChoice(w, d.id), w: o.level < PASSIVE_MAX ? W.ownedPassive * (need ? W.evoPassiveBoost : 1) : W.overPassive });
+    if (o) { if (o.level < passiveCap(d.id)) out.push({ c: passiveChoice(w, d.id), w: o.level < PASSIVE_MAX ? W.ownedPassive * (need ? W.evoPassiveBoost : 1) : d.id === 'undying_oath' ? W.ownedPassive : W.overPassive }); }
     else if (openP) {
       if (need) out.push({ c: passiveChoice(w, d.id), w: W.evoMissing * (0.3 + 0.14 * Math.min(5, need)) });
       else newP.push({ c: passiveChoice(w, d.id), w: lean(w, d.id) });

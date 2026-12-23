@@ -19,7 +19,8 @@ describe('三段難度', () => {
     const w = createWorld(31, undefined, 'normal'), bot = new Bot(); w.cheats.god = true;
     while (w.time < 32 * 60) { w.evN = 0; while (w.phase === 'levelup' || w.phase === 'chest') bot.resolve(w); step(w, bot.think(w)); }
     expect(w.wave.bossOrder).toBeGreaterThanOrEqual(30);
-    const g = w.stats.bossTimes.slice(1).map((t, i) => t - w.stats.bossTimes[i]);
+    const T = [...new Set(w.stats.bossTimes)]; // 雙生首領同時登場
+    const g = T.slice(1).map((t, i) => t - T[i]);
     expect(Math.min(...g)).toBeGreaterThanOrEqual(59.9); expect(Math.max(...g)).toBeLessThanOrEqual(120.1);
   }, 60000);
   it('玩家全速逃跑時，首領仍多數時間在畫面內', () => {

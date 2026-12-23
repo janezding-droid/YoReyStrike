@@ -21,6 +21,8 @@ import type { World } from './sim/world';
 import { settlePhase, closeChest, evolve, grantPassive, grantWeapon, openChest } from './sim/progression';
 import { dropPickup } from './sim/loot';
 import { spawnBoss, spawnEnemy } from './sim/spawn';
+import { spawnTwins } from './sim/twins';
+import { breakRune } from './sim/runes';
 import { CloudModal } from './ui/cloudModal';
 import { DuelHud } from './ui/duelHud';
 import { runUpload, submitRun, flushOutbox } from './net/board';
@@ -133,7 +135,7 @@ function openPhase(): void {
 function skipChest(w: World): void {
   const c = w.chest; if (!c) return;
   hud.loot(c.tier, c.prizes.map((p) => ({ id: p.choice.id, name: p.choice.name, tag: p.choice.tag, evo: p.choice.kind === 'evolve' || !!w.weapons.find((x) => x.id === p.choice.id)?.evolved })));
-  audio.jackpot(c.tier); closeChest(w); resumeFromModal();
+  audio.jackpot(c.tier); closeChest(w); openPhase(); // 不清除輸入：按住的方向鍵與搖桿要延續，角色才不會停住
 }
 function frame(now: number): void {
   requestAnimationFrame(frame);
@@ -181,4 +183,4 @@ addEventListener('keydown', (e) => {
 });
 apply(); toTitle(); requestAnimationFrame(frame); void flushOutbox();
 // 自動化測試掛勾（唯讀使用）
-(window as unknown as Record<string, unknown>).__game = { get engine() { return engine; }, renderer, debug, input, audio, begin, dev: { dropPickup, grantPassive, grantWeapon, evolve, spawnEnemy, spawnBoss, openChest } };
+(window as unknown as Record<string, unknown>).__game = { get engine() { return engine; }, renderer, debug, input, audio, begin, dev: { dropPickup, grantPassive, grantWeapon, evolve, spawnEnemy, spawnBoss, spawnTwins, breakRune, openChest } };

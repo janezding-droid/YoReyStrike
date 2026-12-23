@@ -2,6 +2,8 @@
 import { GRID, PARRY, PLAYER, POOL, SLOTS, LEVELUP } from '../config/balance';
 import { EX_KEYS, type ExKey, type RawBonus } from '../config/passives';
 import { SCHOOLS, type SchoolId } from '../config/schools';
+import type { RuneCircle } from './runes';
+import type { TwinPair } from './twins';
 import type { SetState } from './schools';
 import type { ShrineKind } from '../config/biomes';
 import { STARTERS, type WeaponId } from '../config/weapons';
@@ -35,6 +37,8 @@ export interface WaveState {
   /** 已擊敗首領序號 */
   defeated: number[]; announced: Set<number>;
   archers: number; cavalry: number; bossesAlive: number; lastBossAt: number; nextChest: number;
+  /** 本次首領登場前已自動吸取經驗的時間；0＝尚未 */
+  vacT: number;
 }
 export interface World {
   seed: number; diff: DifficultyDef; rng: SeededRng; map: WorldMap;
@@ -49,10 +53,12 @@ export interface World {
   /** 玩家指定的額外效果；守護護壁剩餘量與下次補滿時間 */
   fxPick: SchoolId | null; ward: number; wardAt: number;
   /** 七件奧義、不滅誓約、屍爆、殘魂的下次可用時間 */
-  ultAt: Record<SchoolId, number>; undyingAt: number; blastAt: number; soulAt: number;
+  ultAt: Record<SchoolId, number>; blastAt: number; soulAt: number;
   /** 跳過回血的疲勞階數與計算時間 */
   healFat: number; healFatT: number;
-  /** 祭壇強化與到期時間 */
+  /** 進行中的雙生首領與審判法陣 */
+  twins: TwinPair[]; circles: RuneCircle[];
+  /** 祝福與到期時間 */
   shrine: ShrineKind | null; shrineT: number;
   /** 敵彈攔截額度（所有擋彈武器共用） */
   parry: number;
@@ -87,7 +93,7 @@ const newEnemy = (): Enemy => ({
   slowT: 0, slowMul: 1, stunT: 0, frozen: false, ten: 0, stunCd: 0, kbFat: 0, vulnT: 0, vuln: 0, markT: 0, mark: 0, shredT: 0, shred: 0, silenceT: 0,
   burnT: 0, burnDps: 0, burnSrc: null, poisonT: 0, poisonN: 0, poisonDps: 0, poisonSrc: null,
   bleedT: 0, bleedN: 0, bleedDps: 0, bleedSrc: null, statusT: 0, shoveT: 0, shoveDmg: 0, shoveSrc: null,
-  flash: 0, dmgAcc: 0, dmgTier: 0, dmgT: 0, bossRt: null,
+  flash: 0, dmgAcc: 0, dmgTier: 0, dmgT: 0, bossRt: null, bounty: 0,
 });
 const NO_SRC = null as unknown as WeaponInst;
 const newProjectile = (): Projectile => ({
@@ -104,15 +110,15 @@ const perSchool = <T>(f: () => T): Record<SchoolId, T> => Object.fromEntries(SCH
 const newSets = (): Record<SchoolId, SetState> => perSchool(() => ({ n: 0, tier: 0, lv3: 0, lv5: 0, lv7: 0, pw: 1 }));
 export const emptyEx = (): Record<ExKey, number> => Object.fromEntries(EX_KEYS.map((k) => [k, 0])) as Record<ExKey, number>;
 export function emptyRaw(): RawBonus {
-  return { dmg: 0, crit: 0, projSpeed: 0, amount: 0, pierce: 0, armor: 0, dur: 0, move: 0, hp: 0, haste: 0, kb: 0, leech: 0, area: 0, luck: 0, xp: 0, regen: 0, regenPct: 0, pickup: 0,
-    bossDmg: 0, exec: 0, thorns: 0, rage: 0, dodge: 0, tough: 0, ...emptyEx() };
+  return { dmg: 0, crit: 0, projSpeed: 0, amount: 0, pierce: 0, armor: 0, dur: 0, move: 0, hp: 0, haste: 0, kb: 0, leech: 0, area: 0, luck: 0, xp: 0, regen: 0, regenPct: 0,
+    bossDmg: 0, exec: 0, rage: 0, dodge: 0, tough: 0, ...emptyEx() };
 }
 export function baseStats(): PlayerStats {
   return {
     maxHp: PLAYER.hp, armor: 0, regenFlat: 0, regenPct: 0, moveSpeed: PLAYER.speed, pickupRadius: PLAYER.pickup,
     dmgMult: 1, critRate: PLAYER.critRate, critMult: PLAYER.critMult, projSpeed: 1, amount: 0, pierce: 0, durMult: 1,
     haste: 0, kbMult: 1, leech: 0, areaMult: 1, luck: 0, xpMult: 1,
-    bossDmg: 0, execDmg: 0, thorns: 0, rage: 0, dodge: 0, ccRes: 0, cut: 0, iframe: PLAYER.iframe, ex: emptyEx(),
+    bossDmg: 0, execDmg: 0, rage: 0, dodge: 0, ccRes: 0, cut: 0, iframe: PLAYER.iframe, ex: emptyEx(),
   };
 }
 
@@ -126,7 +132,7 @@ export function createWorldState(seed: number, diff: DifficultyDef = DIFFICULTY_
     },
     input: { mx: 0, my: 0, aim: false, ax: 1, ay: 0 },
     weapons: [], passives: [], blessings: new Map(), consumed: new Set(), retired: [], banished: new Set(),
-    raw: emptyRaw(), buffHaste: 0, buffCrit: 0, sets: newSets(), setCd: perSchool(() => 0), ultAt: perSchool(() => 0), undyingAt: 0, blastAt: 0, soulAt: 0, healFat: 0, healFatT: 0, shrine: null, shrineT: 0, fxPick: null, ward: 0, wardAt: 0, parry: PARRY.cap, kbScale: 1, auto: null, level: 1, xp: 0, xpNext: 1, pendingLevels: 0,
+    raw: emptyRaw(), buffHaste: 0, buffCrit: 0, sets: newSets(), setCd: perSchool(() => 0), ultAt: perSchool(() => 0), blastAt: 0, soulAt: 0, healFat: 0, healFatT: 0, shrine: null, shrineT: 0, twins: [], circles: [], fxPick: null, ward: 0, wardAt: 0, parry: PARRY.cap, kbScale: 1, auto: null, level: 1, xp: 0, xpNext: 1, pendingLevels: 0,
     choices: [], rerolls: LEVELUP.rerolls, banishes: LEVELUP.banishes, slotsW: SLOTS.weapons, slotsP: SLOTS.passives,
     chestQueue: 0, chest: null,
     enemies: new Pool(POOL.enemies, newEnemy), projectiles: new Pool(POOL.projectiles, newProjectile), zones: new Pool(POOL.zones, newZone),
@@ -138,7 +144,7 @@ export function createWorldState(seed: number, diff: DifficultyDef = DIFFICULTY_
     companions: [],
     grid: new SpatialGrid(GRID.enemyCell, POOL.enemies, GRID.buckets), gemGrid: new SpatialGrid(GRID.gemCell, POOL.gems, GRID.buckets),
     shotGrid: new SpatialGrid(GRID.shotCell, POOL.shots, 1024),
-    wave: { budget: 0, overflow: 0, density: 0, nextBoss: 0, bossOrder: 0, nextHeavy: 0, nextSurge: 0, nextExElite: 0, defeated: [], announced: new Set(), archers: 0, cavalry: 0, bossesAlive: 0, lastBossAt: 0, nextChest: 0 },
+    wave: { budget: 0, overflow: 0, density: 0, nextBoss: 0, bossOrder: 0, nextHeavy: 0, nextSurge: 0, nextExElite: 0, defeated: [], announced: new Set(), archers: 0, cavalry: 0, bossesAlive: 0, lastBossAt: 0, nextChest: 0, vacT: 0 },
     stats: {
       kills: 0, streak: 0, streakT: 0, bestStreak: 0, bossKills: 0, defeated: [], topEx: -1, score: 0, damageTaken: 0, healed: 0,
       gemMerges: 0, xpGained: 0, chests: 0, bossTimes: [], peakBosses: 0, bossLifeSum: 0, tainted: false, bossTime: 0, shotHits: 0, parried: 0, offers: {}, picks: {}, exEliteSpawned: 0, exGruntSpawned: 0, evolutions: 0, endedEarly: false,

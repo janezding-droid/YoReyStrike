@@ -22,7 +22,7 @@ export const POOL = {
 export const GRID = { enemyCell: 64, gemCell: 48, shotCell: 96, buckets: 4096 };
 
 export const PLAYER = {
-  radius: 13, hp: 100, speed: 185, pickup: 78, critRate: 0.05, critMult: 1.6,
+  radius: 13, hp: 100, speed: 185, pickup: 110, critRate: 0.05, critMult: 1.6,
   iframe: 0.6, pushDecay: 7,
 };
 
@@ -53,16 +53,17 @@ export const SCALING = {
 export const EARLY_EASE = { minutes: 7, hp: 0.85, dmg: 0.7, spawn: 0.85 };
 
 /**
- * 續航漸近上限：吸血與回復可無限疊層，但實際效果趨近上限，避免站著不動也永遠滿血。
- * 最終值再乘上難度的 heal 倍率。
+ * 有上限的屬性一律寫成 [最大值, 到頂所需的原始累積值, 曲線指數]，由 math.capCurve 換算：
+ * 比例 t＝原始值÷到頂值，效果＝最大值×(1−(1−t)^指數)。到頂值對應該被動的 MAX（超限 +20），所以每一級都有感。
  */
-export const SUSTAIN = {
-  /** 每次吸血觸發（間隔 CAPS.leechIcd）回復量上限與成長常數 */
-  leechMax: 2.4, leechTau: 1.5,
-  regenFlatMax: 2, regenFlatTau: 2.5,
-  regenPctMax: 0.003, regenPctTau: 0.004,
-  /** 護甲同樣趨近上限：90 護甲約減傷 47% */
-  armorMax: 90, armorTau: 90,
+export type Cap = readonly [max: number, full: number, pow: number];
+/** 吸血、回復再乘上難度的 heal 倍率；吸血為每次觸發（間隔 CAPS.leechIcd）的回復量 */
+export const SUSTAIN: Record<'leech' | 'regenFlat' | 'regenPct' | 'armor', Cap> = {
+  leech: [2.8, 5, 2.2],
+  regenFlat: [2.4, 10, 2.2],
+  regenPct: [0.0034, 0.03, 2.2],
+  /** 105 護甲約減傷 51% */
+  armor: [105, 250, 1.8],
 };
 
 /**
@@ -82,8 +83,8 @@ export const PLAYER_CC = { stunMax: 0.9, immune: 1.5, slowMin: 0.45, slowTMax: 2
 /** 新被動的規則常數：漸近上限與觸發門檻 */
 export const TRAITS = {
   execGate: 0.35,
-  dodgeMax: 0.25, dodgeTau: 0.6, dodgeIframe: 0.25,
-  toughMax: 0.7, toughTau: 0.9, toughIframe: 0.35,
+  dodge: [0.3, 1.5, 1.8] as Cap, dodgeIframe: 0.25,
+  tough: [0.8, 3.75, 2.2] as Cap, toughIframe: 0.35,
   thornsR: 130,
 };
 
@@ -104,7 +105,7 @@ export const GROWTH = {
   weaponKnee: 25,
   /** 暴擊率超過 100% 的溢出量 */
   critKnee: 0.8,
-  raw: { dmg: 1.5, hp: 1.5, haste: 1, bossDmg: 0.6, exec: 0.6, rage: 0.8, thorns: 20, xp: 0.8, luck: 40, pickup: 4 },
+  raw: { dmg: 1.5, hp: 1.5, haste: 1.5, bossDmg: 0.6, exec: 0.6, rage: 0.8, xp: 0.8, luck: 40 },
   /** 第二批被動的線性屬性 */
   ex: { far: 0.8, combo: 0.8, heft: 0.8, fresh: 0.8, dot: 1, vulnAmp: 0.7, minion: 1.1, minionHaste: 0.8 },
   /** 範圍溢出轉傷害 */
@@ -129,21 +130,21 @@ export const BOSS_PRESS = { perMin: 0.017, max: 0.8, area: 0.36, count: 0.65, dm
   easeGap: 1.35, easeDmg: 0.78, easeSpeed: 0.84, easeVolley: 0.2 };
 /** 控場疲勞：暈眩結束後的免疫秒數（再加上韌性）、連續擊退遞減 */
 export const FATIGUE = { stunImmune: 1.2, stunImmuneTen: 1.6, kbUnit: 260, kbMax: 4, kbDecay: 0.7 };
-/** 第二批被動的漸近上限：[最大值, 成長常數] */
+/** 第二批被動的上限曲線 */
 export const EX_CAP = {
-  echo: [0.45, 0.55], pen: [0.8, 0.9], barrier: [0.2, 0.25], parry: [1.5, 1.5], blast: [0.4, 0.5], weaken: [0.4, 0.5], setPower: [0.5, 0.5], soul: [0.4, 0.5], share: [0.2, 0.25],
-} as const;
+  echo: [0.5, 1.25, 1.8], pen: [0.85, 3, 2.2], barrier: [0.22, 0.75, 1.8], parry: [1.8, 5, 2.2], blast: [0.45, 1.5, 2.2], weaken: [0.45, 1.5, 2.2], setPower: [0.55, 1, 1.8], soul: [0.45, 1.5, 2.2], share: [0.24, 1.25, 2.2],
+} as const satisfies Record<string, Cap>;
 export const EX_RULE = {
   farFrom: 160, farSpan: 260, comboFull: 100, heftFull: 2.4, freshGate: 0.8,
   /** 屍爆與殘魂的傷害倍率、半徑、最短間隔 */
   blastDmg: 1.1, blastR: 72, soulDmg: 1.4, icd: 0.12,
-  /** 不滅誓約：再起生命比例、無敵秒數、重新準備秒數（起點→極限） */
-  reviveHp: 0.3, reviveIframe: 1.6, reviveCd: 300, reviveCdMin: 150, reviveTau: 12,
+  /** 不滅誓約：再起生命比例、無敵秒數 */
+  reviveHp: 0.3, reviveIframe: 1.6,
 };
 /** 收藏加成：武器或被動超過 from 種後，每多一種的加成 */
 export const COLLECT = { from: 6, dmg: 0.025, hp: 0.02 };
-export const MOVE = { gain: 0.85, tau: 0.85 };
-export const AREA = { softMax: 1.4, tau: 1.4, overflowToDmg: 0.5 };
+export const MOVE = { cap: [0.95, 3, 2.4] as Cap };
+export const AREA = { cap: [1.5, 2.5, 1.8] as Cap, overflowToDmg: 0.5 };
 export const KNOCKBACK = { maxResist: 0.95, minMass: 0.25, decay: 9, maxSpeed: 900 };
 
 export const CAPS = {

@@ -1,6 +1,6 @@
 /** 升級志願面板：排定優先序、顯示進化缺少的條件、自動升級的各項規則。 */
 import { LEVELUP, SLOTS } from '../config/balance';
-import { BLESSINGS, PASSIVES, PASSIVE_MAX, } from '../config/passives';
+import { BLESSINGS, PASSIVES, PASSIVE_MAX, passiveCap, type PassiveId } from '../config/passives';
 import { PASSIVE_MAP } from '../config/passives';
 import { WEAPONS, WEAPON_MAP, WEAPON_MAX } from '../config/weapons';
 import { findPassive, findWeapon, SLOTTED, weaponName } from '../sim/progression';
@@ -12,7 +12,7 @@ export const defaultPlan = (): AutoPlan => ({ on: true, list: [], healAt: 0.5, t
 /** 志願是空的時，以目前持有的裝備當作預設志願（不會主動開新裝備） */
 export function seedPlan(w: World, a: AutoPlan): void { if (!a.list.length) a.list.push(...w.weapons.map((i) => i.id), ...w.passives.map((p) => p.id)); }
 /** 被動等級文字 */
-export const passiveLv = (_id: string, lv: number): string => (lv > PASSIVE_MAX ? `超限 +${lv - PASSIVE_MAX}` : `Lv.${lv}`);
+export const passiveLv = (id: string, lv: number): string => (id === 'undying_oath' ? (lv > PASSIVE_MAX ? '5+1 圓滿' : `Lv.${lv}`) : lv >= passiveCap(id as PassiveId) ? `超限 +${lv - PASSIVE_MAX}（MAX）` : lv > PASSIVE_MAX ? `超限 +${lv - PASSIVE_MAX}` : `Lv.${lv}`);
 
 export interface WishItem { id: string; name: string; lv: string; owned: boolean; max: boolean; evo: boolean; cond: string; ready: boolean }
 const slotNote = (w: World, kind: string): string => {
@@ -43,7 +43,7 @@ export function wishItems(w: World): WishItem[] {
     const o = findPassive(w, d.id), use = w.weapons.filter((i) => !i.evolved && i.def.evo.passive === d.id).map((i) => i.def.name);
     let cond = use.length && !o ? `${use.join('、')} 的進化條件` : d.desc;
     if (!o && w.banished.has(d.id)) cond = '本局已排除，不會再出現'; else if (!o && fullP) cond = `${slotNote(w, '被動')}　${cond}`;
-    out.push({ id: d.id, name: d.name, lv: o ? passiveLv(d.id, o.level) : '未獲得', owned: !!o, max: false, evo: false, cond, ready: false });
+    out.push({ id: d.id, name: d.name, lv: o ? passiveLv(d.id, o.level) : '未獲得', owned: !!o, max: !!o && o.level >= passiveCap(d.id), evo: false, cond, ready: false });
   }
   for (const b of BLESSINGS) { const n = w.blessings.get(b.id) ?? 0; out.push({ id: b.id, name: b.name, lv: n ? `${n} 層` : '未獲得', owned: n > 0, max: false, evo: false, cond: `${b.desc}。Lv.${LEVELUP.blessLevel} 起出現`, ready: false }); }
   return out;
