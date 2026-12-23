@@ -6,8 +6,8 @@ import { EState } from './contracts';
 import { cancelTelegraphs } from './enemyAttacks';
 import { TAU } from './math';
 import { ccTele, runCC } from './bossSkillsCC';
-import { AGGRO, BOSS_SHOT } from '../config/balance';
-import { aggro, foeDmg, react } from './threat';
+import { AGGRO, BOSS_PRESS, BOSS_SHOT } from '../config/balance';
+import { aggro, bossRamp, eased, foeDmg, press, react } from './threat';
 import { bossShotSpeed, shotRing, spawnEnemy, spawnHazard, spawnShot, spawnTelegraph } from './spawn';
 import { pickSpawnPos, spawnPos } from './waveDirector';
 import { emit, type World } from './world';
@@ -30,13 +30,7 @@ export function updateBoss(w: World, e: Enemy, nx: number, ny: number, d: number
     const sp = e.speed * (rt.phase === 2 ? BOSS.rageSpeed : 1);
     want.x = nx * sp * k; want.y = ny * sp * k;
     rt.gapT -= dt;
-    // 招式空檔的壓制射擊：先亮瞄準線，讀條完成才開火
-    rt.volT -= dt;
-    if (rt.volT <= 0 && d > 90) {
-      rt.volT = BOSS_SHOT.volleyEvery / aggro(w);
-      const t = spawnTelegraph(w, 'line', e.x, e.y, leadAngle(w, e, BOSS_SHOT.volleySpeed), 300, 16, Math.max(BOSS.minTele, BOSS_SHOT.volleyTele * react(w)), 0, e);
-      if (t) t.volley = BOSS_SHOT.volleyN + (rt.phase === 2 ? 2 : 0);
-    }
+    volley(w, e, rt, d, dt, 1);
     if (rt.gapT <= 0) {
       rt.skill = nextSkill(rt); rt.step = 0; rt.stepT = 0; rt.skillT = 0; rt.ang = Math.atan2(ny, nx);
       e.state = EState.Cast; e.vx = e.vy = 0;
@@ -44,6 +38,8 @@ export function updateBoss(w: World, e: Enemy, nx: number, ny: number, d: number
     return;
   }
   rt.skillT += dt; rt.stepT += dt;
+  // 狂暴後出招時也會穿插壓制射擊，招式與彈幕同時逼位
+  if (rt.phase === 2) volley(w, e, rt, d, dt, 0.55);
   cur = rt.skill;
   const done = runSkill(w, e, rt, rt.skill, nx, ny, d, dt, want);
   cur = null;
@@ -65,11 +61,23 @@ function hunt(w: World, e: Enemy, rt: BossRuntime, nx: number, ny: number, dt: n
   rt.gapT = Math.max(rt.gapT, BOSS.entryGap);
   return true;
 }
+/** 壓制射擊：先亮瞄準線，讀條完成才開火 */
+function volley(w: World, e: Enemy, rt: BossRuntime, d: number, dt: number, rate: number): void {
+  rt.volT -= dt * rate * eased(w, BOSS_PRESS.easeVolley);
+  if (rt.volT > 0 || d < 90) return;
+  rt.volT = BOSS_SHOT.volleyEvery / aggro(w);
+  const t = spawnTelegraph(w, 'line', e.x, e.y, leadAngle(w, e, BOSS_SHOT.volleySpeed), 300, 16, Math.max(BOSS.minTele, BOSS_SHOT.volleyTele * react(w)), 0, e);
+  if (t) t.volley = BOSS_SHOT.volleyN + (rt.phase === 2 ? Math.round(2 * bossRamp(w)) : 0) + Math.round(press(w) * 4);
+}
+/** 預判落點：玩家在 t 秒後的位置 */
+const ahead = { x: 0, y: 0 };
+function leadPoint(w: World, t: number): void { const p = w.player, dt = w.dt || 1 / 60; ahead.x = p.x + ((p.x - p.px) / dt) * t; ahead.y = p.y + ((p.y - p.py) / dt) * t; }
 /** 預判射角：依玩家目前移動速度推估彈著點 */
 function leadAngle(w: World, e: Enemy, speed: number, k = 1): number {
   const p = w.player, dt = w.dt || 1 / 60, sp = speed * bossShotSpeed(w), T = Math.min(BOSS_SHOT.leadMax, Math.hypot(p.x - e.x, p.y - e.y) / Math.max(60, sp)) * k;
   return Math.atan2(p.y + ((p.y - p.py) / dt) * T - e.y, p.x + ((p.x - p.px) / dt) * T - e.x);
 }
+const aimAhead = (w: World, e: Enemy, t: number): number => { leadPoint(w, t); return Math.atan2(ahead.y - e.y, ahead.x - e.x); };
 function nextSkill(rt: BossRuntime): SkillSpec {
   const { p1, p2 } = rt.def, i = rt.skillIdx++;
   if (rt.phase === 1) { if (rt.cycle === 0) return p1[i % p1.length]; const all = i % 3 === 2 ? p2 : p1; return all[i % all.length]; }
@@ -81,15 +89,19 @@ function nextSkill(rt: BossRuntime): SkillSpec {
 let cur: SkillSpec | null = null;
 const tgC = (...a: Parameters<typeof spawnTelegraph>): ReturnType<typeof spawnTelegraph> => { const t = spawnTelegraph(...a); if (cur) ccTele(t, cur); return t; };
 const shotC = (...a: Parameters<typeof spawnShot>): ReturnType<typeof spawnShot> => { const b = spawnShot(...a); if (b && cur) b.slow = cur.slow ?? 0; return b; };
+const aimed = (b: ReturnType<typeof spawnShot>): void => { if (b && b.homing <= 0) b.homing = BOSS_SHOT.homing; };
 const ringC = (w: World, vis: Parameters<typeof shotRing>[1], x: number, y: number, n: number, sp: number, dmg: number, o: Enemy | null, a0 = 0): void => shotRing(w, vis, x, y, n, sp, dmg, o, a0, cur?.slow ?? 0);
 const hazC = (...a: Parameters<typeof spawnHazard>): ReturnType<typeof spawnHazard> => { const h = spawnHazard(...a); if (h && cur) h.slow = cur.slow ?? 0; return h; };
 /** 出招間隔：二階段較短，且隨登場序號與後期攻勢縮短 */
-const skillGap = (w: World, rt: BossRuntime): number => (rt.phase === 2 ? BOSS.gapP2 : BOSS.gapP1) * Math.max(AGGRO.bossGapMin, 1 - AGGRO.bossGapPerOrder * rt.order) / aggro(w);
-const scaleN = (rt: BossRuntime, n: number): number => Math.round(n * (1 + BOSS.cyclePower * rt.cycle));
+const skillGap = (w: World, rt: BossRuntime): number => (rt.phase === 2 ? BOSS.gapP2 : BOSS.gapP1) * Math.max(AGGRO.bossGapMin, 1 - AGGRO.bossGapPerOrder * rt.order) / aggro(w) * eased(w, BOSS_PRESS.easeGap);
+const scaleN = (w: World, rt: BossRuntime, n: number): number => Math.round(n * (1 + BOSS.cyclePower * rt.cycle + press(w) * BOSS_PRESS.count));
 
 /** 回傳 true 表示招式結束 */
 function runSkill(w: World, e: Enemy, rt: BossRuntime, s: SkillSpec, nx: number, ny: number, d: number, dt: number, want: Vec): boolean {
-  const p = w.player, D = rt.def.dmg * foeDmg(w), tele = Math.max(BOSS.minTele, (s.tele ?? 0.8) * react(w)), ang = Math.atan2(ny, nx);
+  let D = rt.def.dmg * foeDmg(w);
+  const p = w.player, tele = Math.max(BOSS.minTele, (s.tele ?? 0.8) * react(w)), ang = Math.atan2(ny, nx);
+  /** 後期攻勢：範圍更大、傷害更高 */
+  const P = press(w), wide = 1 + P * BOSS_PRESS.area; D *= (1 + P * BOSS_PRESS.dmg) * eased(w, 0.86);
   const slamD = BOSS.slamDmg * D, shotD = BOSS.shotDmg * D * (s.dmg ?? 1), n = s.n ?? 1;
   /** 只在進入第 k 步的首個 tick 執行 */
   const enter = rt.step;
@@ -101,7 +113,7 @@ function runSkill(w: World, e: Enemy, rt: BossRuntime, s: SkillSpec, nx: number,
       if (i >= n) return true;
       if (sub === 0) {
         const zig = s.zig ? (i % 2 ? -s.zig : s.zig) : 0;
-        rt.ang = ang + zig; e.face = rt.ang; e.state = EState.Windup;
+        rt.ang = (zig ? ang : aimAhead(w, e, tele * BOSS_PRESS.lead * bossRamp(w))) + zig; e.face = rt.ang; e.state = EState.Windup;
         const t = tgC(w, 'line', e.x, e.y, rt.ang, len + e.r, s.w ?? e.r * 1.7, tele, 0, e);
         if (t) t.arrow = true;
         fire(enter + 1);
@@ -111,40 +123,41 @@ function runSkill(w: World, e: Enemy, rt: BossRuntime, s: SkillSpec, nx: number,
       return false;
     }
     case 'slam': case 'mortar': case 'pools': {
-      const gap = s.gap ?? (s.type === 'slam' ? 0.4 : 0.09), total = s.type === 'slam' ? n : scaleN(rt, n), spread = s.spread ?? 0;
+      const gap = s.gap ?? (s.type === 'slam' ? 0.4 : 0.09), total = s.type === 'slam' ? n + Math.round(P * 3) : scaleN(w, rt, n), spread = s.spread ?? 0;
       while (rt.step < total && rt.skillT >= rt.step * gap) {
         const i = rt.step++;
-        let x = p.x, y = p.y;
+        // 隔發預判走向：一直往同方向跑也躲不掉
+        let x = p.x, y = p.y; if (i % 2 === 1 || rt.phase === 2 && i % 3 === 0) { leadPoint(w, tele * BOSS_PRESS.lead * bossRamp(w)); x = ahead.x; y = ahead.y; }
         if (s.at === 'self') { x = e.x; y = e.y; const a = ang + (i - (n - 1) / 2) * 0.9; x += Math.cos(a) * spread; y += Math.sin(a) * spread; }
         else if (i > 0 && spread > 0) { const a = w.rng.angle(), r = Math.sqrt(w.rng.next()) * spread; x += Math.cos(a) * r; y += Math.sin(a) * r; }
-        const t = tgC(w, 'circle', x, y, 0, s.r ?? 80, 0, tele, slamD * (s.type === 'slam' ? 1 : 0.85), e);
+        const t = tgC(w, 'circle', x, y, 0, (s.r ?? 80) * wide, 0, tele, slamD * (s.type === 'slam' ? 1 : 0.85), e);
         if (t) { t.burstN = s.burst ?? 0; t.burstSpd = 190; t.hazard = s.type === 'pools' ? s.dur ?? 3 : s.hazard ?? 0; }
       }
       e.face = ang;
       return rt.skillT >= total * gap + tele * 0.8;
     }
     case 'cross': {
-      if (enter === 0) { rt.ang = ang; for (let i = 0; i < n; i++) tgC(w, 'line', e.x, e.y, ang + (i / n) * TAU, s.len ?? 420, s.w ?? 50, tele, slamD, e); fire(1); }
+      if (enter === 0) { rt.ang = ang; for (let i = 0; i < n; i++) tgC(w, 'line', e.x, e.y, ang + (i / n) * TAU, s.len ?? 420, (s.w ?? 50) * wide, tele, slamD, e); fire(1); }
       return rt.stepT >= tele + 0.25 && rt.step === 1;
     }
     case 'array': {
       const sets = s.zig ? 2 : 1, g = s.gap ?? 90, len = s.len ?? 800;
       if (enter < sets && (enter === 0 || rt.stepT >= tele * 0.75)) {
         const a = ang + (enter ? Math.PI / 2 : 0), c = Math.cos(a), sn = Math.sin(a);
-        for (let i = 0; i < n; i++) { const o = (i - (n - 1) / 2) * g; tgC(w, 'line', p.x - c * len / 2 - sn * o, p.y - sn * len / 2 + c * o, a, len, s.w ?? 36, tele, slamD, e); }
+        for (let i = 0; i < n; i++) { const o = (i - (n - 1) / 2) * g; tgC(w, 'line', p.x - c * len / 2 - sn * o, p.y - sn * len / 2 + c * o, a, len, (s.w ?? 36) * wide, tele, slamD, e); }
         fire(enter + 1);
       }
       return rt.step >= sets && rt.stepT >= tele + 0.2;
     }
     case 'snipe': {
       const g = s.gap ?? 0.4;
-      while (rt.step < n && rt.skillT >= rt.step * g) { rt.step++; tgC(w, 'line', e.x, e.y, Math.atan2(p.y - e.y, p.x - e.x), s.len ?? 900, s.w ?? 26, tele, slamD * 1.1, e); }
+      while (rt.step < n && rt.skillT >= rt.step * g) { rt.step++; tgC(w, 'line', e.x, e.y, aimAhead(w, e, tele * (rt.step % 2 ? 0.2 : BOSS_PRESS.lead * bossRamp(w))), s.len ?? 900, (s.w ?? 26) * wide, tele, slamD * 1.1, e); }
       e.face = ang;
       return rt.skillT >= n * g + tele;
     }
     case 'sweep': {
       const g = s.gap ?? 0.7;
-      while (rt.step < n && rt.skillT >= rt.step * g) { const i = rt.step++; tgC(w, 'sector', e.x, e.y, ang + (i % 2 ? Math.PI * 0.75 : 0), s.r ?? 200, s.arc ?? 2.4, tele, slamD, e); }
+      while (rt.step < n && rt.skillT >= rt.step * g) { const i = rt.step++; tgC(w, 'sector', e.x, e.y, ang + (i % 2 ? Math.PI * 0.75 : 0), (s.r ?? 200) * wide, s.arc ?? 2.4, tele, slamD, e); }
       return rt.skillT >= n * g + tele;
     }
     case 'quake': {
@@ -172,7 +185,7 @@ function runSkill(w: World, e: Enemy, rt: BossRuntime, s: SkillSpec, nx: number,
         if (s.type === 'ring') rt.ang = ang;
         fire(1);
       } else if (rt.stepT >= (enter === 1 ? tele : g) && enter <= waves) {
-        const vis = s.vis ?? 'orb', sp = s.speed ?? 200, cnt = scaleN(rt, n);
+        const vis = s.vis ?? 'orb', sp = s.speed ?? 200, cnt = scaleN(w, rt, n);
         if (s.type === 'fan') {
           const a0 = enter === 1 ? rt.ang : leadAngle(w, e, sp, enter % 2 ? 0 : 1);
           for (let i = 0; i < cnt; i++) { const b = shotC(w, vis, e.x, e.y, a0 + (cnt > 1 ? (i / (cnt - 1) - 0.5) * arc : 0), sp, shotD, e, vis === 'stone' ? 11 : 7); if (b) b.homing = s.homing ?? 0; }
@@ -182,7 +195,8 @@ function runSkill(w: World, e: Enemy, rt: BossRuntime, s: SkillSpec, nx: number,
           else ringC(w, vis, e.x, e.y, cnt, sp, shotD, e, a0);
           // 環形彈在遠處縫隙很大：補上瞄準玩家去向的三發，逼玩家換方向
           const la = leadAngle(w, e, sp * 1.15);
-          for (let i = 0; i < BOSS_SHOT.ringAimed; i++) shotC(w, vis, e.x, e.y, la + (i - (BOSS_SHOT.ringAimed - 1) / 2) * 0.16, sp * 1.15, shotD, e, 8);
+          const na = bossRamp(w) < 0.5 ? 3 : BOSS_SHOT.ringAimed;
+          for (let i = 0; i < na; i++) aimed(shotC(w, vis, e.x, e.y, la + (i - (na - 1) / 2) * 0.16, sp * 1.15, shotD, e, 8));
         }
         emit(w, 'shot', e.x, e.y, 1, 0, 0, 0, vis);
         fire(enter + 1);
@@ -196,7 +210,7 @@ function runSkill(w: World, e: Enemy, rt: BossRuntime, s: SkillSpec, nx: number,
       while (rt.stepT >= (rt.step - 2) * every && rt.stepT < (s.dur ?? 2.5)) {
         const a = rt.ang + (rt.step - 2) * every * (s.spin ?? 2);
         ringC(w, s.vis ?? 'orb', e.x, e.y, n, s.speed ?? 180, shotD, e, a);
-        if ((rt.step & 3) === 0) { emit(w, 'shot', e.x, e.y, 1, 0, 0, 0, 'orb'); shotC(w, s.vis ?? 'orb', e.x, e.y, leadAngle(w, e, 230), 230, shotD, e, 8); }
+        if ((rt.step & 3) === 0) { emit(w, 'shot', e.x, e.y, 1, 0, 0, 0, 'orb'); aimed(shotC(w, s.vis ?? 'orb', e.x, e.y, leadAngle(w, e, 230), 230, shotD, e, 8)); }
         rt.step++;
       }
       return rt.stepT >= (s.dur ?? 2.5) + 0.3;
@@ -215,7 +229,7 @@ function runSkill(w: World, e: Enemy, rt: BossRuntime, s: SkillSpec, nx: number,
     case 'blades': {
       if (enter === 0) { tgC(w, 'donut', e.x, e.y, 0, (s.r ?? 130) + 14, (s.r ?? 130) - 14, tele, 0, e); fire(1); }
       else if (enter === 1 && rt.stepT >= tele) {
-        const c = scaleN(rt, n);
+        const c = scaleN(w, rt, n);
         for (let i = 0; i < c; i++) { const b = shotC(w, s.vis ?? 'orb', e.x, e.y, 0, 0, shotD, e, 8, s.dur ?? 4); if (b) { b.orbitR = s.r ?? 130; b.orbitA = (i / c) * TAU; b.turn = s.spin ?? 1.6; } }
         fire(2);
       }
@@ -232,7 +246,7 @@ function runSkill(w: World, e: Enemy, rt: BossRuntime, s: SkillSpec, nx: number,
     }
     case 'guard': {
       if (enter === 0) { rt.guardT = s.dur ?? 3; fire(1); }
-      else if (rt.stepT >= 0.75) { tgC(w, 'circle', e.x, e.y, 0, e.r + 30, 0, 0.4, 0, e); ringC(w, 'orb', e.x, e.y, scaleN(rt, n), s.speed ?? 190, shotD, e, rt.step * 0.4); fire(rt.step + 1); }
+      else if (rt.stepT >= 0.75) { tgC(w, 'circle', e.x, e.y, 0, e.r + 30, 0, 0.4, 0, e); ringC(w, 'orb', e.x, e.y, scaleN(w, rt, n), s.speed ?? 190, shotD, e, rt.step * 0.4); fire(rt.step + 1); }
       want.x = nx * e.speed * 0.5; want.y = ny * e.speed * 0.5;
       return rt.skillT >= (s.dur ?? 3);
     }

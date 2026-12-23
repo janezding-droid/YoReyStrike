@@ -1,11 +1,11 @@
 /** 實體生成工廠：集中重設所有欄位，避免物件池殘留狀態。 */
-import { BOSS_SHOT, ENEMY, PLAYER, SCALING } from '../config/balance';
+import { BOSS_PRESS, BOSS_SHOT, ENEMY, PLAYER, SCALING } from '../config/balance';
 import { BOSS, BOSSES } from '../config/bosses';
 import { ELITE, ENEMIES, EX_BOSS, type EnemyId } from '../config/enemies';
 import type { Enemy, EnemyRole, EnemyShot, Hazard, Motion, Projectile, Telegraph, TeleShape, WeaponInst, Zone, ZoneKind } from './contracts';
 import { EState } from './contracts';
 import { TAU } from './math';
-import { foeBossHp, foeDmg, foeHp, foeSpeed, kbResistBonus, tenacity } from './threat';
+import { eased, foeBossHp, foeDmg, foeHp, foeSpeed, kbResistBonus, tenacity } from './threat';
 import type { World } from './world';
 
 export function spawnProjectile(w: World, vis: string, motion: Motion, x: number, y: number, vx: number, vy: number, src: WeaponInst): Projectile | null {
@@ -83,12 +83,12 @@ export function spawnTelegraph(w: World, shape: TeleShape, x: number, y: number,
   return t;
 }
 /** 首領彈速倍率：玩家跑得越快，彈也跟著加快一部分，靴子無法單純甩開 */
-export const bossShotSpeed = (w: World): number => BOSS_SHOT.speed * (1 + (w.player.stats.moveSpeed / PLAYER.speed - 1) * BOSS_SHOT.mobility);
+export const bossShotSpeed = (w: World): number => BOSS_SHOT.speed * eased(w, BOSS_PRESS.easeSpeed) * (1 + (w.player.stats.moveSpeed / PLAYER.speed - 1) * BOSS_SHOT.mobility);
 export function spawnShot(w: World, vis: EnemyShot['vis'], x: number, y: number, ang: number, speed: number, dmg: number, owner: Enemy | null, r = 7, life = 6): EnemyShot | null {
   const s = w.shots.acquire();
   if (!s) return null;
   const heavy = owner?.role === 'boss';
-  if (heavy) { speed *= bossShotSpeed(w); dmg *= BOSS_SHOT.dmg; r *= BOSS_SHOT.size; }
+  if (heavy) { speed *= bossShotSpeed(w); dmg *= BOSS_SHOT.dmg * eased(w, BOSS_PRESS.easeDmg); r *= BOSS_SHOT.size; }
   s.vis = vis; s.x = s.px = x; s.y = s.py = y; s.vx = Math.cos(ang) * speed; s.vy = Math.sin(ang) * speed; s.r = r; s.dmg = dmg; s.life = life; s.age = 0;
   s.turn = 0; s.homing = 0; s.owner = owner ? owner.idx : -1; s.ownerUid = owner ? owner.uid : 0; s.orbitR = 0; s.orbitA = 0; s.slow = 0; s.heavy = heavy;
   w.shotGrid.insert(s.idx, x, y, r);

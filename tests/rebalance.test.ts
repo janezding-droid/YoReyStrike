@@ -36,7 +36,7 @@ describe('八件被動於超限 +30 封頂', () => {
     expect(w.raw.haste).toBeCloseTo(0.09 * 35, 5); expect(s.haste).toBeLessThan(w.raw.haste);
     expect(s.iframe).toBeLessThan(0.9); expect(s.dodge).toBeLessThan(0.5);
     for (const i of w.weapons) { expect(i.s.cd, i.id).toBeGreaterThanOrEqual(0.08); expect(i.s.tick).toBeGreaterThan(0); expect(Number.isFinite(i.s.dmg)).toBe(true); }
-    w.rng.next(); let hurt = 0; for (let k = 0; k < 200; k++) { w.player.hp = 100; w.player.iframe = 0; if (hurtPlayer(w, 20, 0, 0)) { hurt++; expect(w.player.hp).toBeLessThan(90); } } expect(hurt).toBeGreaterThan(120);
+    w.rng.next(); let hurt = 0; for (let k = 0; k < 200; k++) { w.player.hp = 100; w.player.iframe = 0; if (hurtPlayer(w, 20, 0, 0)) { hurt++; expect(w.player.hp).toBeLessThan(94); } } expect(hurt).toBeGreaterThan(120);
   });
   it('舊存檔超過上限的等級會自動收回，且新欄位補齊', () => {
     const w = quiet(); grantPassive(w, 'swift_boots'); spawnBoss(w, 0, 300, 0); w.passives[0].level = 130;

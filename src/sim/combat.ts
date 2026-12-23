@@ -5,7 +5,7 @@ import type { Enemy, WeaponInst } from './contracts';
 import { EState } from './contracts';
 import { crateBroken, onEnemyKilled } from './loot';
 import { angDiff, critMultOf, critRateOf, critTierOf, knockbackImpulse, mitigate, softCap } from './math';
-import { onPlayerHurt, onWeaponHit, onWeaponKill } from './schools';
+import { absorb, onPlayerHurt, onWeaponHit, onWeaponKill } from './schools';
 import { emit, popBuf, pushBuf, type World } from './world';
 
 export const F_PROJ = 1, F_PIERCE_SHIELD = 2, F_NOCRIT = 4, F_DOT = 8, F_PARTIAL_SHIELD = 16, F_WALLSTOP = 32, F_CLEARSHOT = 64, F_CRATE = 128, F_NOFLASH = 256, F_PROC = 512;
@@ -258,10 +258,10 @@ export function hurtPlayer(w: World, raw: number, fromX: number, fromY: number, 
   const p = w.player;
   if ((heavy ? p.shotT : p.iframe) > 0 || w.cheats.god || w.phase !== 'playing' || !(raw > 0)) return false;
   if (p.stats.dodge > 0 && w.rng.next() < p.stats.dodge) { if (heavy) p.shotT = TRAITS.dodgeIframe; else p.iframe = TRAITS.dodgeIframe; emit(w, 'dodge', p.x, p.y); return false; }
-  const d = mitigate(raw, p.stats.armor) * (1 - p.stats.cut);
+  const d = absorb(w, mitigate(raw, p.stats.armor) * (1 - p.stats.cut));
   p.hp -= d; if (heavy) p.shotT = BOSS_SHOT.icd; else p.iframe = p.stats.iframe; p.hurtFlash = 0.25;
   w.stats.damageTaken += d;
-  emit(w, 'playerHurt', p.x, p.y, d, fromX, fromY);
+  if (d > 0) emit(w, 'playerHurt', p.x, p.y, d, fromX, fromY); else emit(w, 'block', p.x, p.y, 1);
   if (p.hp <= 0) { p.hp = 0; w.phase = 'gameover'; emit(w, 'gameover', p.x, p.y); }
   else {
     if (p.stats.thorns > 0) thorns(w, raw * p.stats.thorns * p.stats.dmgMult);

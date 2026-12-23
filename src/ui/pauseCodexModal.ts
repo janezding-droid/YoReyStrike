@@ -31,7 +31,7 @@ export class PauseModal extends Modal {
   present(w: World, tab?: Tab): void { this.w = w; if (tab) this.tab = tab; this.render(); this.show(); }
   private render(): void {
     const tabs = el('nav', 'tabs'); for (const [t, n] of [['state', '戰況'], ['dmg', '出傷'], ['school', '流派'], ['wish', '志願'], ['codex', '合成圖鑑'], ['set', '設定']] as const) tabs.append(btn(n, 'tab' + (this.tab === t ? ' on' : ''), () => { this.tab = t; this.render(); }));
-    const body = el('div', 'body'); body.append(this.tab === 'state' ? this.state() : this.tab === 'dmg' ? this.dmg() : this.tab === 'school' ? schoolPanel(this.w!) : this.tab === 'wish' ? wishPanel(this.w!, this.h.settings.auto, () => this.h.apply()) : this.tab === 'codex' ? this.codex() : this.sets());
+    const body = el('div', 'body'); body.append(this.tab === 'state' ? this.state() : this.tab === 'dmg' ? this.dmg() : this.tab === 'school' ? schoolPanel(this.w!, () => this.render()) : this.tab === 'wish' ? wishPanel(this.w!, this.h.settings.auto, () => this.h.apply()) : this.tab === 'codex' ? this.codex() : this.sets());
     const bar = el('div', 'bar'); bar.append(btn('繼續戰鬥', 'btn primary', () => this.h.resume()), btn('提早結算', 'btn', () => this.h.endRun()), btn('重新開始', 'btn', () => this.h.restart()), btn('回到標題', 'btn', () => this.h.quit()));
     const p = el('div', 'panel wide'); p.append(tabs, body, bar); this.root.replaceChildren(p);
   }
@@ -111,7 +111,7 @@ export class PauseModal extends Modal {
     grp('升級計算方式', S.detail ? 'on' : 'off', [['off', '收起'], ['on', '展開']], (v) => (S.detail = v === 'on'));
     grp('畫面震動', S.shake ? 'on' : 'off', [['on', '開啟'], ['off', '關閉']], (v) => (S.shake = v === 'on'));
     const r = el('div', 'set'); r.append(el('b', '', '測試工具'), btn('開關除錯面板（F3）', 'btn', () => this.h.debug()), btn('觸控診斷', 'btn', () => this.h.diag())); d.append(r);
-    d.append(el('p', 'hint', 'WASD／方向鍵移動。Esc 或 P 暫停。升級時按 1、2、3 選牌，R 重抽、X 排除、C 跳過、V 計算方式。空白鍵或 Enter 跳過轉盤。遊戲速度：畫面右上角的倍速鈕或按 F 切換 1×／2×／3×。'));
+    d.append(el('p', 'hint', 'WASD／方向鍵移動。Esc 或 P 暫停。升級時按 1、2、3 選牌，R 重抽、X 排除、C 跳過、V 計算方式。空白鍵或 Enter 跳過轉盤。湊齊兩個以上流派時，按 G 或點左上角的流派標籤切換額外效果。遊戲速度：畫面右上角的倍速鈕或按 F 切換 1×／2×／3×。'));
     return d;
   }
 }

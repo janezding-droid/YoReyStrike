@@ -35,14 +35,14 @@ export const XP = {
 
 export const SCALING = {
   hpLin: 0.24, hpQuad: 0.085, hpExp: 1.09, hpExpFrom: 8,
-  /** 超長局再加一段成長：讓任何配裝終究有極限（28 威脅分鐘前完全不變） */
-  hpLate: 1.035, hpLateFrom: 28,
+  /** 超長局再加一段成長：讓任何配裝終究有極限（26 威脅分鐘前完全不變） */
+  hpLate: 1.05, hpLateFrom: 26,
   dmgLin: 0.16, dmgPow: 0.015, dmgExp: 1.6,
   spdMax: 0.45, spdTau: 18,
   spawnBase: 2.8, spawnLin: 1.5, spawnPow: 0.32, spawnExp: 1.5, spawnMax: 60,
   bossBase: 480, bossPer: 360, bossGrow: 1.03, bossGrowFrom: 3,
   /** 首領血量對時間曲線取此次方：後期首領不再與雜兵同步暴漲，避免同時堆積四五位 */
-  bossTimePow: 0.8,
+  bossTimePow: 0.84,
   /** 首領血量的指數成長也有起點偏移，避免第一位過硬 */
   firstBossEase: 0.8,
   exEliteHp: 1.15, exGruntHp: 2.0,
@@ -112,10 +112,16 @@ export const GROWTH = {
 export const PARRY = { cap: 6, regen: 2.2, boss: 3, bossSlow: 0.35 };
 /** 首領飛行物：體積、速度、傷害倍率；mobility＝跟隨玩家移速加成的比例；icd＝連續命中的最短間隔（不受接觸無敵影響） */
 export const BOSS_SHOT = {
-  size: 1.3, speed: 1.3, dmg: 1.25, mobility: 0.7, icd: 0.45, leadMax: 0.9,
+  size: 1.35, speed: 1.45, dmg: 1.45, mobility: 0.85, icd: 0.4, leadMax: 1.1,
+  /** 瞄準彈的短時間追蹤（弧度／秒、秒數） */
+  homing: 0.55, homingT: 1.1,
   /** 環形彈附帶的瞄準彈；招式空檔的壓制射擊（間隔、預警、發數、扇角、彈速） */
-  ringAimed: 3, volleyEvery: 2.6, volleyTele: 0.55, volleyN: 3, volleyArc: 0.34, volleySpeed: 270,
+  ringAimed: 5, volleyEvery: 2.0, volleyTele: 0.5, volleyN: 3, volleyArc: 0.4, volleySpeed: 290,
 };
+/** 首領攻勢隨威脅時間升級：落點範圍、招式寬度、額外數量；early＝第一位首領的起點 */
+export const BOSS_PRESS = { perMin: 0.016, max: 0.55, area: 0.4, count: 0.7, dmg: 0.7, lead: 0.55, rampFrom: 2, rampTo: 11,
+  /** 開局時的折扣，隨 ramp 回到 1：出招間隔、傷害、彈速、壓制射擊頻率 */
+  easeGap: 1.35, easeDmg: 0.78, easeSpeed: 0.84, easeVolley: 0.2 };
 /** 控場疲勞：暈眩結束後的免疫秒數（再加上韌性）、連續擊退遞減 */
 export const FATIGUE = { stunImmune: 1.2, stunImmuneTen: 1.6, kbUnit: 260, kbMax: 4, kbDecay: 0.7 };
 export const MOVE = { gain: 0.85, tau: 0.85 };

@@ -45,6 +45,8 @@ export interface World {
   raw: RawBonus; buffHaste: number; buffCrit: number;
   /** 各流派目前件數與等級（refreshStats 更新）；五件效果的下次可用時間 */
   sets: Record<SchoolId, SetState>; setCd: Record<SchoolId, number>;
+  /** 玩家指定的額外效果；守護護壁剩餘量與下次補滿時間 */
+  fxPick: SchoolId | null; ward: number; wardAt: number;
   /** 敵彈攔截額度（所有擋彈武器共用） */
   parry: number;
   /** 玩家設定：我方擊退保留比例（1＝原值） */
@@ -115,7 +117,7 @@ export function createWorldState(seed: number, diff: DifficultyDef = DIFFICULTY_
     },
     input: { mx: 0, my: 0, aim: false, ax: 1, ay: 0 },
     weapons: [], passives: [], blessings: new Map(), consumed: new Set(), retired: [], banished: new Set(),
-    raw: emptyRaw(), buffHaste: 0, buffCrit: 0, sets: newSets(), setCd: { throw: 0, heavy: 0, guard: 0, blight: 0, amp: 0 }, parry: PARRY.cap, kbScale: 1, auto: null, level: 1, xp: 0, xpNext: 1, pendingLevels: 0,
+    raw: emptyRaw(), buffHaste: 0, buffCrit: 0, sets: newSets(), setCd: { throw: 0, heavy: 0, guard: 0, blight: 0, amp: 0 }, fxPick: null, ward: 0, wardAt: 0, parry: PARRY.cap, kbScale: 1, auto: null, level: 1, xp: 0, xpNext: 1, pendingLevels: 0,
     choices: [], rerolls: LEVELUP.rerolls, banishes: LEVELUP.banishes, slotsW: SLOTS.weapons, slotsP: SLOTS.passives,
     chestQueue: 0, chest: null,
     enemies: new Pool(POOL.enemies, newEnemy), projectiles: new Pool(POOL.projectiles, newProjectile), zones: new Pool(POOL.zones, newZone),

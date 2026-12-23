@@ -25,6 +25,8 @@ import { CloudModal } from './ui/cloudModal';
 import { DuelHud } from './ui/duelHud';
 import { runUpload, submitRun, flushOutbox } from './net/board';
 import type { Duel } from './net/duel';
+import { activeFx, pickFx } from './sim/schools';
+import { SCHOOL_MAP, type SchoolId } from './config/schools';
 import { AutoSpeed } from './ui/autoSpeed';
 import { defaultPlan, seedPlan } from './ui/wishPanel';
 import { autoActive, autoResolve } from './sim/progression';
@@ -38,7 +40,12 @@ let engine: Engine | null = null, saveT = 0, paused = false, starter: WeaponId =
 
 const confirm = new ConfirmModal(ui);
 const diag = new InputDiag(ui, input, () => engine, () => paused);
-const hud = new Hud(ui, () => pause(), () => cycleSpeed());
+const hud = new Hud(ui, () => pause(), () => cycleSpeed(), (id) => switchFx(id));
+/** 切換額外效果（同時只能啟用一個） */
+function switchFx(id?: SchoolId): void {
+  const w = engine?.world; if (!w || w.phase !== 'playing' || paused) return;
+  const was = activeFx(w), now = pickFx(w, id); if (now && now !== was) hud.banner(`額外效果改為【${SCHOOL_MAP[now].fxName}】`, 'good');
+}
 /** 遊戲速度 1×／2×／3×：首領在場或低血量時自動降為 1×；對決中固定 1× */
 const speed = new AutoSpeed(settings.autoSlow);
 let gameSpeed = 1;
@@ -168,6 +175,7 @@ addEventListener('keydown', (e) => {
   if (!paused) audio.unlock();
   if (cloud.key(e.code)) return;
   if (title.key(e.code) || roulette.key(e.code) || levelUp.key(e.code)) { e.preventDefault(); return; }
+  if (e.code === 'KeyG') { switchFx(); return; }
   if (e.code === 'KeyF' && engine && engine.world.phase === 'playing' && !paused) { cycleSpeed(); return; }
   if (e.code === 'Escape' || e.code === 'KeyP') { if (pauseUi.open) resume(); else if (!levelUp.open && !roulette.open) pause(); }
 });

@@ -1,13 +1,13 @@
 /** 流派顯示：標章、流派分頁、選牌時「現在 → 之後」的數值清單。 */
 import { BLESSING_MAP, PASSIVE_MAP, PASSIVE_MAX, type PassiveId, type RawBonus } from '../config/passives';
-import { AMP_FIT, SCHOOLS, SCHOOL_MAP, SET, schoolOf } from '../config/schools';
+import { AMP_FIT, AMP_OTHER, SCHOOLS, SCHOOL_MAP, SET, schoolOf } from '../config/schools';
 import { WEAPON_MAP, type WeaponDef, type WeaponId } from '../config/weapons';
 import type { Choice, WStat } from '../sim/contracts';
 import { weaponStatsFor } from '../sim/progression';
-import { affinityText, allSets, ampBoost, modList, modsFor, modText, setScale, setState, tierText } from '../sim/schools';
+import { activeFx, auraText, fxText, pickFx, affinityText, allSets, ampBoost, modList, modsFor, modText, setScale, setState, tierText } from '../sim/schools';
 import { weaponFx } from '../sim/weaponFx';
 import type { World } from '../sim/world';
-import { el, iconEl } from './dom';
+import { btn, el, iconEl } from './dom';
 import { fieldsOf, passiveRawAt, RAW_INFO } from './statDetail';
 
 export function schoolBadge(id: string): HTMLElement {
@@ -35,11 +35,11 @@ export function quickLines(w: World, c: Choice): { rows: Quick[]; notes: string[
     const sid = schoolOf(d.id);
     if (sid) {
       const A = setState(withLevel(w.weapons, d.id, from), sid), B = setState(withLevel(w.weapons, d.id, c.toLevel), sid), nm = SCHOOL_MAP[sid].name;
-      if (B.n > A.n) notes.push(B.tier > A.tier ? `${nm} ${B.n} 件！啟動：${tierText(sid, B.tier as 1 | 2, B.tier === 2 ? B.lv5 : B.lv3)}` : `${nm} ${A.n} → ${B.n} 件`);
+      if (B.n > A.n) notes.push(B.tier > A.tier ? `${nm} ${B.n} 件！啟動：${B.tier === 2 ? `額外增幅 ${auraText(sid, B.lv5)}；額外效果${fxText(sid, B.lv5)}` : tierText(sid, 1, B.lv3)}` : `${nm} ${A.n} → ${B.n} 件`);
       else if (B.tier === 2 && B.lv5 > A.lv5) notes.push(`${nm}五件等級 ${A.lv5} → ${B.lv5}`); else if (B.tier >= 1 && B.lv3 > A.lv3) notes.push(`${nm}三件等級 ${A.lv3} → ${B.lv3}`);
     }
     const f = AMP_FIT[d.id];
-    if (f) { const v = (lv: number): string => modText(f.stat, f.v * setScale(lv)); notes.push(`輔助${f.to === 'free' ? '通用' : SCHOOL_MAP[f.to].name}武器：${from > 0 ? `${v(from)} → ` : ''}${v(c.toLevel)}`); }
+    if (f) { const v = (lv: number): string => modText(f.stat, f.v * setScale(lv)); notes.push(`支援${f.to === 'free' ? '通用' : SCHOOL_MAP[f.to].name}武器：${from > 0 ? `${v(from)} → ` : ''}${v(c.toLevel)}（其他武器 ${AMP_OTHER * 100}%）`, ...fillNotes(w, d.id, from, c.toLevel)); }
     return { rows, notes };
   }
   const give: Partial<RawBonus> = {}, raw = w.raw;
@@ -62,6 +62,11 @@ export function quickLines(w: World, c: Choice): { rows: Quick[]; notes: string[
   }
   return { rows, notes };
 }
+/** 增幅武器補位：讓哪些流派的件數變多 */
+function fillNotes(w: World, id: string, from: number, to: number): string[] {
+  const A = allSets(withLevel(w.weapons, id, from)), B = allSets(withLevel(w.weapons, id, to));
+  return SCHOOLS.filter((s) => s.id !== 'amp' && B[s.id].n > A[s.id].n).map((s) => { const x = B[s.id]; return `替${s.name}補位 ${A[s.id].n} → ${x.n} 件${x.tier > A[s.id].tier ? `，啟動 ${SET.tiers[x.tier - 1]} 件效果` : ''}`; });
+}
 const LIMITED = new Set<keyof RawBonus>(['armor', 'move', 'leech', 'area', 'regen', 'regenPct', 'dodge', 'tough']);
 /** 前後開頭文字相同時省略後者的（「實際 +3% → 實際 +6%」→「實際 +3% → +6%」） */
 const trimSame = (a: string, b: string): string => { const m = /^[^\d+−-]+/.exec(b); return m && a.startsWith(m[0]) ? b.slice(m[0].length) : b; };
@@ -73,13 +78,13 @@ export function quickEl(w: World, c: Choice): HTMLElement {
 }
 
 /** 流派分頁 */
-export function schoolPanel(w: World): HTMLElement {
-  const box = el('div', 'schools'), [T3, T5] = SET.tiers;
-  box.append(el('p', 'note', `同流派武器湊到 ${T3} 件、${T5} 件會啟動效果，強度取決於湊件中等級最低的那一把。通用武器不計件，但會分享目前最強流派 ${SET.freeShare * 100}% 的增益（增幅流派為 ${SET.freeShareAmp * 100}%）。`));
+export function schoolPanel(w: World, redraw: () => void): HTMLElement {
+  const box = el('div', 'schools'), [T3, T5] = SET.tiers, act = activeFx(w);
+  box.append(el('p', 'note', `同流派武器湊到 ${T3} 件強化本流派；湊齊 ${T5} 件再得到「額外增幅」與「額外效果」。強度取決於湊件中等級最低的那一把。各流派的額外增幅可以疊加，額外效果同時只能啟用一個，可隨時切換。增幅武器能替每個流派補位 ${SET.ampFill} 件。通用武器不計件，但會分享目前最強流派 ${SET.freeShare * 100}% 的增益（增幅流派為 ${SET.freeShareAmp * 100}%）。`));
   const order = SCHOOLS.map((s) => ({ s, n: w.sets[s.id].n })).sort((a, b) => b.n - a.n);
   for (const { s } of order) {
     const st = w.sets[s.id], a = el('article', 'school' + (st.tier ? ' on' : '')); a.style.setProperty('--sc', s.color);
-    const h = el('div', 'schh'); h.append(el('b', '', s.name), el('span', '', `${st.n}／${T5} 件`), el('small', '', s.style)); a.append(h);
+    const h = el('div', 'schh'); h.append(el('b', '', s.name), el('span', '', `${Math.min(st.n, T5)}／${T5} 件`), el('small', '', s.style)); a.append(h);
     const row = el('div', 'schw');
     for (const id of s.weapons) { const o = w.weapons.find((x) => x.id === id), c = el('span', 'schi' + (o ? ' on' : '')); c.append(iconEl(id, !!o?.evolved), el('small', '', `${WEAPON_MAP[id].name}${o ? ` Lv.${o.level}` : ''}`)); row.append(c); }
     a.append(row);
@@ -87,6 +92,11 @@ export function schoolPanel(w: World): HTMLElement {
       const on = st.tier >= t, lv = on ? (t === 1 ? st.lv3 : st.lv5) : 5, d = el('p', 'scht' + (on ? ' on' : ''));
       d.append(el('b', '', `${SET.tiers[t - 1]} 件${on ? `（計算等級 ${lv}）` : '（以 Lv.5 計）'}`), el('span', '', tierText(s.id, t, lv))); a.append(d);
     }
+    const full = st.tier === 2, lv = full ? st.lv5 : 5, tail = full ? '' : `（湊齊 ${T5} 件，以 Lv.5 計）`;
+    const x1 = el('p', 'scht' + (full ? ' on' : '')); x1.append(el('b', '', `額外增幅${tail}`), el('span', '', auraText(s.id, lv))); a.append(x1);
+    const x2 = el('p', 'scht' + (act === s.id ? ' on' : '')); x2.append(el('b', '', `額外效果${tail}`), el('span', '', fxText(s.id, lv))); a.append(x2);
+    if (full) { const b = btn(act === s.id ? '使用中' : `改用【${s.fxName}】`, 'btn small' + (act === s.id ? ' on' : ''), () => { pickFx(w, s.id); redraw(); }); b.disabled = act === s.id; a.append(b); }
+    if (s.id !== 'amp') { const own = s.weapons.filter((id) => w.weapons.some((q) => q.id === id)).length; if (st.n > own) a.append(el('small', 'schp', `其中 ${st.n - own} 件由增幅武器補位`)); }
     a.append(el('small', 'schp', `對應被動：${s.passives.map((p) => PASSIVE_MAP[p].name).join('、')}`));
     const fit = Object.entries(AMP_FIT).find(([, f]) => f!.to === s.id); if (fit) a.append(el('small', 'schp', `適合搭配：${WEAPON_MAP[fit[0] as WeaponId].name}（${modText(fit[1]!.stat, fit[1]!.v)}，Lv.5 時）`));
     box.append(a);

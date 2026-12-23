@@ -37,7 +37,7 @@ export function updateTelegraphs(w: World, dt: number): void {
     if (t.t < t.dur) continue;
     t.alive = false;
     if (t.volley > 0 && own) {
-      for (let k = 0; k < t.volley; k++) spawnShot(w, 'bolt', own.x, own.y, t.ang + (t.volley > 1 ? k / (t.volley - 1) - 0.5 : 0) * BOSS_SHOT.volleyArc, BOSS_SHOT.volleySpeed, BOSS.shotDmg * foeDmg(w), own, 8);
+      for (let k = 0; k < t.volley; k++) { const b = spawnShot(w, 'bolt', own.x, own.y, t.ang + (t.volley > 1 ? k / (t.volley - 1) - 0.5 : 0) * BOSS_SHOT.volleyArc, BOSS_SHOT.volleySpeed, BOSS.shotDmg * foeDmg(w), own, 8); if (b) b.homing = BOSS_SHOT.homing; }
       emit(w, 'shot', own.x, own.y, 1, 0, 0, 0, 'bolt');
     }
     if (t.dmg <= 0) continue;
@@ -64,7 +64,7 @@ export function updateShots(w: World, dt: number): void {
       const grow = Math.min(1, s.age / 0.6);
       s.x = o.x + Math.cos(s.orbitA) * s.orbitR * grow; s.y = o.y + Math.sin(s.orbitA) * s.orbitR * grow;
     } else {
-      if (s.homing > 0 && s.age < 2.6) {
+      if (s.homing > 0 && s.age < (s.homing <= BOSS_SHOT.homing ? BOSS_SHOT.homingT : 2.6)) {
         const want = Math.atan2(p.y - s.y, p.x - s.x), cur = Math.atan2(s.vy, s.vx), sp = Math.hypot(s.vx, s.vy);
         const d = angDiff(want, cur), na = cur + Math.max(-s.homing * dt, Math.min(s.homing * dt, d));
         s.vx = Math.cos(na) * sp; s.vy = Math.sin(na) * sp;

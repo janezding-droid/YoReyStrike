@@ -34,8 +34,8 @@ const D = (id: string, name: string, title: string, look: BossLook, hpMul: numbe
 
 /** 首領通用節奏 */
 export const BOSS = {
-  gapP1: 1.7, gapP2: 1.0, enrageTime: 1.2, enrageAt: 0.5, kbResist: 0.9, armor: 20, mass: 12,
-  touchDmg: 14, shotDmg: 11, slamDmg: 22, chargeDmg: 24, hazardDmg: 9, minTele: 0.45, slowT: 1.6,
+  gapP1: 1.35, gapP2: 0.75, enrageTime: 1.2, enrageAt: 0.5, kbResist: 0.9, armor: 20, mass: 12,
+  touchDmg: 14, shotDmg: 11, slamDmg: 25, chargeDmg: 27, hazardDmg: 11, minTele: 0.4, slowT: 1.6,
   rageSpeed: 1.18, guardReduce: 0.7, cyclePower: 0.25, retreatDist: 1500,
   /** 畫面外追獵：速度為玩家移速的倍數；超過秒數仍追不上則自玩家前進方向重新殺入 */
   huntSpeed: 1.3, huntMax: 3.5, huntMargin: 20, entryGap: 0.9,

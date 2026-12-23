@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { PASSIVES } from '../src/config/passives';
-import { AMP_FIT, PASSIVE_AFFINITY, SCHOOLS, schoolOf, type SchoolId } from '../src/config/schools';
+import { AMP_FIT, PASSIVE_AFFINITY, SCHOOLS, SET, schoolOf, type SchoolId } from '../src/config/schools';
 import { WEAPONS, WEAPON_MAP, type WeaponId } from '../src/config/weapons';
 import { hurtPlayer } from '../src/sim/combat';
 import { createWorld, step } from '../src/sim/engine';
 import { damageRows, findWeapon, grantWeapon, refreshStats, weaponStatsFor } from '../src/sim/progression';
 import { loadWorld, saveWorld } from '../src/sim/saveState';
-import { modsFor, setScale } from '../src/sim/schools';
+import { absorb, activeFx, auraMods, modsFor, pickFx, setScale } from '../src/sim/schools';
 import { spawnEnemy } from '../src/sim/spawn';
 import { weaponFx } from '../src/sim/weaponFx';
 import { baseStats, type World } from '../src/sim/world';
@@ -54,10 +54,29 @@ describe('湊件效果', () => {
       expect(fired, s.name).toBe(true); expect(damageRows(w).every((r) => Number.isFinite(r.dmg))).toBe(true);
     }
   }, 60000);
-  it('守護流派減傷有限；讀檔後流派狀態一致，舊存檔可補齊', () => {
-    const w = kit(school('guard'), 300); expect(w.player.stats.cut).toBeLessThan(0.1);
+  it('守護流派減傷有總上限；讀檔後流派狀態一致，舊存檔可補齊', () => {
+    const w = kit(school('guard'), 300); expect(w.player.stats.cut).toBeLessThanOrEqual(SET.cutMax);
     const txt = saveWorld(w), a = loadWorld(txt); expect(a.sets.guard).toEqual(w.sets.guard);
     const o = JSON.parse(txt); delete o.w.sets; delete o.w.setCd; const b = loadWorld(JSON.stringify(o)); expect(b.sets.guard.n).toBe(5); expect(b.setCd.guard).toBe(0); step(b, still);
+  });
+});
+describe('額外增幅與額外效果', () => {
+  const both = (): World => kit([...school('throw'), ...school('guard')], 10);
+  it('湊齊的流派增幅可疊加並作用於全部武器', () => {
+    const a = kit(school('heavy'), 10), b = kit([...school('heavy'), ...school('amp')], 10), x = auraMods(a.sets), y = auraMods(b.sets);
+    expect(x.boss).toBeGreaterThan(0); expect(y.boss).toBeCloseTo(x.boss, 6); expect(y.dmg).toBeGreaterThan(0.2);
+    expect(modsFor([...a.weapons, { id: 'soul_lantern', level: 1 }], [], 'soul_lantern').boss).toBeGreaterThan(0);
+  });
+  it('額外效果同時只有一個，可切換且切換後要準備', () => {
+    const w = both(); expect(w.sets.throw.tier).toBe(2); expect(w.sets.guard.tier).toBe(2); const a = activeFx(w)!; const b = pickFx(w)!; expect(b).not.toBe(a); expect(activeFx(w)).toBe(b);
+    expect(w.setCd[b]).toBeGreaterThan(w.time); expect(pickFx(w, 'amp')).toBe(b); expect(loadWorld(saveWorld(w)).fxPick).toBe(b);
+  });
+  it('護壁先承受傷害，切走後消失；不會累加', () => {
+    const w = both(); pickFx(w, 'guard'); for (let k = 0; k < 60 * 30; k++) { w.evN = 0; step(w, still); w.phase = 'playing'; } const cap = w.ward; expect(cap).toBeGreaterThan(5); expect(cap).toBeLessThan(w.player.stats.maxHp * 0.45);
+    expect(absorb(w, 3)).toBe(0); expect(w.ward).toBeCloseTo(cap - 3, 6); expect(absorb(w, cap)).toBeCloseTo(3, 6); pickFx(w, 'throw'); expect(w.ward).toBe(0);
+  });
+  it('增幅武器替其他流派補位一件，但不會憑空啟動沒碰過的流派', () => {
+    const w = kit([...school('heavy').slice(0, 4), 'cursed_banner', 'frost_rune'], 8); expect(w.sets.heavy.n).toBe(5); expect(w.sets.heavy.tier).toBe(2); expect(w.sets.throw.n).toBe(0); expect(w.sets.amp.n).toBe(2);
   });
 });
 describe('裝備契合', () => {

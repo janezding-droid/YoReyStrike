@@ -7,7 +7,7 @@ import type { Choice, DamageRow, PassiveInst, PlayerStats, WeaponInst, WStat } f
 import { boss60, heal } from './combat';
 import { areaMult, areaOverflowDmg, calcCooldown, chestWeights, diminish, moveSpeed, overlevelDmgMult, softCap, xpToNextLevel } from './math';
 import { SET, schoolOf, type Mods } from '../config/schools';
-import { allSets, ampBoost, guardCut, modsFor, noMods } from './schools';
+import { allSets, ampBoost, guardCut, guardHp, modsFor, noMods } from './schools';
 import { emit, emptyRaw, type World } from './world';
 
 // ── 屬性彙算 ──────────────────────────────────────────────
@@ -33,6 +33,7 @@ export function refreshStats(w: World): void {
   }
   for (const [id, n] of w.blessings) addRaw(raw, BLESSING_MAP[id].give, n);
   w.raw = raw;
+  w.sets = allSets(w.weapons);
   const s = w.player.stats, oldMax = s.maxHp, lim = limitKeys(w), G = GROWTH.raw;
   /** 漸近屬性的代入值；線性屬性一律走遞減 */
   const at = (k: keyof RawBonus): number => (lim.has(k) ? LIMIT : raw[k]);
@@ -40,12 +41,12 @@ export function refreshStats(w: World): void {
   s.dmgMult = (1 + diminish(raw.dmg, G.dmg)) * areaOverflowDmg(raw.area, s.areaMult);
   s.critRate = PLAYER.critRate + raw.crit; s.critMult = PLAYER.critMult;
   s.projSpeed = 1 + Math.min(1, raw.projSpeed); s.amount = raw.amount; s.pierce = raw.pierce; s.armor = softCap(at('armor'), SUSTAIN.armorMax, SUSTAIN.armorTau);
-  s.durMult = 1 + Math.min(2, raw.dur); s.moveSpeed = moveSpeed(PLAYER.speed, at('move')); s.maxHp = PLAYER.hp * (1 + diminish(raw.hp, G.hp));
+  s.durMult = 1 + Math.min(2, raw.dur); s.moveSpeed = moveSpeed(PLAYER.speed, at('move')); s.maxHp = PLAYER.hp * (1 + diminish(raw.hp, G.hp)) * (1 + guardHp(w.sets));
   s.haste = diminish(raw.haste, G.haste); s.kbMult = 1 + Math.min(2, raw.kb); s.leech = at('leech');
   s.luck = diminish(raw.luck, G.luck); s.xpMult = 1 + diminish(raw.xp, G.xp); s.regenFlat = softCap(at('regen'), SUSTAIN.regenFlatMax, SUSTAIN.regenFlatTau) * w.diff.heal; s.regenPct = softCap(at('regenPct'), SUSTAIN.regenPctMax, SUSTAIN.regenPctTau) * w.diff.heal; s.pickupRadius = PLAYER.pickup * (1 + diminish(raw.pickup, G.pickup));
   s.bossDmg = diminish(raw.bossDmg, G.bossDmg); s.execDmg = diminish(raw.exec, G.exec); s.thorns = diminish(raw.thorns, G.thorns); s.rage = diminish(raw.rage, G.rage);
   s.dodge = softCap(at('dodge'), TRAITS.dodgeMax, TRAITS.dodgeTau); s.ccRes = softCap(at('tough'), TRAITS.toughMax, TRAITS.toughTau); s.iframe = PLAYER.iframe * (1 + s.ccRes * TRAITS.toughIframe);
-  w.sets = allSets(w.weapons); s.cut = guardCut(w.sets);
+  s.cut = guardCut(w.sets);
   if (s.maxHp !== oldMax) w.player.hp = Math.min(s.maxHp, w.player.hp * (s.maxHp / oldMax));
   for (const i of w.weapons) computeWeapon(w, i);
 }
