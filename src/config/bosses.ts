@@ -3,7 +3,9 @@ export type SkillType =
   | 'charge' | 'slam' | 'cross' | 'fan' | 'ring' | 'spiral' | 'sweep' | 'snipe' | 'quake' | 'summon'
   | 'mortar' | 'pull' | 'array' | 'beam' | 'gapwall' | 'guard' | 'blades' | 'push' | 'orbit' | 'pools'
   /** cage：圍住玩家的一圈紅圈＋中央重擊，只留缺口；lead：依玩家移動方向預判落點；frost：大範圍緩速區後接連擊；chain：沿玩家軌跡連續追擊 */
-  | 'cage' | 'lead' | 'frost' | 'chain';
+  | 'cage' | 'lead' | 'frost' | 'chain'
+  /** 專屬絕技，內容見 bossSigs.ts */
+  | 'sig';
 export interface SkillSpec {
   type: SkillType;
   /** 次數／數量 */ n?: number;

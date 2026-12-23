@@ -61,7 +61,7 @@ export const overlevelDmgMult = (over: number): number => cap(1 + OVERLEVEL.dmgP
 export const moveSpeed = (base: number, bonus: number): number => pos(base) * (1 + MOVE.gain * (1 - Math.exp(-pos(bonus) / MOVE.tau)));
 /** 範圍漸近上限；溢出部分轉為傷害乘數 */
 export const areaMult = (bonus: number): number => 1 + AREA.softMax * (1 - Math.exp(-pos(bonus) / AREA.tau));
-export const areaOverflowDmg = (bonus: number, mult = areaMult(bonus)): number => 1 + AREA.overflowToDmg * Math.max(0, pos(bonus) - (mult - 1));
+export const areaOverflowDmg = (bonus: number, mult = areaMult(bonus)): number => 1 + AREA.overflowToDmg * diminish(Math.max(0, pos(bonus) - (mult - 1)), GROWTH.areaDmgKnee);
 export const knockbackImpulse = (kb: number, resist: number, mass: number): number =>
   (pos(kb) * (1 - clamp(fin(resist), 0, KNOCKBACK.maxResist))) / Math.sqrt(Math.max(KNOCKBACK.minMass, fin(mass, 1)));
 export function chestWeights(luck: number): { one: number; three: number; five: number } {

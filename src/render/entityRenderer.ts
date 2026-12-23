@@ -1,4 +1,6 @@
 /** 單位層：障礙、木箱、掉落物、敵人、玩家、召喚物依 y 排序繪製；我方投射物另層。 */
+import { SHRINES, SHRINE_KINDS } from '../config/biomes';
+import { BOSS_SIGS } from '../config/bossSigs';
 import { BOSSES } from '../config/bosses';
 import { CYCLE_COLORS, PAL } from '../config/palette';
 import { EX_BOSS } from '../config/enemies';
@@ -7,7 +9,7 @@ import type { Companion, Crate, Enemy, Gem, Obstacle, Pickup, Projectile } from 
 import { EState, Motion } from '../sim/contracts';
 import type { World } from '../sim/world';
 import type { Camera } from './camera';
-import { arcLine, INK, line, rgba, TAU, type Ctx } from './draw';
+import { arcLine, INK, line, rgba, TAU, type Ctx, circ, poly, rod, shade } from './draw';
 import type { MapRenderer } from './mapRenderer';
 import { blit, blitRot, type Sprite, type SpriteCache } from './spriteCache';
 
@@ -60,8 +62,8 @@ export class EntityRenderer {
     for (let i = 0; i < L.length; i++) {
       const it = L[i];
       if (it.k === K.Enemy) this.enemy(c, it.ref as Enemy, a, t);
-      else if (it.k === K.Obstacle) this.map.obstacle(c, it.ref as Obstacle);
-      else if (it.k === K.Crate) { const k = it.ref as Crate, s = this.sp.crate(k.kind); blit(c, k.flash > 0 ? this.sp.white('crate:' + k.kind, s) : s, k.x, k.y); k.flash = Math.max(0, k.flash - 1 / 60); }
+      else if (it.k === K.Obstacle) this.map.obstacle(c, it.ref as Obstacle, w.map);
+      else if (it.k === K.Crate) { const k = it.ref as Crate, s = this.sp.crate(k.kind, k.v); if (k.kind === 'shrine') { const col = SHRINES[SHRINE_KINDS[(k.v ?? 0) % 4]].color; c.globalAlpha = 0.6; blitRot(c, this.sp.runeRing(col), k.x, k.y, 0.95 + Math.sin(t * 2) * 0.04, t * 0.5); c.globalAlpha = 1; } blit(c, k.flash > 0 ? this.sp.white('crate:' + k.kind + (k.v ?? ''), s) : s, k.x, k.y); k.flash = Math.max(0, k.flash - 1 / 60); }
       else if (it.k === K.Companion) this.companion(c, it.ref as Companion, a, t);
       else this.player(c, w, a, t);
     }
@@ -75,7 +77,9 @@ export class EntityRenderer {
     else { s = this.sp.enemy(e.def.id, f, mirror); key = `enemy:${e.def.id}:${f}${mirror ? 'm' : ''}`; k = (e.r / e.def.r) * (e.def.id === 'heavy' ? 1.12 : e.def.id === 'cavalry' ? 0.8 : e.def.id === 'shield' ? 0.82 : 0.74); }
     if (boss) {
       const rt = e.bossRt, col = CYCLE_COLORS[Math.min(CYCLE_COLORS.length - 1, rt?.cycle ?? 0)];
-      c.globalAlpha = 0.75; blitRot(c, this.sp.runeRing(rt?.phase === 2 ? PAL.danger : col), x, feet - 4, (e.r * 3.1) / 128, t * (rt?.phase === 2 ? 1.6 : 0.6)); c.globalAlpha = 1;
+      c.globalAlpha = 0.75; blitRot(c, this.sp.runeRing(rt?.phase === 2 ? PAL.danger : col), x, feet - 4, (e.r * 3.1) / 128, t * (rt?.phase === 2 ? 1.6 : 0.6));
+      const th = BOSS_SIGS[BOSSES[e.boss % BOSSES.length].id].color, hot = rt?.phase === 2; c.globalAlpha = hot ? 0.55 : 0.32; blit(c, this.sp.disc('aura' + th, th, 0.75, 0), x, y - e.r * 0.4, (e.r * (hot ? 5 : 3.8)) / 128); if (hot) { c.globalAlpha = 0.7; blitRot(c, this.sp.runeRing(th), x, feet - 4, (e.r * 4.3) / 128, -t * 1.1); } if (rt?.skill?.type === 'sig') { c.globalAlpha = 0.85; for (let q = 0; q < 6; q++) { const a = t * 3 + (q / 6) * TAU, R = e.r * 1.9; c.save(); c.translate(x + Math.cos(a) * R, y - e.r * 0.5 + Math.sin(a) * R * 0.55); c.rotate(a + 1.57); poly(c, [0, -11, 4, 0, 0, 11, -4, 0], th, '#0c0a0c', 2); c.restore(); } }
+      c.globalAlpha = 1;
     } else if (e.role === 'elite') { c.globalAlpha = 0.55; arcLine(c, x, feet - 2, e.r * 1.25, 0, TAU, PAL.gold, 2.5); c.globalAlpha = 1; }
     else if (e.role === 'exElite') { c.globalAlpha = 0.6; arcLine(c, x, feet - 2, e.r * 1.2, 0, TAU, '#a07a4a', 3); c.globalAlpha = 1; }
     if (e.state === EState.Dash) { for (let g = 1; g <= 3; g++) { c.globalAlpha = 0.24 / g; blit(c, s, x - e.dashX * g * 22, feet - e.dashY * g * 22, k); } c.globalAlpha = 1; }
@@ -121,7 +125,16 @@ export class EntityRenderer {
     const x = m.px + (m.x - m.px) * a, y = m.py + (m.y - m.py) * a, gold = m.src.evolved, col = gold ? m.src.def.evoColor : m.src.def.color;
     if (m.kind === 'falcon') { c.fillStyle = 'rgba(0,0,0,0.3)'; c.beginPath(); c.ellipse(x, y + 26, 9, 4, 0, 0, TAU); c.fill(); const flap = 0.62 + Math.sin(t * 16 + m.slot) * 0.1; c.save(); c.translate(x, y); c.rotate(m.ang); c.scale(0.72, flap * 1.05); blit(c, this.sp.glyph('scout_falcon', col), 0, 0); c.restore(); }
     else if (m.kind === 'knight') { c.globalAlpha = 0.82; blit(c, this.sp.ghost(Math.cos(m.ang) < 0, gold), x, y + 12 + Math.sin(t * 3 + m.slot) * 2, 0.84); c.globalAlpha = 1; }
+    else if (m.kind === 'wolf' || m.kind === 'bone') this.beast(c, m, x, y, t, col, gold);
     else { blit(c, this.sp.disc('lan' + gold, col, 0.5, 0), x, y, 0.7 + Math.sin(t * 6) * 0.05); blitRot(c, this.sp.glyph('soul_lantern', col), x, y + Math.sin(t * 3 + m.slot) * 4, 0.62, Math.sin(t * 2.2) * 0.14); }
+  }
+  /** 地面召喚物：霜狼、骸骨兵 */
+  private beast(c: Ctx, m: Companion, x: number, y: number, t: number, col: string, gold: boolean): void {
+    const run = Math.hypot(m.x - m.px, m.y - m.py) > 0.3, hop = run ? Math.abs(Math.sin(t * 11 + m.slot)) * 4 : 0, left = Math.cos(m.ang) < 0, wolf = m.kind === 'wolf', k = wolf ? (gold && m.slot === 0 ? 1.25 : 0.82) : 0.8;
+    c.fillStyle = 'rgba(0,0,0,0.35)'; c.beginPath(); c.ellipse(x, y + 9, 13 * k, 4.5 * k, 0, 0, TAU); c.fill();
+    const s = this.sp.get(`beast:${m.kind}:${col}`, 64, 56, 0.5, 0.9, (g) => (wolf ? wolfBody(g, col) : boneBody(g, col)));
+    c.globalAlpha = wolf ? 0.94 : Math.min(1, m.t * 3, Math.max(0.1, (m.src.s.dur - m.t) * 2));
+    c.save(); c.translate(x, y + 9 - hop); c.scale(left ? -1 : 1, 1); c.rotate(run ? Math.sin(t * 11 + m.slot) * 0.09 : 0); blit(c, s, 0, 0, k); c.restore(); c.globalAlpha = 1;
   }
   /** 我方投射物 */
   drawProjectiles(c: Ctx, w: World, cam: Camera, a: number, dense: number): void {
@@ -144,19 +157,31 @@ export class EntityRenderer {
     const s = this.sp.shot(p.vis, p.evolved, p.src.id);
     if (p.motion === Motion.Flail) { const dx = x - plx, dy = y - ply, n = Math.max(2, Math.floor(Math.hypot(dx, dy) / 11)); for (let i = 1; i < n; i++) { c.fillStyle = i & 1 ? '#8d929c' : '#4c505a'; c.fillRect(plx + (dx * i) / n - 3, ply + (dy * i) / n - 3, 6, 6); } }
     if (p.motion === Motion.Lob) { const k = 1 - p.z / 400; c.globalAlpha = 0.35; c.fillStyle = '#000'; c.beginPath(); c.ellipse(x, y, 12 * k, 5 * k, 0, 0, TAU); c.fill(); c.globalAlpha = 1; blitRot(c, s, x, y - p.z, p.vis === 'trebuchet_rock' ? 1 : 0.55, p.spin); return; }
-    const spinny = p.motion === Motion.Arc || p.motion === Motion.Boomerang || p.motion === Motion.Bounce || p.motion === Motion.Roll || p.motion === Motion.Spiral || p.vis === 'rock_bit' || p.vis === 'flail_chain';
+    const spinny = p.motion === Motion.Arc || p.motion === Motion.Boomerang || p.motion === Motion.Bounce || p.motion === Motion.Roll || p.motion === Motion.Spiral || p.motion === Motion.Return || p.motion === Motion.Hammer || p.vis === 'rock_bit' || p.vis === 'flail_chain';
     if (p.vis.startsWith('splinter')) p.spin = p.age * 9;
     // 依碰撞半徑決定視覺尺寸；細長彈體給最小可見尺寸
-    const slim = p.vis === 'throwing_dagger' || p.vis === 'holy_nails' || p.vis === 'hunter_bolt' || p.vis === 'ice_shard' || p.vis === 'ghost_bolt' || p.vis === 'holy_sword' || p.vis === 'turret_bolt' || p.vis === 'splinter_bit';
+    const slim = p.vis === 'throwing_dagger' || p.vis === 'holy_nails' || p.vis === 'hunter_bolt' || p.vis === 'ice_shard' || p.vis === 'ghost_bolt' || p.vis === 'holy_sword' || p.vis === 'turret_bolt' || p.vis === 'splinter_bit' || p.vis === 'needle_fan' || p.vis === 'spiral_kunai' || p.vis === 'mirror_shard' || p.vis === 'blood_page' || p.vis === 'war_note';
     const k0 = p.vis === 'cavalry_lance' ? p.r / 10 : p.vis === 'ballista_bolt' ? p.r / 13 : slim ? Math.max(0.46, p.r / 17) : p.r / 23;
     // 視覺尺寸上限：範圍加成再大，貼圖也不會蓋滿畫面（判定範圍不受影響）
     const k = Math.min(k0, 1.5);
     let ang = p.ang;
     if (p.motion === Motion.Orbit) ang = p.vis === 'holy_sword' ? p.ang + Math.PI / 2 * Math.sign(p.angV) : 0;
-    else if (spinny || p.vis.startsWith('splinter')) ang = p.spin; else if (p.motion === Motion.Sine && p.c === 2) ang += Math.PI;
+    else if (spinny || p.vis.startsWith('splinter')) ang = p.spin; else if (p.vis === 'war_note') ang = Math.sin(p.age * 8) * 0.3; else if (p.vis === 'venom_serpent') ang += Math.sin(p.spin) * 0.35; else if (p.motion === Motion.Sine && p.c === 2) ang += Math.PI;
+    if (p.vis === 'star_orb') { c.globalAlpha = 0.3 * dense; blit(c, this.sp.disc('orb' + p.evolved, col, 0.9, 0.05), x, y, (p.r * 2.2) / 128); c.globalAlpha = 0.6 * dense; arcLine(c, x, y, p.r, p.age * 2, p.age * 2 + 4.4, col, 2.5); arcLine(c, x, y, p.r * 0.7, -p.age * 3, -p.age * 3 + 3.6, '#fff', 1.5); c.globalAlpha = 1; blitRot(c, s, x, y, 0.75, p.age); return; }
     if (p.vis === 'raven_swarm' && Math.cos(ang) < 0) { c.save(); c.translate(x, y); c.rotate(ang); c.scale(k, -k); blit(c, s, 0, 0); c.restore(); return; }
     c.globalAlpha = dense;
     if ((p.motion === Motion.Linear || p.motion === Motion.Homing) && !p.vis.endsWith('wave') && p.vis !== 'rock_bit') { const L = 16 + p.r * 2.4, u = Math.cos(ang), v = Math.sin(ang); c.strokeStyle = rgba(col, 0.35); c.lineWidth = Math.max(3, p.r * 0.7); c.beginPath(); c.moveTo(x - u * L, y - v * L); c.lineTo(x, y); c.stroke(); }
     blitRot(c, s, x, y, k, ang);
   }
+}
+function wolfBody(c: Ctx, k: string): void {
+  for (const x of [-15, -8, 7, 13]) rod(c, [x, -14, x + 1, -1], shade(k, -0.25), 4, 2);
+  poly(c, [-20, -22, -30, -32, -26, -17], k); poly(c, [-20, -24, 8, -26, 16, -18, 12, -11, -18, -11], k);
+  poly(c, [6, -26, 10, -40, 15, -33, 18, -40, 22, -31, 30, -24, 27, -18, 14, -16], k); circ(c, 20, -28, 1.8, '#fff', null); poly(c, [22, -19, 24, -15, 26, -19], '#fff', null); line(c, [-14, -22, 6, -23], '#fff', 1.6);
+}
+function boneBody(c: Ctx, k: string): void {
+  rod(c, [-4, -14, -7, -1], k, 3, 2); rod(c, [4, -14, 7, -1], k, 3, 2); rod(c, [0, -30, 0, -14], k, 3.5, 2);
+  for (const y of [-27, -22, -17]) line(c, [-7, y, 7, y], INK, 4); for (const y of [-27, -22, -17]) line(c, [-6, y, 6, y], k, 2);
+  rod(c, [6, -27, 15, -20], k, 3, 2); poly(c, [13, -23, 29, -38, 31, -34, 17, -18], PAL.steel, INK, 2);
+  circ(c, 0, -39, 8.5, k); circ(c, -1, -40, 2.4, INK, null); circ(c, 5, -40, 2.4, INK, null); line(c, [-1, -33, 6, -33], INK, 1.6);
 }

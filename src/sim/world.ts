@@ -1,8 +1,9 @@
 /** 單局世界狀態容器。所有執行期狀態都在這裡；重開 = 重新 createWorld，保證零殘留。 */
 import { GRID, PARRY, PLAYER, POOL, SLOTS, LEVELUP } from '../config/balance';
-import type { RawBonus } from '../config/passives';
-import type { SchoolId } from '../config/schools';
+import { EX_KEYS, type ExKey, type RawBonus } from '../config/passives';
+import { SCHOOLS, type SchoolId } from '../config/schools';
 import type { SetState } from './schools';
+import type { ShrineKind } from '../config/biomes';
 import { STARTERS, type WeaponId } from '../config/weapons';
 import { DIFFICULTY_MAP, type DifficultyDef } from '../config/difficulty';
 import { ENEMIES } from '../config/enemies';
@@ -47,6 +48,12 @@ export interface World {
   sets: Record<SchoolId, SetState>; setCd: Record<SchoolId, number>;
   /** 玩家指定的額外效果；守護護壁剩餘量與下次補滿時間 */
   fxPick: SchoolId | null; ward: number; wardAt: number;
+  /** 七件奧義、不滅誓約、屍爆、殘魂的下次可用時間 */
+  ultAt: Record<SchoolId, number>; undyingAt: number; blastAt: number; soulAt: number;
+  /** 跳過回血的疲勞階數與計算時間 */
+  healFat: number; healFatT: number;
+  /** 祭壇強化與到期時間 */
+  shrine: ShrineKind | null; shrineT: number;
   /** 敵彈攔截額度（所有擋彈武器共用） */
   parry: number;
   /** 玩家設定：我方擊退保留比例（1＝原值） */
@@ -93,17 +100,19 @@ const newZone = (): Zone => ({
   dmg: 0, kb: 0, src: NO_SRC, a: 0, b: 0, c: 0, fired: false, nodes: new Float32Array(32), nodeN: 0,
 });
 
-const newSets = (): Record<SchoolId, SetState> => { const z = (): SetState => ({ n: 0, tier: 0, lv3: 0, lv5: 0 }); return { throw: z(), heavy: z(), guard: z(), blight: z(), amp: z() }; };
+const perSchool = <T>(f: () => T): Record<SchoolId, T> => Object.fromEntries(SCHOOLS.map((s) => [s.id, f()])) as Record<SchoolId, T>;
+const newSets = (): Record<SchoolId, SetState> => perSchool(() => ({ n: 0, tier: 0, lv3: 0, lv5: 0, lv7: 0, pw: 1 }));
+export const emptyEx = (): Record<ExKey, number> => Object.fromEntries(EX_KEYS.map((k) => [k, 0])) as Record<ExKey, number>;
 export function emptyRaw(): RawBonus {
   return { dmg: 0, crit: 0, projSpeed: 0, amount: 0, pierce: 0, armor: 0, dur: 0, move: 0, hp: 0, haste: 0, kb: 0, leech: 0, area: 0, luck: 0, xp: 0, regen: 0, regenPct: 0, pickup: 0,
-    bossDmg: 0, exec: 0, thorns: 0, rage: 0, dodge: 0, tough: 0 };
+    bossDmg: 0, exec: 0, thorns: 0, rage: 0, dodge: 0, tough: 0, ...emptyEx() };
 }
 export function baseStats(): PlayerStats {
   return {
     maxHp: PLAYER.hp, armor: 0, regenFlat: 0, regenPct: 0, moveSpeed: PLAYER.speed, pickupRadius: PLAYER.pickup,
     dmgMult: 1, critRate: PLAYER.critRate, critMult: PLAYER.critMult, projSpeed: 1, amount: 0, pierce: 0, durMult: 1,
     haste: 0, kbMult: 1, leech: 0, areaMult: 1, luck: 0, xpMult: 1,
-    bossDmg: 0, execDmg: 0, thorns: 0, rage: 0, dodge: 0, ccRes: 0, cut: 0, iframe: PLAYER.iframe,
+    bossDmg: 0, execDmg: 0, thorns: 0, rage: 0, dodge: 0, ccRes: 0, cut: 0, iframe: PLAYER.iframe, ex: emptyEx(),
   };
 }
 
@@ -117,7 +126,7 @@ export function createWorldState(seed: number, diff: DifficultyDef = DIFFICULTY_
     },
     input: { mx: 0, my: 0, aim: false, ax: 1, ay: 0 },
     weapons: [], passives: [], blessings: new Map(), consumed: new Set(), retired: [], banished: new Set(),
-    raw: emptyRaw(), buffHaste: 0, buffCrit: 0, sets: newSets(), setCd: { throw: 0, heavy: 0, guard: 0, blight: 0, amp: 0 }, fxPick: null, ward: 0, wardAt: 0, parry: PARRY.cap, kbScale: 1, auto: null, level: 1, xp: 0, xpNext: 1, pendingLevels: 0,
+    raw: emptyRaw(), buffHaste: 0, buffCrit: 0, sets: newSets(), setCd: perSchool(() => 0), ultAt: perSchool(() => 0), undyingAt: 0, blastAt: 0, soulAt: 0, healFat: 0, healFatT: 0, shrine: null, shrineT: 0, fxPick: null, ward: 0, wardAt: 0, parry: PARRY.cap, kbScale: 1, auto: null, level: 1, xp: 0, xpNext: 1, pendingLevels: 0,
     choices: [], rerolls: LEVELUP.rerolls, banishes: LEVELUP.banishes, slotsW: SLOTS.weapons, slotsP: SLOTS.passives,
     chestQueue: 0, chest: null,
     enemies: new Pool(POOL.enemies, newEnemy), projectiles: new Pool(POOL.projectiles, newProjectile), zones: new Pool(POOL.zones, newZone),

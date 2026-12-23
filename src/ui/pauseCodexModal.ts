@@ -1,5 +1,5 @@
 /** 暫停選單：戰況、完整合成圖鑑、設定。 */
-import { BLESSING_MAP, PASSIVES, PASSIVE_CAP, PASSIVE_MAP } from '../config/passives';
+import { BLESSING_MAP, PASSIVES, PASSIVE_MAP } from '../config/passives';
 import { WEAPONS, WEAPON_MAP, WEAPON_MAX } from '../config/weapons';
 import { canEvolve, damageRows, describeDelta, findPassive, findWeapon, weaponName } from '../sim/progression';
 import { short } from '../render/fxRenderer';
@@ -93,7 +93,7 @@ export class PauseModal extends Modal {
       r.append(eq, el('p', '', e.desc)); if (st) r.append(el('span', 'st', st)); d.append(r);
     }
     const ph = el('div', 'plist'); for (const p of PASSIVES) { const o = findPassive(w, p.id), r = el('div', 'own' + (o ? ' have' : '')); r.append(iconEl(p.id), el('b', '', p.name), el('span', '', o ? passiveLv(p.id, o.level) : ''), el('small', '', p.desc)); ph.append(r); }
-    all.append(el('h3', '', `超武配方（${WEAPONS.filter((x) => !x.fusesInto).length} 組）`), d, el('h3', '', `被動（${PASSIVES.length} 種；其中 ${PASSIVES.filter((x) => x.capped).length} 種於超限 +${PASSIVE_CAP} 封頂）`), ph); return all;
+    all.append(el('h3', '', `超武配方（${WEAPONS.filter((x) => !x.fusesInto).length} 組）`), d, el('h3', '', `被動（${PASSIVES.length} 種，全部可無限升級，高層數逐漸遞減）`), ph); return all;
   }
   private sets(): HTMLElement {
     const S = this.h.settings, d = el('div', 'sets');

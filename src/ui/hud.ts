@@ -1,8 +1,11 @@
 /** 局內 HUD：僅在數值變動時寫入 DOM。 */
+import { MAP } from '../config/balance';
+import { BIOMES } from '../config/biomes';
 import { BOSSES, bossName } from '../config/bosses';
-import { PASSIVE_MAX, passiveCap } from '../config/passives';
+import { PASSIVE_MAX } from '../config/passives';
 import { WEAPON_MAX } from '../config/weapons';
 import { SCHOOLS, SET, type SchoolId } from '../config/schools';
+import { SLOTTED } from '../sim/progression';
 import { activeFx } from '../sim/schools';
 import type { Enemy } from '../sim/contracts';
 import type { World } from '../sim/world';
@@ -31,7 +34,7 @@ export class Hud {
   update(w: World, dt: number): void {
     const p = w.player, s = w.stats;
     this.style('xp', this.xp, `scaleX(${Math.min(1, w.xp / w.xpNext).toFixed(3)})`); this.set('lv', this.lv, `Lv.${w.level}`);
-    this.set('d', this.diff, w.diff.name); this.set('t', this.time, clock(w.time)); this.set('k', this.kills, `擊殺 ${s.kills.toLocaleString()}`);
+    this.set('d', this.diff, `${w.diff.name}・${BIOMES[w.map.chunk(Math.floor(w.player.x / MAP.chunk), Math.floor(w.player.y / MAP.chunk)).biome % BIOMES.length].name}`); this.set('t', this.time, clock(w.time)); this.set('k', this.kills, `擊殺 ${s.kills.toLocaleString()}`);
     this.set('s', this.streak, s.streak >= 15 ? `${s.streak} 連殺` : '');
     const big = s.streak >= 100 ? 'streak hot' : 'streak'; if (this.memo.sc !== big) { this.memo.sc = big; this.streak.className = big; }
     this.style('hp', this.hp, `scaleX(${Math.max(0, p.hp / p.stats.maxHp).toFixed(3)})`); this.set('hpt', this.hpT, `${Math.min(Math.ceil(p.hp), Math.round(p.stats.maxHp))} / ${Math.round(p.stats.maxHp)}${w.ward >= 1 ? `　護壁 ${Math.ceil(w.ward)}` : ''}`);
@@ -48,17 +51,19 @@ export class Hud {
     const chips: HTMLElement[] = [], act = activeFx(w);
     for (const s of SCHOOLS) {
       const x = w.sets[s.id], was = this.tiers[s.id] ?? 0; this.tiers[s.id] = x.tier;
-      if (!first && x.tier > was) this.banner(`${s.name} ${SET.tiers[x.tier - 1]} 件效果啟動${x.tier === 2 ? `：${s.fxName}` : ''}`, 'good');
+      if (!first && x.tier > was) this.banner(`${s.name} ${SET.tiers[x.tier - 1]} 件效果啟動${x.tier === 2 ? `：${s.fxName}` : x.tier === 3 ? `：奧義 ${s.ultName}` : ''}`, 'good');
       if (x.n < 2) continue;
       // 湊齊的流派可點擊切換額外效果；使用中的以實底標示
-      const c = el(x.tier === 2 ? 'button' : 'span', 'schip' + (x.tier ? ' on' : '') + (act === s.id ? ' act' : ''), x.tier === 2 ? `${s.name}${act === s.id ? `【${s.fxName}】` : ''}` : `${s.name} ${x.n}/${x.tier === 0 ? SET.tiers[0] : SET.tiers[1]}`);
+      const c = el(x.tier === 2 ? 'button' : 'span', 'schip' + (x.tier ? ' on' : '') + (act === s.id || x.tier === 3 ? ' act' : ''), x.tier === 3 ? `${s.name}・${s.ultName}` : x.tier === 2 ? `${s.name}${act === s.id ? `【${s.fxName}】` : ''} ${x.n}/${SET.tiers[2]}` : `${s.name} ${x.n}/${SET.tiers[x.tier]}`);
       if (x.tier === 2) c.addEventListener('click', (e) => { e.stopPropagation(); c.blur(); this.onFx(s.id); }); c.style.setProperty('--sc', s.color); chips.push(c);
     }
     this.sch.replaceChildren(...chips);
-    const mk = (id: string, lv: number, max: number, evo: boolean, cap = Infinity): HTMLElement => { const d = el('div', 'slot' + (evo ? ' evo' : lv >= max ? ' max' : '')); d.append(iconEl(id, evo), el('em', '', lv >= cap ? 'MAX' : lv > max ? `+${lv - max}` : String(lv))); return d; };
+    const mk = (id: string, lv: number, max: number, evo: boolean): HTMLElement => { const d = el('div', 'slot' + (evo ? ' evo' : lv >= max ? ' max' : '')); d.append(iconEl(id, evo), el('em', '', lv > max ? `+${lv - max}` : String(lv))); return d; };
     const pad = (n: number): HTMLElement[] => Array.from({ length: Math.max(0, n) }, () => el('div', 'slot empty'));
-    this.ws.replaceChildren(...w.weapons.map((i) => mk(i.id, i.level, WEAPON_MAX, i.evolved)), ...pad(w.slotsW - w.weapons.length));
-    this.ps.replaceChildren(...w.passives.map((i) => mk(i.id, i.level, PASSIVE_MAX, false, passiveCap(i.id))), ...pad(w.slotsP - w.passives.length));
+    // 持有種類多時縮小圖示，避免佔掉戰場
+    this.ws.classList.toggle('many', w.weapons.length > 10); this.ps.classList.toggle('many', w.passives.length > 12);
+    this.ws.replaceChildren(...w.weapons.map((i) => mk(i.id, i.level, WEAPON_MAX, i.evolved)), ...(SLOTTED ? pad(w.slotsW - w.weapons.length) : []));
+    this.ps.replaceChildren(...w.passives.map((i) => mk(i.id, i.level, PASSIVE_MAX, false)), ...(SLOTTED ? pad(w.slotsP - w.passives.length) : []));
   }
   private bossBars(w: World): void {
     let n = 0, below = Infinity;
@@ -99,6 +104,8 @@ export class Hud {
       else if (e.type === 'bossKill') this.banner(`${e.s} 已伏誅`, 'good');
       else if (e.type === 'exBoss') this.banner(e.s, 'ex');
       else if (e.type === 'evolve') this.banner(`超武覺醒：${e.s}`, 'good');
+      else if (e.type === 'revive') this.banner('不滅誓約：再起！', 'good');
+      else if (e.type === 'shrine') this.banner(e.s, 'good');
       else if (e.type === 'autoUp') { const [id, name, tag] = e.s.split('|'); this.autoNote(id, name, tag); }
       else if (e.type === 'slot') this.banner(`${e.s}，軍械槽突破 +1`, 'good');
     }

@@ -1,4 +1,8 @@
 /** 渲染協調器：固定圖層順序，確保敵方預警永遠在我方特效之上。 */
+import { MAP } from '../config/balance';
+import { BIOMES } from '../config/biomes';
+import { BOSSES } from '../config/bosses';
+import { BOSS_SIGS } from '../config/bossSigs';
 import { PAL } from '../config/palette';
 import type { World } from '../sim/world';
 import { drawBossCompass, drawChestCompass } from './bossCompass';
@@ -87,17 +91,30 @@ export class Renderer {
     this.ent.drawUnits(c, w, cam, alpha, t);
     this.ent.drawChests(c, w, cam, t);
     this.fx.drawParticles(c, cam);
+    this.ambient(w);
     this.tele.drawEdge(c, w, cam, this.sprites, alpha);
     this.ent.playerMarker(c, w, alpha, t);
     drawChestCompass(c, w, cam, this.sprites, 92 / cam.scale);
     drawBossCompass(c, w, cam, this.sprites, 92 / cam.scale);
-    this.fx.drawTexts(c, cam);
+    this.fx.drawTexts(c, cam); this.fx.drawWords(c);
     c.setTransform(1, 0, 0, 1, 0, 0);
     const W = this.canvas.width, H = this.canvas.height;
     c.drawImage(this.vig, 0, 0, W, H);
     const low = p.hp / p.stats.maxHp < 0.3 ? 0.25 + 0.12 * Math.sin(t * 5) : 0, hurt = Math.max(low, p.hurtFlash * 2.4);
     if (hurt > 0.01) { c.globalAlpha = Math.min(0.8, hurt); c.drawImage(this.red, 0, 0, W, H); c.globalAlpha = 1; }
     if (this.fx.bombFlash > 0) { c.fillStyle = rgba(PAL.holy, this.fx.bombFlash * 1.6); c.fillRect(0, 0, W, H); }
+  }
+  /** 環境粒子（依生態區）與狂暴首領的火星 */
+  private ambT = 0;
+  private ambient(w: World): void {
+    const now = this.time, dt = Math.min(0.1, now - this.ambT); this.ambT = now; if (w.phase !== 'playing') return;
+    const cam = this.cam, B = BIOMES[w.map.chunk(Math.floor(cam.x / MAP.chunk), Math.floor(cam.y / MAP.chunk)).biome % BIOMES.length], k = B.ambient, R = Math.random;
+    let n = (k === 'snow' ? 26 : k === 'ember' || k === 'petal' ? 12 : 8) * dt * this.lod.particleRate; n = Math.floor(n) + (R() < n % 1 ? 1 : 0);
+    for (let i = 0; i < n; i++) {
+      const x = cam.x + (R() * 2 - 1) * cam.hw * 1.1, y = cam.y + (R() * 2 - 1) * cam.hh * 1.1;
+      if (k === 'snow') this.fx.particle(x, y - 60, -30 + R() * 20, 60 + R() * 40, 2.4, 2 + R() * 2.6, B.mote, 0, 0); else if (k === 'ember') this.fx.particle(x, y, R() * 30 - 5, -35 - R() * 40, 1.8, 2 + R() * 2, B.mote, -10, 0.2); else if (k === 'petal') this.fx.particle(x, y - 40, 40 + R() * 30, 30 + R() * 25, 2.4, 3 + R() * 2, B.mote, 0, 0); else this.fx.particle(x, y, R() * 24 - 12, -6 - R() * 14, 2.2, 1.6 + R() * 2, B.mote, 0, 0.1);
+    }
+    for (const e of w.enemies.live) if (e.role === 'boss' && e.bossRt?.phase === 2 && cam.visible(e.x, e.y, 60) && R() < 24 * dt) this.fx.particle(e.x + (R() * 2 - 1) * e.r, e.y + R() * e.r, R() * 30 - 15, -80 - R() * 70, 0.7, 5, BOSS_SIGS[BOSSES[e.boss % BOSSES.length].id].color, -40, 0.6);
   }
   get drawn(): number { return this.ent.drawn; }
 }

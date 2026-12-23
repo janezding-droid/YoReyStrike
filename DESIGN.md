@@ -219,3 +219,14 @@
 - 增幅武器對全部武器有支援（`AMP_FIT` 最適合者全額、其餘 `AMP_OTHER`），並替每個已有自家武器的流派補位 `SET.ampFill` 件。
 - 守護總減傷上限 `SET.cutMax`；護壁每 `SET.wardCd` 秒補滿、不累加。
 - **首領攻勢**（`BOSS_PRESS`）：`bossRamp` 由開局折扣在 2–11 威脅分鐘拉到全強度，`press` 再隨時間擴大範圍、數量、傷害；落點與射線有預判，瞄準彈短暫追蹤，狂暴時出招中也會壓制射擊。前期太難先調 ramp／ease，不要動全強度數值。
+
+## 大改版（2026-12-23 傍晚）：解除限制、召喚流派、七件套、40 件新內容、生態區、首領絕技
+以下取代上文「封頂被動」與「五流派」的敘述。
+- **上限**：移除 `capped`，全部被動可無限升級；欄位改 `SLOT_MODE='UNLIMITED'`（舊規則程式仍在，`SLOTTED` 判斷）。壓制靠 `diminish`／`softCap` 與敵方 `hpLate 1.075（24 威脅分起）`、`bossTimePow 0.9`、`BOSS_PRESS.max 0.8`。
+- **押注不划算、廣拿划算**：`COLLECT`（第 7 種起，武器每種傷害 +2.5%、被動每種生命 +2%）；範圍溢出轉傷害加上遞減（`GROWTH.areaDmgKnee`）；跳過回血有疲勞（`skipDecay/skipRecover`），堵住「血量堆高後靠 50% 回血續命」。
+- **第二批被動屬性**：`EX_KEYS` → `progression.exStats` → `PlayerStats.ex`。漸近者列在 `EX_CAP`，其餘線性遞減於 `GROWTH.ex`；說明文字在 `ui/exInfo.ts`。
+- **武器**：`config/weapons2.ts`（併在 WEAPONS 尾端；存檔用索引路徑，只能往後加），行為在 `sim/weapons/pack2a.ts`、`pack2b.ts`，圖形在 `render/glyphs2.ts`。新運動模式 Return、Hammer；新區域 sword、pillar、swarm、curse、prism、song、aegis；新召喚物 wolf、bone。
+- **六流派 × 3／5／7 件**：七件時額外效果常駐（`fxOn`），不佔選擇；另有定時奧義（`ultimates`，`SET.ultCd`）。`echo_stone` 透過 `SetState.pw` 放大全部湊件數值。
+- **生態區**：`config/biomes.ts`＋`mapGen.biomeOf`（每 4 區塊一區）；只改外觀、障礙密度與粒子，不影響移動。地標為石柱環＋祭壇（`Crate.kind='shrine'`，走近 260 內才打得破）。
+- **首領絕技**：`config/bossSigs.ts`（名稱、圖案、代表色）＋`sim/bossSigs.ts`（12 種圖案）。狂暴後第一招必出，之後每四招一次。代表色只用在紋樣與外圈，危險範圍一律紅色。
+- **量測工具**：`npx tsx scripts/passive-value.ts`（被動邊際價值）；`build-bench.ts` 新增 chalice4、chaliceGuard、might4、haste4（押注單項）、summonAmp、wide。

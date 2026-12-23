@@ -2,6 +2,8 @@
 import { PAL } from '../config/palette';
 import { arcLine, circ, INK, line, oval, poly, rod, rrect, shade, TAU, type Ctx } from './draw';
 
+import { GLYPHS2, SHOTS2 } from './glyphs2';
+
 export type Glyph = (c: Ctx, k: string) => void;
 const WOOD = '#7a5230', STEEL = PAL.steel, IRON = PAL.iron;
 const spin = (c: Ctx, a: number, f: () => void): void => { c.save(); c.rotate(a); f(); c.restore(); };
@@ -86,6 +88,7 @@ export const GLYPHS: Record<string, Glyph> = {
   bomb: (c) => { circ(c, 0, 4, 18, '#3a3340'); circ(c, -6, -2, 5, '#6a6078', null); poly(c, [0, -5, 3, 2, 10, 4, 3, 7, 0, 14, -3, 7, -10, 4, -3, 2], PAL.gold, null); rod(c, [8, -11, 14, -20], '#c9a870', 3, 1.5); circ(c, 15, -22, 5, PAL.fire, null); },
   coin: (c) => { circ(c, 0, 0, 16, PAL.gold); circ(c, 0, 0, 11, null, PAL.goldDeep, 2); poly(c, [0, -8, 6, 0, 0, 8, -6, 0], PAL.goldDeep, null); },
   chest: (c) => { rrect(c, -24, -6, 48, 26, 3, '#7a4a28'); c.beginPath(); c.moveTo(-24, -6); c.quadraticCurveTo(-22, -24, 0, -24); c.quadraticCurveTo(22, -24, 24, -6); c.closePath(); c.fillStyle = '#93592f'; c.fill(); c.strokeStyle = INK; c.lineWidth = 3; c.stroke(); for (const x of [-16, 10]) rrect(c, x, -21, 6, 41, 0, PAL.goldDeep, null); rrect(c, -24, -8, 48, 5, 0, PAL.goldDeep, INK, 2); rrect(c, -6, -11, 12, 13, 2, PAL.gold); circ(c, 0, -5, 2, INK, null); },
+  ...GLYPHS2,
 };
 function star(c: Ctx, x: number, y: number, R: number, r: number, k: string): void { const p: number[] = []; for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU - Math.PI / 2, q = i % 2 ? r : R; p.push(x + Math.cos(a) * q, y + Math.sin(a) * q); } poly(c, p, k, INK, R > 10 ? 3 : 2); }
 function heart2(c: Ctx, k: string): void { heart(c, k); }
@@ -96,6 +99,7 @@ export const VIS_ALIAS: Record<string, string> = {
 };
 /** 朝向型投射物專用圖形 */
 export const SHOT_GLYPHS: Record<string, Glyph> = {
+  ...SHOTS2,
   holy_sword: (c, k) => { spin(c, 0, () => { bladeH(c, k, 26); rrect(c, -9, -8, 4, 16, 2, PAL.gold, INK, 2); rod(c, [-18, 0, -9, 0], PAL.goldDeep, 4, 2); }); },
   blood_wave: (c, k) => crescent(c, k), spirit_wave: (c, k) => crescent(c, k),
   bone_hammer: (c, k) => { rod(c, [0, 25, 0, -8], WOOD, 5, 2); rrect(c, -21, -23, 42, 19, 4, k); rrect(c, -21, -23, 8, 19, 2, '#e6dcc4', INK, 2.5); rrect(c, 13, -23, 8, 19, 2, '#e6dcc4', INK, 2.5); line(c, [-9, -18, 9, -18], '#fff', 2); },

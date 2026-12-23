@@ -5,6 +5,8 @@ import type { BossRuntime, Enemy } from './contracts';
 import { EState } from './contracts';
 import { cancelTelegraphs } from './enemyAttacks';
 import { TAU } from './math';
+import { BOSS_SIGS } from '../config/bossSigs';
+import { runSig } from './bossSigs';
 import { ccTele, runCC } from './bossSkillsCC';
 import { AGGRO, BOSS_PRESS, BOSS_SHOT } from '../config/balance';
 import { aggro, bossRamp, eased, foeDmg, press, react } from './threat';
@@ -78,8 +80,12 @@ function leadAngle(w: World, e: Enemy, speed: number, k = 1): number {
   return Math.atan2(p.y + ((p.y - p.py) / dt) * T - e.y, p.x + ((p.x - p.px) / dt) * T - e.x);
 }
 const aimAhead = (w: World, e: Enemy, t: number): number => { leadPoint(w, t); return Math.atan2(ahead.y - e.y, ahead.x - e.x); };
+const SIG_SPEC = new Map<string, SkillSpec>(Object.entries(BOSS_SIGS).map(([id, s]) => [id, { type: 'sig', stun: s.stun, slow: s.slow }]));
 function nextSkill(rt: BossRuntime): SkillSpec {
-  const { p1, p2 } = rt.def, i = rt.skillIdx++;
+  const { p1, p2 } = rt.def, turn = rt.skillIdx++, rage = rt.phase === 2;
+  // 絕技：狂暴後第一招必出，之後每四招一次；第一階段從第三招起每四招一次
+  if (turn % 4 === (rage ? 0 : 2)) return SIG_SPEC.get(rt.def.id)!;
+  const i = turn - (rage ? Math.floor(turn / 4) + 1 : Math.floor((turn + 1) / 4));
   if (rt.phase === 1) { if (rt.cycle === 0) return p1[i % p1.length]; const all = i % 3 === 2 ? p2 : p1; return all[i % all.length]; }
   // 二階段：以狂暴招式為主，每輪穿插一招一階段招式
   const L = p2.length + 1, k = i % L;
@@ -108,6 +114,7 @@ function runSkill(w: World, e: Enemy, rt: BossRuntime, s: SkillSpec, nx: number,
   const fire = (next: number): void => { rt.step = next; rt.stepT = 0; };
   switch (s.type) {
     case 'cage': case 'lead': case 'frost': case 'chain': return runCC(w, e, rt, s, tele, slamD, ang);
+    case 'sig': return runSig(w, e, rt, s, tele, slamD, shotD, ang);
     case 'charge': {
       const i = Math.floor(enter / 3), sub = enter % 3, len = s.len ?? 500, speed = s.speed ?? 700;
       if (i >= n) return true;

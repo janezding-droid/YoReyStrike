@@ -7,6 +7,7 @@ import { attract } from '../pickupsSystem';
 import { spawnProjectile, spawnZone } from '../spawn';
 import { nearestEnemy, randomEnemy, valuableEnemy } from '../targeting';
 import { emit, popBuf, pushBuf, type World } from '../world';
+import { groundling } from './pack2b';
 import type { WeaponBehavior } from './types';
 
 /** 依目前數值補齊／裁減召喚物 */
@@ -94,10 +95,12 @@ const phantom_knight: WeaponBehavior = { update(w, i) { ensure(w, i, 'knight', i
 const soul_lantern: WeaponBehavior = { update(w, i) { ensure(w, i, 'lantern', i.s.count); } };
 
 export function updateCompanions(w: World, dt: number): void {
-  for (const c of w.companions) {
+  for (let k = w.companions.length - 1; k >= 0; k--) {
+    const c = w.companions[k];
     c.px = c.x; c.py = c.y;
     // 傳送保護：離玩家過遠直接召回
     if (Math.hypot(c.x - w.player.x, c.y - w.player.y) > 1200) { c.x = c.px = w.player.x; c.y = c.py = w.player.y; c.state = 0; }
+    if (c.kind === 'wolf' || c.kind === 'bone') { if (!groundling(w, c, dt)) w.companions.splice(k, 1); continue; }
     const legion = c.src.id === 'scout_falcon' && c.kind === 'knight', n = legion ? c.src.p.legion : c.src.s.count;
     if (c.kind === 'falcon') falcon(w, c, n, dt); else if (c.kind === 'knight') knight(w, c, n, dt, legion); else lantern(w, c, n, dt);
   }

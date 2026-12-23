@@ -1,5 +1,6 @@
 /** 無限地圖：以 (seed, chunkX, chunkY) 確定性生成區塊；破壞狀態以位元遮罩獨立保存，區塊可安全淘汰。 */
 import { MAP } from '../config/balance';
+import { BIOME_SPAN, BIOMES, LANDMARK } from '../config/biomes';
 import type { Chunk, Crate, Obstacle } from './contracts';
 import { hash2, SeededRng } from './rng';
 
@@ -30,12 +31,19 @@ export class WorldMap {
   private generate(cx: number, cy: number, key: number): Chunk {
     const seed = hash2(cx, cy, this.seed);
     const rng = new SeededRng(seed);
-    // 低頻群落：相鄰 3x3 區塊共用主色調，邊緣混合由渲染層處理
-    const biome = hash2(Math.floor(cx / 3), Math.floor(cy / 3), this.seed ^ 0x51ed) % 3;
+    // 低頻群落：相鄰區塊共用主色調，邊緣混合由渲染層處理
+    const biome = biomeOf(cx, cy, this.seed), B = BIOMES[biome], oc = MAP.obstacleChance * B.dense, cc = MAP.crateChance * B.crates;
     const obstacles: Obstacle[] = [], crates: Crate[] = [];
     const S = MAP.chunk / MAP.slots, M = MAP.slotMargin;
     const mask = this.broken.get(key) ?? 0;
     let bit = 0;
+    // 地標：一圈石柱圍著祭壇，柱間留有足夠通道
+    if ((cx !== 0 || cy !== 0) && (hash2(cx, cy, this.seed ^ 0x1a4d) >>> 0) / 4294967296 < LANDMARK.chance) {
+      const mx = (cx + 0.5) * MAP.chunk, my = (cy + 0.5) * MAP.chunk, n = LANDMARK.ringN, a0 = rng.angle(), skip = rng.int(n);
+      for (let i = 0; i < n; i++) { if (i === skip) continue; const a = a0 + (i / n) * Math.PI * 2; obstacles.push({ x: mx + Math.cos(a) * LANDMARK.ringR, y: my + Math.sin(a) * LANDMARK.ringR, hw: 17, hh: 17, kind: 'pillar', v: rng.int(1024) }); }
+      crates.push({ x: mx, y: my, r: 20, hp: LANDMARK.shrineHp, broken: (mask & 1) !== 0, kind: 'shrine', bit: 0, flash: 0, v: rng.int(4) });
+      return { cx, cy, key, biome, seed, obstacles, crates };
+    }
     // 每個障礙都被限制在自己的 slot 內並留 margin，因此任兩障礙間距 >= 2*margin，不會封死道路
     for (let sy = 0; sy < MAP.slots; sy++) {
       for (let sx = 0; sx < MAP.slots; sx++) {
@@ -43,14 +51,14 @@ export class WorldMap {
         const x0 = cx * MAP.chunk + sx * S, y0 = cy * MAP.chunk + sy * S;
         const mx = x0 + S / 2, my = y0 + S / 2;
         if (mx * mx + my * my < MAP.safeRadius * MAP.safeRadius) continue;
-        if (roll < MAP.obstacleChance) {
-          const wall = a < 0.4;
+        if (roll < oc) {
+          const wall = a < B.wall;
           const maxH = S / 2 - M;
           const hw = wall ? (b < 0.5 ? maxH : 13) : 17 + (v % 5);
           const hh = wall ? (b < 0.5 ? 13 : maxH) : hw;
           const jx = (a - 0.5) * 2 * (maxH - hw), jy = (b - 0.5) * 2 * (maxH - hh);
           obstacles.push({ x: mx + jx, y: my + jy, hw, hh, kind: wall ? 'wall' : 'pillar', v });
-        } else if (roll < MAP.obstacleChance + MAP.crateChance) {
+        } else if (roll < oc + cc) {
           const broken = (mask & (1 << bit)) !== 0;
           crates.push({ x: mx + (a - 0.5) * 50, y: my + (b - 0.5) * 50, r: 15, hp: MAP.crateHp, broken, kind: v % 3 === 0 ? 'jar' : 'crate', bit, flash: 0 });
           bit++;
@@ -87,6 +95,8 @@ export class WorldMap {
   }
 }
 
+/** 區塊所屬生態區 */
+export const biomeOf = (cx: number, cy: number, seed: number): number => (hash2(Math.floor(cx / BIOME_SPAN), Math.floor(cy / BIOME_SPAN), seed ^ 0x51ed) >>> 0) % BIOMES.length;
 export interface Box { x: number; y: number; hw: number; hh: number }
 export function circleHitsBox(x: number, y: number, r: number, o: Box): boolean {
   const dx = Math.max(Math.abs(x - o.x) - o.hw, 0), dy = Math.max(Math.abs(y - o.y) - o.hh, 0);

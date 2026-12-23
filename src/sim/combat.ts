@@ -1,11 +1,12 @@
 /** 傷害結算：命中、爆擊、盾弧、破甲、吸血、異常狀態、範圍打擊、玩家受傷。 */
-import { BOSS_SHOT, CAPS, ENEMY, FATIGUE, HITSTOP, KNOCKBACK, MAP, PARRY, PLAYER_CC, SUSTAIN, TRAITS } from '../config/balance';
+import { BOSS_SHOT, CAPS, ENEMY, EX_RULE, FATIGUE, HITSTOP, KNOCKBACK, MAP, PARRY, PLAYER_CC, SUSTAIN, TRAITS } from '../config/balance';
+import { SHRINE } from '../config/biomes';
 import { BOSS } from '../config/bosses';
 import type { Enemy, WeaponInst } from './contracts';
 import { EState } from './contracts';
 import { crateBroken, onEnemyKilled } from './loot';
 import { angDiff, critMultOf, critRateOf, critTierOf, knockbackImpulse, mitigate, softCap } from './math';
-import { absorb, onPlayerHurt, onWeaponHit, onWeaponKill } from './schools';
+import { absorb, onPlayerHurt, onKillEx, onWeaponHit, onWeaponKill } from './schools';
 import { emit, popBuf, pushBuf, type World } from './world';
 
 export const F_PROJ = 1, F_PIERCE_SHIELD = 2, F_NOCRIT = 4, F_DOT = 8, F_PARTIAL_SHIELD = 16, F_WALLSTOP = 32, F_CLEARSHOT = 64, F_CRATE = 128, F_NOFLASH = 256, F_PROC = 512;
@@ -24,6 +25,12 @@ export function hurtEnemy(w: World, e: Enemy, raw: number, src: WeaponInst | nul
     const cr = st.critRate + w.buffCrit + (src?.mCrit ?? 0);
     if (w.rng.next() < critRateOf(cr)) { dmg *= critMultOf(cr, st.critMult); tier = critTierOf(cr); critHit = true; }
   }
+  const X = st.ex;
+  if (w.shrine === 'fury' && w.time < w.shrineT) dmg *= 1 + SHRINE.dmg;
+  if (X.far > 0) { const d = Math.hypot(e.x - w.player.x, e.y - w.player.y); if (d > EX_RULE.farFrom) dmg *= 1 + X.far * Math.min(1, (d - EX_RULE.farFrom) / EX_RULE.farSpan); }
+  if (X.fresh > 0 && e.hp > e.maxHp * EX_RULE.freshGate) dmg *= 1 + X.fresh;
+  if (X.dot > 0 && flags & F_DOT) dmg *= 1 + X.dot;
+  if (X.vulnAmp > 0 && (e.vulnT > 0 || e.markT > 0 || e.slowT > 0 || e.frozen)) dmg *= 1 + X.vulnAmp;
   const bd = st.bossDmg + (src?.mBoss ?? 0);
   if (bd > 0 && isBig(e)) dmg *= 1 + bd;
   if (st.execDmg > 0 && e.hp < e.maxHp * TRAITS.execGate) dmg *= 1 + st.execDmg;
@@ -39,7 +46,8 @@ export function hurtEnemy(w: World, e: Enemy, raw: number, src: WeaponInst | nul
     }
   }
   if (e.bossRt && e.bossRt.guardT > 0) dmg *= 1 - BOSS.guardReduce;
-  dmg = mitigate(dmg, e.armor - (e.shredT > 0 ? e.shred : 0));
+  let ar = e.armor - (e.shredT > 0 ? e.shred : 0); if (ar > 0 && X.pen > 0) ar *= 1 - X.pen;
+  dmg = mitigate(dmg, ar);
   const dealt = Math.min(dmg, e.hp);
   e.hp -= dmg;
   if (src) { src.dmgDone += dealt; if (e.role === 'boss') addBossDmg(w, src, dealt); }
@@ -64,7 +72,7 @@ export function hurtEnemy(w: World, e: Enemy, raw: number, src: WeaponInst | nul
     flushDamageText(w, e);
     if (src) src.kills++;
     onEnemyKilled(w, e, src);
-    if (src) onWeaponKill(w, e.x, e.y, src);
+    if (src) { onWeaponKill(w, e.x, e.y, src); if (!(flags & F_PROC)) onKillEx(w, e.x, e.y, src); }
     if (src && !(flags & (F_DOT | F_PROC))) onWeaponHit(w, e, src, dmg, critHit);
     return true;
   }
@@ -229,6 +237,8 @@ export function hitCrates(w: World, x: number, y: number, r: number, dmg: number
     for (let i = 0; i < ch.crates.length; i++) {
       const k = ch.crates[i];
       if (k.broken || (k.x - x) ** 2 + (k.y - y) ** 2 > (r + k.r) ** 2) continue;
+      // 祭壇要走近才打得破，避免在畫面外被範圍武器浪費掉
+      if (k.kind === 'shrine' && (k.x - w.player.x) ** 2 + (k.y - w.player.y) ** 2 > 260 ** 2) continue;
       k.hp -= dmg; k.flash = 0.08;
       if (k.hp <= 0) { w.map.breakCrate(ch, k); crateBroken(w, k); }
     }
@@ -262,6 +272,12 @@ export function hurtPlayer(w: World, raw: number, fromX: number, fromY: number, 
   p.hp -= d; if (heavy) p.shotT = BOSS_SHOT.icd; else p.iframe = p.stats.iframe; p.hurtFlash = 0.25;
   w.stats.damageTaken += d;
   if (d > 0) emit(w, 'playerHurt', p.x, p.y, d, fromX, fromY); else emit(w, 'block', p.x, p.y, 1);
+  if (p.hp <= 0 && p.stats.ex.undying > 0 && w.time >= w.undyingAt) {
+    // 不滅誓約：以部分生命再起，並進入長時間準備
+    p.hp = p.stats.maxHp * EX_RULE.reviveHp; p.iframe = p.shotT = EX_RULE.reviveIframe; w.undyingAt = w.time + reviveCd(p.stats.ex.undying);
+    emit(w, 'revive', p.x, p.y);
+    return true;
+  }
   if (p.hp <= 0) { p.hp = 0; w.phase = 'gameover'; emit(w, 'gameover', p.x, p.y); }
   else {
     if (p.stats.thorns > 0) thorns(w, raw * p.stats.thorns * p.stats.dmgMult);
@@ -271,6 +287,8 @@ export function hurtPlayer(w: World, raw: number, fromX: number, fromY: number, 
   }
   return true;
 }
+/** 不滅誓約的準備秒數 */
+export const reviveCd = (lv: number): number => EX_RULE.reviveCd - softCap(lv - 1, EX_RULE.reviveCd - EX_RULE.reviveCdMin, EX_RULE.reviveTau);
 /** 荊棘戰甲：以減傷前的傷害反彈周圍敵人 */
 function thorns(w: World, dmg: number): void {
   const p = w.player, r = TRAITS.thornsR * p.stats.areaMult, buf = pushBuf(w), n = w.grid.query(p.x, p.y, r, buf);

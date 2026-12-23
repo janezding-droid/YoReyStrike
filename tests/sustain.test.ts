@@ -13,7 +13,7 @@ describe('續航上限', () => {
       expect(s.regenFlat).toBeLessThanOrEqual(SUSTAIN.regenFlatMax * w.diff.heal + 1e-9);
       expect(s.regenPct).toBeLessThanOrEqual(SUSTAIN.regenPctMax * w.diff.heal + 1e-9);
       expect(s.armor).toBeLessThanOrEqual(SUSTAIN.armorMax);
-      for (const v of Object.values(s)) expect(Number.isFinite(v)).toBe(true);
+      for (const v of Object.values({ ...s, ...s.ex, ex: 0 })) expect(Number.isFinite(v)).toBe(true);
     }
   });
 });

@@ -1,4 +1,5 @@
 /** 離屏精靈快取 + 外部貼圖替換接口（SpriteProvider）。 */
+import { SHRINES, SHRINE_KINDS } from '../config/biomes';
 import { BOSSES } from '../config/bosses';
 import { PAL } from '../config/palette';
 import { WEAPON_MAP, type WeaponId } from '../config/weapons';
@@ -98,7 +99,8 @@ export class SpriteCache {
       for (let t = 0; t < 2; t++) { c.beginPath(); for (let i = 0; i < 3; i++) { const a = (i / 3) * TAU + (t * Math.PI) / 3; c.lineTo(Math.cos(a) * 44, Math.sin(a) * 44); } c.closePath(); c.strokeStyle = rgba(col, 0.35); c.lineWidth = 2; c.stroke(); }
     }, 1.5);
   }
-  crate(kind: string): Sprite {
+  crate(kind: string, v = 0): Sprite {
+    if (kind === 'shrine') { const col = SHRINES[SHRINE_KINDS[v % 4]].color; return this.get(`crate:shrine:${v % 4}`, 84, 96, 0.5, 0.8, (c) => { oval(c, 0, 4, 34, 13, 'rgba(0,0,0,0.42)', null); glow(c, col, 38, 0.4); poly(c, [-28, 2, -21, -9, 21, -9, 28, 2, 20, 10, -20, 10], '#4a4650'); poly(c, [-20, -8, -15, -17, 15, -17, 20, -8], '#5c5864'); poly(c, [0, -66, 13, -44, 8, -20, -8, -20, -13, -44], col); poly(c, [0, -66, 0, -20, -8, -20, -13, -44], shade(col, 0.45), null); line(c, [-13, -44, 0, -39, 13, -44], INK, 1.8); for (const x of [-15, 0, 15]) circ(c, x, 1, 2.4, col, null); }); }
     return this.get(`crate:${kind}`, 48, 48, 0.5, 0.62, (c) => {
       oval(c, 0, 10, 17, 6, 'rgba(0,0,0,0.4)', null);
       if (kind === 'jar') { glow(c, PAL.crateEdge, 20, 0.2); poly(c, [-7, -17, 7, -17, 6, -11, 13, -2, 10, 11, -10, 11, -13, -2, -6, -11], PAL.jar, PAL.outline, 3); rrect(c, -9, -19, 18, 4, 2, PAL.crateEdge, INK, 2); line(c, [-9, -1, 9, -1], '#6a3c22', 2.5); line(c, [-8, -5, -6, 5], '#d89a6a', 2.5); return; }

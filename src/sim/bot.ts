@@ -22,6 +22,7 @@ export class Bot {
     let gx = 0, gy = 0, gw = 0;
     for (const g of w.gems.live) { const d = Math.hypot(g.x - p.x, g.y - p.y); if (d < 500) { const k = (1 + g.tier) / (60 + d); gx += ((g.x - p.x) / (d + 1)) * k; gy += ((g.y - p.y) / (d + 1)) * k; gw += k; } }
     for (const g of w.pickups.live) { const d = Math.hypot(g.x - p.x, g.y - p.y); if (d < 700) { const k = (g.kind === 'chest' ? 12 : g.kind === 'meat' && p.hp < p.stats.maxHp * 0.6 ? 14 : 4) / (60 + d); gx += ((g.x - p.x) / (d + 1)) * k; gy += ((g.y - p.y) / (d + 1)) * k; gw += k; } }
+    { const ch = w.map.chunk(Math.floor(p.x / 512), Math.floor(p.y / 512)); for (const c of ch.crates) if (c.kind === 'shrine' && !c.broken) { const d = Math.hypot(c.x - p.x, c.y - p.y), k = 10 / (60 + d); if (d > 90) { gx += ((c.x - p.x) / (d + 1)) * k; gy += ((c.y - p.y) / (d + 1)) * k; gw += k; } } }
     if (gw > 0) { gx /= gw; gy /= gw; }
     for (let i = 0; i <= DIRS; i++) {
       const mx = i === DIRS ? 0 : Math.cos((i / DIRS) * TAU), my = i === DIRS ? 0 : Math.sin((i / DIRS) * TAU);
@@ -55,7 +56,7 @@ export class Bot {
   private score(w: World, c: Choice): number {
     if (c.enablesEvo) return 100;
     if (c.kind === 'weapon') {
-      if (c.isNew) return w.weapons.length < 3 ? 80 : 58;
+      if (c.isNew) return w.weapons.length < 3 ? 80 : w.weapons.length < 8 ? 58 : 39;
       return c.toLevel <= 5 ? 70 + c.toLevel : 40;
     }
     if (c.kind === 'passive') {

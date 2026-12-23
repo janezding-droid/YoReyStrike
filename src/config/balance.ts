@@ -3,8 +3,9 @@ export const FIXED_DT = 1 / 60;
 export const MAX_FRAME_DT = 0.05;
 
 export type SlotMode = 'CLASSIC_THEN_EXPAND' | 'UNLIMITED';
-export const SLOT_MODE: SlotMode = 'CLASSIC_THEN_EXPAND';
+export const SLOT_MODE: SlotMode = 'UNLIMITED';
 export const SLOTS = {
+  /** UNLIMITED 模式不使用以下數值，保留供切換回舊規則 */
   weapons: 6, passives: 6,
   /** 每 N 級軍械槽突破 +1 */
   everyLevels: 25,
@@ -13,7 +14,7 @@ export const SLOTS = {
 };
 
 export const POOL = {
-  enemies: 640, projectiles: 900, zones: 320, shots: 700, telegraphs: 160, hazards: 48,
+  enemies: 640, projectiles: 1300, zones: 420, shots: 700, telegraphs: 160, hazards: 48,
   gems: 420, pickups: 64, events: 1024,
   particles: 900, texts: 160,
 };
@@ -35,14 +36,14 @@ export const XP = {
 
 export const SCALING = {
   hpLin: 0.24, hpQuad: 0.085, hpExp: 1.09, hpExpFrom: 8,
-  /** 超長局再加一段成長：讓任何配裝終究有極限（26 威脅分鐘前完全不變） */
-  hpLate: 1.05, hpLateFrom: 26,
+  /** 超長局再加一段成長：讓任何配裝終究有極限（24 威脅分鐘前完全不變） */
+  hpLate: 1.075, hpLateFrom: 24,
   dmgLin: 0.16, dmgPow: 0.015, dmgExp: 1.6,
   spdMax: 0.45, spdTau: 18,
   spawnBase: 2.8, spawnLin: 1.5, spawnPow: 0.32, spawnExp: 1.5, spawnMax: 60,
   bossBase: 480, bossPer: 360, bossGrow: 1.03, bossGrowFrom: 3,
   /** 首領血量對時間曲線取此次方：後期首領不再與雜兵同步暴漲，避免同時堆積四五位 */
-  bossTimePow: 0.84,
+  bossTimePow: 0.9,
   /** 首領血量的指數成長也有起點偏移，避免第一位過硬 */
   firstBossEase: 0.8,
   exEliteHp: 1.15, exGruntHp: 2.0,
@@ -73,7 +74,7 @@ export const AGGRO = {
   reactPerMin: 0.014, reactMin: 0.6, bootsMin: 0.8,
   tenPerMin: 0.018, tenMax: 0.55, kbPerMin: 0.012, kbMax: 0.4,
   /** 首領出招間隔隨登場序號縮短 */
-  bossGapPerOrder: 0.015, bossGapMin: 0.6,
+  bossGapPerOrder: 0.017, bossGapMin: 0.5,
 };
 /** 玩家受控上限：暈眩最長秒數與其後的免疫秒數、最低緩速倍率與最長秒數 */
 export const PLAYER_CC = { stunMax: 0.9, immune: 1.5, slowMin: 0.45, slowTMax: 2.5 };
@@ -104,6 +105,10 @@ export const GROWTH = {
   /** 暴擊率超過 100% 的溢出量 */
   critKnee: 0.8,
   raw: { dmg: 1.5, hp: 1.5, haste: 1, bossDmg: 0.6, exec: 0.6, rage: 0.8, thorns: 20, xp: 0.8, luck: 40, pickup: 4 },
+  /** 第二批被動的線性屬性 */
+  ex: { far: 0.8, combo: 0.8, heft: 0.8, fresh: 0.8, dot: 1, vulnAmp: 0.7, minion: 1.1, minionHaste: 0.8 },
+  /** 範圍溢出轉傷害 */
+  areaDmgKnee: 1.2,
 };
 /**
  * 攔截額度：所有能消除敵彈的武器（聖盾、鐘槌、黑洞）共用同一池，疊再多件也不會增加。
@@ -119,11 +124,24 @@ export const BOSS_SHOT = {
   ringAimed: 5, volleyEvery: 2.0, volleyTele: 0.5, volleyN: 3, volleyArc: 0.4, volleySpeed: 290,
 };
 /** 首領攻勢隨威脅時間升級：落點範圍、招式寬度、額外數量；early＝第一位首領的起點 */
-export const BOSS_PRESS = { perMin: 0.016, max: 0.55, area: 0.4, count: 0.7, dmg: 0.7, lead: 0.55, rampFrom: 2, rampTo: 11,
+export const BOSS_PRESS = { perMin: 0.017, max: 0.8, area: 0.36, count: 0.65, dmg: 0.9, lead: 0.55, rampFrom: 2, rampTo: 11,
   /** 開局時的折扣，隨 ramp 回到 1：出招間隔、傷害、彈速、壓制射擊頻率 */
   easeGap: 1.35, easeDmg: 0.78, easeSpeed: 0.84, easeVolley: 0.2 };
 /** 控場疲勞：暈眩結束後的免疫秒數（再加上韌性）、連續擊退遞減 */
 export const FATIGUE = { stunImmune: 1.2, stunImmuneTen: 1.6, kbUnit: 260, kbMax: 4, kbDecay: 0.7 };
+/** 第二批被動的漸近上限：[最大值, 成長常數] */
+export const EX_CAP = {
+  echo: [0.45, 0.55], pen: [0.8, 0.9], barrier: [0.2, 0.25], parry: [1.5, 1.5], blast: [0.4, 0.5], weaken: [0.4, 0.5], setPower: [0.5, 0.5], soul: [0.4, 0.5], share: [0.2, 0.25],
+} as const;
+export const EX_RULE = {
+  farFrom: 160, farSpan: 260, comboFull: 100, heftFull: 2.4, freshGate: 0.8,
+  /** 屍爆與殘魂的傷害倍率、半徑、最短間隔 */
+  blastDmg: 1.1, blastR: 72, soulDmg: 1.4, icd: 0.12,
+  /** 不滅誓約：再起生命比例、無敵秒數、重新準備秒數（起點→極限） */
+  reviveHp: 0.3, reviveIframe: 1.6, reviveCd: 300, reviveCdMin: 150, reviveTau: 12,
+};
+/** 收藏加成：武器或被動超過 from 種後，每多一種的加成 */
+export const COLLECT = { from: 6, dmg: 0.025, hp: 0.02 };
 export const MOVE = { gain: 0.85, tau: 0.85 };
 export const AREA = { softMax: 1.4, tau: 1.4, overflowToDmg: 0.5 };
 export const KNOCKBACK = { maxResist: 0.95, minMass: 0.25, decay: 9, maxSpeed: 900 };
@@ -149,7 +167,12 @@ export const ENEMY = {
 
 export const LEVELUP = {
   choices: 3, rerolls: 3, banishes: 3, rerollEveryLevels: 10,
-  skipHealPct: 0.5, autoLevel: 50, skipScore: 250,
+  skipHealPct: 0.5,
+  /** 跳過回血疲勞：連續使用時每次乘上 skipDecay，每 skipRecover 秒恢復一階 */
+  skipDecay: 0.6, skipRecover: 20,
+  /** 達此等級後祝福也會出現在一般選項 */
+  blessLevel: 30,
+  autoLevel: 50, skipScore: 250,
   /** newWeapon/newPassive 為「整組」總權重，均分給所有新候選，避免 30 把武器稀釋選牌池 */
   weight: {
     ownedWeapon: 9, ownedPassive: 6, evoPassiveBoost: 1.5, evoMissing: 15, newWeaponGroup: 15, newPassiveGroup: 12, pairedWeapon: 4,

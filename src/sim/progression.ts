@@ -1,52 +1,52 @@
 /** 經驗、升級三選一、重抽／排除／跳過、進化／合體／超限、寶箱開獎。 */
-import { COOLDOWN, GROWTH, LEVELUP, SUSTAIN, TRAITS, OVERLEVEL, PLAYER, SLOT_MODE, SLOTS } from '../config/balance';
-import { BLESSINGS, BLESSING_MAP, PASSIVES, PASSIVE_MAP, ASYMPTOTIC, PASSIVE_MAX, passiveCap, type PassiveId, type RawBonus } from '../config/passives';
+import { COLLECT, COOLDOWN, EX_CAP, EX_RULE, GROWTH, LEVELUP, SUSTAIN, TRAITS, OVERLEVEL, PLAYER, SLOT_MODE, SLOTS } from '../config/balance';
+import { BLESSINGS, BLESSING_MAP, PASSIVES, PASSIVE_MAP, PASSIVE_MAX, EX_KEYS, type ExKey, type PassiveId, type RawBonus } from '../config/passives';
 import { OVER_CD_MUL, OVER_CD_STEPS, WEAPONS, WEAPON_MAP, WEAPON_MAX, type StatDelta, type WeaponDef, type WeaponId } from '../config/weapons';
 import { PICKUPS } from '../config/pickups';
 import type { Choice, DamageRow, PassiveInst, PlayerStats, WeaponInst, WStat } from './contracts';
 import { boss60, heal } from './combat';
 import { areaMult, areaOverflowDmg, calcCooldown, chestWeights, diminish, moveSpeed, overlevelDmgMult, softCap, xpToNextLevel } from './math';
 import { SET, schoolOf, type Mods } from '../config/schools';
-import { allSets, ampBoost, guardCut, guardHp, modsFor, noMods } from './schools';
+import { allSets, ampBoost, guardCut, guardHp, modsFor, noMods, setPowerOf } from './schools';
 import { emit, emptyRaw, type World } from './world';
 
 // ── 屬性彙算 ──────────────────────────────────────────────
 function addRaw(to: RawBonus, from: Partial<RawBonus>, mul: number): void {
   for (const k in from) { const key = k as keyof RawBonus; to[key] += (from[key] ?? 0) * mul; }
 }
-/** 已封頂的漸近屬性以此代入，等同「等級趨近無限」 */
-const LIMIT = 1e6;
-/** 封頂的被動所帶的漸近屬性：直接取極限值 */
-export function limitKeys(w: World): Set<keyof RawBonus> {
-  const s = new Set<keyof RawBonus>();
-  for (const p of w.passives) if (p.level >= passiveCap(p.id)) for (const k of ASYMPTOTIC) if (PASSIVE_MAP[p.id].per[k]) s.add(k);
-  return s;
+/** 第二批被動：原始累積值 → 生效值 */
+export function exStats(raw: RawBonus): Record<ExKey, number> {
+  const out = {} as Record<ExKey, number>, cap = EX_CAP as unknown as Record<string, readonly [number, number]>, knee = GROWTH.ex as unknown as Record<string, number>;
+  for (const k of EX_KEYS) out[k] = cap[k] ? softCap(raw[k], cap[k][0], cap[k][1]) : knee[k] ? diminish(raw[k], knee[k]) : raw[k];
+  return out;
 }
+/** 持有種類數；合體後的英靈軍團算兩種 */
+export const kindsOf = (w: World): { w: number; p: number } => ({ w: w.weapons.length + (w.weapons.some((i) => i.evolved && i.def.evo.partner) ? 1 : 0), p: w.passives.length });
 export function refreshStats(w: World): void {
   const raw = emptyRaw();
   for (const p of w.passives) {
     const d = PASSIVE_MAP[p.id];
-    p.level = Math.min(p.level, passiveCap(p.id));
     addRaw(raw, d.per, p.level);
     if (d.at) for (const lv in d.at) if (p.level >= Number(lv)) addRaw(raw, d.at[lv as unknown as number], 1);
     if (d.overEvery && p.level > PASSIVE_MAX) addRaw(raw, d.overEvery.give, Math.floor((p.level - PASSIVE_MAX) / d.overEvery.n));
   }
   for (const [id, n] of w.blessings) addRaw(raw, BLESSING_MAP[id].give, n);
+  // 收藏加成：種類越多越強
+  const kinds = kindsOf(w); raw.dmg += COLLECT.dmg * Math.max(0, kinds.w - COLLECT.from) + raw.collect * (kinds.w + kinds.p); raw.hp += COLLECT.hp * Math.max(0, kinds.p - COLLECT.from);
   w.raw = raw;
-  w.sets = allSets(w.weapons);
-  const s = w.player.stats, oldMax = s.maxHp, lim = limitKeys(w), G = GROWTH.raw;
-  /** 漸近屬性的代入值；線性屬性一律走遞減 */
-  const at = (k: keyof RawBonus): number => (lim.has(k) ? LIMIT : raw[k]);
-  s.areaMult = areaMult(at('area'));
+  w.sets = allSets(w.weapons, setPowerOf(w.passives));
+  const s = w.player.stats, oldMax = s.maxHp, G = GROWTH.raw;
+  s.ex = exStats(raw);
+  s.areaMult = areaMult(raw.area);
   s.dmgMult = (1 + diminish(raw.dmg, G.dmg)) * areaOverflowDmg(raw.area, s.areaMult);
   s.critRate = PLAYER.critRate + raw.crit; s.critMult = PLAYER.critMult;
-  s.projSpeed = 1 + Math.min(1, raw.projSpeed); s.amount = raw.amount; s.pierce = raw.pierce; s.armor = softCap(at('armor'), SUSTAIN.armorMax, SUSTAIN.armorTau);
-  s.durMult = 1 + Math.min(2, raw.dur); s.moveSpeed = moveSpeed(PLAYER.speed, at('move')); s.maxHp = PLAYER.hp * (1 + diminish(raw.hp, G.hp)) * (1 + guardHp(w.sets));
-  s.haste = diminish(raw.haste, G.haste); s.kbMult = 1 + Math.min(2, raw.kb); s.leech = at('leech');
-  s.luck = diminish(raw.luck, G.luck); s.xpMult = 1 + diminish(raw.xp, G.xp); s.regenFlat = softCap(at('regen'), SUSTAIN.regenFlatMax, SUSTAIN.regenFlatTau) * w.diff.heal; s.regenPct = softCap(at('regenPct'), SUSTAIN.regenPctMax, SUSTAIN.regenPctTau) * w.diff.heal; s.pickupRadius = PLAYER.pickup * (1 + diminish(raw.pickup, G.pickup));
+  s.projSpeed = 1 + Math.min(1, raw.projSpeed); s.amount = raw.amount; s.pierce = raw.pierce; s.armor = softCap(raw.armor, SUSTAIN.armorMax, SUSTAIN.armorTau);
+  s.durMult = 1 + Math.min(2, raw.dur); s.moveSpeed = moveSpeed(PLAYER.speed, raw.move); s.maxHp = PLAYER.hp * (1 + diminish(raw.hp, G.hp)) * (1 + guardHp(w.sets));
+  s.haste = diminish(raw.haste, G.haste); s.kbMult = 1 + Math.min(2, raw.kb); s.leech = raw.leech;
+  s.luck = diminish(raw.luck, G.luck); s.xpMult = 1 + diminish(raw.xp, G.xp); s.regenFlat = softCap(raw.regen, SUSTAIN.regenFlatMax, SUSTAIN.regenFlatTau) * w.diff.heal; s.regenPct = softCap(raw.regenPct, SUSTAIN.regenPctMax, SUSTAIN.regenPctTau) * w.diff.heal; s.pickupRadius = PLAYER.pickup * (1 + diminish(raw.pickup, G.pickup));
   s.bossDmg = diminish(raw.bossDmg, G.bossDmg); s.execDmg = diminish(raw.exec, G.exec); s.thorns = diminish(raw.thorns, G.thorns); s.rage = diminish(raw.rage, G.rage);
-  s.dodge = softCap(at('dodge'), TRAITS.dodgeMax, TRAITS.dodgeTau); s.ccRes = softCap(at('tough'), TRAITS.toughMax, TRAITS.toughTau); s.iframe = PLAYER.iframe * (1 + s.ccRes * TRAITS.toughIframe);
-  s.cut = guardCut(w.sets);
+  s.dodge = softCap(raw.dodge, TRAITS.dodgeMax, TRAITS.dodgeTau); s.ccRes = softCap(raw.tough, TRAITS.toughMax, TRAITS.toughTau); s.iframe = PLAYER.iframe * (1 + s.ccRes * TRAITS.toughIframe);
+  s.cut = 1 - (1 - guardCut(w.sets)) * (1 - softCap(raw.share * w.weapons.filter((i) => schoolOf(i.id) === 'summon').length, EX_CAP.share[0], EX_CAP.share[1]));
   if (s.maxHp !== oldMax) w.player.hp = Math.min(s.maxHp, w.player.hp * (s.maxHp / oldMax));
   for (const i of w.weapons) computeWeapon(w, i);
 }
@@ -63,28 +63,29 @@ export function computeWeapon(w: World, i: WeaponInst): void {
 }
 const NO_MODS = noMods();
 /** 增幅流派會放大的參數 */
-const BOOSTED = ['haste', 'crit', 'vuln', 'auraHaste', 'auraCrit', 'mark', 'brittle', 'shockVuln'];
+const BOOSTED = ['haste', 'crit', 'vuln', 'auraHaste', 'auraCrit', 'mark', 'brittle', 'shockVuln', 'songHaste', 'songCrit'];
 /** 依等級、是否進化與玩家屬性算出武器數值（純函式，圖鑑與升級詳情也用它） */
 export function weaponStatsFor(d: WeaponDef, level: number, evolved: boolean, st: PlayerStats, m: Mods = NO_MODS, boost = 1): { s: WStat; p: Record<string, number> } {
-  const s: WStat = { ...d.base };
+  const s: WStat = { ...d.base }, minion = schoolOf(d.id) === 'summon', X = st.ex;
   for (let l = 0; l < Math.min(level, WEAPON_MAX) - 1; l++) applyDelta(s, d.levels[l]);
   const p = { ...d.p };
   if (evolved) { applyDelta(s, d.evo.mul); Object.assign(p, d.evo.p); }
   if (boost !== 1) for (const k of BOOSTED) if (p[k]) p[k] *= boost;
   const over = Math.max(0, level - WEAPON_MAX), ms = Math.floor(over / OVERLEVEL.milestone);
-  s.dmg *= overlevelDmgMult(over) * st.dmgMult * (1 + m.dmg);
+  s.dmg *= overlevelDmgMult(over) * st.dmgMult * (1 + m.dmg + (minion ? X.minion : 0)) * (1 + X.heft * Math.min(1, d.base.cd / EX_RULE.heftFull));
   const ar = (1 + OVERLEVEL.areaPerMilestone * Math.min(ms, OVERLEVEL.areaMilestones)) * st.areaMult * (1 + m.area);
   s.radius *= ar;
   if (d.id === 'holy_shield' || d.id === 'flail_chain' || d.id === 'blood_whip' || d.id === 'twin_scythes' || d.id === 'dawn_beam') s.range *= Math.sqrt(ar);
-  let count = s.count + m.count;
+  let count = s.count + m.count + (minion ? X.minionCount : 0);
   if (d.maxCount > 1) count += st.amount + Math.min(ms, OVERLEVEL.countMilestones) * OVERLEVEL.countPerMilestone;
   else s.dmg *= 1 + 0.12 * st.amount;
   if (count > d.maxCount) { s.dmg *= count / d.maxCount; count = d.maxCount; }
   s.count = Math.round(count);
   s.pierce += st.pierce + m.pierce; if (s.speed >= 20) s.speed *= st.projSpeed * (1 + m.speed); else s.speed *= st.projSpeed; s.dur *= st.durMult * (1 + m.dur);
   const cd = s.cd * Math.pow(OVER_CD_MUL, Math.min(over, OVER_CD_STEPS));
-  s.cd = calcCooldown(cd, st.haste + m.haste);
-  s.tick = Math.max(COOLDOWN.floorAbs, calcCooldown(s.tick, (st.haste + m.haste) * 0.5));
+  const hs = st.haste + m.haste + (minion ? X.minionHaste : 0);
+  s.cd = calcCooldown(cd, hs);
+  s.tick = Math.max(COOLDOWN.floorAbs, calcCooldown(s.tick, hs * 0.5));
   return { s, p };
 }
 
@@ -104,7 +105,7 @@ export function grantWeapon(w: World, id: WeaponId): WeaponInst {
 }
 export function grantPassive(w: World, id: PassiveId): void {
   const p = findPassive(w, id);
-  if (p) p.level = Math.min(p.level + 1, passiveCap(id)); else w.passives.push({ id, level: 1 });
+  if (p) p.level++; else w.passives.push({ id, level: 1 });
   refreshStats(w);
 }
 export function grantBlessing(w: World, id: string): void { w.blessings.set(id, (w.blessings.get(id) ?? 0) + 1); refreshStats(w); }
@@ -161,8 +162,9 @@ export function describeDelta(d: StatDelta): string {
   }
   return out.join('、');
 }
-const slotsOpenW = (w: World): boolean => (SLOT_MODE as string) === 'UNLIMITED' || w.weapons.length < w.slotsW;
-const slotsOpenP = (w: World): boolean => (SLOT_MODE as string) === 'UNLIMITED' || w.passives.length < w.slotsP;
+export const SLOTTED = (SLOT_MODE as string) !== 'UNLIMITED';
+const slotsOpenW = (w: World): boolean => !SLOTTED || w.weapons.length < w.slotsW;
+const slotsOpenP = (w: World): boolean => !SLOTTED || w.passives.length < w.slotsP;
 
 export function weaponChoice(w: World, id: WeaponId): Choice {
   const d = WEAPON_MAP[id], o = findWeapon(w, id), to = (o?.level ?? 0) + 1;
@@ -186,7 +188,7 @@ export function passiveChoice(w: World, id: PassiveId): Choice {
   const ready = !o ? w.weapons.find((i) => !i.evolved && i.level >= WEAPON_MAX && i.def.evo.passive === id) : undefined;
   return {
     kind: 'passive', id, name: d.name, desc: d.desc, isNew: !o, toLevel: to,
-    tag: !o ? '新被動' : to >= passiveCap(id) ? `超限 +${to - PASSIVE_MAX}（MAX）` : to > PASSIVE_MAX ? `超限 +${to - PASSIVE_MAX}` : `Lv.${to}`, enablesEvo: ready ? ready.def.evo.name : null,
+    tag: !o ? '新被動' : to > PASSIVE_MAX ? `超限 +${to - PASSIVE_MAX}` : `Lv.${to}`, enablesEvo: ready ? ready.def.evo.name : null,
   };
 }
 export function blessingChoice(w: World, id: string): Choice {
@@ -213,14 +215,14 @@ export function candidates(w: World, ownedOnly = false): Cand[] {
     if (w.banished.has(d.id)) continue;
     const o = findPassive(w, d.id);
     const need = w.weapons.filter((i) => !i.evolved && i.def.evo.passive === d.id).reduce((m, i) => Math.max(m, i.level), 0);
-    if (o) { if (o.level < passiveCap(d.id)) out.push({ c: passiveChoice(w, d.id), w: o.level < PASSIVE_MAX ? W.ownedPassive * (need ? W.evoPassiveBoost : 1) : W.overPassive }); }
+    if (o) out.push({ c: passiveChoice(w, d.id), w: o.level < PASSIVE_MAX ? W.ownedPassive * (need ? W.evoPassiveBoost : 1) : W.overPassive });
     else if (openP) {
       if (need) out.push({ c: passiveChoice(w, d.id), w: W.evoMissing * (0.3 + 0.14 * Math.min(5, need)) });
       else newP.push({ c: passiveChoice(w, d.id), w: lean(w, d.id) });
     }
   }
   spread(newW, W.newWeaponGroup, out); spread(newP, W.newPassiveGroup, out);
-  if (!openW && !openP) for (const b of BLESSINGS) out.push({ c: blessingChoice(w, b.id), w: W.blessing });
+  if ((!openW && !openP) || w.level >= LEVELUP.blessLevel) for (const b of BLESSINGS) out.push({ c: blessingChoice(w, b.id), w: W.blessing });
   return out;
 }
 /** 已有 2 件以上的流派：同流派新裝備較容易出現 */
@@ -257,7 +259,7 @@ export function addXp(w: World, v: number): void {
     w.xp -= w.xpNext; w.level++; w.pendingLevels++;
     w.xpNext = xpToNextLevel(w.level);
     if (w.level % LEVELUP.rerollEveryLevels === 0) w.rerolls++;
-    if (w.level % SLOTS.everyLevels === 0) slotBreak(w, `達到 Lv.${w.level}`);
+    if (SLOTTED && w.level % SLOTS.everyLevels === 0) slotBreak(w, `達到 Lv.${w.level}`);
   }
 }
 export function slotBreak(w: World, why: string): void { w.slotsW++; w.slotsP++; emit(w, 'slot', w.player.x, w.player.y, 0, 0, 0, 0, why); }
@@ -272,6 +274,10 @@ export function settlePhase(w: World): void {
     emit(w, 'levelup', w.player.x, w.player.y, w.level);
   }
 }
+/** 跳過回血目前能回復的比例：短時間連續使用會越回越少 */
+export const skipFatigue = (w: World): number => Math.max(0, w.healFat - (w.time - w.healFatT) / LEVELUP.skipRecover);
+export const skipPct = (w: World): number => LEVELUP.skipHealPct * Math.pow(LEVELUP.skipDecay, skipFatigue(w));
+function skipHeal(w: World): number { const k = skipPct(w), n = skipFatigue(w); w.healFat = n + 1; w.healFatT = w.time; heal(w, w.player.stats.maxHp * k); w.stats.score += LEVELUP.skipScore; return k; }
 /** 是否正在使用志願自動升級 */
 export const autoActive = (w: World): boolean => !!w.auto?.on && w.level >= LEVELUP.autoLevel;
 /**
@@ -283,7 +289,7 @@ export function autoResolve(w: World): void {
     if (c.isNew && (c.kind === 'weapon' || c.kind === 'passive')) w.stats.picks[c.id] = (w.stats.picks[c.id] ?? 0) + 1;
     applyChoice(w, c); emit(w, 'autoUp', p.x, p.y, 0, 0, 0, 0, `${c.id}|${c.name}|${c.tag}${why}`);
   };
-  const rest = (): void => { heal(w, p.stats.maxHp * LEVELUP.skipHealPct); w.stats.score += LEVELUP.skipScore; emit(w, 'autoUp', p.x, p.y, 0, 0, 0, 0, `heal|回復 ${Math.round(LEVELUP.skipHealPct * 100)}% 生命|`); };
+  const rest = (): void => { const k = skipHeal(w); emit(w, 'autoUp', p.x, p.y, 0, 0, 0, 0, `heal|回復 ${Math.round(k * 100)}% 生命|`); };
   if (A.healAt > 0 && p.hp <= p.stats.maxHp * A.healAt) { rest(); return; }
   const rank = new Map(A.list.map((id, k) => [id, k]));
   for (let t = 0; t < 40; t++) {
@@ -343,7 +349,7 @@ function trackOffers(w: World, cs: Choice[]): void {
 }
 export function skipLevelUp(w: World): boolean {
   if (w.phase !== 'levelup') return false;
-  heal(w, w.player.stats.maxHp * LEVELUP.skipHealPct); w.stats.score += LEVELUP.skipScore;
+  skipHeal(w);
   resume(w);
   return true;
 }

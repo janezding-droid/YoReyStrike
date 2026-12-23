@@ -1,13 +1,16 @@
 /** 裝飾特效：粒子、刀光、爆裂、跳字。皆為固定容量環形緩衝，僅讀取模擬事件，不影響模擬。 */
 import { POOL } from '../config/balance';
+import { BOSSES } from '../config/bosses';
+import { BOSS_SIGS } from '../config/bossSigs';
 import { PAL } from '../config/palette';
+import { SCHOOLS } from '../config/schools';
 import type { SimEvent } from '../sim/contracts';
 import type { Camera } from './camera';
 import { arcLine, line, makeCanvas, rgba, TAU, type Ctx } from './draw';
 import type { LodManager } from './lodManager';
 
 interface Particle { x: number; y: number; vx: number; vy: number; t: number; dur: number; s: number; col: string; g: number; drag: number }
-interface Shape { kind: 'arc' | 'line' | 'burst' | 'chain' | 'ring' | 'pillar'; x: number; y: number; a: number; b: number; c: number; d: number; t: number; dur: number; col: string; seed: number }
+interface Shape { kind: 'arc' | 'line' | 'burst' | 'chain' | 'ring' | 'pillar' | 'sigil' | 'crack' | 'beam'; x: number; y: number; a: number; b: number; c: number; d: number; t: number; dur: number; col: string; seed: number }
 interface Text { x: number; y: number; vx: number; vy: number; t: number; dur: number; v: number; tier: number; uid: number; pop: number }
 
 const TIER_COL = [PAL.text.normal, PAL.text.crit, PAL.text.super, PAL.text.ultra, PAL.text.heal, PAL.text.shred];
@@ -32,7 +35,7 @@ export class FxRenderer {
   }
   /** 丟棄字型圖集，下次使用時重建 */
   purge(): void { this.atlas = null; }
-  reset(): void { for (const p of this.ps) p.t = p.dur; for (const s of this.shapes) s.t = s.dur; for (const t of this.texts) t.t = t.dur; this.bombFlash = 0; }
+  reset(): void { for (const p of this.ps) p.t = p.dur; for (const s of this.shapes) s.t = s.dur; for (const t of this.texts) t.t = t.dur; this.bombFlash = 0; this.words = []; }
   get liveParticles(): number { let n = 0; for (const p of this.ps) if (p.t < p.dur) n++; return n; }
 
   particle(x: number, y: number, vx: number, vy: number, dur: number, s: number, col: string, g = 0, drag = 2.5): void {
@@ -67,26 +70,50 @@ export class FxRenderer {
       case 'playerCC': this.spray(e.x, e.y - 14, e.a === 1 ? 16 : 10, 150, e.a === 1 ? '#ffe36a' : '#7ab8ff', 3, 0.45, 0); break;
       case 'playerHurt': this.spray(e.x, e.y - 12, 14, 190, PAL.blood, 4, 0.4, 200); cam.addShake(4); break;
       case 'arc': {
-        const st: Record<string, [string, number]> = { sword: ['#e8f0ff', 0.2], sword2: ['#ff3b52', 0.24], exec: ['#c9d2e0', 0.26], exec2: ['#ff2e4a', 0.3], spirit: ['#8fb8ff', 0.2], legion: ['#ffe27a', 0.22] };
+        const st: Record<string, [string, number]> = { sword: ['#e8f0ff', 0.2], sword2: ['#ff3b52', 0.24], exec: ['#c9d2e0', 0.26], exec2: ['#ff2e4a', 0.3], spirit: ['#8fb8ff', 0.2], legion: ['#ffe27a', 0.22], halberd: ['#8ad0a0', 0.22], dragon: ['#ff6a4a', 0.28], bone: ['#e6dcc4', 0.16] };
         const [col, dur] = st[e.s] ?? ['#fff', 0.2]; this.shape('arc', e.x, e.y, e.a, e.b, e.c, e.d, dur, col);
         if (e.s.startsWith('exec')) cam.addShake(1.6);
         break;
       }
-      case 'line': this.shape('line', e.x, e.y, e.a, e.b, e.c, e.s === 'banner' ? 1 : 0, e.s === 'banner' ? 0.5 : 0.2, e.s === 'shadow' ? '#ff5ac8' : e.s === 'whip2' ? '#ff3b6a' : e.s === 'banner' ? '#ffcf5a' : '#d8405a'); break;
-      case 'chain': this.shape('chain', e.x, e.y, e.a, e.b, 0, 0, 0.22, e.s === 'chain2' ? '#fff0b8' : '#dce8ff'); break;
+      case 'line': this.shape('line', e.x, e.y, e.a, e.b, e.c, e.s === 'banner' ? 1 : 0, e.s === 'banner' ? 0.5 : 0.2, e.s === 'shadow' ? '#ff5ac8' : e.s === 'whip2' ? '#ff3b6a' : e.s === 'banner' ? '#ffcf5a' : e.s === 'halberd' ? '#8ad0a0' : e.s === 'dragon' ? '#ff6a4a' : e.s === 'fist' ? '#ffd24a' : '#d8405a'); break;
+      case 'chain': this.shape('chain', e.x, e.y, e.a, e.b, 0, 0, 0.22, e.s === 'chain2' ? '#fff0b8' : e.s === 'prism' ? '#a8f0ff' : '#dce8ff'); break;
       case 'ring': this.shape('ring', e.x, e.y, e.a, 0, 0, 0, 0.4, '#ffe2a0'); break;
       case 'burst': this.burst(e, cam); break;
-      case 'slam': { if (e.b === 0 || e.b === 3) { this.shape('ring', e.x, e.y, e.a, 0, 0, 0, 0.28, '#ff6a3c'); this.spray(e.x, e.y, 9, 210, '#8a7a68', 4.5, 0.45, 160); } cam.addShake(Math.min(4, e.a / 45)); break; }
+      case 'slam': {
+        // 首領招式落地：圓形裂地、直線光刃、扇形刀光、環形震波
+        const k = Math.min(1, e.a / 160);
+        if (e.b === 0) { this.shape('ring', e.x, e.y, e.a, 0, 0, 0, 0.34, '#ff6a3c'); this.shape('crack', e.x, e.y, e.a, 0, 0, 0, 0.55, '#ffb07a'); this.spray(e.x, e.y, 7 + 9 * k, 230, '#8a7a68', 4.5, 0.5, 160); this.spray(e.x, e.y, 5, 160, '#ff7a3c', 4, 0.4); }
+        else if (e.b === 1) this.shape('beam', e.x, e.y, e.a, e.c, e.d, 0, 0.26, '#ff7a4a');
+        else if (e.b === 2) this.shape('arc', e.x, e.y, e.a, e.c, e.d, 0, 0.26, '#ff7a4a');
+        else { this.shape('ring', e.x, e.y, e.a, 0, 0, 0, 0.36, '#ff6a3c'); this.shape('ring', e.x, e.y, (e.a + e.d) / 2, 0, 0, 0, 0.3, '#ffd0a0'); }
+        cam.addShake(Math.min(4, 1 + e.a / 60)); break;
+      }
       case 'dodge': this.shape('ring', e.x, e.y, 34, 0, 0, 0, 0.3, '#a8b4ff'); this.spray(e.x, e.y - 12, 10, 160, '#a8b4ff', 3, 0.35); break;
       case 'dash': cam.addShake(2.5); break;
       case 'block': this.spray(e.x, e.y, 3, 150, e.a ? '#ffe9a8' : '#cfd8e6', 2.6, 0.22); break;
       case 'execute': this.shape('burst', e.x, e.y, 46, 0, 0, 0, 0.25, '#ff2e4a'); this.spray(e.x, e.y, 14, 260, '#ff2e4a', 4, 0.4); break;
       case 'bomb': this.bombFlash = 0.35; cam.addShake(9); for (let i = 0; i < 3; i++) this.shape('ring', e.x, e.y, 300 + i * 220, 0, 0, 0, 0.5 + i * 0.1, '#fff0b8'); break;
       case 'bossKill': cam.addShake(9); this.spray(e.x, e.y, 80, 380, PAL.gold, 5, 0.9, 120); this.shape('ring', e.x, e.y, 320, 0, 0, 0, 0.7, PAL.gold); this.shape('pillar', e.x, e.y, 46, 0, 0, 0, 0.9, PAL.gold); break;
-      case 'bossRage': cam.addShake(8); this.shape('ring', e.x, e.y, 260, 0, 0, 0, 0.6, PAL.danger); this.spray(e.x, e.y - 20, 40, 320, PAL.danger, 5, 0.7); break;
+      case 'bossSpawn': { const k = BOSS_SIGS[BOSSES[e.a % BOSSES.length].id].color; cam.addShake(7); this.shape('pillar', e.x, e.y, 60, 0, 0, 0, 1.1, k); this.shape('sigil', e.x, e.y, 150, 0, 0, 0, 1.3, k); this.spray(e.x, e.y, 50, 360, k, 5, 0.9); break; }
+      case 'bossRage': cam.addShake(8); { const k = BOSS_SIGS[BOSSES[e.a % BOSSES.length].id].color; this.shape('sigil', e.x, e.y, 170, 0, 0, 0, 1.2, k); this.shape('pillar', e.x, e.y, 44, 0, 0, 0, 0.9, k); for (let i = 1; i < 4; i++) this.shape('ring', e.x, e.y, 130 * i, 0, 0, 0, 0.4 + i * 0.13, k); } this.shape('ring', e.x, e.y, 260, 0, 0, 0, 0.6, PAL.danger); this.spray(e.x, e.y - 20, 40, 320, PAL.danger, 5, 0.7); break;
+      case 'ult': { const k = SCHOOLS[e.a]?.color ?? '#fff'; cam.addShake(5); this.shape('pillar', e.x, e.y, 34, 0, 0, 0, 0.6, k); for (let i = 0; i < 3; i++) this.shape('ring', e.x, e.y, 130 + i * 90, 0, 0, 0, 0.45 + i * 0.12, k); this.spray(e.x, e.y, 34, 380, k, 5, 0.7); this.shape('sigil', e.x, e.y, 95, 0, 0, 0, 0.75, k); this.word(e.x, e.y - 70, e.s, k); break; }
+      case 'sig': cam.addShake(6); this.shape('sigil', e.x, e.y, 120, 0, 0, 0, 1.1, `#${(e.c >>> 0).toString(16).padStart(6, '0')}`); this.shape('ring', e.x, e.y, 210, 0, 0, 0, 0.6, `#${(e.c >>> 0).toString(16).padStart(6, '0')}`); this.word(e.x, e.y - 92, e.s, `#${(e.c >>> 0).toString(16).padStart(6, '0')}`, 1.7); break;
+      case 'revive': cam.addShake(9); this.bombFlash = 0.25; this.shape('pillar', e.x, e.y, 60, 0, 0, 0, 1.2, '#ffe8b0'); for (let i = 0; i < 3; i++) this.shape('ring', e.x, e.y, 160 + i * 120, 0, 0, 0, 0.6 + i * 0.15, '#ffe8b0'); this.spray(e.x, e.y, 60, 420, '#ffe8b0', 5, 1); break;
+      case 'shrine': this.shape('pillar', e.x, e.y, 36, 0, 0, 0, 0.9, '#a8f0ff'); this.shape('sigil', e.x, e.y, 90, 0, 0, 0, 0.9, '#a8f0ff'); this.spray(e.x, e.y, 40, 300, '#a8f0ff', 5, 0.8, -60); break;
       case 'levelup': this.shape('pillar', e.x, e.y, 26, 0, 0, 0, 0.8, '#8fd8ff'); this.spray(e.x, e.y, 24, 200, '#8fd8ff', 4, 0.7, -80); break;
       case 'evolve': this.shape('pillar', e.x, e.y, 40, 0, 0, 0, 1.1, PAL.gold); this.spray(e.x, e.y, 50, 300, PAL.gold, 5, 0.9, -60); break;
     }
+  }
+  /** 招式名稱浮字：同時最多四條 */
+  private words: { x: number; y: number; t: number; dur: number; s: string; col: string }[] = [];
+  private word(x: number, y: number, s: string, col: string, dur = 1.1): void { if (this.words.length > 3) this.words.shift(); this.words.push({ x, y, t: 0, dur, s, col }); }
+  drawWords(c: Ctx): void {
+    c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
+    for (const w of this.words) {
+      const u = w.t / w.dur, k = u < 0.12 ? 1.6 - (u / 0.12) * 0.6 : 1; c.globalAlpha = Math.min(1, (1 - u) * 3); c.save(); c.translate(w.x, w.y - u * 16); c.scale(k, k);
+      c.font = '900 27px "Noto Serif TC", "Songti TC", "PMingLiU", serif'; c.strokeStyle = '#0c0a0c'; c.lineWidth = 7; c.strokeText(w.s, 0, 0); c.fillStyle = w.col; c.fillText(w.s, 0, 0); c.restore();
+    }
+    c.globalAlpha = 1;
   }
   private burst(e: SimEvent, cam: Camera): void {
     const { x, y, a: r, s } = e;
@@ -104,6 +131,10 @@ export class FxRenderer {
       case 'martyr': this.shape('burst', x, y, r, 0, 0, 0, 0.28, '#d8304a'); this.spray(x, y, 12, 260, PAL.blood, 4, 0.4); break;
       case 'vortex': this.shape('burst', x, y, r, 0, 0, 0, 0.32, '#7a6aff'); this.shape('ring', x, y, r * 1.15, 0, 0, 0, 0.35, '#c8b8ff'); this.spray(x, y, 14, 260, '#9a8aff', 4, 0.45); break;
       case 'thorns': this.shape('burst', x, y, r, 0, 0, 0, 0.22, '#9ac87a'); this.spray(x, y, 10, 240, '#e6dcc4', 3, 0.3); break;
+      case 'pillar': this.shape('ring', x, y, r, 0, 0, 0, 0.35, '#ffe9a8'); this.spray(x, y, 4, 180, '#d8cba8', 3, 0.3, 120); break;
+      case 'fist': this.shape('burst', x, y, r, 0, 0, 0, 0.22, '#ffb45a'); this.spray(x, y, e.b ? 18 : 6, 260, '#ffd24a', 4, 0.35); if (e.b) { this.shape('ring', x, y, r * 1.2, 0, 0, 0, 0.35, '#fff0c0'); cam.addShake(3); } break;
+      case 'sword': this.shape('burst', x, y, r, 0, 0, 0, 0.3, '#e8d8ff'); this.shape('ring', x, y, r * 1.2, 0, 0, 0, 0.4, '#fff'); this.spray(x, y, e.b ? 20 : 6, 300, '#e8d8ff', 4.5, 0.5, 200); if (e.b) cam.addShake(3); break;
+      case 'curse': this.shape('burst', x, y, r, 0, 0, 0, 0.3, '#c05a9a'); this.shape('sigil', x, y, r * 0.8, 0, 0, 0, 0.4, '#ff8ac8'); this.spray(x, y, 9, 220, '#ff8ac8', 3.6, 0.4); break;
       case 'crush': this.shape('burst', x, y, r, 0, 0, 0, 0.2, '#9ec3ff'); break;
     }
   }
@@ -111,6 +142,7 @@ export class FxRenderer {
     this.time += dt; this.bombFlash = Math.max(0, this.bombFlash - dt);
     for (const p of this.ps) { if (p.t >= p.dur) continue; p.t += dt; const d = Math.exp(-p.drag * dt); p.vx *= d; p.vy = p.vy * d + p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; }
     for (const s of this.shapes) if (s.t < s.dur) s.t += dt;
+    for (let i = this.words.length - 1; i >= 0; i--) if ((this.words[i].t += dt) >= this.words[i].dur) this.words.splice(i, 1);
     this.liveTexts = 0;
     for (const t of this.texts) if (t.t < t.dur) { this.liveTexts++; t.t += dt; t.vy += 260 * dt; t.x += t.vx * dt; t.y += t.vy * dt; }
   }
@@ -151,6 +183,17 @@ export class FxRenderer {
           c.globalAlpha = 0.42 * f * k; c.fillStyle = s.col; c.beginPath(); c.arc(s.x, s.y, s.a * (0.55 + 0.45 * Math.sqrt(u)), 0, TAU); c.fill();
           c.globalAlpha = 0.85 * f * k; arcLine(c, s.x, s.y, s.a * (0.5 + 0.5 * Math.sqrt(u)), 0, TAU, '#fff', 3 * f + 0.5); break;
         case 'ring': c.globalAlpha = 0.5 * f * k; arcLine(c, s.x, s.y, s.a * (0.4 + 0.6 * Math.sqrt(u)), 0, TAU, s.col, 6 * f + 1); break;
+        case 'crack': {
+          c.globalAlpha = Math.min(1, f * 1.8) * Math.max(0.6, k); for (let i = 0; i < 7; i++) { const a = s.seed + (i / 7) * TAU, L = s.a * Math.min(1, u * 5) * (0.7 + 0.3 * Math.sin(i * 5 + s.seed)), q = a + Math.sin(i * 3.7 + s.seed) * 0.35; const pts = [s.x + Math.cos(a) * s.a * 0.12, s.y + Math.sin(a) * s.a * 0.12, s.x + Math.cos(q) * L * 0.55, s.y + Math.sin(q) * L * 0.55, s.x + Math.cos(a) * L, s.y + Math.sin(a) * L]; line(c, pts, '#1a0c08', 5 * f + 2); line(c, pts, s.col, 2.4 * f + 0.6); } break;
+        }
+        case 'beam': {
+          const x = Math.cos(s.b), y = Math.sin(s.b); c.lineCap = 'butt'; c.globalAlpha = 0.6 * f * Math.max(0.6, k); line(c, [s.x, s.y, s.x + x * s.a, s.y + y * s.a], s.col, s.c * f + 2); c.globalAlpha = 0.95 * f; line(c, [s.x, s.y, s.x + x * s.a, s.y + y * s.a], '#fff', s.c * 0.3 * f + 1); c.lineCap = 'round'; break;
+        }
+        case 'sigil': {
+          // 旋轉法陣：兩層逆向多邊形
+          const r = s.a * (0.6 + 0.4 * Math.sqrt(Math.min(1, u * 3))); c.globalAlpha = 0.85 * Math.min(1, f * 2.2) * k; arcLine(c, s.x, s.y, r, 0, TAU, s.col, 3); arcLine(c, s.x, s.y, r * 0.8, 0, TAU, s.col, 1.5);
+          for (let j = 0; j < 2; j++) { c.beginPath(); for (let i = 0; i < 4; i++) { const a = (i / 3) * TAU + (j ? -1 : 1) * u * 2.4 + j * 1.05; c.lineTo(s.x + Math.cos(a) * r, s.y + Math.sin(a) * r); } c.strokeStyle = j ? '#fff' : s.col; c.lineWidth = 2; c.stroke(); } break;
+        }
         case 'pillar': c.globalAlpha = 0.7 * f * k; c.fillStyle = s.col; { const w = s.a * (0.4 + f); c.fillRect(s.x - w / 2, s.y - cam.hh * 2, w, cam.hh * 2); c.fillStyle = '#fff'; c.fillRect(s.x - w / 6, s.y - cam.hh * 2, w / 3, cam.hh * 2); } break;
       }
     }

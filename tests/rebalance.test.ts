@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { AREA, BOSS_SHOT, MOVE, PARRY, PLAYER, SUSTAIN, TRAITS } from '../src/config/balance';
-import { PASSIVES, PASSIVE_CAP, PASSIVE_MAX, passiveCap, type PassiveId } from '../src/config/passives';
+import type { PassiveId } from '../src/config/passives';
 import { WEAPONS } from '../src/config/weapons';
 import { clearShots, hurtEnemy, hurtPlayer, stun } from '../src/sim/combat';
 import { createWorld, step } from '../src/sim/engine';
 import { updateShots } from '../src/sim/enemyAttacks';
-import { addXp, applyChoice, autoActive, candidates, damageRows, evolve, findPassive, findWeapon, grantPassive, grantWeapon, openChest, passiveChoice, settlePhase } from '../src/sim/progression';
+import { addXp, applyChoice, autoActive, candidates, damageRows, evolve, findPassive, findWeapon, grantPassive, grantWeapon, passiveChoice, settlePhase } from '../src/sim/progression';
 import { loadWorld, saveWorld } from '../src/sim/saveState';
 import { spawnBoss, spawnEnemy, spawnShot } from '../src/sim/spawn';
 import type { World } from '../src/sim/world';
@@ -17,31 +17,28 @@ const quiet = (): World => { const w = createWorld(7, 'knight_sword', 'normal');
 const CAPPED: PassiveId[] = ['swift_boots', 'quiver_haste', 'leech_fang', 'scroll_area', 'herb_poultice', 'phantom_cloak', 'stoic_seal', 'steel_cuirass'];
 const plan = (list: string[], o = {}): NonNullable<World['auto']> => ({ on: true, list, healAt: 0.5, takeNew: true, others: true, reroll: true, banish: false, ...o });
 
-describe('八件被動於超限 +30 封頂', () => {
-  it('名單正確、升不過上限、顯示 MAX、不再進升級池與寶箱', () => {
-    expect(PASSIVES.filter((p) => p.capped).map((p) => p.id).sort()).toEqual([...CAPPED].sort());
-    const w = quiet();
-    for (const id of CAPPED) for (let k = 0; k < 60; k++) grantPassive(w, id);
-    for (const id of CAPPED) expect(findPassive(w, id)!.level).toBe(PASSIVE_MAX + PASSIVE_CAP);
-    for (const own of [false, true]) expect(candidates(w, own).some((c) => CAPPED.includes(c.c.id as PassiveId))).toBe(false);
-    for (let k = 0; k < 60; k++) { openChest(w, 5); for (const p of w.chest!.prizes) expect(CAPPED).not.toContain(p.choice.id); w.phase = 'playing'; }
-    const q = quiet(); grantPassive(q, 'swift_boots'); q.passives[0].level = PASSIVE_MAX + PASSIVE_CAP - 1; expect(passiveChoice(q, 'swift_boots').tag).toContain('MAX');
-  });
-  it('漸近屬性取極限值、線性屬性凍結、不會免傷或負冷卻', () => {
-    const w = quiet(); for (const id of CAPPED) for (let k = 0; k < 35; k++) grantPassive(w, id);
-    for (const x of WEAPONS) if (!x.fusesInto) grantWeapon(w, x.id);
+describe('被動沒有等級上限，效果逐漸遞減', () => {
+  it('升再多都還在升級池；漸近屬性不超過極限，不會免傷或負冷卻', () => {
+    const w = quiet(); for (const id of CAPPED) grantPassive(w, id);
+    for (const p of w.passives) p.level = 400; for (const x of WEAPONS) if (!x.fusesInto) grantWeapon(w, x.id);
+    expect(candidates(w, true).filter((c) => CAPPED.includes(c.c.id as PassiveId)).length).toBe(CAPPED.length);
+    expect(passiveChoice(w, 'swift_boots').tag).toBe('超限 +396');
     const s = w.player.stats;
-    expect(s.moveSpeed).toBeCloseTo(PLAYER.speed * (1 + MOVE.gain), 3); expect(s.areaMult).toBeCloseTo(1 + AREA.softMax, 3);
-    expect(s.dodge).toBeCloseTo(TRAITS.dodgeMax, 5); expect(s.ccRes).toBeCloseTo(TRAITS.toughMax, 5); expect(s.armor).toBeCloseTo(SUSTAIN.armorMax, 5);
-    expect(w.raw.haste).toBeCloseTo(0.09 * 35, 5); expect(s.haste).toBeLessThan(w.raw.haste);
-    expect(s.iframe).toBeLessThan(0.9); expect(s.dodge).toBeLessThan(0.5);
+    expect(s.moveSpeed).toBeLessThanOrEqual(PLAYER.speed * (1 + MOVE.gain)); expect(s.areaMult).toBeLessThanOrEqual(1 + AREA.softMax);
+    expect(s.dodge).toBeLessThanOrEqual(TRAITS.dodgeMax); expect(s.ccRes).toBeLessThanOrEqual(TRAITS.toughMax); expect(s.armor).toBeLessThanOrEqual(SUSTAIN.armorMax);
+    expect(s.haste).toBeLessThan(w.raw.haste * 0.2); expect(s.iframe).toBeLessThan(0.9);
     for (const i of w.weapons) { expect(i.s.cd, i.id).toBeGreaterThanOrEqual(0.08); expect(i.s.tick).toBeGreaterThan(0); expect(Number.isFinite(i.s.dmg)).toBe(true); }
-    w.rng.next(); let hurt = 0; for (let k = 0; k < 200; k++) { w.player.hp = 100; w.player.iframe = 0; if (hurtPlayer(w, 20, 0, 0)) { hurt++; expect(w.player.hp).toBeLessThan(94); } } expect(hurt).toBeGreaterThan(120);
+    w.ward = 0; w.wardAt = 1e9; w.rng.next(); let hurt = 0; for (let k = 0; k < 200; k++) { w.player.hp = 100; w.player.iframe = 0; if (hurtPlayer(w, 20, 0, 0)) { hurt++; expect(w.player.hp).toBeLessThan(94); } } expect(hurt).toBeGreaterThan(120);
   });
-  it('舊存檔超過上限的等級會自動收回，且新欄位補齊', () => {
+  it('押注單一被動不划算：同樣 240 級，分散給六件的火力高於全押一件；聖杯堆不出五千血', () => {
+    const dps = (ids: PassiveId[]): number => { const w = quiet(); for (const id of ids) grantPassive(w, id); for (const p of w.passives) p.level = 240 / ids.length; grantWeapon(w, 'knight_sword'); const s = w.player.stats, i = w.weapons[0]; return ((i.s.dmg * i.s.count) / i.s.cd) * (1 + Math.min(1, s.critRate) * (s.critMult - 1) + Math.max(0, s.critRate - 1)) * (1 + s.bossDmg) * (1 + s.ex.fresh); };
+    const spread = dps(['might_crest', 'quiver_haste', 'eagle_eye', 'giant_slayer', 'dawn_paint', 'scroll_area']); for (const id of ['might_crest', 'quiver_haste', 'eagle_eye'] as const) expect(spread, id).toBeGreaterThan(dps([id]) * 1.5);
+    const c = quiet(); grantPassive(c, 'vital_chalice'); c.passives[0].level = 1500; grantPassive(c, 'might_crest'); expect(c.player.stats.maxHp).toBeLessThan(1200);
+  });
+  it('舊存檔的新欄位會補齊', () => {
     const w = quiet(); grantPassive(w, 'swift_boots'); spawnBoss(w, 0, 300, 0); w.passives[0].level = 130;
     const r = loadWorld(saveWorld(w).replace(/"(stunCd|kbFat|volT|shotT|parry|kbScale|shotHits|parried|volley)":[^,}]+,?/g, '').replace(/"heavy":(true|false),?/g, '').replace(/,}/g, '}'));
-    grantPassive(r, 'swift_boots'); expect(r.passives[0].level).toBe(passiveCap('swift_boots'));
+    grantPassive(r, 'swift_boots'); expect(r.passives[0].level).toBe(131);
     for (let k = 0; k < 600; k++) { r.evN = 0; r.player.hp = 1e6; step(r, still); r.pendingLevels = 0; }
     expect(Number.isFinite(r.player.x + r.player.hp + r.parry)).toBe(true);
     for (const e of r.enemies.live) expect(Number.isFinite(e.x + e.hp + e.kbx + e.stunCd)).toBe(true);
@@ -104,12 +101,10 @@ describe('依志願自動升級', () => {
     const w = at50(plan(['knight_sword', 'might_crest']), 5); w.evN = 0; settlePhase(w);
     expect(w.phase).toBe('playing'); expect(w.pendingLevels).toBe(0); expect(w.events.slice(0, w.evN).filter((e) => e.type === 'autoUp').length).toBe(5);
   });
-  it('只拿志願內的新裝備；志願全滿時不浪費升級', () => {
+  it('只拿志願內的新裝備；志願沒出現時改投其他，不浪費升級', () => {
     const w = at50(plan(['knight_sword', 'might_crest']), 80); settlePhase(w);
     expect(w.weapons.map((i) => i.id)).toEqual(['knight_sword']); expect(w.passives.every((p) => p.id === 'might_crest')).toBe(true);
-    const gained = findWeapon(w, 'knight_sword')!.level - 1 + (findPassive(w, 'might_crest')?.level ?? 0); expect(gained).toBe(80);
-    const m = quiet(); m.weapons.length = 0; for (let k = 0; k < 35; k++) grantPassive(m, 'swift_boots'); m.level = 60; m.auto = plan(['swift_boots'], { reroll: false }); m.pendingLevels = 5; settlePhase(m);
-    expect(findPassive(m, 'swift_boots')!.level).toBe(35); expect([...m.blessings.values()].reduce((a, b) => a + b, 0)).toBe(5);
+    const gained = findWeapon(w, 'knight_sword')!.level - 1 + (findPassive(w, 'might_crest')?.level ?? 0); expect(gained + [...w.blessings.values()].reduce((a, b) => a + b, 0)).toBe(80);
   });
   it('低血量優先回血 50%；一律不拿新裝備時欄位不增加', () => {
     const w = at50(plan(['might_crest'])); w.player.hp = 40; settlePhase(w); expect(w.player.hp).toBe(90); expect(w.passives.length).toBe(0);

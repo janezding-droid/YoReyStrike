@@ -1,5 +1,5 @@
 /** 核心資料契約：模擬層輸出、渲染／UI 層只讀。此檔不得依賴 DOM。 */
-import type { PassiveId } from '../config/passives';
+import type { ExKey, PassiveId } from '../config/passives';
 import type { WeaponId, WeaponDef } from '../config/weapons';
 import type { BossDef, SkillSpec } from '../config/bosses';
 import type { EnemyDef } from '../config/enemies';
@@ -23,6 +23,8 @@ export interface PlayerStats {
   bossDmg: number; execDmg: number; thorns: number; rage: number; dodge: number;
   /** 受控時間縮短比例；iframe 為受傷後無敵秒數 */
   /** 守護流派減傷比例 */ cut: number; ccRes: number; iframe: number;
+  /** 第二批被動換算後的數值 */
+  ex: Record<ExKey, number>;
 }
 export interface Player {
   x: number; y: number; px: number; py: number;
@@ -98,6 +100,8 @@ export interface BossRuntime {
 // ── 投射物 ────────────────────────────────────────────────
 export const enum Motion {
   Linear, Homing, Arc, Boomerang, Orbit, Lob, Spiral, Sine, Bounce, Roll, Flail, Wall, SpikeLine,
+  /** Return：飛出後追回玩家；Hammer：由身旁向外螺旋 */
+  Return, Hammer,
 }
 export interface Projectile extends Poolable {
   /** 視覺種類：通常為武器 id 或子彈名 */
@@ -123,7 +127,7 @@ export interface Projectile extends Poolable {
 export type ZoneKind =
   | 'fire' | 'ember' | 'poison' | 'thunder' | 'shock' | 'frost' | 'mine' | 'banner'
   | 'chrono' | 'acid' | 'ring' | 'blast' | 'net' | 'windup' | 'ghostfire'
-  | 'vortex' | 'turret' | 'beam';
+  | 'vortex' | 'turret' | 'beam' | 'sword' | 'pillar' | 'swarm' | 'curse' | 'prism' | 'song' | 'aegis';
 export interface Zone extends Poolable {
   kind: ZoneKind; evolved: boolean;
   x: number; y: number; r: number; r0: number; r1: number;
@@ -137,7 +141,7 @@ export interface Zone extends Poolable {
 }
 
 // ── 召喚物 ────────────────────────────────────────────────
-export type CompanionKind = 'falcon' | 'knight' | 'lantern';
+export type CompanionKind = 'falcon' | 'knight' | 'lantern' | 'wolf' | 'bone';
 export interface Companion {
   kind: CompanionKind; src: WeaponInst; slot: number;
   x: number; y: number; px: number; py: number; ang: number;
@@ -235,14 +239,14 @@ export type Phase = 'playing' | 'levelup' | 'chest' | 'gameover';
 
 // ── 地圖 ──────────────────────────────────────────────────
 export interface Obstacle { x: number; y: number; hw: number; hh: number; kind: 'pillar' | 'wall'; v: number }
-export interface Crate { x: number; y: number; r: number; hp: number; broken: boolean; kind: 'crate' | 'jar'; bit: number; flash: number }
+export interface Crate { /** 祭壇種類 */ v?: number; x: number; y: number; r: number; hp: number; broken: boolean; kind: 'crate' | 'jar' | 'shrine'; bit: number; flash: number }
 export interface Chunk { cx: number; cy: number; key: number; biome: number; seed: number; obstacles: Obstacle[]; crates: Crate[] }
 
 // ── 事件（模擬 → 渲染／音效／UI） ─────────────────────────
 export type SimEventType =
   | 'dmg' | 'kill' | 'bossKill' | 'playerHurt' | 'playerCC' | 'heal' | 'gem' | 'levelup' | 'pickup' | 'shot'
   | 'arc' | 'line' | 'burst' | 'ring' | 'chain' | 'crate' | 'bomb' | 'bossSpawn' | 'bossRage'
-  | 'exBoss' | 'slam' | 'evolve' | 'slot' | 'gameover' | 'block' | 'execute' | 'chestOpen' | 'toast' | 'dash' | 'dodge' | 'autoUp';
+  | 'exBoss' | 'slam' | 'evolve' | 'slot' | 'gameover' | 'block' | 'execute' | 'chestOpen' | 'toast' | 'dash' | 'dodge' | 'autoUp' | 'ult' | 'revive' | 'shrine' | 'sig';
 export interface SimEvent {
   type: SimEventType; x: number; y: number;
   a: number; b: number; c: number; d: number; s: string;

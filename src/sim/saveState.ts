@@ -105,7 +105,9 @@ export function loadWorld(text: string): World {
       p.live.length = 0;
       for (const it of p.items) { it.alive = false; it.livePos = -1; }
       for (const [idx, data] of P.live) { const it = p.items[idx]; dec(data, it); p.live.push(it); }
-      p.free.length = 0; p.free.push(...P.free); p.peak = P.peak; p.dropped = P.dropped;
+      p.free.length = 0; p.free.push(...P.free);
+      // 池子容量比存檔時大：把多出來的槽位補進空槽
+      const used = P.live.length + P.free.length; for (let k = used; k < p.items.length; k++) p.free.unshift(k); p.peak = P.peak; p.dropped = P.dropped;
       return p;
     }
     const cls = o.$k as string | undefined;
@@ -130,6 +132,7 @@ export function loadWorld(text: string): World {
   for (const k in raw0) raw[k] ??= 0;
   for (const i of w.weapons) { i.bossDmg ??= 0; i.bossAt ??= 0; i.bossRing ??= new Array<number>(60).fill(0); i.bossStamp ??= new Array<number>(60).fill(-1); }
   for (const r of w.retired) { r.bossDmg ??= 0; r.bossDps ??= 0; r.boss60 ??= 0; }
+  for (const k in w.sets) { const id = k as keyof World['sets']; w.setCd[id] ??= 0; }
   // 重算屬性：config 與流派加成可能已隨版本更新
   const hp = w.player.hp; refreshStats(w); w.player.hp = Math.min(hp, w.player.stats.maxHp);
   return w;

@@ -8,9 +8,9 @@ import type { World } from '../src/sim/world';
 const lvl = (w: World, id: WeaponId, n: number): void => { for (let i = P.findWeapon(w, id)?.level ?? 0; i < n; i++) P.grantWeapon(w, id); };
 
 describe('進化與超限', () => {
-  it('36 把武器、20 種被動、35 種超武，且每個被動都有配對', () => {
-    expect(WEAPONS.length).toBe(36); expect(PASSIVES.length).toBe(20);
-    expect(WEAPONS.filter((w) => !w.fusesInto).length).toBe(35);
+  it('56 把武器、40 種被動、55 種超武，且每個被動都有配對', () => {
+    expect(WEAPONS.length).toBe(56); expect(PASSIVES.length).toBe(40);
+    expect(WEAPONS.filter((w) => !w.fusesInto).length).toBe(55);
     for (const p of PASSIVES) expect(WEAPONS.filter((w) => w.evo.passive === p.id).length).toBeGreaterThanOrEqual(1);
     for (const w of WEAPONS) expect(w.levels.length).toBe(4);
   });
@@ -55,18 +55,20 @@ describe('進化與超限', () => {
     }
     const w = createWorld(6);
     for (let k = 0; k < 300; k++) P.grantPassive(w, PASSIVES[k % 14].id);
-    for (const v of Object.values(w.player.stats)) expect(Number.isFinite(v)).toBe(true);
+    for (const v of Object.values({ ...w.player.stats, ...w.player.stats.ex, ex: 0 })) expect(Number.isFinite(v)).toBe(true);
     expect(JSON.stringify([WEAPONS, PASSIVES])).toBe(snap);
     const f = createWorld(6);
     expect(f.player.stats.dmgMult).toBe(1); expect(f.weapons[0].level).toBe(1);
   });
 });
 describe('選牌', () => {
-  it('槽滿後不再出現新武器／被動，且仍恆有 3 個選項', () => {
+  it('沒有欄位上限：持有再多仍會出現新裝備，且恆有 3 個不重複選項；30 級後也會出現祝福', () => {
     const w = createWorld(9);
     for (const id of ['war_axe', 'fire_pot', 'frost_rune', 'blood_whip', 'bone_spikes'] as WeaponId[]) P.grantWeapon(w, id);
-    for (const p of PASSIVES.slice(0, 6)) P.grantPassive(w, p.id);
-    for (let k = 0; k < 200; k++) { const c = P.rollChoices(w); expect(c.length).toBe(3); expect(c.every((x) => !x.isNew)).toBe(true); expect(new Set(c.map((x) => x.id)).size).toBe(3); }
+    for (const p of PASSIVES.slice(0, 12)) P.grantPassive(w, p.id);
+    let fresh = 0, bless = 0; w.level = 30;
+    for (let k = 0; k < 200; k++) { const c = P.rollChoices(w); expect(c.length).toBe(3); fresh += c.filter((x) => x.isNew).length; bless += c.filter((x) => x.kind === 'blessing').length; expect(new Set(c.map((x) => x.id)).size).toBe(3); }
+    expect(fresh).toBeGreaterThan(60); expect(bless).toBeGreaterThan(5);
   });
   it('重抽／排除／跳過', () => {
     const w = createWorld(11);
@@ -93,5 +95,8 @@ describe('選牌', () => {
     P.closeChest(w); expect(w.phase).toBe('playing');
     P.openChest(w, 5); expect(w.chest!.prizes.length).toBe(5);
   });
-  it('每 25 級軍械槽突破', () => { const w = createWorld(19); const s = w.slotsW; while (w.level < 25) P.addXp(w, w.xpNext); expect(w.slotsW).toBe(s + 1); });
+  it('跳過回血連續使用會越回越少，過一段時間恢復', () => {
+    const w = createWorld(19); const skip = (): number => { w.player.hp = 1; w.phase = 'levelup'; P.skipLevelUp(w); return w.player.hp - 1; };
+    const a = skip(), b = skip(), c = skip(); expect(a).toBeCloseTo(50, 5); expect(b).toBeCloseTo(30, 5); expect(c).toBeCloseTo(18, 5); w.time += 200; expect(skip()).toBeCloseTo(50, 5);
+  });
 });

@@ -17,8 +17,10 @@
 7. 單檔超過約 450 行就拆分。
 
 ## 常見修改
-- 新武器：`config/weapons.ts` 加資料 → `sim/weapons/*` 加行為器 → `render/glyphs.ts` 加圖形。
+- 新武器：`config/weapons.ts` 加資料 → `sim/weapons/*` 加行為器 → `render/glyphs.ts` 加圖形（第二批在 weapons2／pack2a、pack2b／glyphs2）。
 - 武器新增 `p` 參數：到 `sim/weaponFx.ts` 補上顯示名稱；流派歸屬在 `config/schools.ts`。
+- 新被動屬性：`config/passives.ts` 的 `EX_KEYS` → `balance.ts` 的 `EX_CAP` 或 `GROWTH.ex` → 使用處 → `ui/exInfo.ts` 說明。武器與被動只能加在清單最後（存檔用索引）。
+- 首領絕技：`config/bossSigs.ts`；新圖案在 `sim/bossSigs.ts` 加 case。地圖外觀：`config/biomes.ts`。
 - 新首領：只需在 `config/bosses.ts` 加一筆；新招式類型在 `sim/bossAI.ts` 的 `runSkill` 加 case。
 - 改平衡後必跑 `npm run sim` 與 `npm test`；動到防禦、控場或成長曲線再跑 `npx tsx scripts/build-bench.ts hell 45 3`，確認沒有配裝承傷接近 0。
 - 調難度：改 `config/difficulty.ts`，再跑 `npm run sim -- survive 40`（三段難度各跑一次；少於 40 局誤差很大）。

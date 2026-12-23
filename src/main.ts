@@ -20,7 +20,7 @@ import { clearRun, loadRun, runMeta, saveRun } from './ui/runSave';
 import type { World } from './sim/world';
 import { settlePhase, closeChest, evolve, grantPassive, grantWeapon, openChest } from './sim/progression';
 import { dropPickup } from './sim/loot';
-import { spawnEnemy } from './sim/spawn';
+import { spawnBoss, spawnEnemy } from './sim/spawn';
 import { CloudModal } from './ui/cloudModal';
 import { DuelHud } from './ui/duelHud';
 import { runUpload, submitRun, flushOutbox } from './net/board';
@@ -181,4 +181,4 @@ addEventListener('keydown', (e) => {
 });
 apply(); toTitle(); requestAnimationFrame(frame); void flushOutbox();
 // 自動化測試掛勾（唯讀使用）
-(window as unknown as Record<string, unknown>).__game = { get engine() { return engine; }, renderer, debug, input, audio, begin, dev: { dropPickup, grantPassive, grantWeapon, evolve, spawnEnemy, openChest } };
+(window as unknown as Record<string, unknown>).__game = { get engine() { return engine; }, renderer, debug, input, audio, begin, dev: { dropPickup, grantPassive, grantWeapon, evolve, spawnEnemy, spawnBoss, openChest } };

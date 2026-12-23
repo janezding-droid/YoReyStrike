@@ -2,12 +2,13 @@
 import type { Enemy, Projectile } from './contracts';
 import { EState, Motion } from './contracts';
 import {
-  F_CLEARSHOT, F_PARTIAL_SHIELD, F_PIERCE_SHIELD, F_PROJ, F_WALLSTOP, clearShots, hitCrates, hurtEnemy, isBig, shred, slow, strikeCircle, stun,
+  F_CLEARSHOT, F_PARTIAL_SHIELD, F_PIERCE_SHIELD, F_PROJ, F_WALLSTOP, clearShots, hitCrates, bleed, hurtEnemy, isBig, shred, slow, strikeCircle, stun,
 } from './combat';
 import { angDiff, clamp, TAU } from './math';
 import { separateCircleBox, sep } from './movement';
 import { spawnProjectile, spawnZone } from './spawn';
 import { nearestEnemy } from './targeting';
+import { orbHit, poisonHit } from './weapons/pack2b';
 import { emit, popBuf, pushBuf, type World } from './world';
 
 function seen(p: Projectile, uid: number): boolean {
@@ -42,6 +43,10 @@ function onHit(w: World, p: Projectile, e: Enemy): void {
       break;
     case 'turret_bolt': if (p.evolved) blast(w, e.x, e.y, i.p.blastR, p.dmg * i.p.blast, p); break;
     case 'splinter_star': case 'splinter_bit': splinter(w, p, e); break;
+    case 'oath_hammer': if (p.evolved && i.t - i.n >= 0.14) { i.n = i.t; blast(w, e.x, e.y, i.p.blastR, p.dmg * i.p.blast, p); } break;
+    case 'venom_serpent': poisonHit(w, e, i); break;
+    case 'star_orb': orbHit(e, i, p.x, p.y); break;
+    case 'blood_page': if (i.p.bleedDur) bleed(w, e, i.s.dmg * i.p.bleed, i.p.bleedDur, i); break;
     case 'bastion_wave': e.shoveT = 0.45; e.shoveDmg = p.dmg * i.p.wall; e.shoveSrc = i; break;
   }
 }
@@ -76,12 +81,13 @@ function collide(w: World, p: Projectile): void {
       const along = (e.x - p.x) * c + (e.y - p.y) * s;
       if (Math.abs(along) > 18 + e.r) continue;
       dx = c; dy = s;
-    } else if (p.motion === Motion.Orbit || p.motion === Motion.Flail || p.motion === Motion.Spiral) {
+    } else if (p.motion === Motion.Orbit || p.motion === Motion.Flail || p.motion === Motion.Spiral || p.motion === Motion.Hammer) {
       const ox = e.x - w.player.x, oy = e.y - w.player.y, d = Math.hypot(ox, oy) || 1; dx = ox / d; dy = oy / d;
     } else if (sp > 1) { dx = p.vx / sp; dy = p.vy / sp; } else { dx = 0; dy = 0; }
     remember(p, e.uid);
     onHit(w, p, e);
-    hurtEnemy(w, e, p.dmg, p.src, p.kb, dx, dy, p.flags);
+    // 千針扇：越近越痛
+    hurtEnemy(w, e, p.vis === 'needle_fan' ? p.dmg * (1 + p.src.p.close * Math.max(0, 1 - p.age / p.life)) : p.dmg, p.src, p.kb, dx, dy, p.flags);
     if (p.vis === 'ballista_bolt' && p.c < p.src.p.skewerMax) { const k = p.src.p.skewer; p.dmg *= (1 + p.c + k) / (1 + p.c); p.c += k; }
     if (p.motion === Motion.Bounce) { bounceOff(w, p, e); break; }
     if (p.pierce-- <= 0 && p.rehit <= 0) { p.alive = false; end(w, p); }
@@ -114,6 +120,13 @@ function end(w: World, p: Projectile): void {
   const i = p.src;
   switch (p.vis) {
     case 'ballista_bolt': if (p.evolved) { emit(w, 'burst', p.x, p.y, i.p.blastR, 0, 0, 0, 'fire'); strikeCircle(w, p.x, p.y, i.p.blastR, p.dmg * i.p.blast, i, 160); } break;
+    case 'meteor_rock': { const r = i.s.radius * 1.35; emit(w, 'burst', p.tx, p.ty, r, 1, 0, 0, 'fire'); strikeCircle(w, p.tx, p.ty, r, i.s.dmg * i.p.meteorDmg, i, 160); break; }
+    case 'clock_spider': {
+      const r = i.p.blastR * Math.sqrt(w.player.stats.areaMult) * (p.b ? 0.75 : 1); emit(w, 'burst', p.x, p.y, r, 0, 0, 0, 'fire'); strikeCircle(w, p.x, p.y, r, p.dmg * i.p.blast, i, i.s.kb);
+      if (!p.b && i.p.brood && w.projectiles.count < 900) for (let k = 0; k < i.p.brood; k++) { const a = w.rng.angle(), q = spawnProjectile(w, 'clock_spider', Motion.Homing, p.x, p.y, Math.cos(a) * i.s.speed * 1.2, Math.sin(a) * i.s.speed * 1.2, i); if (q) { q.b = 1; q.r = 8; q.a = i.p.turn; q.life = 1.8; q.dmg = i.s.dmg * i.p.broodDmg; } }
+      break;
+    }
+    case 'star_orb': if (p.evolved) { const r = p.r * i.p.novaR; emit(w, 'burst', p.x, p.y, r, 0, 0, 0, 'vortex'); strikeCircle(w, p.x, p.y, r, p.dmg * i.p.nova, i, 140); } break;
     case 'fire_pot': {
       const z = spawnZone(w, 'fire', p.tx, p.ty, i.s.radius, i.s.dur, i.s.dmg, i);
       if (z) z.r1 = z.r0 * (i.p.grow ?? 1);
@@ -149,8 +162,22 @@ export function updateProjectiles(w: World, dt: number): void {
     if (p.rehit > 0 && (p.rehitT -= dt) <= 0) { p.rehitT = p.rehit; p.hitN = 0; }
     let hits = true;
     switch (p.motion) {
-      case Motion.Linear: p.x += p.vx * dt; p.y += p.vy * dt; break;
-      case Motion.Homing: steer(w, p, dt); p.x += p.vx * dt; p.y += p.vy * dt; break;
+      case Motion.Linear: p.x += p.vx * dt; p.y += p.vy * dt; if (p.src.p.tail && p.vis === 'comet_staff') tail(w, p, dt, 'ember', p.src.p.tail, p.r * 0.8, p.src.p.tailDur, p.src.p.tailDmg); break;
+      case Motion.Homing: steer(w, p, dt); p.x += p.vx * dt; p.y += p.vy * dt; if (p.vis === 'venom_serpent') { p.spin += dt * 9; if (p.src.p.trail) tail(w, p, dt, 'poison', p.src.p.trail, p.r * 1.3, p.src.p.trailDur, p.src.p.trailDmg); } break;
+      case Motion.Return: {
+        p.spin += dt * 17;
+        if (p.b === 0) {
+          // 去程逐漸減速，到最遠處折返
+          const far = Math.hypot(p.x - p.ox, p.y - p.oy) / p.a, k = Math.max(0.25, 1.15 - far); p.x += p.vx * k * dt; p.y += p.vy * k * dt;
+          if (far >= 1 || p.age > 1.4) { p.b = 1; p.hitN = 0; p.dmg *= p.src.p.back ?? 1; if (p.src.p.blast) { emit(w, 'burst', p.x, p.y, p.src.p.blastR, 0, 0, 0, 'holy'); strikeCircle(w, p.x, p.y, p.src.p.blastR, p.dmg * p.src.p.blast, p.src, 60); } }
+        } else {
+          const dx = pl.x - p.x, dy = pl.y - p.y, d = Math.hypot(dx, dy) || 1, v = Math.hypot(p.vx, p.vy) * 1.25;
+          if (d < v * dt + 16) { p.alive = false; p.src.cdT -= p.src.p.catchCd * p.src.s.cd; break; }
+          p.x += (dx / d) * v * dt; p.y += (dy / d) * v * dt; p.ang = Math.atan2(dy, dx);
+        }
+        break;
+      }
+      case Motion.Hammer: { const t = Math.min(1, p.age / p.life), R = 26 + p.a * t; p.ang += p.angV * (1 - 0.5 * t) * dt; p.spin += dt * 13; p.x = pl.x + Math.cos(p.ang) * R; p.y = pl.y + Math.sin(p.ang) * R; break; }
       case Motion.Arc: p.vy += p.a * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.spin += dt * 14; break;
       case Motion.Boomerang: {
         const t = Math.min(1, p.age / p.life);
@@ -206,6 +233,11 @@ export function updateProjectiles(w: World, dt: number): void {
     }
     if (p.alive && p.age >= p.life) { p.alive = false; end(w, p); }
   }
+}
+/** 沿途留下地面區域；b 為計時 */
+function tail(w: World, p: Projectile, dt: number, kind: 'ember' | 'poison', every: number, r: number, dur: number, dmg: number): void {
+  if ((p.b += dt) < every || w.zones.count > 300) return;
+  p.b = 0; const z = spawnZone(w, kind, p.x, p.y, r, dur, p.src.s.dmg * dmg, p.src); if (z) z.tick = 0.4;
 }
 /** 聖盾／聖劍環：摧毀敵彈；超武反彈為飛劍 */
 function shield(w: World, p: Projectile): void {

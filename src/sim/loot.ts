@@ -1,10 +1,11 @@
 /** 擊殺後處理：統計、掉落、連殺、首領擊破、死亡連鎖（僅生成實體，不遞迴造成傷害）。 */
 import { HITSTOP, SLOTS, STREAK } from '../config/balance';
 import { PICKUPS, GEM_VALUES } from '../config/pickups';
+import { SHRINE, SHRINES, SHRINE_KINDS } from '../config/biomes';
 import { bossName } from '../config/bosses';
 import type { Crate, Enemy, Pickup, PickupKind, WeaponInst } from './contracts';
-import { slotBreak } from './progression';
-import { mergeCell, dropIntoExisting } from './pickupsSystem';
+import { slotBreak, SLOTTED } from './progression';
+import { attract, holyBomb, mergeCell, dropIntoExisting } from './pickupsSystem';
 import { spawnZone, spawnProjectile } from './spawn';
 import { emit, minutes, type World } from './world';
 import { xpValueMult } from './math';
@@ -57,7 +58,7 @@ export function onEnemyKilled(w: World, e: Enemy, src: WeaponInst | null): void 
     dropPickup(w, 'chest', e.x, e.y);
     w.hitStop = Math.max(w.hitStop, HITSTOP.bossKill);
     emit(w, 'bossKill', e.x, e.y, k, 0, 0, 0, bossName(k));
-    if (SLOTS.bossMilestones.includes(st.bossKills)) slotBreak(w, `擊敗第 ${st.bossKills} 位首領`);
+    if (SLOTTED && SLOTS.bossMilestones.includes(st.bossKills)) slotBreak(w, `擊敗第 ${st.bossKills} 位首領`);
     for (const t of w.telegraphs.live) if (t.ownerUid === e.uid) t.alive = false;
     for (const h of w.hazards.live) if (h.ownerUid === e.uid) h.alive = false;
     for (const s of w.shots.live) if (s.ownerUid === e.uid) s.alive = false;
@@ -95,7 +96,16 @@ export function onEnemyKilled(w: World, e: Enemy, src: WeaponInst | null): void 
 }
 const isEvolvedFrost = (x: WeaponInst): boolean => x.id === 'frost_rune' && x.evolved;
 
+/** 祭壇：擊破後立刻給予短時間強化 */
+function shrine(w: World, c: Crate): void {
+  const k = SHRINE_KINDS[(c.v ?? 0) % SHRINE_KINDS.length], p = w.player;
+  emit(w, 'shrine', c.x, c.y, c.v ?? 0, 0, 0, 0, `${SHRINES[k].name}：${SHRINES[k].desc}`);
+  if (k === 'aegis') w.ward = Math.max(w.ward, p.stats.maxHp * SHRINE.ward);
+  else if (k === 'star') { for (const g of w.gems.live) if (g.alive && g.state === 0) attract(w, g); holyBomb(w); }
+  else { w.shrine = k; w.shrineT = w.time + SHRINE.dur; }
+}
 export function crateBroken(w: World, c: Crate): void {
+  if (c.kind === 'shrine') { shrine(w, c); return; }
   emit(w, 'crate', c.x, c.y, c.kind === 'jar' ? 1 : 0);
   const t = PICKUPS.crate, luck = w.player.stats.luck;
   const chest = t.chest + luck * t.chestPerLuck;

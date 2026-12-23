@@ -52,7 +52,7 @@ export function updateTelegraphs(w: World, dt: number): void {
 }
 export function updateShots(w: World, dt: number): void {
   const p = w.player;
-  w.parry = Math.min(PARRY.cap, w.parry + PARRY.regen * dt);
+  { const k = 1 + w.player.stats.ex.parry; w.parry = Math.min(PARRY.cap * k, w.parry + PARRY.regen * k * dt); }
   for (const s of w.shots.live) {
     if (!s.alive) continue;
     s.px = s.x; s.py = s.y; s.age += dt;

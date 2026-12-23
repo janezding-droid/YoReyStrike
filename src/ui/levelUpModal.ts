@@ -1,6 +1,6 @@
 /** 升級三選一：1/2/3 選牌、R 重抽、X 排除模式、C 跳過。 */
 import type { Choice } from '../sim/contracts';
-import { banishChoice, chooseLevelUp, rerollChoices, skipLevelUp } from '../sim/progression';
+import { banishChoice, chooseLevelUp, rerollChoices, skipLevelUp, skipPct } from '../sim/progression';
 import type { World } from '../sim/world';
 import { LEVELUP } from '../config/balance';
 import { btn, el, iconEl, Modal } from './dom';
@@ -28,7 +28,7 @@ export class LevelUpModal extends Modal {
       if (this.banish && !c.isNew) k.classList.add('dim');
       k.addEventListener('click', () => this.pick(i)); cards.append(k);
     });
-    const r = btn(`重抽（${w.rerolls}）`, 'btn', () => { if (rerollChoices(w)) { this.sfx(); this.render(); } }), b = btn(this.banish ? '取消排除' : `排除（${w.banishes}）`, 'btn' + (this.banish ? ' on' : ''), () => { if (w.banishes > 0) { this.banish = !this.banish; this.render(); } }), s = btn(`跳過，回復 ${Math.round(LEVELUP.skipHealPct * 100)}% 生命`, 'btn', () => { if (skipLevelUp(w)) this.finish(); }), dt = btn(this.opt.detail ? '隱藏計算方式' : '顯示計算方式', 'btn' + (this.opt.detail ? ' on' : ''), () => { this.opt.detail = !this.opt.detail; this.saveOpt(); this.render(); });
+    const r = btn(`重抽（${w.rerolls}）`, 'btn', () => { if (rerollChoices(w)) { this.sfx(); this.render(); } }), b = btn(this.banish ? '取消排除' : `排除（${w.banishes}）`, 'btn' + (this.banish ? ' on' : ''), () => { if (w.banishes > 0) { this.banish = !this.banish; this.render(); } }), s = btn(`跳過，回復 ${Math.round(skipPct(w) * 100)}% 生命`, 'btn', () => { if (skipLevelUp(w)) this.finish(); }), dt = btn(this.opt.detail ? '隱藏計算方式' : '顯示計算方式', 'btn' + (this.opt.detail ? ' on' : ''), () => { this.opt.detail = !this.opt.detail; this.saveOpt(); this.render(); });
     r.disabled = w.rerolls <= 0; b.disabled = w.banishes <= 0 || !w.choices.some((c) => c.isNew);
     const bar = el('div', 'bar'); bar.append(r, b, s, dt); if (w.level >= LEVELUP.autoLevel) bar.append(btn('改為依志願自動升級', 'btn', () => this.toAuto()));
     const head = el('header'); head.append(el('h2', '', `等級 ${w.level - w.pendingLevels}`), el('p', '', this.banish ? '點選一張「新」牌，本局不再出現' : w.pendingLevels > 0 ? `還有 ${w.pendingLevels} 次升級` : '選擇一項強化'));

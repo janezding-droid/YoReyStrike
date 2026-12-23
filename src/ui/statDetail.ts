@@ -3,13 +3,14 @@
  * 公式皆直接讀 config 常數，改平衡時說明會自動跟著變。
  */
 import { GROWTH, AREA, ARMOR, CAPS, COOLDOWN, CRIT, LEVELUP, MOVE, OVERLEVEL, PLAYER, SUSTAIN, TRAITS } from '../config/balance';
-import { BLESSING_MAP, ASYMPTOTIC, PASSIVE_CAP, PASSIVE_MAP, PASSIVE_MAX, passiveCap, type PassiveId, type RawBonus } from '../config/passives';
+import { BLESSING_MAP, PASSIVE_MAP, PASSIVE_MAX, type PassiveId, type RawBonus } from '../config/passives';
 import { PICKUPS } from '../config/pickups';
 import { OVER_CD_MUL, OVER_CD_STEPS, WEAPON_MAX, type WeaponDef } from '../config/weapons';
 import type { Choice, WStat } from '../sim/contracts';
-import { areaMult, areaOverflowDmg, diminish, mitigate, moveSpeed, softCap } from '../sim/math';
+import { areaMult, diminish, mitigate, moveSpeed, softCap } from '../sim/math';
 import { findPassive, findWeapon, weaponStatsFor } from '../sim/progression';
 import { baseStats, emptyRaw, type World } from '../sim/world';
+import { EX_INFO } from './exInfo';
 import { el } from './dom';
 
 const pc = (v: number, d = 0): string => `${(v * 100).toFixed(d)}%`;
@@ -55,7 +56,8 @@ interface Info { label: string; raw: (v: number) => string; eff?: (v: number, w:
 const heal = (w: World | null): number => w?.diff.heal ?? 1;
 const healNote = (w: World | null): string => (w ? `（目前難度治療倍率 ×${heal(w)}）` : '（再乘上難度治療倍率：正常 ×0.8、地獄 ×0.65、超地獄 ×0.55）');
 export const RAW_INFO: Record<keyof RawBonus, Info> = {
-  dmg: { label: '全部傷害', raw: (v) => `+${pc(v)}`, eff: ge('dmg'), rule: () => '加算：每層直接相加（+10% 兩層＝+20%，不是 ×1.21），加總後再乘上武器本身的倍率。' + gr('dmg') },
+  ...EX_INFO,
+  dmg: { label: '全部傷害', raw: (v) => `+${pc(v)}`, eff: ge('dmg'), rule: () => '加算：每層直接相加（+7% 兩層＝+14%，不是 ×1.145），加總後再乘上武器本身的倍率。' + gr('dmg') },
   crit: { label: '暴擊率', raw: (v) => `+${pc(v)}`, eff: (v) => `暴擊率 ${pc(Math.min(1, PLAYER.critRate + v))}`, rule: () => `加算，基礎 ${pc(PLAYER.critRate)}，最高 100%。超過 100% 的部分每 1% 轉成暴擊傷害 +${CRIT.overflowToMult}%（基礎暴擊傷害 ×${PLAYER.critMult}）；溢出超過 ${pc(GROWTH.critKnee)} 後逐漸遞減。` },
   projSpeed: { label: '投射物速度', raw: (v) => `+${pc(v)}`, eff: (v) => `+${pc(Math.min(1, v))}`, rule: () => '加算，上限 +100%。' },
   amount: { label: '數量', raw: (v) => `+${num(v)}`, rule: () => '加算。多發武器超過該武器的數量上限時，超出部分按比例轉成傷害；單發武器每 +1 數量改為傷害 +12%（加算）。' },
@@ -71,7 +73,7 @@ export const RAW_INFO: Record<keyof RawBonus, Info> = {
   leech: { label: '吸血值', raw: (v) => num(v, 2), eff: (v, w) => `每次回復 ${(softCap(v, SUSTAIN.leechMax, SUSTAIN.leechTau) * heal(w)).toFixed(2)} 點`,
     rule: (w) => `命中敵人時觸發，每 ${CAPS.leechIcd} 秒最多一次，滿血不觸發。每次回復 = ${SUSTAIN.leechMax} ×（1 − e^(−吸血值 ÷ ${SUSTAIN.leechTau})）× 難度治療倍率${healNote(w)}。漸近上限：每次最多 ${SUSTAIN.leechMax} × 治療倍率，等於每秒最多 ${(SUSTAIN.leechMax / CAPS.leechIcd).toFixed(0)} × 治療倍率點。武器自帶的吸血（血色連斬劍氣）與被動相加後一起套公式。` },
   area: { label: '攻擊範圍', raw: (v) => `+${pc(v)}`, eff: (v) => `範圍 ×${areaMult(v).toFixed(2)}`,
-    rule: () => `漸近上限：範圍倍率 = 1 + ${AREA.softMax} ×（1 − e^(−加成 ÷ ${AREA.tau})），上限 +${pc(AREA.softMax)}。加成中沒有生效的部分 × ${AREA.overflowToDmg} 轉成傷害（與其他傷害相乘）。` },
+    rule: () => `漸近上限：範圍倍率 = 1 + ${AREA.softMax} ×（1 − e^(−加成 ÷ ${AREA.tau})），上限 +${pc(AREA.softMax)}。加成中沒有生效的部分 × ${AREA.overflowToDmg} 轉成傷害（與其他傷害相乘），轉換量高了之後逐漸遞減。` },
   luck: { label: '幸運', raw: (v) => `+${num(v)}`, eff: ge('luck'), rule: () => gr('luck') + '提高寶箱轉盤 3 獎、5 獎的機率（轉盤上的扇區比例就是實際機率）。' },
   xp: { label: '經驗獲取', raw: (v) => `+${pc(v)}`, eff: ge('xp'), rule: () => '加算。' + gr('xp') },
   regen: { label: '固定回復', raw: (v) => num(v, 2), eff: (v, w) => `每秒 ${(softCap(v, SUSTAIN.regenFlatMax, SUSTAIN.regenFlatTau) * heal(w)).toFixed(2)} 點`,
@@ -88,7 +90,7 @@ export const RAW_INFO: Record<keyof RawBonus, Info> = {
 };
 /** 其他治療來源（不在升級選項裡，但玩家常問） */
 export const HEAL_NOTES = (): string[] => [
-  `升級時選「跳過」：回復 ${pc(LEVELUP.skipHealPct)} 最大生命（不受難度治療倍率影響），沒有其他上限。`,
+  `升級時選「跳過」：回復 ${pc(LEVELUP.skipHealPct)} 最大生命（不受難度治療倍率影響）。短時間連續使用時，每次剩 ${pc(LEVELUP.skipDecay)}，每 ${LEVELUP.skipRecover} 秒恢復一階。`,
   `開寶箱：回復 ${pc(PICKUPS.chestHeal)} 最大生命，沒有其他上限。`,
 ];
 const keysOf = (g: Partial<RawBonus>): (keyof RawBonus)[] => (Object.keys(g) as (keyof RawBonus)[]).filter((k) => (g[k] ?? 0) !== 0);
@@ -101,14 +103,6 @@ export function passiveSheet(id: PassiveId): HTMLElement {
     const I = RAW_INFO[k], r = el('div', 'ps');
     r.append(el('b', '', I.label), el('span', '', `Lv.1 ${I.raw(a[k])}${I.eff ? `（${I.eff(a[k], null)}）` : ''}`), el('span', '', `超限 +1 ${I.raw(b[k])}${I.eff ? `（${I.eff(b[k], null)}）` : ''}`), el('small', '', I.rule(null)));
     t.append(r);
-  }
-  if (PASSIVE_MAP[id].capped) {
-    const m = passiveRawAt(id, passiveCap(id));
-    for (const k of keysOf(m)) {
-      const I = RAW_INFO[k], lim = ASYMPTOTIC.includes(k), r = el('div', 'ps');
-      r.append(el('b', '', `${I.label} MAX`), el('span', '', lim ? `${I.eff!(1e6, null)}` : `${I.raw(m[k])}${I.eff ? `（${I.eff(m[k], null)}）` : ''}`), el('small', '', `超限 +${PASSIVE_CAP} 封頂。${lim ? '漸近屬性直接取趨近無限的定值。' : '加算屬性凍結在這個數值。'}${k === 'area' ? `溢出轉傷害凍結為 ×${areaOverflowDmg(m.area, areaMult(1e6)).toFixed(2)}。` : ''}`));
-      t.append(r);
-    }
   }
   return t;
 }
@@ -136,7 +130,6 @@ export function choiceDetail(w: World, c: Choice): HTMLElement {
       line(I.label);
       note(I.rule(w));
     }
-    if (c.kind === 'passive' && c.toLevel >= passiveCap(c.id as PassiveId)) note(`這一級達到超限 +${PASSIVE_CAP} 封頂（MAX）：漸近屬性直接取極限值，之後不再出現在升級與寶箱。`);
     if (c.kind === 'passive' && PASSIVE_MAP[c.id as PassiveId].at) note('另有指定等級的額外獎勵，見描述。');
     return box;
   }

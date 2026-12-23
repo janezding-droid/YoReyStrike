@@ -1,9 +1,9 @@
 /** 升級志願面板：排定優先序、顯示進化缺少的條件、自動升級的各項規則。 */
 import { LEVELUP, SLOTS } from '../config/balance';
-import { BLESSINGS, PASSIVES, PASSIVE_MAX, passiveCap, type PassiveId } from '../config/passives';
+import { BLESSINGS, PASSIVES, PASSIVE_MAX, } from '../config/passives';
 import { PASSIVE_MAP } from '../config/passives';
 import { WEAPONS, WEAPON_MAP, WEAPON_MAX } from '../config/weapons';
-import { findPassive, findWeapon, weaponName } from '../sim/progression';
+import { findPassive, findWeapon, SLOTTED, weaponName } from '../sim/progression';
 import type { AutoPlan, World } from '../sim/world';
 import { schoolBadge } from './schoolUi';
 import { btn, el, iconEl } from './dom';
@@ -11,8 +11,8 @@ import { btn, el, iconEl } from './dom';
 export const defaultPlan = (): AutoPlan => ({ on: true, list: [], healAt: 0.5, takeNew: true, others: true, reroll: true, banish: false });
 /** 志願是空的時，以目前持有的裝備當作預設志願（不會主動開新裝備） */
 export function seedPlan(w: World, a: AutoPlan): void { if (!a.list.length) a.list.push(...w.weapons.map((i) => i.id), ...w.passives.map((p) => p.id)); }
-/** 被動等級文字；封頂顯示 MAX */
-export const passiveLv = (id: string, lv: number): string => { const cap = passiveCap(id as PassiveId); return lv >= cap ? `MAX（超限 +${cap - PASSIVE_MAX}）` : lv > PASSIVE_MAX ? `超限 +${lv - PASSIVE_MAX}` : `Lv.${lv}`; };
+/** 被動等級文字 */
+export const passiveLv = (_id: string, lv: number): string => (lv > PASSIVE_MAX ? `超限 +${lv - PASSIVE_MAX}` : `Lv.${lv}`);
 
 export interface WishItem { id: string; name: string; lv: string; owned: boolean; max: boolean; evo: boolean; cond: string; ready: boolean }
 const slotNote = (w: World, kind: string): string => {
@@ -22,7 +22,7 @@ const slotNote = (w: World, kind: string): string => {
 /** 全部項目與各自缺少的條件 */
 export function wishItems(w: World): WishItem[] {
   const out: WishItem[] = [];
-  const fullW = w.weapons.length >= w.slotsW, fullP = w.passives.length >= w.slotsP;
+  const fullW = SLOTTED && w.weapons.length >= w.slotsW, fullP = SLOTTED && w.passives.length >= w.slotsP;
   for (const d of WEAPONS) {
     if (w.consumed.has(d.id)) continue;
     const o = findWeapon(w, d.id), miss: string[] = [];
@@ -43,9 +43,9 @@ export function wishItems(w: World): WishItem[] {
     const o = findPassive(w, d.id), use = w.weapons.filter((i) => !i.evolved && i.def.evo.passive === d.id).map((i) => i.def.name);
     let cond = use.length && !o ? `${use.join('、')} 的進化條件` : d.desc;
     if (!o && w.banished.has(d.id)) cond = '本局已排除，不會再出現'; else if (!o && fullP) cond = `${slotNote(w, '被動')}　${cond}`;
-    out.push({ id: d.id, name: d.name, lv: o ? passiveLv(d.id, o.level) : '未獲得', owned: !!o, max: !!o && o.level >= passiveCap(d.id), evo: false, cond, ready: false });
+    out.push({ id: d.id, name: d.name, lv: o ? passiveLv(d.id, o.level) : '未獲得', owned: !!o, max: false, evo: false, cond, ready: false });
   }
-  for (const b of BLESSINGS) { const n = w.blessings.get(b.id) ?? 0; out.push({ id: b.id, name: b.name, lv: n ? `${n} 層` : '未獲得', owned: n > 0, max: false, evo: false, cond: `${b.desc}。武器與被動欄位全滿後才會出現`, ready: false }); }
+  for (const b of BLESSINGS) { const n = w.blessings.get(b.id) ?? 0; out.push({ id: b.id, name: b.name, lv: n ? `${n} 層` : '未獲得', owned: n > 0, max: false, evo: false, cond: `${b.desc}。Lv.${LEVELUP.blessLevel} 起出現`, ready: false }); }
   return out;
 }
 
@@ -57,11 +57,11 @@ export function wishPanel(w: World, a: AutoPlan, changed: () => void): HTMLEleme
   box.append(el('p', 'note', `Lv.${LEVELUP.autoLevel} 起生效：每次升級照常抽出三個選項，自動拿志願最前面的那一項，不中斷戰鬥。目前 Lv.${w.level}${w.level >= LEVELUP.autoLevel ? (a.on ? '，自動升級中。' : '，手動選牌中。') : '。'}`));
   seg('升級方式', a.on, [[true, '依志願自動'], [false, '手動三選一']], (v) => (a.on = v));
   if (a.on) {
-    seg('低血量先回血 50%', a.healAt, [[0, '不使用'], [0.3, '≤30%'], [0.5, '≤50%'], [0.7, '≤70%']], (v) => (a.healAt = v));
+    seg('低血量先回血', a.healAt, [[0, '不使用'], [0.3, '≤30%'], [0.5, '≤50%'], [0.7, '≤70%']], (v) => (a.healAt = v));
     seg('新裝備', a.takeNew, [[true, '只拿志願內的'], [false, '一律不拿']], (v) => (a.takeNew = v));
     seg('志願都沒出現時', a.reroll, [[true, '先用重抽'], [false, '保留重抽']], (v) => (a.reroll = v));
     seg('志願外的新裝備', a.banish, [[false, '略過'], [true, '用排除次數移除']], (v) => (a.banish = v));
-    seg('最後備案', a.others, [[true, '強化其他已持有'], [false, '回血 50%']], (v) => (a.others = v));
+    seg('最後備案', a.others, [[true, '強化其他已持有'], [false, '回血']], (v) => (a.others = v));
   }
   const items = wishItems(w), rank = new Map(a.list.map((id, k) => [id, k]));
   const sortKey = (x: WishItem): number => (x.max ? 1e6 : 0) + (rank.get(x.id) ?? 1e3);

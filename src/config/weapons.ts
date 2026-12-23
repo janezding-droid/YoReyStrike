@@ -1,5 +1,6 @@
 import type { PassiveId } from './passives';
 import type { WStat } from '../sim/contracts';
+import { B, WEAPONS2 } from './weapons2';
 
 export type WeaponId =
   | 'knight_sword' | 'throwing_dagger' | 'war_axe' | 'holy_shield' | 'fire_pot' | 'cavalry_lance' | 'war_drum_aura'
@@ -7,7 +8,10 @@ export type WeaponId =
   | 'blood_whip' | 'powder_mine' | 'ricochet_chakram' | 'raven_swarm' | 'silver_chain' | 'trebuchet_rock'
   | 'plague_censer' | 'executioner_axe' | 'bone_spikes' | 'cursed_banner' | 'resonance_bell' | 'twin_scythes'
   | 'acid_mortar' | 'soul_lantern' | 'bastion_wave' | 'holy_nails' | 'chrono_hourglass'
-  | 'shadow_fang' | 'splinter_star' | 'siege_turret' | 'martyr_sigil' | 'dawn_beam' | 'abyss_vortex';
+  | 'shadow_fang' | 'splinter_star' | 'siege_turret' | 'martyr_sigil' | 'dawn_beam' | 'abyss_vortex'
+  | 'moon_glaive' | 'needle_fan' | 'spiral_kunai' | 'meteor_fist' | 'dragon_halberd' | 'heaven_blade'
+  | 'oath_hammer' | 'mirror_aegis' | 'sanctum_pillar' | 'venom_serpent' | 'locust_jar' | 'curse_doll'
+  | 'prism_totem' | 'war_harp' | 'star_orb' | 'frost_wolves' | 'bone_legion' | 'clock_spider' | 'comet_staff' | 'blood_codex';
 
 /** dmg/cd/radius/range/dur/speed/kb/tick 為乘數；count/pierce 為加數 */
 export type StatDelta = Partial<WStat>;
@@ -35,9 +39,6 @@ export const WEAPON_MAX = 5;
 /** 超限每 +1 的額外成長（傷害走 OVERLEVEL.dmgPer） */
 export const OVER_CD_MUL = 0.99;
 export const OVER_CD_STEPS = 30;
-
-const B = (dmg: number, cd: number, count: number, pierce: number, speed: number, radius: number, range: number, dur: number, kb: number, tick = 0.5): WStat =>
-  ({ dmg, cd, count, pierce, speed, radius, range, dur, kb, tick });
 
 export const WEAPONS: readonly WeaponDef[] = [
   { id: 'knight_sword', name: '騎士長劍', color: '#dfe6f0', evoColor: '#ff3b52', desc: '前方寬弧橫掃並甩出一道短程劍風，近戰清場、後期也碰得到人。',
@@ -75,7 +76,7 @@ export const WEAPONS: readonly WeaponDef[] = [
   { id: 'scout_falcon', name: '斥候戰鷹', color: '#c79a5e', evoColor: '#ffe27a', desc: '盤旋外圍、週期俯衝撕裂敵群並標記脆弱。',
     base: B(36, 1.05, 1, 0, 820, 44, 520, 3, 40), levels: [{ dmg: 1.3 }, { count: 1 }, { dmg: 1.25, cd: 0.88 }, { count: 1 }],
     p: { mark: 0.15 }, maxCount: 6,
-    evo: { name: '蒼穹英靈軍團', desc: '金翼戰鷹與重甲英靈編隊齊射穿透劍氣；合體後騰出 1 個武器槽。', partner: 'phantom_knight', mul: { dmg: 1.8, count: 1, cd: 0.8 }, p: { legion: 3, mark: 0.18, waveSpeed: 430, waveR: 24, waveLife: 0.9 } } },
+    evo: { name: '蒼穹英靈軍團', desc: '金翼戰鷹與重甲英靈編隊齊射穿透劍氣；合體後在召喚流派中仍算兩件。', partner: 'phantom_knight', mul: { dmg: 1.8, count: 1, cd: 0.8 }, p: { legion: 3, mark: 0.18, waveSpeed: 430, waveR: 24, waveLife: 0.9 } } },
   { id: 'phantom_knight', name: '召喚英靈', color: '#8fb8ff', evoColor: '#ffe27a', desc: '幽魂騎士環繞巡邏，揮出扇形劍風攔截敵人。', fusesInto: 'scout_falcon',
     base: B(34, 1.05, 1, 0, 360, 98, 360, 0, 90), levels: [{ dmg: 1.3 }, { radius: 1.15 }, { dmg: 1.25, cd: 0.88 }, { count: 1 }],
     p: { arc: 2.3 }, maxCount: 5,
@@ -184,6 +185,7 @@ export const WEAPONS: readonly WeaponDef[] = [
     base: B(9, 4.8, 1, 0, 0, 112, 380, 2.4, 0, 0.35), levels: [{ dmg: 1.3 }, { radius: 1.15 }, { dmg: 1.3, dur: 1.1 }, { count: 1 }],
     p: { pull: 150, implode: 4.5 }, maxCount: 4,
     evo: { name: '虛空黑洞', desc: '持續擴張並吞噬範圍內的雜兵箭矢（共用攔截額度），內爆威力倍增。', passive: 'stoic_seal', mul: { dmg: 1.45, radius: 1.15, cd: 0.88 }, p: { pull: 210, implode: 8, grow: 1.35, eat: 1 } } },
+  ...WEAPONS2,
 ];
 export const WEAPON_MAP = Object.fromEntries(WEAPONS.map((w) => [w.id, w])) as Record<WeaponId, WeaponDef>;
 export const STARTERS: readonly WeaponId[] = ['knight_sword', 'throwing_dagger', 'cavalry_lance'];

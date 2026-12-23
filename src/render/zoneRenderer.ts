@@ -3,7 +3,7 @@ import { PAL } from '../config/palette';
 import type { Zone } from '../sim/contracts';
 import type { World } from '../sim/world';
 import type { Camera } from './camera';
-import { arcLine, line, makeCanvas, rgba, TAU, type Ctx } from './draw';
+import { arcLine, INK, line, makeCanvas, rgba, TAU, type Ctx } from './draw';
 import { blit, blitRot, type SpriteCache } from './spriteCache';
 
 const LOW = 2.5, CAP = 0.5;
@@ -85,6 +85,36 @@ export class ZoneRenderer {
         c.globalAlpha = 0.42 * a; c.fillStyle = '#0c0818'; c.beginPath(); c.arc(z.x, z.y, z.r, 0, TAU); c.fill();
         for (let j = 0; j < 4; j++) { c.beginPath(); for (let i = 0; i <= 14; i++) { const q = i / 14, b = (j / 4) * TAU + time * 3.2 + q * 3.4, r = z.r * (1 - q * 0.9); c.lineTo(z.x + Math.cos(b) * r, z.y + Math.sin(b) * r); } c.globalAlpha = 0.6 * a; c.strokeStyle = col; c.lineWidth = 3; c.stroke(); }
         c.globalAlpha = 1; break;
+      }
+      case 'sword': {
+        const k = z.b > 0 ? 1 - Math.max(0, z.delay) / z.b : 1, s = S.glyph('heaven_blade', col), big = z.r / 32;
+        if (z.delay > 0) { c.globalAlpha = 0.5; arcLine(c, z.x, z.y, z.r * (1.25 - 0.25 * k), 0, TAU, col, 2); c.globalAlpha = 0.14 * k; c.fillStyle = col; c.beginPath(); c.arc(z.x, z.y, z.r, 0, TAU); c.fill(); c.globalAlpha = Math.min(1, k * 1.6); blit(c, s, z.x, z.y - 24 * big - 520 * (1 - k * k), big); }
+        else { const f = Math.min(1, (z.life - z.age) * 4); c.globalAlpha = 0.3 * f; blitRot(c, S.runeRing(col), z.x, z.y, (z.r * 2) / 128, time * 0.7); c.globalAlpha = f; blit(c, s, z.x, z.y - 20 * big, big); }
+        c.globalAlpha = 1; break;
+      }
+      case 'pillar': {
+        const a = Math.min(1, z.age * 5, (z.life - z.age) * 3), q = Math.max(0, 1 - (z.age - z.b) * 4);
+        c.globalAlpha = 0.32 * a; arcLine(c, z.x, z.y, z.r, 0, TAU, col, 1.5); c.globalAlpha = a; c.fillStyle = 'rgba(0,0,0,0.4)'; c.beginPath(); c.ellipse(z.x, z.y + 6, 19, 7, 0, 0, TAU); c.fill();
+        blit(c, S.glyph('sanctum_pillar', col), z.x, z.y - 18 + (1 - Math.min(1, z.age * 5)) * 30 - q * 3, 1.05); c.globalAlpha = 1; break;
+      }
+      case 'swarm': {
+        const a = Math.min(1, z.age * 4, (z.life - z.age) * 3); c.globalAlpha = 0.12 * a; c.fillStyle = col; c.beginPath(); c.arc(z.x, z.y, z.r, 0, TAU); c.fill(); c.globalAlpha = 0.95 * a;
+        for (let i = 0; i < 26; i++) { const t = time * (3 + (i % 5) * 0.7) + i * 2.4, r = z.r * (0.25 + 0.75 * Math.abs(Math.sin(i * 7.3 + time * 0.9))), x = z.x + Math.cos(t) * r, y = z.y + Math.sin(t * 1.23) * r * 0.85; c.fillStyle = INK; c.fillRect(x - 4, y - 3, 8, 6); c.fillStyle = i % 3 ? col : '#fff'; c.fillRect(x - 2.5, y - 1.5, 5, 3); }
+        c.globalAlpha = 1; break;
+      }
+      case 'curse': {
+        const k = z.age / z.life; c.globalAlpha = 0.35; arcLine(c, z.x, z.y, z.r, -1.57, -1.57 + TAU * k, col, 2.5); c.globalAlpha = 0.95; blitRot(c, S.glyph('curse_doll', col), z.x, z.y - 48 - Math.sin(time * 5 + z.idx) * 3, 0.42 + 0.2 * k, Math.sin(time * (6 + 20 * k)) * 0.15); c.globalAlpha = 1; break;
+      }
+      case 'prism': {
+        const a = Math.min(1, z.age * 5, (z.life - z.age) * 3), lit = Math.max(0, 1 - (z.age - z.b) * 4); c.globalAlpha = a; c.fillStyle = 'rgba(0,0,0,0.4)'; c.beginPath(); c.ellipse(z.x, z.y + 6, 13, 5, 0, 0, TAU); c.fill();
+        blit(c, S.disc('prism', col, 0.8, 0), z.x, z.y - 32, 0.5 + lit * 0.5); blit(c, S.glyph('prism_totem', col), z.x, z.y - 30 + Math.sin(time * 2.4 + z.idx) * 4, 0.95); c.globalAlpha = 1; break;
+      }
+      case 'song': {
+        const f = Math.min(1, (z.life - z.age) * 2); c.globalAlpha = 0.75 * f; for (let i = 0; i < 6; i++) { const t = time * 1.8 + (i / 6) * TAU; blitRot(c, S.shot('war_note', z.evolved, 'war_harp'), z.x + Math.cos(t) * 46, z.y - 8 + Math.sin(t) * 30, 0.36, Math.sin(time * 6 + i) * 0.3); } c.globalAlpha = 0.4 * f; arcLine(c, z.x, z.y, 46 + 14 * Math.sin(time * 9), 0, TAU, col, 2); c.globalAlpha = 1; break;
+      }
+      case 'aegis': {
+        const x = z.x + Math.cos(z.a) * 30, y = z.y + Math.sin(z.a) * 30, r = z.r * 0.72, k = z.b / (z.src.p.chargeMax || 5);
+        c.globalAlpha = 0.75; arcLine(c, z.x, z.y, 30 + r * 0.55, z.a - 0.95, z.a + 0.95, INK, 8); arcLine(c, z.x, z.y, 30 + r * 0.55, z.a - 0.95, z.a + 0.95, col, 4 + k * 3); c.globalAlpha = 0.9; blit(c, S.glyph('mirror_aegis', col), x, y, 0.62 + k * 0.16); if (k > 0) { c.globalAlpha = 0.5 * k; blit(c, S.disc('aegis', '#ffffff', 0.9, 0), x, y, 0.5); } c.globalAlpha = 1; break;
       }
       case 'turret': {
         const s = S.glyph('siege_turret', col), left = Math.cos(z.a) < 0, kick = Math.max(0, 1 - (z.age - z.b) * 8) * 4;

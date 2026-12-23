@@ -2,12 +2,13 @@
 import { HITSTOP, PARRY, PLAYER } from '../config/balance';
 import type { Enemy, WeaponInst, Zone } from './contracts';
 import {
-  F_CRATE, F_NOCRIT, F_NOFLASH, burn, clearShots, hitCrates, hurtEnemy, poison, requestHitStop, shred, slow, strikeCircle, strikeLine, stun, vulnerable,
+  F_CRATE, F_NOCRIT, F_NOFLASH, burn, clearShots, hitCrates, hurtEnemy, isBig, poison, requestHitStop, shred, slow, strikeCircle, strikeLine, stun, vulnerable,
 } from './combat';
 import { TAU } from './math';
 import { spawnZone } from './spawn';
 import { emit, popBuf, pushBuf, type World } from './world';
 import { turretShoot, vortexEnd, vortexTick } from './weapons/arcane';
+import { curseEnd, curseMove, prismShoot, swarmMove } from './weapons/pack2b';
 import { bannerGrowth } from './weaponFx';
 
 // 命中附帶效果（模組級函式，避免熱迴圈建立 closure）
@@ -22,7 +23,7 @@ const hitChrono = (w: World, e: Enemy, i: WeaponInst): void => slow(e, i.p.slow,
 
 export function updateZones(w: World, dt: number): void {
   const n = w.zones.live.length, pl = w.player;
-  w.buffHaste = 0; w.buffCrit = 0;
+  w.buffHaste = 0; w.buffCrit = 0; if (n > 400) capZones(w);
   // 環身武器自帶的小型增幅：與戰旗取較高者，不相加
   for (const i of w.weapons) {
     if (i.p.auraHaste) w.buffHaste = Math.max(w.buffHaste, i.p.auraHaste);
@@ -36,9 +37,13 @@ export function updateZones(w: World, dt: number): void {
     z.age += dt;
     if (z.delay > 0) { z.delay -= dt; if (z.delay > 0) continue; z.age = 0; trigger(w, z); if (!z.alive) continue; }
     if (z.kind === 'ring') { ring(w, z, dt); continue; }
-    if (z.kind === 'beam') continue; // 傷害由武器行為器結算，區域只供顯示
+    if (z.kind === 'beam' || z.kind === 'aegis') continue; // 傷害由武器行為器結算，區域只供顯示
     if (z.kind === 'mine') { mine(w, z, dt); continue; }
-    if (z.age >= z.life) { z.alive = false; if (z.kind === 'chrono') chronoBurst(w, z); else if (z.kind === 'vortex') vortexEnd(w, z); continue; }
+    if (z.age >= z.life) { z.alive = false; if (z.kind === 'chrono') chronoBurst(w, z); else if (z.kind === 'vortex') vortexEnd(w, z); else if (z.kind === 'curse') curseEnd(w, z); else if (z.kind === 'sword') swordAfter(w, z); continue; }
+    if (z.kind === 'sword') continue;
+    if (z.kind === 'curse') { curseMove(w, z); continue; }
+    if (z.kind === 'song') { z.x = pl.x; z.y = pl.y; w.buffHaste = Math.max(w.buffHaste, i.p.songHaste); w.buffCrit = Math.max(w.buffCrit, i.p.songCrit ?? 0); continue; }
+    if (z.kind === 'swarm') swarmMove(w, z, dt);
     if (z.r1 !== z.r0) z.r = z.r0 + (z.r1 - z.r0) * Math.min(1, z.age / (z.life * 0.8));
     if (z.kind === 'banner') {
       const g = i.p.follow ? bannerGrowth(i).buff : 1;
@@ -67,6 +72,9 @@ function tick(w: World, z: Zone): void {
     case 'net': net(w, z); break;
     case 'vortex': vortexTick(w, z); break;
     case 'turret': turretShoot(w, z); break;
+    case 'swarm': strikeCircle(w, z.x, z.y, z.r, z.dmg, i, 0, F_NOFLASH); break;
+    case 'prism': prismShoot(w, z); break;
+    case 'pillar': z.b = z.age; emit(w, 'burst', z.x, z.y, z.r, 0, 0, 0, 'pillar'); strikeCircle(w, z.x, z.y, z.r, z.dmg, i, i.s.kb); break;
   }
 }
 function slowShots(w: World, z: { x: number; y: number; r: number }, mul: number, dt: number): void {
@@ -90,6 +98,12 @@ function trigger(w: World, z: Zone): void {
       if (q) { q.delay = q.b = 0.3; q.a = z.a + 1; }
     }
     z.alive = false;
+  } else if (z.kind === 'sword') {
+    // 天墜巨劍：落地重擊，大型敵人受到更多傷害
+    emit(w, 'burst', z.x, z.y, z.r, z.c ? 0 : 1, 0, 0, 'sword');
+    const buf = pushBuf(w), n = w.grid.query(z.x, z.y, z.r, buf);
+    for (let k = 0; k < n; k++) { const e = w.enemies.items[buf[k]]; if (!e.alive) continue; const dx = e.x - z.x, dy = e.y - z.y, d = Math.hypot(dx, dy) || 1; hurtEnemy(w, e, z.dmg * (isBig(e) ? i.p.big : 1), i, i.s.kb, dx / d, dy / d, 0); }
+    popBuf(w); hitCrates(w, z.x, z.y, z.r, z.dmg);
   } else if (z.kind === 'windup') {
     // 處刑巨斧：蓄力完成的 360° 重斬
     const pl = w.player, P = i.p, before = i.kills;
@@ -112,6 +126,12 @@ function trigger(w: World, z: Zone): void {
     z.alive = false;
   }
 }
+function swordAfter(w: World, z: Zone): void {
+  if (z.c) return; const P = z.src.p, r = z.r * P.afterR;
+  emit(w, 'burst', z.x, z.y, r, 0, 0, 0, 'holy'); strikeCircle(w, z.x, z.y, r, z.dmg * P.after, z.src, 120);
+}
+/** 區域過多時先淘汰最舊的殘留地面效果 */
+function capZones(w: World): void { let c = 40; for (const z of w.zones.live) { if (z.alive && (z.kind === 'ember' || z.kind === 'ghostfire' || z.kind === 'shock' || (z.kind === 'poison' && z.life < 2))) { z.alive = false; if (--c <= 0) return; } } }
 /** 擴張聲波／脈衝：波前掃過時各命中一次 */
 function ring(w: World, z: Zone, dt: number): void {
   const prev = z.r, i = z.src;

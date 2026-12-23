@@ -17,7 +17,11 @@ const P: Record<string, [string, Kind]> = {
   gate: ['處決門檻', 'pct'], exec: ['處決倍率', 'mul'], outer: ['外圈斬波', 'dmg'], refund: ['處決返還冷卻', 'pct'],
   rollDmg: ['滾動傷害', 'dmg'], interrupt: ['對衝鋒敵人', 'mul'], wall: ['撞牆傷害', 'dmg'], split: ['分裂數', 'num'], bitDmg: ['碎星傷害', 'dmg'], shardDmg: ['冰錐傷害', 'dmg'],
   big: ['對首領與菁英', 'mul'], cross: ['十字斬傷害', 'dmg'], splash: ['濺射傷害', 'dmg'], low: ['殘血最多增傷', 'pct'], vengeCd: ['受傷反擊間隔', 'sec'],
-  ramp: ['每次遞增', 'pct'], rampMax: ['遞增上限', 'pct'], rush: ['衝刺增傷（依移速）', 'pct'], skewer: ['每貫穿一名增傷', 'pct'], skewerMax: ['貫穿增傷上限', 'pct'], focus: ['連劈遞增', 'pct'], shots: ['每次射擊', 'num'], legion: ['英靈數', 'num'],
+  ramp: ['每次遞增', 'pct'], rampMax: ['遞增上限', 'pct'], rush: ['衝刺增傷（依移速）', 'pct'], skewer: ['每貫穿一名增傷', 'pct'], skewerMax: ['貫穿增傷上限', 'pct'], focus: ['連劈遞增', 'pct'], shots: ['每次射擊', 'num'],
+  catchCd: ['接住縮短冷卻', 'pct'], back: ['回程傷害', 'mul'], close: ['貼身最多增傷', 'pct'], finisher: ['第三拳', 'mul'], meteors: ['隕星數', 'num'], meteorDmg: ['隕星傷害', 'dmg'], thrust: ['刺擊倍率', 'mul'],
+  after: ['第二波衝擊', 'dmg'], minis: ['小劍數', 'num'], miniDmg: ['小劍傷害', 'dmg'], charge: ['每攔一彈光刃增傷', 'pct'], chargeMax: ['蓄能上限', 'num'], link: ['光壁傷害', 'dmg'], linkSlow: ['光壁緩速', 'inv'],
+  hops: ['咒印轉移次數', 'num'], spread: ['傳染數', 'num'], spreadDmg: ['傳染傷害', 'pct'], rays: ['折射目標數', 'num'], songHaste: ['高潮：全武器攻速', 'pct'], songCrit: ['高潮：全武器暴擊', 'pct'], songDur: ['高潮持續', 'sec'],
+  nova: ['消失爆發', 'dmg'], alpha: ['狼王傷害', 'mul'], cap: ['同場上限', 'num'], brood: ['小蜘蛛數', 'num'], broodDmg: ['小蜘蛛傷害', 'dmg'], tailDmg: ['軌跡傷害', 'dmg'], trailDmg: ['毒跡傷害', 'dmg'], cost: ['每次消耗生命', 'pct'], legion: ['英靈數', 'num'],
 };
 const num = (v: number): string => (Math.abs(v) >= 100 ? v.toFixed(0) : Math.abs(v - Math.round(v)) < 1e-6 ? String(Math.round(v)) : v.toFixed(Math.abs(v) < 1 ? 2 : 1));
 const pct = (v: number): string => `${(v * 100).toFixed(1).replace(/\.0$/, '')}%`;
