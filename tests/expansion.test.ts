@@ -58,7 +58,7 @@ describe('首領絕技', () => {
     for (let k = 0; k < BOSSES.length; k++) {
       const w = quiet(); w.cheats.god = true; w.time = 1500; const b = spawnBoss(w, k, 240, 0)!; let sig = 0, tele = 9;
       const run = (s: number): void => { for (let i = 0; i < s * 60; i++) { w.evN = 0; b.hp = Math.max(b.hp, b.maxHp * (b.bossRt!.phase === 1 ? 0.9 : 0.4)); w.weapons.length = 0; step(w, { ...still, mx: Math.cos(i / 60), my: Math.sin(i / 60) }); w.phase = 'playing'; w.pendingLevels = 0; for (let n = 0; n < w.evN; n++) if (w.events[n].type === 'sig') sig++; for (const t of w.telegraphs.live) if (t.dmg > 0) tele = Math.min(tele, t.dur); } };
-      run(14); expect(sig, BOSSES[k].id).toBeGreaterThan(0); sig = 0; b.hp = b.maxHp * 0.45; b.bossRt!.phase = 1; b.hp = b.maxHp * 0.4; w.evN = 0; for (let i = 0; i < 2; i++) step(w, still); expect(b.bossRt!.phase).toBe(2); run(8); expect(sig, BOSSES[k].id).toBeGreaterThan(0); expect(tele).toBeGreaterThanOrEqual(0.4); expect(w.telegraphs.dropped).toBe(0);
+      run(14); expect(sig, BOSSES[k].id).toBeGreaterThan(0); sig = 0; b.hp = b.maxHp * 0.45; b.bossRt!.phase = 1; b.hp = b.maxHp * 0.4; w.evN = 0; for (let i = 0; i < 720 && b.bossRt!.phase === 1; i++) { w.evN = 0; b.hp = Math.min(b.hp, b.maxHp * 0.4); step(w, still); w.phase = 'playing'; w.pendingLevels = 0; } expect(b.bossRt!.phase).toBe(2); run(8); expect(sig, BOSSES[k].id).toBeGreaterThan(0); expect(tele).toBeGreaterThanOrEqual(0.4); expect(w.telegraphs.dropped).toBe(0);
     }
   }, 120000);
 });

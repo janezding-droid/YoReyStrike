@@ -1,8 +1,8 @@
 /** 裝飾特效：粒子、刀光、爆裂、跳字。皆為固定容量環形緩衝，僅讀取模擬事件，不影響模擬。 */
 import { POOL } from '../config/balance';
-import { BOSSES } from '../config/bosses';
-import { RUNES, RUNE_KINDS } from '../config/biomes';
-import { BOSS_SIGS } from '../config/bossSigs';
+import { LEGENDS } from '../config/legends';
+import { RUNES, runeKindOf } from '../config/biomes';
+import { bossColorAt } from '../config/bossSigs';
 import { PAL } from '../config/palette';
 import { SCHOOLS } from '../config/schools';
 import type { SimEvent } from '../sim/contracts';
@@ -95,12 +95,24 @@ export class FxRenderer {
       case 'execute': this.shape('burst', e.x, e.y, 46, 0, 0, 0, 0.25, '#ff2e4a'); this.spray(e.x, e.y, 14, 260, '#ff2e4a', 4, 0.4); break;
       case 'bomb': this.bombFlash = 0.35; cam.addShake(9); for (let i = 0; i < 3; i++) this.shape('ring', e.x, e.y, 300 + i * 220, 0, 0, 0, 0.5 + i * 0.1, '#fff0b8'); break;
       case 'bossKill': cam.addShake(9); this.spray(e.x, e.y, 80, 380, PAL.gold, 5, 0.9, 120); this.shape('ring', e.x, e.y, 320, 0, 0, 0, 0.7, PAL.gold); this.shape('pillar', e.x, e.y, 46, 0, 0, 0, 0.9, PAL.gold); break;
-      case 'bossSpawn': { const k = BOSS_SIGS[BOSSES[e.a % BOSSES.length].id].color; cam.addShake(7); this.shape('pillar', e.x, e.y, 60, 0, 0, 0, 1.1, k); this.shape('sigil', e.x, e.y, 150, 0, 0, 0, 1.3, k); this.spray(e.x, e.y, 50, 360, k, 5, 0.9); break; }
-      case 'bossRage': cam.addShake(8); { const k = BOSS_SIGS[BOSSES[e.a % BOSSES.length].id].color; this.shape('sigil', e.x, e.y, 170, 0, 0, 0, 1.2, k); this.shape('pillar', e.x, e.y, 44, 0, 0, 0, 0.9, k); for (let i = 1; i < 4; i++) this.shape('ring', e.x, e.y, 130 * i, 0, 0, 0, 0.4 + i * 0.13, k); } this.shape('ring', e.x, e.y, 260, 0, 0, 0, 0.6, PAL.danger); this.spray(e.x, e.y - 20, 40, 320, PAL.danger, 5, 0.7); break;
+      case 'bossSpawn': { const k = bossColorAt(e.a); cam.addShake(7); this.shape('pillar', e.x, e.y, 60, 0, 0, 0, 1.1, k); this.shape('sigil', e.x, e.y, 150, 0, 0, 0, 1.3, k); this.spray(e.x, e.y, 50, 360, k, 5, 0.9); break; }
+      case 'bossRage': cam.addShake(8); { const k = bossColorAt(e.a); this.shape('sigil', e.x, e.y, 170, 0, 0, 0, 1.2, k); this.shape('pillar', e.x, e.y, 44, 0, 0, 0, 0.9, k); for (let i = 1; i < 4; i++) this.shape('ring', e.x, e.y, 130 * i, 0, 0, 0, 0.4 + i * 0.13, k); } this.shape('ring', e.x, e.y, 260, 0, 0, 0, 0.6, PAL.danger); this.spray(e.x, e.y - 20, 40, 320, PAL.danger, 5, 0.7); break;
       case 'ult': { const k = SCHOOLS[e.a]?.color ?? '#fff'; cam.addShake(5); this.shape('pillar', e.x, e.y, 34, 0, 0, 0, 0.6, k); for (let i = 0; i < 3; i++) this.shape('ring', e.x, e.y, 130 + i * 90, 0, 0, 0, 0.45 + i * 0.12, k); this.spray(e.x, e.y, 34, 380, k, 5, 0.7); this.shape('sigil', e.x, e.y, 95, 0, 0, 0, 0.75, k); this.word(e.x, e.y - 70, e.s, k); break; }
       case 'sig': cam.addShake(6); this.shape('sigil', e.x, e.y, 120, 0, 0, 0, 1.1, `#${(e.c >>> 0).toString(16).padStart(6, '0')}`); this.shape('ring', e.x, e.y, 210, 0, 0, 0, 0.6, `#${(e.c >>> 0).toString(16).padStart(6, '0')}`); this.word(e.x, e.y - 92, e.s, `#${(e.c >>> 0).toString(16).padStart(6, '0')}`, 1.7); break;
       case 'revive': cam.addShake(9); this.bombFlash = 0.25; this.shape('pillar', e.x, e.y, 60, 0, 0, 0, 1.2, '#ffe8b0'); for (let i = 0; i < 3; i++) this.shape('ring', e.x, e.y, 160 + i * 120, 0, 0, 0, 0.6 + i * 0.15, '#ffe8b0'); this.spray(e.x, e.y, 60, 420, '#ffe8b0', 5, 1); break;
-      case 'shrine': { const k = RUNES[RUNE_KINDS[e.a % RUNE_KINDS.length]].color; this.shape('pillar', e.x, e.y, 36, 0, 0, 0, 0.9, k); this.shape('sigil', e.x, e.y, 90, 0, 0, 0, 0.9, k); this.spray(e.x, e.y, 40, 300, k, 5, 0.8, -60); break; }
+      case 'shrine': { const k = RUNES[runeKindOf(e.a)].color; this.shape('pillar', e.x, e.y, 36, 0, 0, 0, 0.9, k); this.shape('sigil', e.x, e.y, 90, 0, 0, 0, 0.9, k); this.spray(e.x, e.y, 40, 300, k, 5, 0.8, -60); break; }
+      case 'plate': cam.addShake(2); this.shape('ring', e.x, e.y, 80, 0, 0, 0, 0.45, '#e8e0ff'); this.spray(e.x, e.y, 16, 170, '#e8e0ff', 4, 0.5, -60); break;
+      case 'legendWake': cam.addShake(9); { const k = LEGENDS[e.a].color; for (let i = 0; i < 4; i++) this.shape('ring', e.x, e.y, 150 + i * 110, 0, 0, 0, 0.6 + i * 0.2, k); this.shape('pillar', e.x, e.y, 90, 0, 0, 0, 1.8, k); this.spray(e.x, e.y - 40, 60, 320, '#8a8698', 6, 1.2, 260); } break;
+      case 'plague': this.spray(e.x, e.y - 14, 30, 200, '#9ad05a', 5, 0.8, -30); this.spray(e.x, e.y - 14, 12, 160, '#17141f', 7, 0.7, 60); break;
+      case 'timeStop': cam.addShake(6); for (let i = 0; i < 4; i++) this.shape('ring', e.x, e.y, 180 + i * 150, 0, 0, 0, 0.7 + i * 0.12, '#ffcf6a'); this.spray(e.x, e.y - 30, 50, 340, '#ffe29a', 4, 1, 120); break;
+      case 'devour': cam.addShake(4); for (let i = 0; i <= 14; i++) { const q = i / 14; this.spray(e.x + (e.a - e.x) * q, e.y + (e.b - e.y) * q, 3, 70, i & 1 ? '#0a1a2a' : '#5ac8e8', 7, 0.8, -20); } this.shape('ring', e.a, e.b, 90, 0, 0, 0, 0.5, '#5ac8e8'); break;
+      case 'tideRise': cam.addShake(7); this.shape('sigil', e.x, e.y, 130, 0, 0, 0, 1.1, '#2a8aa8'); this.spray(e.x, e.y, 60, 280, '#0a1420', 8, 1.1, -60); break;
+      case 'tideEnd': this.spray(e.x, e.y, 50, 300, '#0a1420', 7, 0.9); this.shape('ring', e.x, e.y, 150, 0, 0, 0, 0.6, '#5ac8e8'); break;
+      case 'ban': cam.addShake(4); this.shape('sigil', e.x, e.y, 90, 0, 0, 0, 0.8, '#ff6ab0'); this.spray(e.x, e.y, 26, 220, '#ff6ab0', 4, 0.6); break;
+      case 'prismHit': for (let i = 0; i < 3; i++) this.spray(e.x, e.y + 20, e.a / 3, 260, ['#7ae8ff', '#ff8ae0', '#fff2a0'][i], 5, 0.6, 60); break;
+      case 'prismSplit': cam.addShake(8); this.bombFlash = 0.18; for (let i = 0; i < 3; i++) this.shape('ring', e.x, e.y, 280 + i * 60, 0, 0, 0, 0.6, ['#7ae8ff', '#ff8ae0', '#fff2a0'][i]); break;
+      case 'greyBlood': cam.addShake(8); this.shape('sigil', e.x, e.y, 150, 0, 0, 0, 1.2, '#b8b4c0'); this.spray(e.x, e.y, 60, 300, '#b8b4c0', 6, 0.9); break;
+      case 'greyEnd': cam.addShake(5); this.shape('pillar', e.x, e.y, 50, 0, 0, 0, 0.9, '#ff5a4a'); this.shape('ring', e.x, e.y, 200, 0, 0, 0, 0.6, '#ff5a4a'); break;
       case 'vacuum': for (let i = 0; i < 3; i++) this.shape('ring', e.x, e.y, 420 - i * 120, 0, 0, 0, 0.5 + i * 0.12, '#8fd8ff'); break;
       case 'twinFall': cam.addShake(6); this.shape('sigil', e.x, e.y, 130, 0, 0, 0, 1.1, '#7ad0ff'); this.spray(e.x, e.y, 40, 260, '#9fe8ff', 5, 0.9, -80); break;
       case 'twinRise': cam.addShake(8); this.shape('pillar', e.x, e.y, 56, 0, 0, 0, 1, '#7ad0ff'); this.shape('ring', e.x, e.y, 240, 0, 0, 0, 0.6, '#7ad0ff'); this.spray(e.x, e.y, 50, 320, '#7ad0ff', 5, 0.8); break;

@@ -3,12 +3,15 @@ import { BOSS_SHOT, PARRY, PLAYER } from '../config/balance';
 import { BOSS } from '../config/bosses';
 import type { Enemy, Telegraph } from './contracts';
 import { ccPlayer, hurtPlayer } from './combat';
+import { LEGEND_FX } from '../config/legends';
 import { angDiff } from './math';
 import { foeDmg } from './threat';
 import { shotRing, spawnHazard, spawnShot } from './spawn';
 import { emit, type World } from './world';
 
 const HURT_R = PLAYER.radius - 3;
+/** 黑潮型態首領的招式傷害減半 */
+const weak = (w: World, o: { owner: number; ownerUid: number }): number => { const e = o.owner >= 0 ? w.enemies.items[o.owner] : null; return e && e.uid === o.ownerUid && e.tide ? LEGEND_FX.tide.dmg : 1; };
 export function ownerAlive(w: World, idx: number, uid: number): Enemy | null {
   if (idx < 0) return null;
   const e = w.enemies.items[idx];
@@ -42,7 +45,8 @@ export function updateTelegraphs(w: World, dt: number): void {
     }
     if (t.dmg <= 0) continue;
     emit(w, 'slam', t.x, t.y, t.r, t.shape === 'circle' ? 0 : t.shape === 'line' ? 1 : t.shape === 'sector' ? 2 : 3, t.ang, t.w);
-    if (inTelegraph(t, p.x, p.y, HURT_R) && hurtPlayer(w, t.dmg, t.x, t.y)) {
+    // 藍技能：站著不動就不受傷
+    if (!(t.blue && !p.moving) && inTelegraph(t, p.x, p.y, HURT_R) && hurtPlayer(w, t.dmg * weak(w, t), t.x, t.y)) {
       if (t.pull !== 0) { const dx = t.x - p.x, dy = t.y - p.y, d = Math.hypot(dx, dy) || 1; p.pushX += (dx / d) * t.pull; p.pushY += (dy / d) * t.pull; }
       if (t.stun > 0 || t.slow > 0) ccPlayer(w, t.stun, t.slow, t.slowT);
     }
@@ -75,8 +79,9 @@ export function updateShots(w: World, dt: number): void {
     const dx = p.x - s.x, dy = p.y - s.y, d2 = dx * dx + dy * dy;
     if (d2 > 1500 * 1500) { s.alive = false; continue; }
     if (d2 < (s.r + HURT_R) ** 2) {
-      const hit = hurtPlayer(w, s.dmg, s.x, s.y, s.heavy);
+      const hit = hurtPlayer(w, s.dmg * weak(w, s), s.x, s.y, s.heavy);
       if (hit && s.heavy) w.stats.shotHits++;
+      if (hit && s.vis === 'crow') { if (p.plagueT <= 0) emit(w, 'plague', p.x, p.y); p.plagueT = LEGEND_FX.plague.dur; }
       if (hit && s.slow > 0) ccPlayer(w, 0, s.slow, 1.2);
       if (hit && s.orbitR <= 0) { s.alive = false; continue; }
     }
@@ -90,15 +95,23 @@ export function updateHazards(w: World, dt: number): void {
     h.t += dt;
     const o = ownerAlive(w, h.owner, h.ownerUid);
     if (h.t >= h.dur || (h.owner >= 0 && !o)) { h.alive = false; continue; }
-    if (h.kind === 'beam') {
-      h.ang += h.spin * dt;
+    const on = h.t >= h.arm, safe = !on || (h.blue && !p.moving);
+    if (h.kind === 'bar') {
+      if (on) { h.x += h.vx * dt; h.y += h.vy * dt; }
+      const dx = p.x - h.x, dy = p.y - h.y, c = Math.cos(h.ang), s = Math.sin(h.ang);
+      if (!safe && Math.abs(dx * c + dy * s) < h.len / 2 && Math.abs(-dx * s + dy * c) < h.r + HURT_R * 0.6) hurtPlayer(w, h.dmg * weak(w, h), h.x, h.y);
+    } else if (h.kind === 'wave') {
+      if (on) h.len += h.spin * dt;
+      if (!safe && Math.abs(Math.hypot(p.x - h.x, p.y - h.y) - h.len) < h.r + HURT_R * 0.6) hurtPlayer(w, h.dmg * weak(w, h), h.x, h.y);
+    } else if (h.kind === 'beam') {
+      if (on) h.ang += h.spin * dt;
       if (o) { h.x = o.x; h.y = o.y; }
       const dx = p.x - h.x, dy = p.y - h.y, c = Math.cos(h.ang), s = Math.sin(h.ang);
       const along = dx * c + dy * s, side = Math.abs(-dx * s + dy * c);
-      if (along > 0 && along < h.len && side < h.r + HURT_R * 0.6) { hurtPlayer(w, h.dmg, h.x, h.y); if (h.slow > 0) ccPlayer(w, 0, h.slow, 0.6); }
+      if (!safe && along > 0 && along < h.len && side < h.r + HURT_R * 0.6) { hurtPlayer(w, h.dmg * weak(w, h), h.x, h.y); if (h.slow > 0) ccPlayer(w, 0, h.slow, 0.6); }
     } else {
       if (h.spin !== 0 && o) { h.x = o.x; h.y = o.y; }
-      if ((p.x - h.x) ** 2 + (p.y - h.y) ** 2 < (h.r + 2) ** 2) { hurtPlayer(w, h.dmg, h.x, h.y); if (h.slow > 0) ccPlayer(w, 0, h.slow, 0.4); }
+      if ((p.x - h.x) ** 2 + (p.y - h.y) ** 2 < (h.r + 2) ** 2) { hurtPlayer(w, h.dmg * weak(w, h), h.x, h.y); if (h.slow > 0) ccPlayer(w, 0, h.slow, 0.4); }
     }
   }
 }

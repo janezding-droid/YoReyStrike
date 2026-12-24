@@ -1,13 +1,13 @@
 /** 擊殺後處理：統計、掉落、連殺、首領擊破、死亡連鎖（僅生成實體，不遞迴造成傷害）。 */
-import { HITSTOP, SLOTS, STREAK } from '../config/balance';
+import { HITSTOP, STREAK } from '../config/balance';
 import { PICKUPS, GEM_VALUES } from '../config/pickups';
 import { bossName } from '../config/bosses';
 import type { Crate, Enemy, Pickup, PickupKind, WeaponInst } from './contracts';
-import { slotBreak, SLOTTED } from './progression';
+import { legendDown } from './legends';
 import { mergeCell, dropIntoExisting } from './pickupsSystem';
 import { bountyReward, breakRune } from './runes';
 import { twinFell, twinSettle } from './twins';
-import { spawnZone, spawnProjectile } from './spawn';
+import { spawnZone, spawnProjectile, spawnTide } from './spawn';
 import { emit, minutes, type World } from './world';
 import { xpValueMult } from './math';
 import { Motion } from './contracts';
@@ -43,6 +43,12 @@ function recyclePickup(w: World): Pickup | null {
   }
   return far;
 }
+/** 首領倒下：牠的預警、危險區與飛行物一起消失 */
+function clearOwned(w: World, e: Enemy): void {
+  for (const t of w.telegraphs.live) if (t.ownerUid === e.uid) t.alive = false;
+  for (const h of w.hazards.live) if (h.ownerUid === e.uid) h.alive = false;
+  for (const s of w.shots.live) if (s.ownerUid === e.uid) s.alive = false;
+}
 /** 首領真正被擊敗：計入戰績並掉落經驗與寶箱 */
 function bossDown(w: World, k: number, x: number, y: number, value: number): void {
   const st = w.stats;
@@ -51,10 +57,10 @@ function bossDown(w: World, k: number, x: number, y: number, value: number): voi
   dropPickup(w, 'chest', x, y);
   w.hitStop = Math.max(w.hitStop, HITSTOP.bossKill);
   emit(w, 'bossKill', x, y, k, 0, 0, 0, bossName(k));
-  if (SLOTTED && SLOTS.bossMilestones.includes(st.bossKills)) slotBreak(w, `擊敗第 ${st.bossKills} 位首領`);
 }
 const chestReady = (w: World): boolean => w.time >= w.wave.nextChest;
 export function onEnemyKilled(w: World, e: Enemy, src: WeaponInst | null): void {
+  if (e.phantom) { emit(w, 'prismHit', e.x, e.y - e.r, 24); return; }
   const st = w.stats, P = PICKUPS, m = minutes(w), luck = w.player.stats.luck;
   st.kills++; st.streak++; st.streakT = STREAK.window;
   if (st.streak > st.bestStreak) st.bestStreak = st.streak;
@@ -62,14 +68,15 @@ export function onEnemyKilled(w: World, e: Enemy, src: WeaponInst | null): void 
   const kindCode = e.role === 'boss' ? 2 : e.role === 'normal' || e.role === 'exGrunt' ? 0 : 1;
   emit(w, 'kill', e.x, e.y, kindCode, e.r, e.boss, st.streak, e.def.id);
   const value = e.xp * w.diff.xp * xpValueMult(m) * (1 + e.density);
-  if (e.role === 'boss') {
+  if (e.bossRt?.lg) { legendDown(w, e, value); clearOwned(w, e); }
+  else if (e.role === 'boss') {
     const k = e.bossRt?.order ?? 0;
     w.wave.bossesAlive--;
     // 雙生首領：先倒下的只化為殘魂，兩位都倒下才一起結算
     if (!twinFell(w, e, value)) { bossDown(w, k, e.x, e.y, value); const s = twinSettle(w, k); if (s) bossDown(w, s.order, s.x, s.y, s.xp); }
-    for (const t of w.telegraphs.live) if (t.ownerUid === e.uid) t.alive = false;
-    for (const h of w.hazards.live) if (h.ownerUid === e.uid) h.alive = false;
-    for (const s of w.shots.live) if (s.ownerUid === e.uid) s.alive = false;
+    clearOwned(w, e);
+    // 黑潮燈塔存在時：獎勵照給、雙生倒數照算，但倒下的首領化為不死的黑潮型態
+    if (w.field.tide && spawnTide(w, k, e.x, e.y)) emit(w, 'tideRise', e.x, e.y, k, 0, 0, 0, bossName(k));
   } else {
     dropGem(w, e.x, e.y, value);
     if (e.bounty === 2) bountyReward(w, e);

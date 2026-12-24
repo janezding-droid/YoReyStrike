@@ -1,5 +1,7 @@
 /** 單位層：障礙、木箱、掉落物、敵人、玩家、召喚物依 y 排序繪製；我方投射物另層。 */
-import { RUNES, RUNE_KINDS } from '../config/biomes';
+import { isLegend } from '../config/legends';
+import { drawLegend, drawTideBack, drawTideFront } from './legendRenderer';
+import { RUNES, runeKindOf } from '../config/biomes';
 import { BOSS_SIGS } from '../config/bossSigs';
 import { BOSSES } from '../config/bosses';
 import { CYCLE_COLORS, PAL } from '../config/palette';
@@ -63,7 +65,7 @@ export class EntityRenderer {
       const it = L[i];
       if (it.k === K.Enemy) this.enemy(c, it.ref as Enemy, a, t);
       else if (it.k === K.Obstacle) this.map.obstacle(c, it.ref as Obstacle, w.map);
-      else if (it.k === K.Crate) { const k = it.ref as Crate, s = this.sp.crate(k.kind, k.v); if (k.kind === 'shrine') { const col = RUNES[RUNE_KINDS[(k.v ?? 0) % RUNE_KINDS.length]].color; c.globalAlpha = 0.6; blitRot(c, this.sp.runeRing(col), k.x, k.y, 0.95 + Math.sin(t * 2) * 0.04, t * 0.5); c.globalAlpha = 1; } blit(c, k.flash > 0 ? this.sp.white('crate:' + k.kind + (k.v ?? ''), s) : s, k.x, k.y); k.flash = Math.max(0, k.flash - 1 / 60); }
+      else if (it.k === K.Crate) { const k = it.ref as Crate, s = this.sp.crate(k.kind, k.v); if (k.kind === 'shrine') { const col = RUNES[runeKindOf(k.v ?? 0)].color; c.globalAlpha = 0.6; blitRot(c, this.sp.runeRing(col), k.x, k.y, 0.95 + Math.sin(t * 2) * 0.04, t * 0.5); c.globalAlpha = 1; } blit(c, k.flash > 0 ? this.sp.white('crate:' + k.kind + (k.v ?? ''), s) : s, k.x, k.y); k.flash = Math.max(0, k.flash - 1 / 60); }
       else if (it.k === K.Companion) this.companion(c, it.ref as Companion, a, t);
       else this.player(c, w, a, t);
     }
@@ -71,10 +73,12 @@ export class EntityRenderer {
   private enemy(c: Ctx, e: Enemy, a: number, t: number): void {
     const x = e.px + (e.x - e.px) * a, y = e.py + (e.y - e.py) * a, mirror = Math.cos(e.face) < 0, ex = e.role === 'exElite' || e.role === 'exGrunt', boss = e.role === 'boss';
     const moving = e.stunT <= 0 && e.state !== EState.Cast, f = moving ? Math.floor(t * FRAME_RATE * (0.7 + e.speed / 160) + e.idx) & 3 : 1;
+    if (isLegend(e.boss)) { drawLegend(c, this.sp, e, x, y, t); return; }
     const feet = y + e.r * 0.75;
     let s: Sprite, key: string, k: number;
     if (e.boss >= 0) { const bi = e.boss % BOSSES.length; s = this.sp.boss(bi, f, mirror); key = `boss:${bi}:${f}${mirror ? 'm' : ''}`; k = boss ? (e.r / BOSSES[bi].look.bulk / 38) * 1.75 : e.role === 'exElite' ? 1.75 * EX_BOSS.elite.scale : 1.75 * EX_BOSS.grunt.scale * 1.08; }
     else { s = this.sp.enemy(e.def.id, f, mirror); key = `enemy:${e.def.id}:${f}${mirror ? 'm' : ''}`; k = (e.r / e.def.r) * (e.def.id === 'heavy' ? 1.12 : e.def.id === 'cavalry' ? 0.8 : e.def.id === 'shield' ? 0.82 : 0.74); }
+    if (e.tide) { drawTideBack(c, this.sp, e, x, y, t); blit(c, this.sp.white(key, s, true), x, feet, k); drawTideFront(c, e, x, y, t); return; }
     if (boss) {
       const rt = e.bossRt, col = CYCLE_COLORS[Math.min(CYCLE_COLORS.length - 1, rt?.cycle ?? 0)];
       c.globalAlpha = 0.75; blitRot(c, this.sp.runeRing(rt?.phase === 2 ? PAL.danger : col), x, feet - 4, (e.r * 3.1) / 128, t * (rt?.phase === 2 ? 1.6 : 0.6));
@@ -111,7 +115,7 @@ export class EntityRenderer {
       c.globalAlpha = 1; c.fillStyle = '#ffe36a';
       for (let i = 0; i < 3; i++) { const q = t * 7 + (i / 3) * TAU, sx = x + Math.cos(q) * 14, sy = y - 26 + Math.sin(q) * 5; c.fillRect(sx - 3, sy - 1, 6, 2); c.fillRect(sx - 1, sy - 3, 2, 6); }
     }
-    c.globalAlpha = 1; const k = p.hp / p.stats.maxHp; c.fillStyle = '#0c0a0c'; c.fillRect(x - 19, y + 18, 38, 6); c.fillStyle = k > 0.35 ? '#5fce6a' : '#ff4b3c'; c.fillRect(x - 17.5, y + 19.5, 35 * Math.max(0, k), 3);
+    c.globalAlpha = 1; const k = p.hp / p.stats.maxHp; c.fillStyle = '#0c0a0c'; c.fillRect(x - 19, y + 18, 38, 6); c.fillStyle = p.plagueT > 0 ? '#2c2a24' : k > 0.35 ? '#5fce6a' : '#ff4b3c'; c.fillRect(x - 17.5, y + 19.5, 35 * Math.max(0, k), 3);
   }
   private player(c: Ctx, w: World, a: number, t: number): void {
     const p = w.player, x = p.px + (p.x - p.px) * a, y = p.py + (p.y - p.py) * a, mirror = p.fx < 0, f = p.moving ? Math.floor(t * 9) & 3 : 1;
@@ -121,7 +125,7 @@ export class EntityRenderer {
     const s = this.sp.player(f, mirror);
     blit(c, p.hurtFlash > 0.16 ? this.sp.white(`player:${f}${mirror ? 'm' : ''}`, s) : s, x, y + 11, 0.86);
     c.globalAlpha = 1;
-    const k = p.hp / p.stats.maxHp; c.fillStyle = '#0c0a0c'; c.fillRect(x - 19, y + 18, 38, 6); c.fillStyle = k > 0.35 ? '#5fce6a' : '#ff4b3c'; c.fillRect(x - 17.5, y + 19.5, 35 * Math.max(0, k), 3);
+    const k = p.hp / p.stats.maxHp; c.fillStyle = '#0c0a0c'; c.fillRect(x - 19, y + 18, 38, 6); c.fillStyle = p.plagueT > 0 ? '#2c2a24' : k > 0.35 ? '#5fce6a' : '#ff4b3c'; c.fillRect(x - 17.5, y + 19.5, 35 * Math.max(0, k), 3);
   }
   private companion(c: Ctx, m: Companion, a: number, t: number): void {
     const x = m.px + (m.x - m.px) * a, y = m.py + (m.y - m.py) * a, gold = m.src.evolved, col = gold ? m.src.def.evoColor : m.src.def.color;

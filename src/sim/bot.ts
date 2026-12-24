@@ -22,7 +22,7 @@ export class Bot {
     let gx = 0, gy = 0, gw = 0;
     for (const g of w.gems.live) { const d = Math.hypot(g.x - p.x, g.y - p.y); if (d < 500) { const k = (1 + g.tier) / (60 + d); gx += ((g.x - p.x) / (d + 1)) * k; gy += ((g.y - p.y) / (d + 1)) * k; gw += k; } }
     for (const g of w.pickups.live) { const d = Math.hypot(g.x - p.x, g.y - p.y); if (d < 700) { const k = (g.kind === 'chest' ? 12 : g.kind === 'meat' && p.hp < p.stats.maxHp * 0.6 ? 14 : 4) / (60 + d); gx += ((g.x - p.x) / (d + 1)) * k; gy += ((g.y - p.y) / (d + 1)) * k; gw += k; } }
-    { const ch = w.map.chunk(Math.floor(p.x / 512), Math.floor(p.y / 512)); for (const c of ch.crates) if (c.kind === 'shrine' && !c.broken) { const d = Math.hypot(c.x - p.x, c.y - p.y), k = 10 / (60 + d); if (d > 90) { gx += ((c.x - p.x) / (d + 1)) * k; gy += ((c.y - p.y) / (d + 1)) * k; gw += k; } } }
+    { const ch = w.map.chunk(Math.floor(p.x / 512), Math.floor(p.y / 512)); for (const c of ch.crates) if (c.kind === 'shrine' && !c.broken) { const d = Math.hypot(c.x - p.x, c.y - p.y), k = 10 / (60 + d); { gx += ((c.x - p.x) / (d + 1)) * k; gy += ((c.y - p.y) / (d + 1)) * k; gw += k; } } }
     if (gw > 0) { gx /= gw; gy /= gw; }
     for (let i = 0; i <= DIRS; i++) {
       const mx = i === DIRS ? 0 : Math.cos((i / DIRS) * TAU), my = i === DIRS ? 0 : Math.sin((i / DIRS) * TAU);
@@ -35,8 +35,9 @@ export class Bot {
           if (d < 4) s -= 5 / (0.4 + T); else if (d < 70) s -= (0.5 * (70 - d)) / 70;
         }
         for (let k = 0; k < ns; k++) { const b = w.shots.items[sb[k]], d = Math.hypot(b.x + b.vx * T - x, b.y + b.vy * T - y) - b.r - PLAYER.radius; if (d < 8) s -= 6; }
-        for (const t of w.telegraphs.live) { const left = t.dur - t.t; if ((t.dmg > 0 || t.arrow) && left < 1 && inTelegraph(t, x, y, PLAYER.radius + 4)) s -= T >= left * 0.7 ? 9 : 2; }
-        for (const h of w.hazards.live) if (h.kind === 'pool' && Math.hypot(h.x - x, h.y - y) < h.r + PLAYER.radius) s -= 8;
+        for (const t of w.telegraphs.live) { const left = t.dur - t.t; if ((t.dmg > 0 || t.arrow) && !(t.blue && i === DIRS) && left < 1 && inTelegraph(t, x, y, PLAYER.radius + 4)) s -= T >= left * 0.7 ? 9 : 2; }
+        // 藍技能：站定最安全
+        for (const h of w.hazards.live) if (h.blue && i < DIRS) s -= 3; else if (h.kind === 'pool' && Math.hypot(h.x - x, h.y - y) < h.r + PLAYER.radius) s -= 8;
       }
       if (s > best) { best = s; bx = mx; by = my; }
     }

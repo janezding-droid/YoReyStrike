@@ -62,7 +62,7 @@
             "time"
           ],
           "$pid": {
-            ".write": "!data.exists() || newData.child('time').val() >= data.child('time').val()",
+            ".write": "(!data.exists() || newData.child('time').val() >= data.child('time').val()) && (now < 1798281575103 || (newData.child('build').isString() && newData.child('build').val() >= '261224-1839'))",
             ".validate": "newData.hasChildren(['name','time','kills','ts']) && newData.child('name').isString() && newData.child('name').val().length >= 1 && newData.child('name').val().length <= 16 && newData.child('time').isNumber() && newData.child('time').val() >= 0 && newData.child('time').val() <= 36000"
           }
         }

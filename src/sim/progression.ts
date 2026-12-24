@@ -1,5 +1,5 @@
 /** 經驗、升級三選一、重抽／排除／跳過、進化／合體／超限、寶箱開獎。 */
-import { COLLECT, COOLDOWN, EX_CAP, EX_RULE, GROWTH, LEVELUP, SUSTAIN, TRAITS, OVERLEVEL, PLAYER, SLOT_MODE, SLOTS, type Cap } from '../config/balance';
+import { COLLECT, COOLDOWN, EX_CAP, EX_RULE, GROWTH, LEVELUP, SUSTAIN, TRAITS, OVERLEVEL, PLAYER, type Cap } from '../config/balance';
 import { BLESSINGS, BLESSING_MAP, PASSIVES, PASSIVE_MAP, PASSIVE_MAX, OATH_FULL, passiveCap, EX_KEYS, type ExKey, type PassiveId, type RawBonus } from '../config/passives';
 import { OVER_CD_MUL, OVER_CD_STEPS, WEAPONS, WEAPON_MAP, WEAPON_MAX, type StatDelta, type WeaponDef, type WeaponId } from '../config/weapons';
 import { PICKUPS } from '../config/pickups';
@@ -7,7 +7,8 @@ import type { Choice, DamageRow, PassiveInst, PlayerStats, WeaponInst, WStat } f
 import { boss60, heal } from './combat';
 import { areaMult, areaOverflowDmg, calcCooldown, chestWeights, diminish, moveSpeed, overlevelDmgMult, capCurve, xpToNextLevel } from './math';
 import { SET, schoolOf, type Mods } from '../config/schools';
-import { allSets, ampBoost, guardCut, guardHp, modsFor, noMods, setPowerOf } from './schools';
+import { allSets, ampBoost, guardCut, guardHp, modsFor, noMods, setPowerOf, withResonance } from './schools';
+import { returnPassive, returnWeapon } from './boons';
 import { emit, emptyRaw, type World } from './world';
 
 // ── 屬性彙算 ──────────────────────────────────────────────
@@ -35,7 +36,7 @@ export function refreshStats(w: World): void {
   // 收藏加成：種類越多越強
   const kinds = kindsOf(w); raw.dmg += COLLECT.dmg * Math.max(0, kinds.w - COLLECT.from) + raw.collect * (kinds.w + kinds.p); raw.hp += COLLECT.hp * Math.max(0, kinds.p - COLLECT.from);
   w.raw = raw;
-  w.sets = allSets(w.weapons, setPowerOf(w.passives));
+  w.sets = withResonance(allSets(w.weapons, setPowerOf(w.passives)), w.resonance);
   const s = w.player.stats, oldMax = s.maxHp, G = GROWTH.raw;
   s.ex = exStats(raw);
   s.areaMult = areaMult(raw.area);
@@ -59,7 +60,7 @@ function applyDelta(s: WStat, d: StatDelta): void {
 }
 /** 由 config 複製出執行期數值，永不回寫 config */
 export function computeWeapon(w: World, i: WeaponInst): void {
-  const m = modsFor(w.weapons, w.passives, i.id, w.player.stats.armor), r = weaponStatsFor(i.def, i.level, i.evolved, w.player.stats, m, ampBoost(w.sets));
+  const m = modsFor(w.weapons, w.passives, i.id, w.player.stats.armor, w.resonance), r = weaponStatsFor(i.def, i.level, i.evolved, w.player.stats, m, ampBoost(w.sets));
   i.s = r.s; i.p = r.p; i.mCrit = m.crit; i.mBoss = m.boss;
 }
 const NO_MODS = noMods();
@@ -91,29 +92,41 @@ export function weaponStatsFor(d: WeaponDef, level: number, evolved: boolean, st
 }
 
 // ── 取得與升級 ────────────────────────────────────────────
-export const findWeapon = (w: World, id: string): WeaponInst | undefined => w.weapons.find((x) => x.id === id);
-export const findPassive = (w: World, id: string): PassiveInst | undefined => w.passives.find((x) => x.id === id);
+/** 正式持有的裝備（不含符文石借來的） */
+export const findWeapon = (w: World, id: string): WeaponInst | undefined => w.weapons.find((x) => x.id === id && !x.temp);
+export const findPassive = (w: World, id: string): PassiveInst | undefined => w.passives.find((x) => x.id === id && !x.temp);
 export function grantWeapon(w: World, id: WeaponId): WeaponInst {
   let i = findWeapon(w, id);
   if (i) i.level++;
   else {
-    const def = WEAPON_MAP[id];
-    i = { def, id, level: 1, evolved: false, cdT: 0.25, t: 0, seq: 0, n: 0, s: { ...def.base }, p: { ...def.p }, dmgDone: 0, kills: 0, gotAt: w.time, bossDmg: 0, bossAt: w.stats.bossTime, bossRing: new Array<number>(60).fill(0), bossStamp: new Array<number>(60).fill(-1) };
-    w.weapons.push(i);
+    i = newWeapon(w, id); returnWeapon2(w, id, i); w.weapons.push(i);
   }
   refreshStats(w);
   return i;
 }
+/** 借用中的同一件被正式取得：收回借用品，正式品從 Lv.1 開始 */
+function returnWeapon2(w: World, id: string, into: WeaponInst): void { if (w.weapons.some((x) => x.temp && x.id === id)) returnWeapon(w, into); }
+export function newWeapon(w: World, id: WeaponId): WeaponInst {
+  const def = WEAPON_MAP[id];
+  return { def, id, level: 1, evolved: false, cdT: 0.25, t: 0, seq: 0, n: 0, s: { ...def.base }, p: { ...def.p }, dmgDone: 0, kills: 0, gotAt: w.time, bossDmg: 0, bossAt: w.stats.bossTime, bossRing: new Array<number>(60).fill(0), bossStamp: new Array<number>(60).fill(-1) };
+}
+/** 武器退場：傷害記入帳本，結算時仍看得到 */
+export function bankWeapon(w: World, o: WeaponInst): void {
+  if (o.dmgDone <= 0) return;
+  const r = rowOf(w, o), was = w.retired.find((x) => x.id === o.id && x.loan); r.name += '（借用）'; r.loan = true;
+  if (was) { was.dmg += r.dmg; was.kills += r.kills; was.bossDmg += r.bossDmg; was.level = r.level; return; }
+  w.retired.push({ ...r, ring: { bossRing: o.bossRing.slice(), bossStamp: o.bossStamp.slice() } });
+}
 export function grantPassive(w: World, id: PassiveId): void {
   const p = findPassive(w, id);
-  if (p) p.level = Math.min(p.level + 1, passiveCap(id)); else w.passives.push({ id, level: 1 });
+  if (p) p.level = Math.min(p.level + 1, passiveCap(id)); else { if (w.passives.some((x) => x.temp && x.id === id)) returnPassive(w); w.passives.push({ id, level: 1 }); }
   refreshStats(w);
 }
 export function grantBlessing(w: World, id: string): void { w.blessings.set(id, (w.blessings.get(id) ?? 0) + 1); refreshStats(w); }
 
 // ── 進化 ──────────────────────────────────────────────────
 export function canEvolve(w: World, i: WeaponInst): boolean {
-  if (i.evolved || i.level < WEAPON_MAX || i.def.fusesInto) return false;
+  if (i.temp || i.evolved || i.level < WEAPON_MAX || i.def.fusesInto) return false;
   const e = i.def.evo;
   if (e.partner) { const o = findWeapon(w, e.partner); return !!o && o.level >= WEAPON_MAX; }
   return !!e.passive && !!findPassive(w, e.passive);
@@ -123,7 +136,7 @@ export function evolve(w: World, i: WeaponInst): boolean {
   const e = i.def.evo;
   if (e.partner) {
     const o = findWeapon(w, e.partner) as WeaponInst;
-    // 合體：移除素材並騰出 1 個主動槽；超出 Lv.5 的投資轉移給合體武器
+    // 合體：移除素材；超出 Lv.5 的投資轉移給合體武器
     i.level += o.level - WEAPON_MAX;
     w.retired.push({ ...rowOf(w, o), ring: { bossRing: o.bossRing.slice(), bossStamp: o.bossStamp.slice() } });
     w.weapons.splice(w.weapons.indexOf(o), 1);
@@ -163,9 +176,6 @@ export function describeDelta(d: StatDelta): string {
   }
   return out.join('、');
 }
-export const SLOTTED = (SLOT_MODE as string) !== 'UNLIMITED';
-const slotsOpenW = (w: World): boolean => !SLOTTED || w.weapons.length < w.slotsW;
-const slotsOpenP = (w: World): boolean => !SLOTTED || w.passives.length < w.slotsP;
 
 export function weaponChoice(w: World, id: WeaponId): Choice {
   const d = WEAPON_MAP[id], o = findWeapon(w, id), to = (o?.level ?? 0) + 1;
@@ -186,7 +196,7 @@ export function weaponChoice(w: World, id: WeaponId): Choice {
 }
 export function passiveChoice(w: World, id: PassiveId): Choice {
   const d = PASSIVE_MAP[id], o = findPassive(w, id), to = (o?.level ?? 0) + 1;
-  const ready = !o ? w.weapons.find((i) => !i.evolved && i.level >= WEAPON_MAX && i.def.evo.passive === id) : undefined;
+  const ready = !o ? w.weapons.find((i) => !i.temp && !i.evolved && i.level >= WEAPON_MAX && i.def.evo.passive === id) : undefined;
   return {
     kind: 'passive', id, name: d.name, desc: d.desc, isNew: !o, toLevel: to,
     tag: !o ? '新被動' : id === 'undying_oath' && to >= OATH_FULL ? '5+1 圓滿' : to > PASSIVE_MAX ? `超限 +${to - PASSIVE_MAX}${to >= passiveCap(id) ? '（MAX）' : ''}` : `Lv.${to}`, enablesEvo: ready ? ready.def.evo.name : null,
@@ -199,7 +209,7 @@ export function blessingChoice(w: World, id: string): Choice {
 interface Cand { c: Choice; w: number }
 export function candidates(w: World, ownedOnly = false): Cand[] {
   const W = LEVELUP.weight, out: Cand[] = [], newW: Cand[] = [], newP: Cand[] = [];
-  const openW = !ownedOnly && slotsOpenW(w), openP = !ownedOnly && slotsOpenP(w);
+  const openW = !ownedOnly, openP = !ownedOnly;
   for (const d of WEAPONS) {
     if (w.consumed.has(d.id) || w.banished.has(d.id)) continue;
     const o = findWeapon(w, d.id);
@@ -215,7 +225,7 @@ export function candidates(w: World, ownedOnly = false): Cand[] {
   for (const d of PASSIVES) {
     if (w.banished.has(d.id)) continue;
     const o = findPassive(w, d.id);
-    const need = w.weapons.filter((i) => !i.evolved && i.def.evo.passive === d.id).reduce((m, i) => Math.max(m, i.level), 0);
+    const need = w.weapons.filter((i) => !i.temp && !i.evolved && i.def.evo.passive === d.id).reduce((m, i) => Math.max(m, i.level), 0);
     if (o) { if (o.level < passiveCap(d.id)) out.push({ c: passiveChoice(w, d.id), w: o.level < PASSIVE_MAX ? W.ownedPassive * (need ? W.evoPassiveBoost : 1) : d.id === 'undying_oath' ? W.ownedPassive : W.overPassive }); }
     else if (openP) {
       if (need) out.push({ c: passiveChoice(w, d.id), w: W.evoMissing * (0.3 + 0.14 * Math.min(5, need)) });
@@ -260,10 +270,8 @@ export function addXp(w: World, v: number): void {
     w.xp -= w.xpNext; w.level++; w.pendingLevels++;
     w.xpNext = xpToNextLevel(w.level);
     if (w.level % LEVELUP.rerollEveryLevels === 0) w.rerolls++;
-    if (SLOTTED && w.level % SLOTS.everyLevels === 0) slotBreak(w, `達到 Lv.${w.level}`);
   }
 }
-export function slotBreak(w: World, why: string): void { w.slotsW++; w.slotsP++; emit(w, 'slot', w.player.x, w.player.y, 0, 0, 0, 0, why); }
 /** tick 結尾呼叫：依序處理寶箱與升級，切換 phase 以凍結模擬 */
 export function settlePhase(w: World): void {
   if (w.phase !== 'playing') return;

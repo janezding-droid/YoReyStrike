@@ -19,8 +19,8 @@ export const BIOMES: readonly BiomeDef[] = [
 ];
 /** 區域邊長（區塊數）；地標與符文石 */
 export const BIOME_SPAN = 4;
-export const LANDMARK = { chance: 0.13, ringR: 204, ringN: 9, shrineHp: 90 };
-/** 符文石刷新間隔（秒）與三種類型；索引即 Crate.v */
+export const LANDMARK = { chance: 0.13, ringR: 204, ringN: 9 };
+/** 符文石刷新間隔（秒）與三種外觀類型 */
 export const RUNE_EVERY = 120;
 export type RuneKind = 'boon' | 'circle' | 'bounty';
 export const RUNES: Record<RuneKind, { name: string; desc: string; color: string }> = {
@@ -29,17 +29,26 @@ export const RUNES: Record<RuneKind, { name: string; desc: string; color: string
   bounty: { name: '召戰符文石', desc: '懸賞敵群現身，擊敗首腦可得寶箱或大量經驗', color: '#ff7a4a' },
 };
 export const RUNE_KINDS: readonly RuneKind[] = ['boon', 'circle', 'bounty'];
-/** 祝福符文石的隨機池 */
-export type ShrineKind = 'fury' | 'gale' | 'aegis' | 'star' | 'thorn';
+/** 祝福類的內容 */
+export type ShrineKind = 'fury' | 'gale' | 'aegis' | 'star' | 'thorn' | 'loan' | 'school';
 export const BOONS: Record<ShrineKind, { name: string; desc: string }> = {
   fury: { name: '怒火符文', desc: '全部傷害 +25%，持續 25 秒' },
   gale: { name: '疾風符文', desc: '全部武器攻速 +25%，持續 25 秒' },
   aegis: { name: '聖佑符文', desc: '立刻獲得最大生命 30% 的護壁' },
   star: { name: '星隕符文', desc: '降下聖炎並回復 15% 生命' },
   thorn: { name: '荊棘符文', desc: '受到的傷害降低 15%，並以 12 倍反彈給周圍敵人，持續 25 秒' },
+  loan: { name: '借武符文', desc: '借得一組尚未持有的武器與突破被動，持續 25 秒' },
+  school: { name: '共鳴符文', desc: '某體系的 3 件與 5 件增益對全部武器生效，持續 25 秒' },
 };
-export const BOON_KINDS: readonly ShrineKind[] = ['fury', 'gale', 'aegis', 'star', 'thorn'];
-export const SHRINE = { dmg: 0.25, haste: 0.25, dur: 25, ward: 0.3, starHeal: 0.15, thorns: 12, thornCut: 0.15 };
+/** 符文石的功能清單與權重；索引即 Crate.v。每次出現都不會與最近觸發的兩個功能相同 */
+export type RuneFn = ShrineKind | 'circle' | 'bounty';
+export const RUNE_FNS: readonly { id: RuneFn; kind: RuneKind; w: number }[] = [
+  { id: 'fury', kind: 'boon', w: 8 }, { id: 'gale', kind: 'boon', w: 8 }, { id: 'aegis', kind: 'boon', w: 8 }, { id: 'star', kind: 'boon', w: 8 }, { id: 'thorn', kind: 'boon', w: 8 },
+  { id: 'loan', kind: 'boon', w: 11 }, { id: 'school', kind: 'boon', w: 11 }, { id: 'circle', kind: 'circle', w: 19 }, { id: 'bounty', kind: 'bounty', w: 19 },
+];
+export const runeKindOf = (v: number): RuneKind => (RUNE_FNS[v] ?? RUNE_FNS[0]).kind;
+/** hit：碰觸半徑；loanGap：借用等級比目前最高低幾級；schoolLv：體系共鳴的最低計算等級 */
+export const SHRINE = { dmg: 0.25, haste: 0.25, dur: 25, ward: 0.3, starHeal: 0.15, thorns: 12, thornCut: 0.15, hit: 40, loanGap: 5, schoolLv: 5 };
 /** 審判法陣：每跳造成最大生命的比例傷害（一般、菁英、首領） */
 export const CIRCLE = { r: 240, dur: 10, tick: 0.5, grunt: 0.12, elite: 0.05, boss: 0.006, flat: 6 };
 /** 召戰：小怪圈＋一名首腦；chest＝掉寶箱機率，否則給予 xpLevels 級份的經驗 */

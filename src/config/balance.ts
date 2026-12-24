@@ -2,16 +2,6 @@
 export const FIXED_DT = 1 / 60;
 export const MAX_FRAME_DT = 0.05;
 
-export type SlotMode = 'CLASSIC_THEN_EXPAND' | 'UNLIMITED';
-export const SLOT_MODE: SlotMode = 'UNLIMITED';
-export const SLOTS = {
-  /** UNLIMITED 模式不使用以下數值，保留供切換回舊規則 */
-  weapons: 6, passives: 6,
-  /** 每 N 級軍械槽突破 +1 */
-  everyLevels: 25,
-  /** 擊敗第 N 位首領時突破 +1 */
-  bossMilestones: [6, 12, 18],
-};
 
 export const POOL = {
   enemies: 640, projectiles: 1300, zones: 420, shots: 700, telegraphs: 160, hazards: 48,

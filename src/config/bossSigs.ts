@@ -1,3 +1,5 @@
+import { bossDefAt } from './bosses';
+import { isLegend, LEGENDS, LEGEND_BASE } from './legends';
 /** 三十位首領的專屬絕技與代表色。圖案類型的行為在 sim/bossSigs.ts。 */
 export type SigKind = 'star' | 'phantom' | 'clock' | 'chess' | 'flower' | 'helix' | 'arena' | 'starfall' | 'guillotine' | 'wings' | 'vortex' | 'judge';
 export interface SigDef { name: string; kind: SigKind; color: string; n: number; vis?: 'bolt' | 'orb' | 'fire' | 'stone'; stun?: number; slow?: number }
@@ -14,3 +16,5 @@ export const BOSS_SIGS: Record<string, SigDef> = {
   mengxu: S('烈陽金輪', 'flower', '#ffe05a', 8, { vis: 'fire' }), kaizhe: S('古林穿雲', 'guillotine', '#7ad08a', 11), yinhao: S('喪鐘送終', 'vortex', '#c0a8d8', 4, { stun: 0.5 }),
   yingxiang: S('荒野獵圍', 'arena', '#d0b060', 18), huiling: S('冥渡牽魂', 'vortex', '#6affd8', 4, { slow: 0.55 }), hongyin: S('烽火燎原', 'starfall', '#ff7a3a', 26, { vis: 'fire' }),
 };
+/** 序號 → 代表色（含地方傳奇） */
+export const bossColorAt = (order: number): string => (isLegend(order) ? LEGENDS[order - LEGEND_BASE].color : BOSS_SIGS[bossDefAt(order).id].color);

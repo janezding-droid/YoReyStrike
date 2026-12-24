@@ -2,6 +2,8 @@
 import type { Enemy } from './contracts';
 import { popBuf, pushBuf, type World } from './world';
 
+/** 黑夜射手的黑暗：範圍內的敵人無法被索敵；打不死的黑潮型態也不浪費火力去鎖定 */
+export const hidden = (w: World, e: Enemy): boolean => { if (e.tide) return true; const k = w.field.dark; return k !== null && (e.x - k.x) ** 2 + (e.y - k.y) ** 2 < k.r * k.r; };
 const RINGS = [140, 280, 460, 720];
 export function nearestEnemy(w: World, x: number, y: number, range: number, skipUid = 0): Enemy | null {
   const buf = pushBuf(w);
@@ -11,7 +13,7 @@ export function nearestEnemy(w: World, x: number, y: number, range: number, skip
     const n = w.grid.query(x, y, R, buf);
     for (let i = 0; i < n; i++) {
       const e = w.enemies.items[buf[i]];
-      if (!e.alive || e.uid === skipUid) continue;
+      if (!e.alive || e.uid === skipUid || hidden(w, e)) continue;
       const d = (e.x - x) ** 2 + (e.y - y) ** 2;
       if (d < bd) { bd = d; best = e; }
     }
@@ -24,7 +26,7 @@ export function randomEnemy(w: World, x: number, y: number, range: number): Enem
   const buf = pushBuf(w);
   const n = w.grid.query(x, y, range, buf);
   let r: Enemy | null = null;
-  for (let k = 0; k < 4 && n > 0 && !r; k++) { const e = w.enemies.items[buf[w.rng.int(n)]]; if (e.alive) r = e; }
+  for (let k = 0; k < 4 && n > 0 && !r; k++) { const e = w.enemies.items[buf[w.rng.int(n)]]; if (e.alive && !hidden(w, e)) r = e; }
   popBuf(w);
   return r;
 }
@@ -36,7 +38,7 @@ export function valuableEnemy(w: World, x: number, y: number, range: number, jit
   const step = n > 80 ? Math.floor(n / 60) : 1;
   for (let i = 0; i < n; i += 1) {
     const e = w.enemies.items[buf[i]];
-    if (!e.alive) continue;
+    if (!e.alive || hidden(w, e)) continue;
     const special = e.role === 'boss' ? 6 : e.role === 'elite' || e.role === 'exElite' ? 3 : 0;
     if (!special && i % step !== 0) continue;
     const s = (1 + special + e.hp / (e.maxHp + 1) + Math.min(2, e.density * 0.3)) * (1 - jitter * w.rng.next());
@@ -54,7 +56,7 @@ export function densestSpot(w: World, x: number, y: number, range: number, r: nu
   spot.found = false;
   for (let k = 0; k < samples && n > 0; k++) {
     const e = w.enemies.items[buf[w.rng.int(n)]];
-    if (!e.alive) continue;
+    if (!e.alive || hidden(w, e)) continue;
     const c = w.grid.query(e.x, e.y, r, cnt);
     if (c > best) { best = c; spot.x = e.x; spot.y = e.y; spot.found = true; }
   }

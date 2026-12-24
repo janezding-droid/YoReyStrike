@@ -1,28 +1,23 @@
 /** 升級志願面板：排定優先序、顯示進化缺少的條件、自動升級的各項規則。 */
-import { LEVELUP, SLOTS } from '../config/balance';
+import { LEVELUP } from '../config/balance';
 import { BLESSINGS, PASSIVES, PASSIVE_MAX, passiveCap, type PassiveId } from '../config/passives';
 import { PASSIVE_MAP } from '../config/passives';
 import { WEAPONS, WEAPON_MAP, WEAPON_MAX } from '../config/weapons';
-import { findPassive, findWeapon, SLOTTED, weaponName } from '../sim/progression';
+import { findPassive, findWeapon, weaponName } from '../sim/progression';
 import type { AutoPlan, World } from '../sim/world';
 import { schoolBadge } from './schoolUi';
 import { btn, el, iconEl } from './dom';
 
 export const defaultPlan = (): AutoPlan => ({ on: true, list: [], healAt: 0.5, takeNew: true, others: true, reroll: true, banish: false });
 /** 志願是空的時，以目前持有的裝備當作預設志願（不會主動開新裝備） */
-export function seedPlan(w: World, a: AutoPlan): void { if (!a.list.length) a.list.push(...w.weapons.map((i) => i.id), ...w.passives.map((p) => p.id)); }
+export function seedPlan(w: World, a: AutoPlan): void { if (!a.list.length) a.list.push(...w.weapons.filter((i) => !i.temp).map((i) => i.id), ...w.passives.filter((p) => !p.temp).map((p) => p.id)); }
 /** 被動等級文字 */
 export const passiveLv = (id: string, lv: number): string => (id === 'undying_oath' ? (lv > PASSIVE_MAX ? '5+1 圓滿' : `Lv.${lv}`) : lv >= passiveCap(id as PassiveId) ? `超限 +${lv - PASSIVE_MAX}（MAX）` : lv > PASSIVE_MAX ? `超限 +${lv - PASSIVE_MAX}` : `Lv.${lv}`);
 
 export interface WishItem { id: string; name: string; lv: string; owned: boolean; max: boolean; evo: boolean; cond: string; ready: boolean }
-const slotNote = (w: World, kind: string): string => {
-  const lv = (Math.floor(w.level / SLOTS.everyLevels) + 1) * SLOTS.everyLevels, b = SLOTS.bossMilestones.find((n) => n > w.stats.bossKills);
-  return `${kind}槽已滿：Lv.${lv}${b ? ` 或擊破第 ${b} 位首領` : ''}時 +1`;
-};
 /** 全部項目與各自缺少的條件 */
 export function wishItems(w: World): WishItem[] {
   const out: WishItem[] = [];
-  const fullW = SLOTTED && w.weapons.length >= w.slotsW, fullP = SLOTTED && w.passives.length >= w.slotsP;
   for (const d of WEAPONS) {
     if (w.consumed.has(d.id)) continue;
     const o = findWeapon(w, d.id), miss: string[] = [];
@@ -36,13 +31,13 @@ export function wishItems(w: World): WishItem[] {
       ready = !miss.length;
       cond = ready ? `可進化「${goal}」：開寶箱即可` : `進化「${goal}」還缺：${miss.join('、')}`;
     }
-    if (!o && w.banished.has(d.id)) cond = '本局已排除，不會再出現'; else if (!o && fullW) cond = `${slotNote(w, '武器')}　${cond}`;
+    if (!o && w.banished.has(d.id)) cond = '本局已排除，不會再出現';
     out.push({ id: d.id, name: o ? weaponName(o) : d.name, lv: !o ? '未獲得' : o.level > WEAPON_MAX ? `超限 +${o.level - WEAPON_MAX}` : `Lv.${o.level}`, owned: !!o, max: false, evo: !!o?.evolved, cond, ready });
   }
   for (const d of PASSIVES) {
     const o = findPassive(w, d.id), use = w.weapons.filter((i) => !i.evolved && i.def.evo.passive === d.id).map((i) => i.def.name);
     let cond = use.length && !o ? `${use.join('、')} 的進化條件` : d.desc;
-    if (!o && w.banished.has(d.id)) cond = '本局已排除，不會再出現'; else if (!o && fullP) cond = `${slotNote(w, '被動')}　${cond}`;
+    if (!o && w.banished.has(d.id)) cond = '本局已排除，不會再出現';
     out.push({ id: d.id, name: d.name, lv: o ? passiveLv(d.id, o.level) : '未獲得', owned: !!o, max: !!o && o.level >= passiveCap(d.id), evo: false, cond, ready: false });
   }
   for (const b of BLESSINGS) { const n = w.blessings.get(b.id) ?? 0; out.push({ id: b.id, name: b.name, lv: n ? `${n} 層` : '未獲得', owned: n > 0, max: false, evo: false, cond: `${b.desc}。Lv.${LEVELUP.blessLevel} 起出現`, ready: false }); }

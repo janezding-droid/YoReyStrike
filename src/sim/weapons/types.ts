@@ -39,7 +39,7 @@ export function lineAim(w: World, len: number, hw: number): number {
   for (let t = 0; t < 7 && n > 0; t++) {
     let c = w.enemies.items[buf[w.rng.int(n)]];
     // 前兩次取樣固定留給首領與菁英
-    if (t < 2) for (let k = 0; k < n; k++) { const e = w.enemies.items[buf[k]]; if (e.alive && (t === 0 ? e.role === 'boss' : e.role === 'elite' || e.role === 'exElite')) { c = e; break; } }
+    if (t < 2) for (let k = 0; k < n; k++) { const e = w.enemies.items[buf[k]]; if (e.alive && !e.tide && (t === 0 ? e.role === 'boss' : e.role === 'elite' || e.role === 'exElite')) { c = e; break; } }
     if (!c.alive) continue;
     const a = Math.atan2(c.y - p.y, c.x - p.x), ca = Math.cos(a), sa = Math.sin(a);
     let s = 0;

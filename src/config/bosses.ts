@@ -1,4 +1,5 @@
 /** 30 位具名首領。注意：前 9 位名單字形由需求方指定，「右鋭」之「鋭」不可替換。 */
+import { isLegend, LEGENDS, LEGEND_BASE } from './legends';
 export type SkillType =
   | 'charge' | 'slam' | 'cross' | 'fan' | 'ring' | 'spiral' | 'sweep' | 'snipe' | 'quake' | 'summon'
   | 'mortar' | 'pull' | 'array' | 'beam' | 'gapwall' | 'guard' | 'blades' | 'push' | 'orbit' | 'pools'
@@ -16,7 +17,7 @@ export interface SkillSpec {
   /** 殘留危險區秒數 */ hazard?: number;
   dur?: number; spin?: number; at?: 'self' | 'player' | 'random';
   who?: 'shield' | 'cavalry' | 'archer' | 'heavy' | 'exBoss';
-  vis?: 'bolt' | 'orb' | 'fire' | 'stone'; homing?: number; dmg?: number; zig?: number;
+  vis?: 'bolt' | 'orb' | 'fire' | 'stone' | 'crow'; homing?: number; dmg?: number; zig?: number;
   /** 命中附帶：暈眩秒數；緩速倍率（如 0.6＝速度剩 60%） */
   stun?: number; slow?: number;
 }
@@ -46,7 +47,10 @@ export const BOSS = {
 /** 雙生首領：每組在 BOSSES 內必須相鄰，第一位輪到時兩位同場登場；最後一組為整輪壓軸 */
 export const TWIN_PAIRS: readonly (readonly [string, string])[] = [['junqin', 'jinhua'], ['shaoyu', 'shaoqi'], ['juncheng', 'xinfu'], ['yinhao', 'yingxiang']];
 /** window：限時擊殺秒數；revive：第一、二次復活的生命比例（次數由兩位共用）；hold：靈魂系裝備延長秒數 */
-export const TWIN = { window: 18, revive: [0.5, 0.25], hpMul: 0.65, holdMax: 15, emberHold: 3, gapMul: 1.35 };
+export const TWIN = { window: 5, revive: [0.5, 0.25], hpMul: 0.65, holdMax: 5, emberHold: 3, gapMul: 1.35 };
+
+/** 灰血首領：打完一管後進入灰血條，期間受傷直接削減生命上限；time 秒後回復到剩餘上限，再打完才算擊敗。要增減首領改 ids 即可 */
+export const GREY = { ids: ['huiling', 'hongyin', 'yinhao', 'yingxiang'] as readonly string[], time: 10, mul: 1.5 };
 
 export const BOSSES: readonly BossDef[] = [
   D('yourui', '右鋭', '裂甲先鋒', L('#7a2f33', '#d8b26a', '#4a1418', 'greatsword', 'horned'), 1, 92, 1, 'charge',
@@ -141,7 +145,10 @@ export const BOSSES: readonly BossDef[] = [
     [{ type: 'ring', n: 28, speed: 220, waves: 2, vis: 'bolt', tele: 0.65 }, { type: 'orbit', dur: 3, r: 0, speed: 260, n: 6, tele: 0.6 }]),
 ];
 export const CYCLE_NAMES = ['', '貳階', '參階', '肆階', '伍階', '陸階', '柒階', '捌階', '玖階', '拾階'];
+/** 序號 → 首領資料（含地方傳奇） */
+export const bossDefAt = (order: number): BossDef => (isLegend(order) ? LEGENDS[order - LEGEND_BASE] : BOSSES[order % BOSSES.length]);
 export function bossName(order: number): string {
+  if (isLegend(order)) return bossDefAt(order).name;
   const n = BOSSES.length;
   const cycle = Math.floor(order / n);
   const base = BOSSES[order % n].name;

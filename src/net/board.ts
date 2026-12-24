@@ -3,15 +3,17 @@ import type { DifficultyId } from '../config/difficulty';
 import { LEGACY_PASSIVES, PASSIVES } from '../config/passives';
 import { damageRows } from '../sim/progression';
 import type { World } from '../sim/world';
+import { expired, releases } from './version';
 import { get, post, profile, put, SERVER_TIME, transact } from './cloud';
 
 /** 排行榜上的武器組合（舊紀錄沒有這些欄位） */
 export interface LoadoutItem { id: string; lv: number; evo: boolean; dmg: number; dps: number; bdps: number }
-export interface BoardRow { pid: string; name: string; time: number; level: number; kills: number; bosses: number; ts: number; dps?: number; bdps?: number; ld?: LoadoutItem[]; pas?: { id: string; lv: number }[] }
+export interface BoardRow { pid: string; name: string; time: number; level: number; kills: number; bosses: number; ts: number; dps?: number; bdps?: number; build?: string; ld?: LoadoutItem[]; pas?: { id: string; lv: number }[] }
 export interface ItemStat { offer: number; pick: number; own: number; dmg: number; evo: number }
 export interface DiffStats { games: number; timeSum: number; killSum: number; bossSum: number; levelSum: number; early: number; w: Record<string, ItemStat>; p: Record<string, ItemStat> }
 export interface RunUpload {
   pid: string; name: string; diff: DifficultyId; time: number; level: number; kills: number; bosses: number; early: boolean; seed: number; build: string;
+  /** 結束時間（本機時鐘）：判斷是否為過期舊版 */ at?: number;
   /** 本局各武器：傷害、是否進化 */ dmg: Record<string, number>; evo: string[];
   /** 本局持有的被動 */ pas: string[];
   /** 武器組合與 DPS（排行榜詳情用） */ ld?: LoadoutItem[]; pl?: { id: string; lv: number }[]; dps?: number; bdps?: number;
@@ -34,9 +36,9 @@ export function runUpload(w: World): RunUpload | null {
   const r1 = (v: number): number => Math.round(v * 10) / 10;
   return {
     pid: me.pid, name: me.name || '無名騎士', diff: w.diff.id, time: Math.round(w.time * 10) / 10, level: w.level, kills: w.stats.kills, bosses: w.stats.bossKills,
-    early: w.stats.endedEarly, seed: w.seed, build: __BUILD__, dmg, evo, pas: w.passives.map((p) => p.id),
+    early: w.stats.endedEarly, seed: w.seed, build: __BUILD__, at: Date.now(), dmg, evo, pas: w.passives.filter((p) => !p.temp).map((p) => p.id),
     offers: { ...w.stats.offers }, picks: { ...w.stats.picks },
-    ld, pl: w.passives.map((p) => ({ id: p.id, lv: p.level })), dps: r1(tot / Math.max(1, w.time)), bdps: r1(btot / Math.max(1, w.stats.bossTime)),
+    ld, pl: w.passives.filter((p) => !p.temp).map((p) => ({ id: p.id, lv: p.level })), dps: r1(tot / Math.max(1, w.time)), bdps: r1(btot / Math.max(1, w.stats.bossTime)),
   };
 }
 const blank = (): ItemStat => ({ offer: 0, pick: 0, own: 0, dmg: 0, evo: 0 });
@@ -54,9 +56,11 @@ export function mergeStats(cur: DiffStats | null, r: RunUpload): DiffStats {
   return s;
 }
 async function send(r: RunUpload): Promise<boolean> {
-  const me: BoardRow = { pid: r.pid, name: r.name, time: r.time, level: r.level, kills: r.kills, bosses: r.bosses, ts: 0, dps: r.dps, bdps: r.bdps, ld: r.ld, pas: r.pl };
+  const me: BoardRow = { pid: r.pid, name: r.name, time: r.time, level: r.level, kills: r.kills, bosses: r.bosses, ts: 0, dps: r.dps, bdps: r.bdps, build: r.build, ld: r.ld, pas: r.pl };
   const id = await post('runs', { ...r, ts: SERVER_TIME });
   if (!id) return false;
+  // 新版推出超過 2 天仍用舊版打的局：只留明細，不列入排行榜與總覽
+  if (expired(r.build, r.at ?? Date.now(), await releases())) return true;
   // 排行只保留個人最佳：規則會拒絕較差成績，這裡先比對省一次寫入
   const prev = await get<BoardRow>(`board/${r.diff}/${r.pid}`);
   if (!prev || prev.time <= r.time) await put(`board/${r.diff}/${r.pid}`, { ...me, ts: SERVER_TIME });
@@ -81,7 +85,12 @@ export async function flushOutbox(): Promise<boolean> {
 }
 export const pendingUploads = (): number => readBox().length;
 
+/** 去掉過期舊版寫入的列；更新前就存在的紀錄不受影響 */
 export async function fetchBoard(diff: DifficultyId, n = 50): Promise<BoardRow[] | null> {
+  const rows = await fetchRows(diff, n + 30); if (!rows) return null;
+  const list = await releases(); return rows.filter((r) => !expired(r.build ?? '', r.ts, list)).slice(0, n);
+}
+async function fetchRows(diff: DifficultyId, n: number): Promise<BoardRow[] | null> {
   const d = await get<Record<string, BoardRow>>(`board/${diff}`, `?orderBy=%22time%22&limitToLast=${n}`);
   if (d === null) { const all = await get<Record<string, BoardRow>>(`board/${diff}`); if (all === null) return null; return sortRows(all).slice(0, n); }
   return sortRows(d);

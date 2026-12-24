@@ -1,4 +1,5 @@
 /** 我方投射物：13 種運動模式 + 命中效果。 */
+import { schoolOf } from '../config/schools';
 import type { Enemy, Projectile } from './contracts';
 import { EState, Motion } from './contracts';
 import {
@@ -165,10 +166,12 @@ function end(w: World, p: Projectile): void {
 }
 
 export function updateProjectiles(w: World, dt: number): void {
-  const pl = w.player, n = w.projectiles.live.length;
+  const pl = w.player, n = w.projectiles.live.length, halt = w.field.stop > w.time;
   for (let k = 0; k < n; k++) {
     const p = w.projectiles.live[k];
     if (!p.alive) continue;
+    // 時停：已丟出的投擲物也凍在半空
+    if (halt && schoolOf(p.src.id) === 'throw') { p.px = p.x; p.py = p.y; continue; }
     p.px = p.x; p.py = p.y; p.age += dt;
     if (p.rehit > 0 && (p.rehitT -= dt) <= 0) { p.rehitT = p.rehit; p.hitN = 0; }
     let hits = true;

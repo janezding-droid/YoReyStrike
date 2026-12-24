@@ -247,3 +247,15 @@
 - `net/feedback.ts`＋`ui/feedbackModal.ts`：首頁與暫停選單都可開。先存 localStorage（草稿、最近 20 則、送達狀態），再寫雲端；失敗留著，開遊戲或開視窗時補送。
 - 限制：10 分鐘一則、24 小時最多 5 則（本機）；資料庫規則另以 `last` 時間戳強制同一玩家 10 分鐘一則。
 - 雲端路徑 `/yoreystrikeFeedback/$pid/items/$id`，只能新增、不公開讀取，作者在 Firebase 控制台查看。規則見 `firebase/database.rules.json`，需手動發布。
+
+## 改版（2026-12-24）：地方傳奇、符文石碰撞、灰血、版本控管
+以下取代上文與槽位、符文石打破、雙生 18 秒有關的敘述。
+- **地方傳奇**：資料 `config/legends.ts`；封印地在 `mapGen`（`sites`，每局 7 座、場地淨空）；流程 `sim/legends.ts`（壓力板 → 甦醒 → 開戰 → 三寶箱＋符文石陣）；招式 `sim/legendAI.ts`；繪製 `render/legendRenderer.ts`、`legendFigures.ts`。首領序號 ≥ `LEGEND_BASE`（1000），取資料一律用 `bossDefAt`／`bossColorAt`，不可再寫 `BOSSES[e.boss % n]`。計入 `wave.legendsAlive`，不計 `bossesAlive`，所以不延後常規首領。
+- **紅藍技能**：預警與場地物件的 `blue` 旗標；`player.moving` 為假時不受傷。藍技能會等自己的紅色預警結算完才施放，並清掉自己殘留的飛彈與地面傷害。
+- **枯竭沙漏**：`w.field.speed` 每 0.5 現實秒換值，main.ts 直接採用並鎖住倍速鈕；`w.field.stop` 期間投擲流派武器不出手、投射物凍結。
+- **黑潮燈塔**：存在時 `w.field.tide`＝真；一般首領倒下照常結算後再生成 `Enemy.tide`（不死、傷害減半、不計首領數、不被索敵）。召喚流派武器以 `offUntil=EATEN` 逐一停用，沒有其他武器時保留一把。燈塔倒下由 `legendDown` 解除。
+- **符文石**：碰到即觸發（`touchRunes`），武器打不破。`Crate.v` 是 `RUNE_FNS` 的索引；`map.runeHist` 記最近兩種，新出現的不重複。借武、共鳴在 `sim/boons.ts`；`temp` 的武器／被動不進升級池、不上榜、25 秒後歸還。
+- **灰血**：`config/bosses.ts` 的 `GREY.ids` 決定哪些首領有第二條。
+- **狂暴**：等目前招式結束才進入，不取消已亮出的預警。
+- **戰報**：`hud.banner` 直接取代上一則；`minor` 提示不蓋掉正在顯示的戰報。
+- **版本控管**：`public/version.json` 列出歷次發布；`net/version.ts` 於開啟、每局結束、回首頁時檢查。被取代滿 2 天（`GRACE_MS`）的版本不寫入排行榜，讀取時也略過過期列，資料庫舊紀錄不刪。

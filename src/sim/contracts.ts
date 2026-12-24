@@ -35,6 +35,8 @@ export interface Player {
   leechCd: number;
   /** 外力位移（Boss 拉拽、震退） */
   pushX: number; pushY: number;
+  /** 瘟疫剩餘秒數：每秒流失生命並隱藏血量數值 */
+  plagueT: number;
   slowT: number; slowMul: number;
   /** 暈眩剩餘秒數；ccImmuneT 為暈眩後的免疫時間，避免連續控死 */
   stunT: number; ccImmuneT: number;
@@ -83,6 +85,10 @@ export interface Enemy extends Poolable {
   bossRt: BossRuntime | null;
   /** 召戰符文石：1＝小怪、2＝首腦 */
   bounty: number;
+  /** 錯位棱鏡的虛影 */
+  phantom: boolean;
+  /** 黑潮型態：不死、傷害減半，燈塔倒下才消散 */
+  tide: boolean;
 }
 
 export interface BossRuntime {
@@ -97,7 +103,16 @@ export interface BossRuntime {
   offT: number;
   /** 壓制射擊倒數 */
   volT: number;
+  /** 灰血：0 無、-1 尚未觸發、>0 剩餘秒數 */
+  grey: number;
+  /** 解封當下的傷害係數（0＝隨時間成長） */
+  foe: number;
+  /** 地方傳奇的執行期狀態 */
+  lg: LegendRt | null;
 }
+
+/** i：傳奇索引；site：封印地索引；seq：出招計數；blueT：藍技能剩餘秒數；cd/a/b 為專屬機制暫存；hx/hy：固定位置 */
+export interface LegendRt { i: number; site: number; born: number; fight: boolean; seq: number; blueT: number; cd: number; a: number; b: number; split: number; hx: number; hy: number; gate: number }
 
 // ── 投射物 ────────────────────────────────────────────────
 export const enum Motion {
@@ -173,9 +188,11 @@ export interface Telegraph extends Poolable {
   stun: number; slow: number; slowT: number;
   /** 讀條完成時朝 ang 方向射出的瞄準彈數（首領壓制射擊） */
   volley: number;
+  /** 藍技能：站著不動就不受傷 */
+  blue: boolean;
 }
 export interface EnemyShot extends Poolable {
-  vis: 'bolt' | 'orb' | 'fire' | 'stone';
+  vis: 'bolt' | 'orb' | 'fire' | 'stone' | 'crow';
   x: number; y: number; px: number; py: number; vx: number; vy: number;
   r: number; dmg: number; life: number; age: number;
   turn: number; homing: number;
@@ -187,7 +204,9 @@ export interface EnemyShot extends Poolable {
 }
 /** 敵方持續危險區／旋轉光束 */
 export interface Hazard extends Poolable {
-  kind: 'pool' | 'beam';
+  /** bar：長條（中心 x,y、方向 ang、長 len、半寬 r）；wave：擴散環（半徑 len、半厚 r、擴散速度 spin） */
+  kind: 'pool' | 'beam' | 'bar' | 'wave';
+  blue: boolean; arm: number; vx: number; vy: number;
   x: number; y: number; r: number; ang: number; spin: number; len: number;
   dmg: number; t: number; dur: number; owner: number; ownerUid: number;
   /** 站在範圍內持續緩速（0＝無） */
@@ -216,6 +235,8 @@ export interface WeaponInst {
   mCrit?: number; mBoss?: number;
   /** 殉道血印：本次爆發由受傷觸發 */
   venge?: boolean;
+  /** 符文石借來的；offUntil／offCd：被逆編輯者禁用到何時、何時才會再被禁；lgDmg：近期對傳奇傷害 */
+  temp?: boolean; offUntil?: number; offCd?: number; lgDmg?: number;
   def: WeaponDef; id: WeaponId;
   level: number; evolved: boolean;
   cdT: number; t: number; seq: number; n: number;
@@ -226,7 +247,7 @@ export interface WeaponInst {
   /** 最近 60 秒對首領傷害：以整秒分格，stamp 記該格屬於第幾秒 */
   bossRing: number[]; bossStamp: number[];
 }
-export interface PassiveInst { id: PassiveId; level: number }
+export interface PassiveInst { id: PassiveId; level: number; temp?: boolean }
 
 // ── 升級／寶箱 ────────────────────────────────────────────
 export type ChoiceKind = 'weapon' | 'passive' | 'blessing' | 'evolve';
@@ -248,7 +269,7 @@ export interface Chunk { cx: number; cy: number; key: number; biome: number; see
 export type SimEventType =
   | 'dmg' | 'kill' | 'bossKill' | 'playerHurt' | 'playerCC' | 'heal' | 'gem' | 'levelup' | 'pickup' | 'shot'
   | 'arc' | 'line' | 'burst' | 'ring' | 'chain' | 'crate' | 'bomb' | 'bossSpawn' | 'bossRage'
-  | 'exBoss' | 'slam' | 'evolve' | 'slot' | 'gameover' | 'block' | 'execute' | 'chestOpen' | 'toast' | 'dash' | 'dodge' | 'autoUp' | 'ult' | 'revive' | 'shrine' | 'runes' | 'vacuum' | 'twinFall' | 'twinRise' | 'sig';
+  | 'exBoss' | 'slam' | 'evolve' | 'gameover' | 'block' | 'execute' | 'chestOpen' | 'toast' | 'dash' | 'dodge' | 'autoUp' | 'ult' | 'revive' | 'shrine' | 'plate' | 'legendWake' | 'timeStop' | 'devour' | 'tideRise' | 'tideEnd' | 'blueHint' | 'ban' | 'plague' | 'prismHit' | 'prismSplit' | 'greyBlood' | 'greyEnd' | 'vacuum' | 'twinFall' | 'twinRise' | 'sig';
 export interface SimEvent {
   type: SimEventType; x: number; y: number;
   a: number; b: number; c: number; d: number; s: string;
@@ -282,7 +303,7 @@ export interface RunStats {
   endedEarly: boolean;
 }
 /** 已退場武器（合體素材）的傷害帳本，避免結算遺失 */
-export interface DamageRow { id: WeaponId; name: string; evolved: boolean; level: number; dmg: number; dps: number; kills: number; bossDmg: number; bossDps: number; boss60: number;
+export interface DamageRow { /** 符文石借用品 */ loan?: boolean; id: WeaponId; name: string; evolved: boolean; level: number; dmg: number; dps: number; kills: number; bossDmg: number; bossDps: number; boss60: number;
   /** dps／bossDps 以整局時間為分母（各列相加＝總 DPS）；own 開頭者自取得後起算 */
   ownDps: number; ownBossDps: number;
   /** 合體後移除的素材武器保留分格，讓「最近 60 秒」持續正確 */

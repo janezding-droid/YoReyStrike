@@ -34,7 +34,7 @@ export const allSets = (weapons: Owned, pw = 1): Record<SchoolId, SetState> => O
 export const fullPower = (s: SetState): number => (s.tier >= 2 ? setScale(s.lv5) * s.pw : 0);
 /** 湊齊七件的強度 */
 export const ultPower = (s: SetState): number => (s.tier >= 3 ? setScale(s.lv7) * s.pw : 0);
-type FxState = { sets: Record<SchoolId, SetState>; fxPick: SchoolId | null };
+type FxState = { sets: Record<SchoolId, SetState>; fxPick: SchoolId | null; resonance?: Resonance };
 /** 需要選擇才會啟用的流派：恰好五、六件者；七件的額外效果常駐，不佔選擇 */
 const pickable = (w: FxState): SchoolId[] => { const five = SCHOOLS.filter((s) => w.sets[s.id].tier === 2); return (five.length ? five : SCHOOLS.filter((s) => w.sets[s.id].tier === 3)).map((s) => s.id); };
 /** 目前啟用的額外效果：玩家指定者優先，否則取湊齊流派中等級最高的 */
@@ -44,7 +44,7 @@ export function activeFx(w: FxState): SchoolId | null {
   return best;
 }
 /** 某流派的額外效果是否正在作用 */
-export const fxOn = (w: FxState, id: SchoolId): boolean => w.sets[id].tier === 3 || (w.sets[id].tier === 2 && activeFx(w) === id);
+export const fxOn = (w: FxState, id: SchoolId): boolean => w.sets[id].tier === 3 || w.resonance?.id === id || (w.sets[id].tier === 2 && activeFx(w) === id);
 /** 切換額外效果；不給 id 時輪到下一個已湊齊的流派 */
 export function pickFx(w: World, id?: SchoolId): SchoolId | null {
   const full = pickable(w), cur = activeFx(w); if (!full.length) return null;
@@ -89,9 +89,17 @@ export function fitFor(aid: string, lv: number, wid: WeaponId): { stat: ModKey; 
   return { stat: f.stat, v: f.v * (best ? 1 : AMP_OTHER) * setScale(lv) };
 }
 /** 一把武器得到的全部流派加成；護甲供守護流派換算傷害 */
-export function modsFor(weapons: Owned, passives: Owned, wid: WeaponId, armor = 0): Mods {
-  const sets = allSets(weapons, setPowerOf(passives)), own = schoolOf(wid), src = own ?? mainSchool(sets), m = src ? setMods(src, sets[src]) : noMods();
+/** 體系共鳴：指定流派視為湊齊五件 */
+export type Resonance = { id: SchoolId; lv: number } | null;
+export function withResonance(sets: Record<SchoolId, SetState>, r: Resonance): Record<SchoolId, SetState> {
+  if (r) { const s = sets[r.id]; sets[r.id] = { ...s, tier: s.tier > 2 ? s.tier : 2, lv3: Math.max(s.lv3, r.lv), lv5: Math.max(s.lv5, r.lv) }; }
+  return sets;
+}
+export function modsFor(weapons: Owned, passives: Owned, wid: WeaponId, armor = 0, res: Resonance = null): Mods {
+  const sets = withResonance(allSets(weapons, setPowerOf(passives)), res), own = schoolOf(wid), src = own ?? mainSchool(sets), m = src ? setMods(src, sets[src]) : noMods();
   if (!own) { for (const k in m) m[k as ModKey] *= src === 'amp' ? SET.freeShareAmp : SET.freeShare; m.pierce = Math.floor(m.pierce); m.count = Math.floor(m.count); }
+  // 共鳴的三件、五件增益對所有武器足額生效
+  if (res && own !== res.id) { const g = setMods(res.id, { ...sets[res.id], tier: 2 }); if (src === res.id) for (const k in m) m[k as ModKey] = 0; for (const k in g) m[k as ModKey] += g[k as ModKey]; }
   for (const p of passives) { const a = affinityFor(p.id, p.level, wid); if (a) m[a.stat] += a.v; }
   for (const o of weapons) { const a = fitFor(o.id, o.level, wid); if (a) m[a.stat] += a.v; }
   const au = auraMods(sets); for (const k in m) m[k as ModKey] += au[k as ModKey];
@@ -139,25 +147,26 @@ export function fxText(id: SchoolId, lv: number, pw = 1): string {
 
 // ── 五件效果 ──────────────────────────────────────────────
 const ready = (w: World, id: SchoolId): number => (w.time >= w.setCd[id] && fxOn(w, id) ? fullPower(w.sets[id]) : 0);
-const avgDmg = (w: World, id: SchoolId): { d: number; src: WeaponInst | null } => { let d = 0, n = 0, src: WeaponInst | null = null; for (const i of w.weapons) if (schoolOf(i.id) === id) { d += i.s.dmg; n++; if (!src || i.level > src.level) src = i; } return { d: n ? d / n : 0, src }; };
+/** 屬於某流派；體系共鳴期間所有武器都算 */
+const inSchool = (w: World, wid: string, id: SchoolId): boolean => schoolOf(wid) === id || w.resonance?.id === id;
+const avgDmg = (w: World, id: SchoolId): { d: number; src: WeaponInst | null } => { let d = 0, n = 0, src: WeaponInst | null = null; for (const i of w.weapons) if (inSchool(w, i.id, id)) { d += i.s.dmg; n++; if (!src || i.level > src.level) src = i; } return { d: n ? d / n : 0, src }; };
 export function onWeaponHit(w: World, e: Enemy, src: WeaponInst, dmg: number, crit: boolean): void {
-  const id = schoolOf(src.id);
-  if (id === 'throw') {
-    const k = ready(w, id), P = SCHOOL_MAP.throw.p;
+  if (inSchool(w, src.id, 'throw')) {
+    const k = ready(w, 'throw'), P = SCHOOL_MAP.throw.p;
     if (!k || w.rng.next() >= P.chance * k) return;
     w.setCd.throw = w.time + SET.icd.throw;
     const t = randomEnemy(w, e.x, e.y, 320), a = t && t !== e ? Math.atan2(t.y - e.y, t.x - e.x) : w.rng.angle();
     const q = spawnProjectile(w, 'throwing_dagger', Motion.Linear, e.x, e.y, Math.cos(a) * 620, Math.sin(a) * 620, src);
     if (q) { q.r = 9; q.dmg = src.s.dmg * P.dmg; q.life = 0.6; q.pierce = 1; q.kb = 10; q.flags = F_PROJ | F_PROC; }
-  } else if (id === 'heavy' && crit) {
-    const k = ready(w, id), P = SCHOOL_MAP.heavy.p; if (!k) return;
+  } else if (crit && inSchool(w, src.id, 'heavy')) {
+    const k = ready(w, 'heavy'), P = SCHOOL_MAP.heavy.p; if (!k) return;
     w.setCd.heavy = w.time + SET.icd.heavy;
     emit(w, 'burst', e.x, e.y, P.r, 0, 0, 0, 'rock');
     strikeCircle(w, e.x, e.y, P.r, dmg * P.splash * k, src, 0, F_NOCRIT | F_NOFLASH | F_PROC);
   }
 }
 export function onWeaponKill(w: World, x: number, y: number, src: WeaponInst): void {
-  if (schoolOf(src.id) !== 'blight') return;
+  if (!inSchool(w, src.id, 'blight')) return;
   const k = ready(w, 'blight'), P = SCHOOL_MAP.blight.p; if (!k || w.rng.next() >= P.chance * k) return;
   w.setCd.blight = w.time + SET.icd.blight;
   const z = spawnZone(w, 'ember', x, y, P.r * w.player.stats.areaMult, P.dur, src.s.dmg * P.dmg, src); if (z) z.tick = 0.4;

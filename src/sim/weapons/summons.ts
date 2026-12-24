@@ -4,8 +4,8 @@ import { Motion } from '../contracts';
 import { mark, strikeArc, strikeCircle } from '../combat';
 import { angDiff, TAU } from '../math';
 import { spawnProjectile, spawnZone } from '../spawn';
-import { nearestEnemy, randomEnemy, valuableEnemy } from '../targeting';
-import { emit, type World } from '../world';
+import { hidden, nearestEnemy, randomEnemy, valuableEnemy } from '../targeting';
+import { bossCount, emit, type World } from '../world';
 import { groundling } from './pack2b';
 import type { WeaponBehavior } from './types';
 
@@ -65,9 +65,9 @@ function knight(w: World, c: Companion, n: number, dt: number, legion: boolean):
 }
 /** 第 k 位在場首領（依池內順序循環）；沒有首領時為 null */
 function nthBoss(w: World, k: number): Enemy | null {
-  const n = w.wave.bossesAlive; if (n <= 0) return null;
+  const n = bossCount(w); if (n <= 0) return null;
   let j = k % n;
-  for (const e of w.enemies.live) if (e.alive && e.role === 'boss' && j-- === 0) return e;
+  for (const e of w.enemies.live) if (e.alive && e.role === 'boss' && !hidden(w, e) && j-- === 0) return e;
   return null;
 }
 function lantern(w: World, c: Companion, n: number, dt: number): void {
@@ -100,7 +100,7 @@ const scout_falcon: WeaponBehavior = {
 };
 const phantom_knight: WeaponBehavior = { update(w, i) { ensure(w, i, 'knight', i.s.count); } };
 const soul_lantern: WeaponBehavior = { update(w, i) {
-  ensure(w, i, 'lantern', i.s.count + Math.min(LANTERN_BOSSES, w.wave.bossesAlive) * i.p.perBoss);
+  ensure(w, i, 'lantern', i.s.count + Math.min(LANTERN_BOSSES, bossCount(w)) * i.p.perBoss);
   let k = 0; for (const c of w.companions) if (c.src === i) c.slot = k++;
 } };
 
@@ -111,7 +111,7 @@ export function updateCompanions(w: World, dt: number): void {
     // 傳送保護：離玩家過遠直接召回
     if (Math.hypot(c.x - w.player.x, c.y - w.player.y) > 1200) { c.x = c.px = w.player.x; c.y = c.py = w.player.y; c.state = 0; }
     if (c.kind === 'wolf' || c.kind === 'bone') { if (!groundling(w, c, dt)) w.companions.splice(k, 1); continue; }
-    const legion = c.src.id === 'scout_falcon' && c.kind === 'knight', n = legion ? c.src.p.legion : c.kind === 'lantern' ? Math.max(1, c.src.s.count + Math.min(LANTERN_BOSSES, w.wave.bossesAlive) * c.src.p.perBoss) : c.src.s.count;
+    const legion = c.src.id === 'scout_falcon' && c.kind === 'knight', n = legion ? c.src.p.legion : c.kind === 'lantern' ? Math.max(1, c.src.s.count + Math.min(LANTERN_BOSSES, bossCount(w)) * c.src.p.perBoss) : c.src.s.count;
     if (c.kind === 'falcon') falcon(w, c, n, dt); else if (c.kind === 'knight') knight(w, c, n, dt, legion); else lantern(w, c, n, dt);
   }
 }

@@ -1,5 +1,7 @@
 /** 畫面外首領與寶箱的方向指示：貼齊畫面邊緣的箭頭。 */
 import { BOSSES } from '../config/bosses';
+import { isLegend, LEGEND_BASE } from '../config/legends';
+import { legendSprite } from './legendRenderer';
 import { PAL } from '../config/palette';
 import type { World } from '../sim/world';
 import type { Camera } from './camera';
@@ -18,9 +20,9 @@ export function badge(c: Ctx, cam: Camera, tx: number, ty: number, topInset: num
 }
 export function drawBossCompass(c: Ctx, w: World, cam: Camera, sp: SpriteCache, topInset: number): void {
   for (const e of w.enemies.live) {
-    if (e.role !== 'boss' || cam.visible(e.x, e.y - e.r, 0)) continue;
+    if (e.role !== 'boss' || e.phantom || e.tide || (e.bossRt?.lg?.split ?? 0) > 0 || cam.visible(e.x, e.y - e.r, 0)) continue;
     badge(c, cam, e.x, e.y, topInset, PAL.danger, 'rgba(14,8,10,0.82)');
-    blit(c, sp.boss(e.boss % BOSSES.length, 1, e.x > cam.x), at.x, at.y + 13, 0.42);
+    if (isLegend(e.boss)) blit(c, legendSprite(sp, e.boss - LEGEND_BASE), at.x, at.y + 13, 0.19); else blit(c, sp.boss(e.boss % BOSSES.length, 1, e.x > cam.x), at.x, at.y + 13, 0.42);
   }
 }
 export function drawChestCompass(c: Ctx, w: World, cam: Camera, sp: SpriteCache, topInset: number): void {

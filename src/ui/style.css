@@ -28,7 +28,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-
 .slot .ico{width:100%;height:100%;display:block}
 .slot em{position:absolute;right:1px;bottom:-1px;font:700 11px/1.15 var(--sans)}
 .slot.max{border-color:var(--brass)} .slot.evo{border-color:var(--gold);box-shadow:inset 0 0 0 1px var(--gold)}
-.slot.empty{opacity:.38;border-style:dashed}
+.slot.loan{border:1px dashed #8fe8ff;box-shadow:0 0 6px #4ac8ff}.slot.off .ico{filter:grayscale(1) brightness(.45)}.slot.off::after{content:'';position:absolute;inset:0;background:linear-gradient(45deg,transparent 46%,#ff6ab0 46% 54%,transparent 54%),linear-gradient(-45deg,transparent 46%,#ff6ab0 46% 54%,transparent 54%)}
 .slots.p .slot{width:26px;height:26px} .slots.p .slot em{font-size:10px}
 .time{position:absolute;left:50%;top:calc(var(--st) + 13px);transform:translateX(-50%);font:900 27px/1 var(--serif)}
 .hud-r{position:absolute;right:calc(var(--sr) + 12px);top:calc(var(--st) + 16px);display:grid;justify-items:end;gap:3px}
@@ -263,3 +263,11 @@ body[data-layout=portrait] .slots.many .slot{width:23px;height:23px}body[data-la
 .fbtext{width:100%;min-height:130px;resize:vertical;padding:10px;background:var(--ink);color:var(--bone);border:1px solid var(--line);font:16px/1.6 var(--sans);user-select:text;-webkit-user-select:text;touch-action:auto}
 .fb .note:empty{display:none}.fblist summary{cursor:pointer;color:var(--ash);min-height:36px;line-height:36px}
 .fbitem{border-top:1px solid var(--line);padding:8px 0}.fbitem p{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px}.fbmeta{display:flex;gap:10px;font-size:13px;color:var(--ash)}.fbmeta .ok{color:#8fd8a0}.fbmeta .wait{color:var(--gold)}
+
+/* ── 地方傳奇、灰血、瘟疫 ── */
+.banner.blue{color:#8fd0ff}.boss.lg .bossbar{height:12px;box-shadow:0 0 0 1px #b8a8ff}.boss.lg .bn{color:#d8ccff}
+.boss.grey .bossbar i{background:repeating-linear-gradient(90deg,#8c8894 0 10px,#a8a4b0 10px 20px)}.boss.grey .bt{color:#c8c4d0}
+/* 瘟疫：血條近乎全黑，仍留一點明暗差可辨識比例 */
+.hpbar.plague{background:#0a0909}.hpbar.plague i{background:#211d1b}.hpbar.plague span{color:#9ad05a}
+.update{z-index:6}
+.speedbtn.sand{color:#ffcf6a;border-color:#ffcf6a;opacity:1}

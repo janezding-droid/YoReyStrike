@@ -13,10 +13,12 @@ import { updateProjectiles } from './projectileSystem';
 import { grantWeapon, refreshStats, settlePhase } from './progression';
 import { initWaves, updateWaves } from './waveDirector';
 import { updateRunes } from './runes';
+import { tickPlague } from './legendAI';
+import { updateLegends } from './legends';
 import { updateTwins } from './twins';
 import { updateSchools } from './schools';
 import { updateWeapons } from './weaponsSystem';
-import { createWorldState, DEFAULT_START, type World } from './world';
+import { bossCount, createWorldState, DEFAULT_START, type World } from './world';
 import { updateZones } from './zoneSystem';
 
 export function createWorld(seed: number, start: WeaponId = DEFAULT_START, diff: DifficultyId = 'ultra'): World {
@@ -37,6 +39,8 @@ export function step(w: World, input: SimInput): void {
   updateWaves(w, dt);
   updateTwins(w, dt);
   updateRunes(w, dt);
+  updateLegends(w, dt);
+  tickPlague(w, dt);
   updateEnemies(w, dt);
   updateTelegraphs(w, dt);
   updateShots(w, dt);
@@ -50,7 +54,7 @@ export function step(w: World, input: SimInput): void {
   heal(w, (p.stats.regenFlat + p.stats.regenPct * p.stats.maxHp) * dt, true);
   if (s.streakT > 0 && (s.streakT -= dt) <= 0) s.streak = 0;
   if (w.executeStopT > 0) w.executeStopT -= dt;
-  if (w.wave.bossesAlive > 0) s.bossTime += dt;
+  if (bossCount(w) > 0) s.bossTime += dt;
   sweep(w);
   settlePhase(w);
 }

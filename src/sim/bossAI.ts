@@ -3,7 +3,7 @@ import { CAPS } from '../config/balance';
 import { BOSS, BOSSES, type SkillSpec } from '../config/bosses';
 import type { BossRuntime, Enemy } from './contracts';
 import { EState } from './contracts';
-import { cancelTelegraphs } from './enemyAttacks';
+import { updateLegend } from './legendAI';
 import { TAU } from './math';
 import { BOSS_SIGS } from '../config/bossSigs';
 import { runSig } from './bossSigs';
@@ -19,12 +19,15 @@ interface Vec { x: number; y: number }
 export function updateBoss(w: World, e: Enemy, nx: number, ny: number, d: number, dt: number, want: Vec): void {
   const rt = e.bossRt as BossRuntime;
   if (rt.guardT > 0) rt.guardT -= dt;
-  if (rt.phase === 1 && e.hp <= e.maxHp * BOSS.enrageAt) {
+  if (rt.grey > 0 && (rt.grey -= dt) <= 0) { rt.grey = 0; e.maxHp = Math.max(1, e.hp); emit(w, 'greyEnd', e.x, e.y, e.boss, 0, 0, 0, rt.def.name); }
+  // 狂暴不打斷出招：等手上的招式（含藍技能）放完才轉階段，已亮出的預警照常結算
+  if (rt.phase === 1 && e.hp <= e.maxHp * BOSS.enrageAt && !rt.skill && !(rt.lg && rt.lg.blueT > 0)) {
     rt.phase = 2; rt.enraging = BOSS.enrageTime; rt.guardT = BOSS.enrageTime; rt.skill = null; rt.skillIdx = 0; rt.gapT = 0.2;
-    e.state = EState.Cast; cancelTelegraphs(w, e.uid);
+    e.state = EState.Cast;
     emit(w, 'bossRage', e.x, e.y, rt.order, 0, 0, 0, rt.def.name);
   }
   if (rt.enraging > 0) { rt.enraging -= dt; if (rt.enraging <= 0) e.state = EState.Chase; return; }
+  if (rt.lg) { updateLegend(w, e, rt, nx, ny, d, dt, want, castRed); return; }
   if (!rt.skill) {
     e.state = EState.Chase; e.face = Math.atan2(ny, nx);
     if (hunt(w, e, rt, nx, ny, dt, want)) return;
@@ -47,8 +50,12 @@ export function updateBoss(w: World, e: Enemy, nx: number, ny: number, d: number
   cur = null;
   if (done) { rt.skill = null; rt.gapT = skillGap(w, rt); e.state = EState.Chase; }
 }
+/** 執行目前的紅技能；回傳 true 表示結束（地方傳奇共用） */
+function castRed(w: World, e: Enemy, rt: BossRuntime, nx: number, ny: number, d: number, dt: number, want: Vec): boolean {
+  cur = rt.skill; const done = runSkill(w, e, rt, rt.skill!, nx, ny, d, dt, want); cur = null; return done;
+}
 /** 首領離開畫面時不空放招式，改為全速追獵；太久追不上就從玩家前方重新登場。回傳 true 表示追獵中 */
-function hunt(w: World, e: Enemy, rt: BossRuntime, nx: number, ny: number, dt: number, want: Vec): boolean {
+export function hunt(w: World, e: Enemy, rt: BossRuntime, nx: number, ny: number, dt: number, want: Vec): boolean {
   const p = w.player, m = BOSS.huntMargin;
   if (Math.abs(e.x - p.x) < w.view.hw - m && Math.abs(e.y - p.y) < w.view.hh - m) { rt.offT = 0; return false; }
   rt.offT += dt;
@@ -104,7 +111,7 @@ const scaleN = (w: World, rt: BossRuntime, n: number): number => Math.round(n * 
 
 /** 回傳 true 表示招式結束 */
 function runSkill(w: World, e: Enemy, rt: BossRuntime, s: SkillSpec, nx: number, ny: number, d: number, dt: number, want: Vec): boolean {
-  let D = rt.def.dmg * foeDmg(w);
+  let D = rt.def.dmg * (rt.foe || foeDmg(w));
   const p = w.player, tele = Math.max(BOSS.minTele, (s.tele ?? 0.8) * react(w)), ang = Math.atan2(ny, nx);
   /** 後期攻勢：範圍更大、傷害更高 */
   const P = press(w), wide = 1 + P * BOSS_PRESS.area; D *= (1 + P * BOSS_PRESS.dmg) * eased(w, 0.86);

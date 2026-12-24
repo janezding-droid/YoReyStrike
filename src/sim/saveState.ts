@@ -8,6 +8,7 @@
 import * as balance from '../config/balance';
 import * as bosses from '../config/bosses';
 import * as difficulty from '../config/difficulty';
+import * as legends from '../config/legends';
 import * as enemies from '../config/enemies';
 import * as passives from '../config/passives';
 import * as pickups from '../config/pickups';
@@ -18,7 +19,7 @@ import { Pool } from './pool';
 import { SeededRng } from './rng';
 import { refreshStats } from './progression';
 import { SpatialGrid } from './spatialGrid';
-import { baseStats, createWorldState, emptyRaw, type World } from './world';
+import { newField, baseStats, createWorldState, emptyRaw, type World } from './world';
 
 export const SAVE_VERSION = 2;
 type Any = Record<string, unknown>;
@@ -32,7 +33,7 @@ function registry(): void {
     cfgByObj!.set(o, path); cfgByKey!.set(path, o);
     for (const k of Object.keys(o)) walk((o as Any)[k], path + '.' + k);
   };
-  const mods: Record<string, object> = { balance, bosses, difficulty, enemies, passives, pickups, waves, weapons };
+  const mods: Record<string, object> = { legends, balance, bosses, difficulty, enemies, passives, pickups, waves, weapons };
   for (const m of Object.keys(mods)) for (const k of Object.keys(mods[m])) walk((mods[m] as Any)[k], m + '.' + k);
 }
 const CLASSES: Record<string, { prototype: object }> = { SeededRng, WorldMap, SpatialGrid };
@@ -126,7 +127,10 @@ export function loadWorld(text: string): World {
   w.evN = 0; w.depth = 0;
   // 舊存檔沒有首領傷害欄位：補上預設值
   w.stats.bossTime ??= 0; w.stats.shotHits ??= 0; w.stats.parried ??= 0; w.player.shotT ??= 0;
-  for (const e of w.enemies.live) { e.stunCd ??= 0; e.kbFat ??= 0; e.bounty ??= 0; if (e.bossRt) e.bossRt.volT ??= 2; }
+  for (const e of w.enemies.live) { e.stunCd ??= 0; e.kbFat ??= 0; e.bounty ??= 0; e.phantom ??= false; e.tide ??= false; if (e.bossRt) { e.bossRt.volT ??= 2; e.bossRt.grey ??= 0; e.bossRt.foe ??= 0; e.bossRt.lg ??= null; } }
+  for (const t of w.telegraphs.live) { t.blue ??= false; }
+  for (const h of w.hazards.live) { h.blue ??= false; h.arm ??= 0; h.vx ??= 0; h.vy ??= 0; }
+  w.player.plagueT ??= 0; w.wave.legendsAlive ??= 0; w.field ??= newField(); w.loan ??= null; w.resonance ??= null;
   const st = w.player.stats as unknown as Record<string, number>, def = baseStats() as unknown as Record<string, number>, raw = w.raw as unknown as Record<string, number>, raw0 = emptyRaw() as unknown as Record<string, number>;
   for (const k in def) st[k] ??= def[k];
   for (const k in raw0) raw[k] ??= 0;

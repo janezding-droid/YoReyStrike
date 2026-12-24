@@ -3,7 +3,7 @@ import { BOSS_SHOT, CAPS, ENEMY, EX_RULE, FATIGUE, HITSTOP, KNOCKBACK, MAP, PARR
 import { refreshStats } from './progression';
 import { OATH_COST, OATH_FULL } from '../config/passives';
 import { SHRINE } from '../config/biomes';
-import { BOSS } from '../config/bosses';
+import { BOSS, GREY } from '../config/bosses';
 import type { Enemy, WeaponInst } from './contracts';
 import { EState } from './contracts';
 import { crateBroken, onEnemyKilled } from './loot';
@@ -20,6 +20,7 @@ export const isBig = (e: Enemy): boolean => e.role === 'boss' || e.role === 'exE
  * 回傳是否擊殺。
  */
 export function hurtEnemy(w: World, e: Enemy, raw: number, src: WeaponInst | null, kb: number, dx: number, dy: number, flags: number): boolean {
+  if (e.tide) return false; // 黑潮型態不死
   if (!e.alive || !(raw > 0)) return false;
   const st = w.player.stats;
   let dmg = raw, tier = 0, critHit = false;
@@ -47,12 +48,15 @@ export function hurtEnemy(w: World, e: Enemy, raw: number, src: WeaponInst | nul
       if (w.rng.next() < 0.25) emit(w, 'block', e.x, e.y);
     }
   }
+  // 被逆編輯者禁用的武器完全失效
+  if (src?.offUntil && w.time < src.offUntil) return false;
+  if (e.bossRt && e.bossRt.grey > 0) dmg *= GREY.mul;
   if (e.bossRt && e.bossRt.guardT > 0) dmg *= 1 - BOSS.guardReduce;
   let ar = e.armor - (e.shredT > 0 ? e.shred : 0); if (ar > 0 && X.pen > 0) ar *= 1 - X.pen;
   dmg = mitigate(dmg, ar);
   const dealt = Math.min(dmg, e.hp);
   e.hp -= dmg;
-  if (src) { src.dmgDone += dealt; if (e.role === 'boss') addBossDmg(w, src, dealt); }
+  if (src) { src.dmgDone += dealt; if (e.role === 'boss') { addBossDmg(w, src, dealt); if (e.bossRt?.lg) src.lgDmg = (src.lgDmg ?? 0) + dealt; } }
   e.dmgAcc += dmg;
   if (tier > e.dmgTier) e.dmgTier = tier;
   if (e.dmgT <= 0) e.dmgT = ENEMY.dmgTextWindow;
@@ -68,6 +72,12 @@ export function hurtEnemy(w: World, e: Enemy, raw: number, src: WeaponInst | nul
       if (s > KNOCKBACK.maxSpeed) { e.kbx *= KNOCKBACK.maxSpeed / s; e.kby *= KNOCKBACK.maxSpeed / s; }
     }
     leech(w, st.leech + (src?.p.leech ?? 0));
+  }
+  // 灰血：打完第一管後改削生命上限
+  if (e.hp <= 0 && e.bossRt?.grey === -1) {
+    e.bossRt.grey = GREY.time; e.hp = e.maxHp; flushDamageText(w, e);
+    emit(w, 'greyBlood', e.x, e.y, e.boss, GREY.time, 0, 0, e.bossRt.def.name);
+    return false;
   }
   if (e.hp <= 0) {
     e.hp = 0; e.alive = false;
@@ -96,6 +106,8 @@ export function boss60(w: World, src: { bossRing: number[]; bossStamp: number[] 
 }
 export function flushDamageText(w: World, e: Enemy): void {
   if (e.dmgAcc >= 0.5) emit(w, 'dmg', e.x, e.y - e.r, e.dmgAcc, e.dmgTier, e.uid, e.shredT > 0 ? 1 : 0);
+  // 錯位棱鏡：本體受擊的光屑遠多於虛影
+  if (e.dmgAcc >= 0.5 && (e.phantom || (e.bossRt?.lg?.split ?? 0) > 0)) emit(w, 'prismHit', e.x, e.y - e.r, e.phantom ? 3 : 16);
   e.dmgAcc = 0; e.dmgTier = 0; e.dmgT = 0;
 }
 function leech(w: World, amount: number): void {
@@ -238,9 +250,8 @@ export function hitCrates(w: World, x: number, y: number, r: number, dmg: number
     const ch = w.map.chunk(cx, cy);
     for (let i = 0; i < ch.crates.length; i++) {
       const k = ch.crates[i];
-      if (k.broken || (k.x - x) ** 2 + (k.y - y) ** 2 > (r + k.r) ** 2) continue;
-      // 符文石要走近才打得破，避免在畫面外被範圍武器浪費掉
-      if (k.kind === 'shrine' && (k.x - w.player.x) ** 2 + (k.y - w.player.y) ** 2 > 260 ** 2) continue;
+      // 符文石改為碰觸觸發，武器打不破
+      if (k.broken || k.kind === 'shrine' || (k.x - x) ** 2 + (k.y - y) ** 2 > (r + k.r) ** 2) continue;
       k.hp -= dmg; k.flash = 0.08;
       if (k.hp <= 0) { w.map.breakCrate(ch, k); crateBroken(w, k); }
     }

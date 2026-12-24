@@ -2,6 +2,7 @@
 import { BOSSES, bossName, TWIN, TWIN_PAIRS } from '../config/bosses';
 import { PASSIVE_MAX } from '../config/passives';
 import type { Enemy } from './contracts';
+import { cancelTelegraphs } from './enemyAttacks';
 import { spawnBoss } from './spawn';
 import { emit, type World } from './world';
 
@@ -22,7 +23,7 @@ export function spawnTwins(w: World, a: number, x: number, y: number, x2: number
   return true;
 }
 const pairOf = (w: World, order: number): TwinPair | undefined => w.twins.find((t) => t.a === order || t.b === order);
-const living = (w: World, order: number): Enemy | null => { for (const e of w.enemies.live) if (e.alive && e.role === 'boss' && e.boss === order) return e; return null; };
+const living = (w: World, order: number): Enemy | null => { for (const e of w.enemies.live) if (e.alive && !e.tide && e.role === 'boss' && e.boss === order) return e; return null; };
 
 /** 靈魂系裝備合計能多囚住殘魂幾秒 */
 export function soulHold(w: World): number {
@@ -55,6 +56,8 @@ export function updateTwins(w: World, dt: number): void {
     if (!s || (s.left -= dt) > 0) continue;
     const e = spawnBoss(w, s.order, s.x, s.y);
     if (!e) { s.left = 0.5; continue; }
+    // 復活時收回同一位的黑潮型態
+    for (const q of w.enemies.live) if (q.tide && q.alive && q.boss === s.order) { q.alive = false; cancelTelegraphs(w, q.uid); }
     e.maxHp = s.maxHp; e.hp = s.maxHp * TWIN.revive[t.revives++]; t.soul = null;
     emit(w, 'twinRise', s.x, s.y, s.order, t.revives, TWIN.revive.length, 0, bossName(s.order));
   }

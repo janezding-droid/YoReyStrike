@@ -1,5 +1,5 @@
 /** 離屏精靈快取 + 外部貼圖替換接口（SpriteProvider）。 */
-import { RUNES, RUNE_KINDS } from '../config/biomes';
+import { RUNES, RUNE_KINDS, runeKindOf } from '../config/biomes';
 import { BOSSES } from '../config/bosses';
 import { PAL } from '../config/palette';
 import { WEAPON_MAP, type WeaponId } from '../config/weapons';
@@ -40,12 +40,13 @@ export class SpriteCache {
     return s;
   }
   /** 受擊閃白剪影 */
-  white(key: string, base: Sprite): Sprite {
-    const k = `${key}|w`;
+  /** 單色剪影：受擊閃白；ink 為黑潮型態的墨色覆蓋 */
+  white(key: string, base: Sprite, ink = false): Sprite {
+    const k = `${key}|${ink ? 'k' : 'w'}`;
     let s = this.map.get(k);
     if (s) return s;
     const src = base.cv as HTMLCanvasElement, { cv, c } = makeCanvas(src.width, src.height);
-    c.drawImage(src, 0, 0); c.globalCompositeOperation = 'source-in'; c.fillStyle = '#fff'; c.fillRect(0, 0, cv.width, cv.height);
+    c.drawImage(src, 0, 0); c.globalCompositeOperation = ink ? 'source-atop' : 'source-in'; c.fillStyle = ink ? 'rgba(3,8,16,0.8)' : '#fff'; c.fillRect(0, 0, cv.width, cv.height);
     s = { ...base, cv }; this.map.set(k, s);
     return s;
   }
@@ -83,6 +84,7 @@ export class SpriteCache {
   enemyShot(vis: string, r: number): Sprite {
     return this.get(`eshot:${vis}:${r}`, r * 6, r * 4, 0.5, 0.5, (c) => {
       if (vis === 'bolt') { line(c, [-r * 2.3, 0, r * 2, 0], '#000', r * 1.5); line(c, [-r * 2.2, 0, r, 0], PAL.danger, r * 0.75); poly(c, [r * 0.5, -r, r * 2.5, 0, r * 0.5, r], PAL.danger, '#000', 3); line(c, [-r, 0, r * 1.7, 0], '#ffe0d8', r * 0.3); return; }
+      if (vis === 'crow') { circ(c, 0, 0, r * 1.5, 'rgba(154,208,90,0.3)', null); poly(c, [r * 1.9, 0, r * 0.4, -r * 0.6, -r * 1.2, -r * 1.7, -r * 0.7, -r * 0.3, -r * 2.2, 0, -r * 0.7, r * 0.3, -r * 1.2, r * 1.7, r * 0.4, r * 0.6], '#17141f', PAL.danger, 2.5); circ(c, r * 0.8, -r * 0.2, r * 0.22, '#d8ff7a', null); return; }
       circ(c, 0, 0, r * 1.45, 'rgba(255,40,30,0.28)', null);
       circ(c, 0, 0, r + 1, vis === 'fire' ? '#ff7a1c' : PAL.danger, '#000', 3.5);
       if (vis === 'stone') { poly(c, [-r * 0.6, -r * 0.2, 0, -r * 0.7, r * 0.6, -r * 0.1, r * 0.2, r * 0.6, -r * 0.4, r * 0.5], '#5a2a24', null); circ(c, 0, 0, r * 0.3, '#ffd0c0', null); } else circ(c, 0, 0, r * 0.45, '#fff0e6', null);
@@ -100,7 +102,7 @@ export class SpriteCache {
     }, 1.5);
   }
   crate(kind: string, v = 0): Sprite {
-    if (kind === 'shrine') { const col = RUNES[RUNE_KINDS[v % RUNE_KINDS.length]].color; return this.get(`crate:shrine:${v % RUNE_KINDS.length}`, 84, 96, 0.5, 0.8, (c) => { oval(c, 0, 4, 34, 13, 'rgba(0,0,0,0.42)', null); glow(c, col, 38, 0.4); poly(c, [-28, 2, -21, -9, 21, -9, 28, 2, 20, 10, -20, 10], '#4a4650'); poly(c, [-20, -8, -15, -17, 15, -17, 20, -8], '#5c5864'); poly(c, [0, -66, 13, -44, 8, -20, -8, -20, -13, -44], col); poly(c, [0, -66, 0, -20, -8, -20, -13, -44], shade(col, 0.45), null); line(c, [-13, -44, 0, -39, 13, -44], INK, 1.8); for (const x of [-15, 0, 15]) circ(c, x, 1, 2.4, col, null); const m = v % RUNE_KINDS.length; if (m === 0) { line(c, [0, -52, 0, -28], '#ffffff', 3); line(c, [-7, -42, 7, -42], '#ffffff', 3); } else if (m === 1) { c.strokeStyle = '#ffffff'; c.lineWidth = 3; c.beginPath(); c.arc(0, -38, 7, 0, 7); c.stroke(); } else { line(c, [-7, -48, 7, -28], '#ffffff', 3); line(c, [7, -48, -7, -28], '#ffffff', 3); } }); }
+    if (kind === 'shrine') { const m = RUNE_KINDS.indexOf(runeKindOf(v)), col = RUNES[runeKindOf(v)].color; return this.get(`crate:shrine:${m}`, 84, 96, 0.5, 0.8, (c) => { oval(c, 0, 4, 34, 13, 'rgba(0,0,0,0.42)', null); glow(c, col, 38, 0.4); poly(c, [-28, 2, -21, -9, 21, -9, 28, 2, 20, 10, -20, 10], '#4a4650'); poly(c, [-20, -8, -15, -17, 15, -17, 20, -8], '#5c5864'); poly(c, [0, -66, 13, -44, 8, -20, -8, -20, -13, -44], col); poly(c, [0, -66, 0, -20, -8, -20, -13, -44], shade(col, 0.45), null); line(c, [-13, -44, 0, -39, 13, -44], INK, 1.8); for (const x of [-15, 0, 15]) circ(c, x, 1, 2.4, col, null); if (m === 0) { line(c, [0, -52, 0, -28], '#ffffff', 3); line(c, [-7, -42, 7, -42], '#ffffff', 3); } else if (m === 1) { c.strokeStyle = '#ffffff'; c.lineWidth = 3; c.beginPath(); c.arc(0, -38, 7, 0, 7); c.stroke(); } else { line(c, [-7, -48, 7, -28], '#ffffff', 3); line(c, [7, -48, -7, -28], '#ffffff', 3); } }); }
     return this.get(`crate:${kind}`, 48, 48, 0.5, 0.62, (c) => {
       oval(c, 0, 10, 17, 6, 'rgba(0,0,0,0.4)', null);
       if (kind === 'jar') { glow(c, PAL.crateEdge, 20, 0.2); poly(c, [-7, -17, 7, -17, 6, -11, 13, -2, 10, 11, -10, 11, -13, -2, -6, -11], PAL.jar, PAL.outline, 3); rrect(c, -9, -19, 18, 4, 2, PAL.crateEdge, INK, 2); line(c, [-9, -1, 9, -1], '#6a3c22', 2.5); line(c, [-8, -5, -6, 5], '#d89a6a', 2.5); return; }

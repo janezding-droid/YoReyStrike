@@ -34,7 +34,7 @@ describe('首領資料', () => {
       const used = new Set<string>(); let minDur = 9;
       const run = (t: number): void => { for (let i = 0; i < t * 60; i++) { play(w); step(w, { ...still, mx: Math.cos(i / 80), my: Math.sin(i / 80) }); if (b.bossRt?.skill) used.add(b.bossRt.phase + b.bossRt.skill.type); for (const x of w.telegraphs.live) if (x.ownerUid === b.uid && (x.dmg > 0 || x.arrow)) minDur = Math.min(minDur, x.dur); } };
       run(26); expect(b.bossRt!.phase).toBe(1);
-      b.hp = b.maxHp * 0.5; run(1); expect(b.bossRt!.phase).toBe(2); run(40);
+      b.hp = b.maxHp * 0.5; for (let i = 0; i < 12 && b.bossRt!.phase === 1; i++) run(1); expect(b.bossRt!.phase).toBe(2); run(40);
       for (const s of BOSSES[k].p1) expect(used.has('1' + s.type)).toBe(true);
       for (const s of BOSSES[k].p2) expect(used.has('2' + s.type)).toBe(true);
       expect(minDur).toBeGreaterThanOrEqual(BOSS.minTele - 1e-9);

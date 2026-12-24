@@ -1,5 +1,5 @@
 /** 標題畫面與陣亡戰報。 */
-import { SELLING, shareButton, TAGLINE } from './share';
+import { PROMOS, SELLING, shareButton } from './share';
 import { runMeta } from './runSave';
 import { BOSSES } from '../config/bosses';
 import { DIFFICULTIES, DIFFICULTY_MAP, type DifficultyId } from '../config/difficulty';
@@ -46,8 +46,8 @@ export class TitleModal extends Modal {
     const dr = el('div', 'diffs'); for (const x of DIFFICULTIES) { const q = btn(x.name, 'dbtn' + (x.id === diff ? ' on' : ''), () => { const keep = seed.value; this.store.diff = x.id; this.present(keep); }); q.style.setProperty('--dc', x.color); dr.append(q); }
     const b = this.store.best(diff), best = el('p', 'best', b ? `${DIFFICULTY_MAP[diff].name}最佳 ${clock(b.time)}　Lv.${b.level}　擊殺 ${b.kills.toLocaleString()}` : '擊敗曾逼你逃命的王，再看著他們淪為雜兵。');
     const pn = el('p', 'desc pickname', `起始武器：${WEAPON_MAP[this.pick].name}　`); pn.append(schoolBadge(this.pick));
-    const promo = el('div', 'promo'); promo.append(el('p', 'tagline', TAGLINE)); const pts = el('div', 'points'); for (const x of SELLING) pts.append(el('span', '', x)); promo.append(pts);
-    const sh = shareButton(); promo.append(sh.button, sh.note);
+    const line = PROMOS[Math.floor(Math.random() * PROMOS.length)], promo = el('div', 'promo'); promo.append(el('p', 'tagline', line.tag)); const pts = el('div', 'points'); for (const x of SELLING) pts.append(el('span', '', x)); promo.append(pts);
+    const sh = shareButton(line); promo.append(sh.button, sh.note);
     const launch = el('div', 'launch'); launch.append(dr, go); // 固定在底部：不必捲動就能選難度與開戰
     p.append(h, promo, who, pn, el('p', 'desc', WEAPON_MAP[this.pick].desc), cards, el('p', 'desc dd', DIFFICULTY_MAP[diff].desc), launch);
     const m = runMeta();

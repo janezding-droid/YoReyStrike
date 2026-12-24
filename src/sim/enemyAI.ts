@@ -29,7 +29,7 @@ export function updateEnemies(w: World, dt: number): void {
     if (!e.alive) continue;
     if (e.def.ai === 'archer') w.wave.archers++; else if (e.def.ai === 'cavalry') w.wave.cavalry++;
     let dx = p.x - e.x, dy = p.y - e.y, d = Math.hypot(dx, dy) || 1;
-    if (d > (e.role === 'boss' ? BOSS.retreatDist : far) && e.state !== EState.Dash) {
+    if (!e.phantom && !(e.bossRt?.lg && (e.bossRt.lg.split > 0 || e.mass > 1e5)) && d > (e.role === 'boss' ? BOSS.retreatDist : far) && e.state !== EState.Dash) {
       // 落後太遠：回收到視野外圈，避免玩家甩開後形同消失
       pickSpawnPos(w, e.r);
       e.x = e.px = spawnPos.x; e.y = e.py = spawnPos.y; e.kbx = e.kby = 0;
@@ -40,7 +40,8 @@ export function updateEnemies(w: World, dt: number): void {
     if (e.stunT > 0) {
       if (e.state === EState.Windup || e.state === EState.Cast) { e.state = EState.Chase; e.atkCd = 1; cancelTelegraphs(w, e.uid); }
       else if (e.state === EState.Dash && e.role !== 'boss') e.state = EState.Recover;
-    } else if (e.role === 'boss') updateBoss(w, e, dx / d, dy / d, d, dt, want);
+    } else if (e.phantom) e.vx = e.vy = 0;
+    else if (e.role === 'boss') updateBoss(w, e, dx / d, dy / d, d, dt, want);
     else think(w, e, dx / d, dy / d, d, dt);
 
     const dashing = e.state === EState.Dash && e.stunT <= 0;

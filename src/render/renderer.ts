@@ -1,8 +1,7 @@
 /** 渲染協調器：固定圖層順序，確保敵方預警永遠在我方特效之上。 */
 import { MAP } from '../config/balance';
 import { BIOMES } from '../config/biomes';
-import { BOSSES } from '../config/bosses';
-import { BOSS_SIGS } from '../config/bossSigs';
+import { bossColorAt } from '../config/bossSigs';
 import { PAL } from '../config/palette';
 import type { World } from '../sim/world';
 import { drawBossCompass, drawChestCompass } from './bossCompass';
@@ -12,7 +11,8 @@ import { EntityRenderer } from './entityRenderer';
 import { FxRenderer } from './fxRenderer';
 import { LodManager } from './lodManager';
 import { MapRenderer } from './mapRenderer';
-import { drawCircles, drawRuneCompass, drawSouls } from './eventRenderer';
+import { drawCircles, drawSouls } from './eventRenderer';
+import { drawDark, drawSealed, drawSealHint, drawSites } from './legendRenderer';
 import { blit, SpriteCache, type SpriteProvider } from './spriteCache';
 import { TelegraphRenderer } from './telegraphRenderer';
 import { ZoneRenderer } from './zoneRenderer';
@@ -85,19 +85,21 @@ export class Renderer {
     if (this.lod.glow) { c.globalCompositeOperation = 'lighter'; blit(c, this.sprites.disc('torch', '#6a5236', 0.34, 0), cam.x, cam.y, 4.6); c.globalCompositeOperation = 'source-over'; }
     this.zones.draw(w, cam, t, (x, y, col) => this.fx.particle(x, y, 0, -40 - Math.random() * 40, 0.6, 4, col, -30, 1), this.lod.particleRate, dense);
     drawCircles(c, w, cam, this.sprites, t);
+    drawSites(c, w, cam, this.sprites, t);
     this.tele.drawFill(c, w, cam);
     this.ent.drawLoot(c, w, cam, alpha, t);
     // 我方武器與刀光畫在敵人底下並依密度淡化：敵人、首領與敵方攻擊永遠清楚
     this.ent.drawProjectiles(c, w, cam, alpha, dense);
     this.fx.drawShapes(c, cam, dense);
     this.ent.drawUnits(c, w, cam, alpha, t);
+    drawSealed(c, w, cam, this.sprites, t); drawDark(c, w, cam, t);
     drawSouls(c, w, cam, this.sprites, t);
     this.ent.drawChests(c, w, cam, t);
     this.fx.drawParticles(c, cam);
     this.ambient(w);
     this.tele.drawEdge(c, w, cam, this.sprites, alpha);
     this.ent.playerMarker(c, w, alpha, t);
-    drawRuneCompass(c, w, cam, this.sprites, 92 / cam.scale, t);
+    drawSealHint(c, w, cam, this.sprites, 92 / cam.scale);
     drawChestCompass(c, w, cam, this.sprites, 92 / cam.scale);
     drawBossCompass(c, w, cam, this.sprites, 92 / cam.scale);
     this.fx.drawTexts(c, cam); this.fx.drawWords(c);
@@ -118,7 +120,7 @@ export class Renderer {
       const x = cam.x + (R() * 2 - 1) * cam.hw * 1.1, y = cam.y + (R() * 2 - 1) * cam.hh * 1.1;
       if (k === 'snow') this.fx.particle(x, y - 60, -30 + R() * 20, 60 + R() * 40, 2.4, 2 + R() * 2.6, B.mote, 0, 0); else if (k === 'ember') this.fx.particle(x, y, R() * 30 - 5, -35 - R() * 40, 1.8, 2 + R() * 2, B.mote, -10, 0.2); else if (k === 'petal') this.fx.particle(x, y - 40, 40 + R() * 30, 30 + R() * 25, 2.4, 3 + R() * 2, B.mote, 0, 0); else this.fx.particle(x, y, R() * 24 - 12, -6 - R() * 14, 2.2, 1.6 + R() * 2, B.mote, 0, 0.1);
     }
-    for (const e of w.enemies.live) if (e.role === 'boss' && e.bossRt?.phase === 2 && cam.visible(e.x, e.y, 60) && R() < 24 * dt) this.fx.particle(e.x + (R() * 2 - 1) * e.r, e.y + R() * e.r, R() * 30 - 15, -80 - R() * 70, 0.7, 5, BOSS_SIGS[BOSSES[e.boss % BOSSES.length].id].color, -40, 0.6);
+    for (const e of w.enemies.live) if (e.role === 'boss' && e.bossRt?.phase === 2 && cam.visible(e.x, e.y, 60) && R() < 24 * dt) this.fx.particle(e.x + (R() * 2 - 1) * e.r, e.y + R() * e.r, R() * 30 - 15, -80 - R() * 70, 0.7, 5, bossColorAt(e.boss), -40, 0.6);
   }
   get drawn(): number { return this.ent.drawn; }
 }

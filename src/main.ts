@@ -17,12 +17,15 @@ import { PauseModal, type Settings } from './ui/pauseCodexModal';
 import { RouletteModal } from './ui/rouletteModal';
 import { Store } from './ui/store';
 import { clearRun, loadRun, runMeta, saveRun } from './ui/runSave';
-import type { World } from './sim/world';
+import { bossCount, type World } from './sim/world';
 import { settlePhase, closeChest, evolve, grantPassive, grantWeapon, openChest } from './sim/progression';
 import { dropPickup } from './sim/loot';
-import { spawnBoss, spawnEnemy } from './sim/spawn';
+import { spawnBoss, spawnLegend, spawnEnemy } from './sim/spawn';
 import { spawnTwins } from './sim/twins';
 import { breakRune } from './sim/runes';
+import { grantLoan, grantSchool } from './sim/boons';
+import { UpdateModal } from './ui/updateModal';
+import { checkUpdate } from './net/version';
 import { FeedbackModal } from './ui/feedbackModal';
 import { flushFeedback } from './net/feedback';
 import { CloudModal } from './ui/cloudModal';
@@ -53,15 +56,19 @@ function switchFx(id?: SchoolId): void {
 /** 遊戲速度 1×／2×／3×：首領在場或低血量時自動降為 1×；對決中固定 1× */
 const speed = new AutoSpeed(settings.autoSlow);
 let gameSpeed = 1;
-function syncSpeed(): void { gameSpeed = engine?.world.duel ? 1 : speed.speed; hud.setSpeed(gameSpeed, engine?.world.duel ? 1 : speed.wish); }
-function cycleSpeed(): void { speed.set(gameSpeed >= 3 ? 1 : gameSpeed + 1); syncSpeed(); }
+function syncSpeed(): void {
+  // 枯竭沙漏在場：倍速由它決定，不受自動降速與手動調整影響
+  const sand = engine?.world.field.speed ?? 0; if (sand > 0) { gameSpeed = sand; hud.setSpeed(sand, sand, true); return; }
+  gameSpeed = engine?.world.duel ? 1 : speed.speed; hud.setSpeed(gameSpeed, engine?.world.duel ? 1 : speed.wish);
+}
+function cycleSpeed(): void { if (engine && engine.world.field.speed > 0) return; speed.set(gameSpeed >= 3 ? 1 : gameSpeed + 1); syncSpeed(); }
 /** 每幀檢查是否要自動降速或恢復，切換時提示一次 */
 function autoSpeed(w: World, dt: number): void {
   const was = speed.reason, wasSp = gameSpeed;
-  speed.update(dt, w.wave.bossesAlive, w.player.hp / w.player.stats.maxHp); syncSpeed();
-  if (gameSpeed === wasSp || w.duel) return;
-  if (speed.reason) hud.banner(speed.reason === 'boss' ? '首領在場，暫時回到 1 倍速' : '生命偏低，暫時回到 1 倍速', '');
-  else if (was) hud.banner(`恢復 ${gameSpeed} 倍速`, '');
+  speed.update(dt, bossCount(w), w.player.hp / w.player.stats.maxHp); syncSpeed();
+  if (gameSpeed === wasSp || w.duel || w.field.speed > 0) return;
+  if (speed.reason) hud.banner(speed.reason === 'boss' ? '首領在場，暫時回到 1 倍速' : '生命偏低，暫時回到 1 倍速', '', true);
+  else if (was) hud.banner(`恢復 ${gameSpeed} 倍速`, '', true);
 }
 const levelUp = new LevelUpModal(ui, resumeFromModal, () => audio.click(), settings, () => store.setSettings(settings), () => {
   // 選牌途中切換：這一次就交給志願處理
@@ -78,6 +85,9 @@ const feedback = new FeedbackModal(ui, () => {
   const w = engine?.world, h = store.history[0], run = w ? `進行中 ${w.diff.name} ${Math.round(w.time)}秒 Lv.${w.level}｜${w.weapons.map((i) => i.id + i.level + (i.evolved ? '*' : '')).join()}` : h ? `上一局 ${h.diff ?? ''} ${Math.round(h.time)}秒 Lv.${h.level}` : '尚無紀錄';
   return `${__BUILD__}｜${innerWidth}×${innerHeight} ${matchMedia('(pointer:coarse)').matches ? '觸控' : '滑鼠'}｜${run}`;
 });
+const update = new UpdateModal(ui);
+/** 檢查新版；later＝戰報畫面，可先看完再更新 */
+function lookForUpdate(later = false): void { void checkUpdate().then((v) => { update.need = v; if (v && (later ? over.open : !engine)) update.present(later); }); }
 const cloud = new CloudModal(ui, () => store.diff, () => starter, startDuel, () => { if (!engine) title.present(); });
 const debug = new DebugHud(ui, () => engine, renderer);
 const pauseUi = new PauseModal(ui, { resume, restart: () => confirm.ask('重新開始？', engine?.world.duel ? '對決中重新開始視同認輸，並開一局一般遊戲。' : '本局進度與存檔都會捨棄，也不會列入紀錄。', '重新開始', () => begin(starter)), quit: () => confirm.ask('回到標題？', engine?.world.duel ? '對決中離開視同認輸，本局以目前成績結算。' : '本局已自動存檔，可從標題的「繼續上一局」接著打。', '回到標題', () => { autosave(); toTitle(); }), endRun: () => confirm.ask('提早結算？', '立即結束本局，以目前的存活時間與擊殺計算成績並列入紀錄。', '結算', endRun), settings, apply, debug: () => debug.toggle(), diag: () => diag.toggle(), feedback: () => feedback.present() });
@@ -87,6 +97,7 @@ function apply(): void { input.mode = settings.mode; input.aimMode = settings.ai
 function bindWorld(w: World): void { w.auto = settings.auto; w.kbScale = 1 - settings.kbCut / 100; }
 function layout(): void { document.body.dataset.layout = input.layout; }
 function begin(w: WeaponId, seed = (Math.random() * 0xffffffff) >>> 0): void {
+  if (update.blocking) { update.present(); return; }
   leaveDuel();
   clearRun();
   start(createWorld(seed, w, store.diff));
@@ -118,7 +129,7 @@ function resumeSaved(): void {
   start(w); pause();
 }
 function autosave(): void { if (engine && !engine.world.duel && engine.world.phase !== 'gameover') saveRun(engine.world); }
-function toTitle(): void { leaveDuel(); engine = null; paused = false; input.enabled = false; hud.root.hidden = true; over.hide(); pauseUi.hide(); title.present(); }
+function toTitle(): void { leaveDuel(); engine = null; paused = false; input.enabled = false; hud.root.hidden = true; over.hide(); pauseUi.hide(); title.present(); if (update.blocking) update.present(); else lookForUpdate(); }
 /** 提早結算：直接進入戰報流程（照常寫入紀錄） */
 function endRun(): void {
   if (!engine || engine.world.phase === 'gameover') return;
@@ -166,7 +177,7 @@ function frame(now: number): void {
     if (w.phase === 'gameover' && !over.open) {
       if (overT === 0) { audio.gameOver(); clearRun(); }
       overT += dt;
-      if (overT > 1.1) { input.enabled = false; const s = w.stats; over.present(w, store.record({ time: w.time, level: w.level, kills: s.kills, bosses: s.bossKills, score: s.score, seed: w.seed, diff: w.diff.id })); if (w.duel) over.root.querySelector('header')?.append(duelHud.resultEl); void submitRun(runUpload(w)); }
+      if (overT > 1.1) { input.enabled = false; const s = w.stats; over.present(w, store.record({ time: w.time, level: w.level, kills: s.kills, bosses: s.bossKills, score: s.score, seed: w.seed, diff: w.diff.id })); if (w.duel) over.root.querySelector('header')?.append(duelHud.resultEl); void submitRun(runUpload(w)); lookForUpdate(true); }
     }
     hud.update(w, dt);
   }
@@ -182,6 +193,7 @@ addEventListener('keydown', (e) => {
   if (confirm.key(e.code)) { e.preventDefault(); return; }
   if (e.code === 'F3') { e.preventDefault(); debug.toggle(); return; }
   if (!paused) audio.unlock();
+  if (update.key(e.code)) return;
   if (feedback.key(e.code) || cloud.key(e.code)) return;
   if (title.key(e.code) || roulette.key(e.code) || levelUp.key(e.code)) { e.preventDefault(); return; }
   if (e.code === 'KeyG') { switchFx(); return; }
@@ -190,4 +202,4 @@ addEventListener('keydown', (e) => {
 });
 apply(); toTitle(); requestAnimationFrame(frame); void flushOutbox(); void flushFeedback();
 // 自動化測試掛勾（唯讀使用）
-(window as unknown as Record<string, unknown>).__game = { get engine() { return engine; }, renderer, debug, input, audio, begin, dev: { dropPickup, grantPassive, grantWeapon, evolve, spawnEnemy, spawnBoss, spawnTwins, breakRune, openChest } };
+(window as unknown as Record<string, unknown>).__game = { get engine() { return engine; }, renderer, debug, input, audio, begin, dev: { dropPickup, grantPassive, grantWeapon, evolve, spawnEnemy, spawnBoss, spawnTwins, breakRune, grantLoan, grantSchool, openChest, spawnLegend } };

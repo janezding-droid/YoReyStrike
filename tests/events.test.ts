@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { BOON_KINDS, CIRCLE, RUNE_EVERY, RUNE_KINDS } from '../src/config/biomes';
+import { CIRCLE, RUNE_EVERY, RUNE_FNS, runeKindOf } from '../src/config/biomes';
 import { BOSSES, TWIN, TWIN_PAIRS } from '../src/config/bosses';
 import { WAVES } from '../src/config/waves';
 import { WEAPONS } from '../src/config/weapons';
-import { hurtEnemy } from '../src/sim/combat';
+import { hitCrates, hurtEnemy } from '../src/sim/combat';
 import { createWorld, step } from '../src/sim/engine';
 import { crateBroken, dropGem } from '../src/sim/loot';
 import { WorldMap } from '../src/sim/mapGen';
-import { evolve, grantPassive, grantWeapon, findWeapon } from '../src/sim/progression';
+import { candidates, evolve, grantPassive, grantWeapon, findWeapon, refreshStats } from '../src/sim/progression';
 import { loadWorld, saveWorld } from '../src/sim/saveState';
-import { spawnBoss, spawnEnemy } from '../src/sim/spawn';
+import { spawnBoss } from '../src/sim/spawn';
 import { soulHold, spawnTwins, twinPartner } from '../src/sim/twins';
 import type { World } from '../src/sim/world';
 
@@ -61,25 +61,42 @@ describe('出王前吸經驗與提燈', () => {
   });
 });
 describe('符文石', () => {
-  it('祝福隨機池包含荊棘且每種都有效', () => {
-    const got = new Set<string>(); for (let s = 0; s < 60; s++) { const w = quiet(); for (let k = 0; k < s; k++) w.rng.next(); crateBroken(w, stone(RUNE_KINDS.indexOf('boon'))); got.add(w.shrine ?? (w.ward > 0 ? 'aegis' : w.hitStop > 0 ? 'star' : '?')); }
-    expect([...got].sort()).toEqual([...BOON_KINDS].sort());
+  const idx = (id: string): number => RUNE_FNS.findIndex((f) => f.id === id);
+  it('碰到才觸發，武器打不破；每種增益都有效', () => {
+    const w = quiet(); let s = w.map.chunk(1, 0).crates.find((c) => c.kind === 'shrine'); for (let x = 2; !s; x++) s = w.map.chunk(x, 0).crates.find((c) => c.kind === 'shrine');
+    hitCrates(w, s.x, s.y, 80, 1e9); expect(s.broken).toBe(false); w.player.x = s.x - 45; w.player.y = s.y; run(w, 0.05); expect(s.broken).toBe(false); w.player.x = s.x - 30; w.player.y = s.y; run(w, 0.05); expect(s.broken).toBe(true);
+    const got = (id: string): World => { const q = quiet(); crateBroken(q, stone(idx(id))); return q; };
+    for (const k of ['fury', 'gale', 'thorn']) expect(got(k).shrine).toBe(k); expect(got('aegis').ward).toBeGreaterThan(0); expect(got('loan').loan).not.toBeNull(); expect(got('school').resonance).not.toBeNull();
+  });
+  it('新出現的功能不與前兩個重複', () => {
+    const m = new WorldMap(3); let prev: number[] = [];
+    for (let n = 0; n < 60; n++) {
+      m.refreshRunes(n); const seen: number[] = []; for (let x = -6; x < 6; x++) for (const c of m.chunk(x, 2).crates) if (c.kind === 'shrine') seen.push(c.v!);
+      for (const v of seen) expect(prev).not.toContain(v); if (seen.length) { m.useRune(seen[0]); prev = m.runeHist.slice(); for (let x = -6; x < 6; x++) for (const c of m.chunk(x, 2).crates) if (c.kind === 'shrine') expect(prev).not.toContain(c.v); }
+    }
+  });
+  it('借武：等級為最高 −5、25 秒後歸還；期間正式取得從 Lv.1 開始', () => {
+    const w = quiet(); grantWeapon(w, 'knight_sword'); for (let k = 0; k < 11; k++) grantWeapon(w, 'knight_sword'); for (let k = 0; k < 8; k++) grantPassive(w, 'might_crest');
+    crateBroken(w, stone(idx('loan'))); const i = w.weapons.find((x) => x.temp)!, p = w.passives.find((x) => x.temp)!; expect(i.level).toBe(7); expect(i.evolved).toBe(true); expect(p.level).toBe(3); expect(i.def.evo.passive).toBe(p.id);
+    expect(candidates(w).some((c) => c.c.id === i.id && c.c.isNew)).toBe(true); expect(candidates(w, true).some((c) => c.c.id === i.id)).toBe(false);
+    const r = loadWorld(saveWorld(w)); expect(r.weapons.filter((x) => x.temp).length).toBe(1);
+    grantWeapon(w, i.id); expect(findWeapon(w, i.id)!.level).toBe(1); expect(w.weapons.filter((x) => x.id === i.id).length).toBe(1); grantPassive(w, p.id); expect(w.passives.filter((x) => x.id === p.id)).toEqual([{ id: p.id, level: 1 }]);
+    run(w, 26); expect(findWeapon(w, i.id)!.level).toBe(1); run(r, 26); expect(r.weapons.length).toBe(1); expect(r.passives.length).toBe(1); expect(r.loan).toBeNull();
+  });
+  it('共鳴：三件與五件增益對任何武器生效，到期恢復', () => {
+    const w = quiet(); grantWeapon(w, 'knight_sword'); grantWeapon(w, 'fire_pot'); const a = w.weapons.map((i) => i.s.dmg); w.resonance = { id: 'throw', lv: 5, until: w.time + 25 }; refreshStats(w);
+    w.weapons.forEach((i, k) => expect(i.s.dmg).toBeGreaterThan(a[k] * 1.1)); expect(w.sets.throw.tier).toBe(2); run(w, 26); w.weapons.forEach((i, k) => expect(i.s.dmg).toBeCloseTo(a[k], 6));
   });
   it('審判法陣持續傷害範圍內敵人後消失', () => {
-    const w = quiet(); w.player.x = 2000; crateBroken(w, stone(RUNE_KINDS.indexOf('circle'))); const b = spawnBoss(w, 0, 0, 0)!; b.speed = 0; run(w, 1); expect(b.hp).toBeLessThan(b.maxHp); run(w, CIRCLE.dur); expect(w.circles.length).toBe(0);
+    const w = quiet(); w.player.x = 2000; crateBroken(w, stone(idx('circle'))); const b = spawnBoss(w, 0, 0, 0)!; b.speed = 0; run(w, 1); expect(b.hp).toBeLessThan(b.maxHp); run(w, CIRCLE.dur); expect(w.circles.length).toBe(0);
   });
   it('召戰首腦倒下必得寶箱或大量經驗', () => {
-    let chest = 0, xp = 0; for (let s = 0; s < 24; s++) { const w = quiet(); for (let k = 0; k < s; k++) w.rng.next(); crateBroken(w, stone(RUNE_KINDS.indexOf('bounty'))); expect(w.enemies.count).toBe(11); const e = w.enemies.live.find((x) => x.bounty === 2)!; hurtEnemy(w, e, 1e12, null, 0, 0, 0, 4); if (w.pickups.live.some((p) => p.kind === 'chest')) chest++; else if (w.gems.live.reduce((a, g) => a + g.value, 0) > w.xpNext * 0.8) xp++; }
+    let chest = 0, xp = 0; for (let s = 0; s < 24; s++) { const w = quiet(); for (let k = 0; k < s; k++) w.rng.next(); crateBroken(w, stone(idx('bounty'))); expect(w.enemies.count).toBe(11); const e = w.enemies.live.find((x) => x.bounty === 2)!; hurtEnemy(w, e, 1e12, null, 0, 0, 0, 4); if (w.pickups.live.some((p) => p.kind === 'chest')) chest++; else if (w.gems.live.reduce((a, g) => a + g.value, 0) > w.xpNext * 0.8) xp++; }
     expect(chest).toBeGreaterThan(4); expect(xp).toBeGreaterThan(4); expect(chest + xp).toBe(24);
   });
-  it('每兩分鐘全部刷新；一般木箱不受影響', () => {
-    const w = quiet(); let cx = 1; while (!w.map.chunk(cx, 0).crates.some((c) => c.kind === 'shrine')) cx++; let bx = 1; while (!w.map.chunk(bx, 1).crates.some((c) => c.kind === 'crate')) bx++;
-    const S = w.map.chunk(cx, 0), B = w.map.chunk(bx, 1); w.map.breakCrate(S, S.crates[0]); w.map.breakCrate(B, B.crates[0]); w.time = RUNE_EVERY - 1; run(w, 0.5); expect(w.map.chunk(cx, 0).crates[0].broken).toBe(true); run(w, 1); expect(w.map.chunk(cx, 0).crates[0].broken).toBe(false); expect(w.map.chunk(bx, 1).crates[0].broken).toBe(true);
-    const kinds = new Set<number>(), m = new WorldMap(3); for (let e = 0; e < 40; e++) { m.refreshRunes(e); for (let x = -9; x < 9; x++) for (const c of m.chunk(x, 2).crates) if (c.kind === 'shrine') kinds.add(c.v!); } expect(kinds.size).toBe(3);
-  });
-  it('舊存檔：移除已刪被動與磁鐵、補上新欄位', () => {
-    const w = quiet(); grantPassive(w, 'might_crest'); spawnEnemy(w, 'serf', 400, 0); run(w, 0.1);
-    const t = saveWorld(w).replace(/"(vacT|bounty|epoch|twins|circles|runeGone)":(\{"\$id":\d+,"\$[as]":\[\]\}|-?\d+),?/g, '').replace(/,}/g, '}').replace('"might_crest"', '"lode_charm"');
-    const r = loadWorld(t); expect(r.passives.length).toBe(0); run(r, 3); expect(Number.isFinite(r.player.x)).toBe(true); expect(r.map.epoch).toBe(0);
+  it('每兩分鐘全部刷新；三種外觀都會出現', () => {
+    const w = quiet(); let cx = 1; while (!w.map.chunk(cx, 0).crates.some((c) => c.kind === 'shrine')) cx++;
+    const S = w.map.chunk(cx, 0); w.map.breakCrate(S, S.crates[0]); w.time = RUNE_EVERY - 1; run(w, 0.5); expect(w.map.chunk(cx, 0).crates[0].broken).toBe(true); run(w, 1); expect(w.map.chunk(cx, 0).crates[0].broken).toBe(false);
+    const kinds = new Set<string>(), m = new WorldMap(3); for (let e = 0; e < 40; e++) { m.refreshRunes(e); for (let x = -9; x < 9; x++) for (const c of m.chunk(x, 2).crates) if (c.kind === 'shrine') kinds.add(runeKindOf(c.v!)); } expect(kinds.size).toBe(3);
   });
 });

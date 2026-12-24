@@ -1,6 +1,7 @@
 /** 武器排程器：冷卻推進與行為器分派。 */
 import type { WeaponId } from '../config/weapons';
 import { SHRINE } from '../config/biomes';
+import { schoolOf } from '../config/schools';
 import { EX_RULE } from '../config/balance';
 import type { World } from './world';
 import { ARCANE } from './weapons/arcane';
@@ -19,6 +20,9 @@ export function updateWeapons(w: World, dt: number): void {
   const list = w.weapons, X = w.player.stats.ex, hasteDt = dt * (1 + w.buffHaste + (w.shrine === 'gale' && w.time < w.shrineT ? SHRINE.haste : 0) + X.combo * Math.min(1, w.stats.streak / EX_RULE.comboFull));
   for (let k = 0; k < list.length; k++) {
     const i = list[k], b = BEHAVIORS[i.id];
+    if (i.offUntil && w.time < i.offUntil) continue;
+    // 枯竭沙漏：投擲武器時停
+    if (w.field.stop > w.time && schoolOf(i.id) === 'throw') continue;
     if (b.fire) i.cdT -= hasteDt;
     if (i.id !== 'knight_sword') i.t += dt;
     if (b.fire && i.cdT <= 0) {

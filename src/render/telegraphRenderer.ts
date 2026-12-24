@@ -1,6 +1,5 @@
 /** 敵方警示層：紅圈／紅線／扇形／甜甜圈 + 敵彈 + 危險區。永遠繪製於我方特效之上。 */
-import { BOSSES } from '../config/bosses';
-import { BOSS_SIGS } from '../config/bossSigs';
+import { bossColorAt } from '../config/bossSigs';
 import { PAL } from '../config/palette';
 import type { Hazard, Telegraph } from '../sim/contracts';
 import type { World } from '../sim/world';
@@ -18,9 +17,11 @@ function path(c: Ctx, t: Telegraph, k: number): void {
     c.moveTo(t.x - y * h, t.y + x * h); c.lineTo(t.x + x * L - y * h, t.y + y * L + x * h); c.lineTo(t.x + x * L + y * h, t.y + y * L - x * h); c.lineTo(t.x + y * h, t.y - x * h); c.closePath();
   }
 }
+/** 藍技能專用色：與紅色預警明確區隔 */
+const BLUE = '#3a9cff', BLUE_HI = '#c8ecff', BLUE_INK = 'rgba(0,8,30,0.8)';
 const seen = (cam: Camera, t: Telegraph): boolean => cam.visible(t.x, t.y, t.r + 40);
 /** 首領代表色：只用在紋樣與外圈，危險範圍本身一律維持紅色 */
-export function themeOf(w: World, owner: number, uid: number): string | null { const e = owner >= 0 ? w.enemies.items[owner] : null; return e && e.uid === uid && e.role === 'boss' ? BOSS_SIGS[BOSSES[e.boss % BOSSES.length].id].color : null; }
+export function themeOf(w: World, owner: number, uid: number): string | null { const e = owner >= 0 ? w.enemies.items[owner] : null; return e && e.uid === uid && e.role === 'boss' ? bossColorAt(e.boss) : null; }
 export class TelegraphRenderer {
   /** 底層填色（在單位之下） */
   drawFill(c: Ctx, w: World, cam: Camera): void {
@@ -28,8 +29,8 @@ export class TelegraphRenderer {
     for (const t of w.telegraphs.live) {
       if (!seen(cam, t)) continue;
       const k = Math.min(1, t.t / t.dur), hot = t.dmg > 0 || t.arrow;
-      path(c, t, 1); c.fillStyle = rgba(hot ? PAL.danger : PAL.fire, hot ? 0.17 : 0.08); c.fill();
-      path(c, t, k); c.fillStyle = rgba(hot ? PAL.dangerFill : PAL.fire, hot ? 0.3 : 0.1); c.fill();
+      path(c, t, 1); c.fillStyle = rgba(t.blue ? BLUE : hot ? PAL.danger : PAL.fire, t.blue ? 0.2 : hot ? 0.17 : 0.08); c.fill();
+      path(c, t, k); c.fillStyle = rgba(t.blue ? BLUE : hot ? PAL.dangerFill : PAL.fire, hot ? 0.3 : 0.1); c.fill();
     }
   }
   private pool(c: Ctx, h: Hazard): void {
@@ -44,18 +45,20 @@ export class TelegraphRenderer {
       if (!seen(cam, t)) continue;
       const k = Math.min(1, t.t / t.dur), hot = t.dmg > 0 || t.arrow, flash = k > 0.78 && Math.floor(t.t * 24) % 2 === 0;
       path(c, t, 1);
-      if (hot) { c.strokeStyle = 'rgba(20,0,0,0.75)'; c.lineWidth = 6; c.stroke(); }
-      c.strokeStyle = flash ? PAL.dangerEdge : hot ? PAL.danger : rgba(PAL.fire, 0.7); c.lineWidth = hot ? 3 : 1.8; c.stroke();
-      if (hot && k < 1) { path(c, t, k); c.strokeStyle = rgba(PAL.dangerEdge, 0.75); c.lineWidth = 2; c.stroke(); }
-      const th = themeOf(w, t.owner, t.ownerUid); if (th) this.motif(c, t, k, th, sprites);
+      if (hot) { c.strokeStyle = t.blue ? BLUE_INK : 'rgba(20,0,0,0.75)'; c.lineWidth = 6; c.stroke(); }
+      c.strokeStyle = t.blue ? (flash ? BLUE_HI : BLUE) : flash ? PAL.dangerEdge : hot ? PAL.danger : rgba(PAL.fire, 0.7); c.lineWidth = hot ? 3 : 1.8; c.stroke();
+      if (hot && k < 1) { path(c, t, k); c.strokeStyle = rgba(t.blue ? BLUE_HI : PAL.dangerEdge, 0.75); c.lineWidth = 2; c.stroke(); }
+      const th = t.blue ? BLUE_HI : themeOf(w, t.owner, t.ownerUid); if (th) this.motif(c, t, k, th, sprites);
       if (t.arrow) this.arrows(c, t, k);
     }
     for (const h of w.hazards.live) {
       if (h.kind === 'pool') { c.beginPath(); c.arc(h.x, h.y, h.r, 0, TAU); c.strokeStyle = 'rgba(20,0,0,0.7)'; c.lineWidth = 5; c.stroke(); c.strokeStyle = PAL.dangerFill; c.lineWidth = 2.5; c.setLineDash([10, 7]); c.stroke(); c.setLineDash([]); }
+      else if (h.kind === 'bar' || h.kind === 'wave') this.blueBody(c, h);
       else {
         const x = Math.cos(h.ang), y = Math.sin(h.ang), ex = h.x + x * h.len, ey = h.y + y * h.len;
-        c.lineCap = 'round';
-        for (const [col, lw] of [['rgba(20,0,0,0.8)', h.r * 2 + 6], [PAL.danger, h.r * 2], ['#ffd9b0', h.r * 0.8]] as const) { c.beginPath(); c.moveTo(h.x, h.y); c.lineTo(ex, ey); c.strokeStyle = col; c.lineWidth = lw; c.stroke(); }
+        c.lineCap = 'round'; const arm = h.t < h.arm; if (arm) c.globalAlpha = 0.3 + 0.3 * (h.t / h.arm); else if (h.blue) c.globalAlpha = 0.72;
+        for (const [col, lw] of h.blue ? ([[BLUE_INK, h.r * 2 + 6], [BLUE, h.r * 2], [BLUE_HI, h.r * 0.5]] as const) : ([['rgba(20,0,0,0.8)', h.r * 2 + 6], [PAL.danger, h.r * 2], ['#ffd9b0', h.r * 0.8]] as const)) { c.beginPath(); c.moveTo(h.x, h.y); c.lineTo(ex, ey); c.strokeStyle = col; c.lineWidth = lw; c.stroke(); }
+        c.globalAlpha = 1;
       }
     }
     for (const s of w.shots.live) {
@@ -65,6 +68,16 @@ export class TelegraphRenderer {
       // 首領重彈加上警示外框，和雜兵箭矢區分
       if (s.heavy) { const th = themeOf(w, s.owner, s.ownerUid) ?? PAL.dangerEdge; if (s.orbitR <= 0) { const v = Math.hypot(s.vx, s.vy) || 1, L = s.r * 2.6; c.globalAlpha = 0.5; c.strokeStyle = th; c.lineWidth = s.r; c.lineCap = 'round'; c.beginPath(); c.moveTo(x - (s.vx / v) * s.r, y - (s.vy / v) * s.r); c.lineTo(x - (s.vx / v) * L, y - (s.vy / v) * L); c.stroke(); c.globalAlpha = 1; blitRot(c, sprites.enemyShot(s.vis, s.r), x, y, 1, Math.atan2(s.vy, s.vx)); } c.strokeStyle = th; c.lineWidth = 2; c.beginPath(); c.arc(x, y, s.r + 3, 0, Math.PI * 2); c.stroke(); }
     }
+  }
+  /** 移動長條與擴散環：蓄勢時半透明，啟動後變實 */
+  private blueBody(c: Ctx, h: Hazard): void {
+    const on = h.t >= h.arm, a = on ? 0.62 : 0.2 + 0.25 * Math.min(1, h.t / h.arm);
+    if (h.kind === 'wave') { if (!on && h.len > 0) { c.globalAlpha = a; c.beginPath(); c.arc(h.x, h.y, h.len + h.r, 0, TAU); c.strokeStyle = BLUE; c.lineWidth = 6; c.stroke(); c.globalAlpha = 1; return; } for (const [col, lw, k] of [[BLUE_INK, h.r * 2 + 6, 0.7], [BLUE, h.r * 2, 1], [BLUE_HI, 5, 1.4]] as const) { c.globalAlpha = Math.min(1, a * k); c.beginPath(); c.arc(h.x, h.y, Math.max(1, h.len), 0, TAU); c.strokeStyle = col; c.lineWidth = lw; c.stroke(); } c.globalAlpha = 1; return; }
+    c.save(); c.translate(h.x, h.y); c.rotate(h.ang); c.globalAlpha = a; c.fillStyle = BLUE; c.fillRect(-h.len / 2, -h.r, h.len, h.r * 2); c.globalAlpha = on ? 1 : 0.55;
+    c.strokeStyle = BLUE_INK; c.lineWidth = 6; c.strokeRect(-h.len / 2, -h.r, h.len, h.r * 2); c.strokeStyle = BLUE_HI; c.lineWidth = 3; c.strokeRect(-h.len / 2, -h.r, h.len, h.r * 2);
+    // 箭頭標出行進方向
+    const dir = Math.sin(Math.atan2(h.vy, h.vx) - h.ang) > 0 ? 1 : -1; c.fillStyle = BLUE_HI; for (let x = -h.len / 2 + 60; x < h.len / 2; x += 120) { c.beginPath(); c.moveTo(x - 12, -8 * dir); c.lineTo(x + 12, -8 * dir); c.lineTo(x, 10 * dir); c.closePath(); c.fill(); }
+    c.restore();
   }
   /** 預警上的首領紋樣：圓形為旋轉符環，直線與扇形為流動光線 */
   private motif(c: Ctx, t: Telegraph, k: number, col: string, sprites: SpriteCache): void {
