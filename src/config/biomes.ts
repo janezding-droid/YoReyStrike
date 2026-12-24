@@ -47,8 +47,8 @@ export const RUNE_FNS: readonly { id: RuneFn; kind: RuneKind; w: number }[] = [
   { id: 'loan', kind: 'boon', w: 11 }, { id: 'school', kind: 'boon', w: 11 }, { id: 'circle', kind: 'circle', w: 19 }, { id: 'bounty', kind: 'bounty', w: 19 },
 ];
 export const runeKindOf = (v: number): RuneKind => (RUNE_FNS[v] ?? RUNE_FNS[0]).kind;
-/** hit：碰觸半徑；loanGap：借用等級比目前最高低幾級；schoolLv：體系共鳴的最低計算等級 */
-export const SHRINE = { dmg: 0.25, haste: 0.25, dur: 25, ward: 0.3, starHeal: 0.15, thorns: 12, thornCut: 0.15, hit: 40, loanGap: 5, schoolLv: 5 };
+/** hit：碰觸半徑；借武等級＝目前最高等級；schoolGap：共鳴的計算等級比目前最高武器低幾級；schoolLv：體系共鳴的最低計算等級 */
+export const SHRINE = { dmg: 0.25, haste: 0.25, dur: 25, ward: 0.3, starHeal: 0.15, thorns: 12, thornCut: 0.15, hit: 40, schoolGap: 5, schoolLv: 5 };
 /** 審判法陣：每跳造成最大生命的比例傷害（一般、菁英、首領） */
 export const CIRCLE = { r: 240, dur: 10, tick: 0.5, grunt: 0.12, elite: 0.05, boss: 0.006, flat: 6 };
 /** 召戰：小怪圈＋一名首腦；chest＝掉寶箱機率，否則給予 xpLevels 級份的經驗 */

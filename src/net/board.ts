@@ -8,11 +8,11 @@ import { get, post, profile, put, SERVER_TIME, transact } from './cloud';
 
 /** 排行榜上的武器組合（舊紀錄沒有這些欄位） */
 export interface LoadoutItem { id: string; lv: number; evo: boolean; dmg: number; dps: number; bdps: number }
-export interface BoardRow { pid: string; name: string; time: number; level: number; kills: number; bosses: number; ts: number; dps?: number; bdps?: number; build?: string; ld?: LoadoutItem[]; pas?: { id: string; lv: number }[] }
+export interface BoardRow { pid: string; name: string; time: number; level: number; kills: number; bosses: number; ts: number; dps?: number; bdps?: number; build?: string; /** 擊殺玩家的敵人 */ kb?: string; ld?: LoadoutItem[]; pas?: { id: string; lv: number }[] }
 export interface ItemStat { offer: number; pick: number; own: number; dmg: number; evo: number }
 export interface DiffStats { games: number; timeSum: number; killSum: number; bossSum: number; levelSum: number; early: number; w: Record<string, ItemStat>; p: Record<string, ItemStat> }
 export interface RunUpload {
-  pid: string; name: string; diff: DifficultyId; time: number; level: number; kills: number; bosses: number; early: boolean; seed: number; build: string;
+  pid: string; name: string; diff: DifficultyId; time: number; level: number; kills: number; bosses: number; early: boolean; seed: number; build: string; kb?: string;
   /** 結束時間（本機時鐘）：判斷是否為過期舊版 */ at?: number;
   /** 本局各武器：傷害、是否進化 */ dmg: Record<string, number>; evo: string[];
   /** 本局持有的被動 */ pas: string[];
@@ -36,7 +36,7 @@ export function runUpload(w: World): RunUpload | null {
   const r1 = (v: number): number => Math.round(v * 10) / 10;
   return {
     pid: me.pid, name: me.name || '無名騎士', diff: w.diff.id, time: Math.round(w.time * 10) / 10, level: w.level, kills: w.stats.kills, bosses: w.stats.bossKills,
-    early: w.stats.endedEarly, seed: w.seed, build: __BUILD__, at: Date.now(), dmg, evo, pas: w.passives.filter((p) => !p.temp).map((p) => p.id),
+    early: w.stats.endedEarly, seed: w.seed, build: __BUILD__, kb: w.stats.endedEarly ? '提早結算' : w.stats.killer, at: Date.now(), dmg, evo, pas: w.passives.filter((p) => !p.temp).map((p) => p.id),
     offers: { ...w.stats.offers }, picks: { ...w.stats.picks },
     ld, pl: w.passives.filter((p) => !p.temp).map((p) => ({ id: p.id, lv: p.level })), dps: r1(tot / Math.max(1, w.time)), bdps: r1(btot / Math.max(1, w.stats.bossTime)),
   };
@@ -56,7 +56,7 @@ export function mergeStats(cur: DiffStats | null, r: RunUpload): DiffStats {
   return s;
 }
 async function send(r: RunUpload): Promise<boolean> {
-  const me: BoardRow = { pid: r.pid, name: r.name, time: r.time, level: r.level, kills: r.kills, bosses: r.bosses, ts: 0, dps: r.dps, bdps: r.bdps, build: r.build, ld: r.ld, pas: r.pl };
+  const me: BoardRow = { pid: r.pid, name: r.name, time: r.time, level: r.level, kills: r.kills, bosses: r.bosses, ts: 0, dps: r.dps, bdps: r.bdps, build: r.build, kb: r.kb ?? '', ld: r.ld, pas: r.pl };
   const id = await post('runs', { ...r, ts: SERVER_TIME });
   if (!id) return false;
   // 新版推出超過 2 天仍用舊版打的局：只留明細，不列入排行榜與總覽

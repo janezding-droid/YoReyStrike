@@ -75,7 +75,7 @@ export function hurtEnemy(w: World, e: Enemy, raw: number, src: WeaponInst | nul
   }
   // 灰血：打完第一管後改削生命上限
   if (e.hp <= 0 && e.bossRt?.grey === -1) {
-    e.bossRt.grey = GREY.time; e.hp = e.maxHp; flushDamageText(w, e);
+    e.bossRt.grey = GREY.time; if (e.boss < GREY.early) e.maxHp *= GREY.earlySize; e.hp = e.maxHp; flushDamageText(w, e);
     emit(w, 'greyBlood', e.x, e.y, e.boss, GREY.time, 0, 0, e.bossRt.def.name);
     return false;
   }
@@ -277,7 +277,7 @@ export function clearShots(w: World, x: number, y: number, r: number, canHeavy: 
 
 // ── 玩家受傷 ──────────────────────────────────────────────
 /** heavy：首領飛行物走獨立命中間隔，不會被雜兵接觸的無敵時間吃掉 */
-export function hurtPlayer(w: World, raw: number, fromX: number, fromY: number, heavy = false): boolean {
+export function hurtPlayer(w: World, raw: number, fromX: number, fromY: number, heavy = false, by = ''): boolean {
   const p = w.player;
   if ((heavy ? p.shotT : p.iframe) > 0 || w.cheats.god || w.phase !== 'playing' || !(raw > 0)) return false;
   if (p.stats.dodge > 0 && w.rng.next() < p.stats.dodge) { if (heavy) p.shotT = TRAITS.dodgeIframe; else p.iframe = TRAITS.dodgeIframe; emit(w, 'dodge', p.x, p.y); return false; }
@@ -293,7 +293,7 @@ export function hurtPlayer(w: World, raw: number, fromX: number, fromY: number, 
     emit(w, 'revive', p.x, p.y);
     return true;
   }
-  if (p.hp <= 0) { p.hp = 0; w.phase = 'gameover'; emit(w, 'gameover', p.x, p.y); }
+  if (p.hp <= 0) { p.hp = 0; w.stats.killer = by || '小怪'; w.phase = 'gameover'; emit(w, 'gameover', p.x, p.y); }
   else {
     if (w.shrine === 'thorn' && w.time < w.shrineT) thorns(w, raw * SHRINE.thorns * p.stats.dmgMult);
     onPlayerHurt(w);

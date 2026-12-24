@@ -2,6 +2,7 @@
 import { DIFFICULTIES, DIFFICULTY_MAP, type DifficultyId } from '../config/difficulty';
 import { LEGACY_PASSIVES, PASSIVE_MAP, type PassiveId } from '../config/passives';
 import { WEAPON_MAP, type WeaponId } from '../config/weapons';
+import { bySchool, SCHOOL_MAP, schoolOf, schoolRank } from '../config/schools';
 import { short } from '../render/fxRenderer';
 import { fetchBoard, fetchStats, flushOutbox, pendingUploads, type BoardRow, type ItemStat } from '../net/board';
 import { PASSIVE_MAX } from '../config/passives';
@@ -21,13 +22,13 @@ function loadout(r: BoardRow): HTMLElement {
   const tb = el('div', 'ldtable'), head = el('div', 'ldrow head'); for (const h of ['', '武器', '等級', '總傷害', 'DPS', '對首領 DPS']) head.append(el('span', '', h)); tb.append(head);
   // 舊紀錄的 DPS 以「取得後」為分母，加總會大於總 DPS：總傷害與存活時間都在，可重算；對首領則缺少原始傷害，只能標示
   const old = Math.abs(r.ld.reduce((a, x) => a + x.dps, 0) - (r.dps ?? 0)) > Math.max(2, (r.dps ?? 0) * 0.01);
-  for (const x of r.ld) {
+  for (const x of bySchool(r.ld, (q) => q.id)) {
     const def = WEAPON_MAP[x.id as WeaponId]; if (!def) continue;
     const q = el('div', 'ldrow'); q.append(iconEl(x.id, x.evo), el('b', '', x.evo ? def.evo.name : def.name), el('span', '', x.lv > WEAPON_MAX ? `超限 +${x.lv - WEAPON_MAX}` : `Lv.${x.lv}`), el('span', '', short(x.dmg)), el('span', '', short(old ? x.dmg / Math.max(1, r.time) : x.dps)), el('span', '', short(x.bdps) + (old ? '＊' : ''))); tb.append(q);
   }
   d.append(tb);
   if (old) d.append(el('p', 'hint', '＊這筆紀錄來自舊版：各武器的對首領 DPS 是從取得該武器後才起算，所以相加會大於上方的總對首領 DPS。其他欄位已用同一時間換算。'));
-  if (r.pas?.length) { const ps = el('div', 'ldpas'); for (const p of r.pas) { const m = PASSIVE_MAP[p.id as PassiveId] ?? LEGACY_PASSIVES[p.id]; if (!m) continue; const c = el('span', 'chip'); c.append(iconEl(p.id), el('span', '', `${m.name} ${p.lv > PASSIVE_MAX ? `超限 +${p.lv - PASSIVE_MAX}` : `Lv.${p.lv}`}`)); ps.append(c); } d.append(ps); }
+  if (r.pas?.length) { const ps = el('div', 'ldpas'); for (const p of bySchool(r.pas, (q) => q.id)) { const m = PASSIVE_MAP[p.id as PassiveId] ?? LEGACY_PASSIVES[p.id]; if (!m) continue; const c = el('span', 'chip'); c.append(iconEl(p.id), el('span', '', `${m.name} ${p.lv > PASSIVE_MAX ? `超限 +${p.lv - PASSIVE_MAX}` : `Lv.${p.lv}`}`)); ps.append(c); } d.append(ps); }
   return d;
 }
 export class CloudModal extends Modal {
@@ -58,15 +59,15 @@ export class CloudModal extends Modal {
     const me = profile().pid, t = el('div', 'board'), n = pendingUploads();
     if (n) this.body.replaceChildren(el('p', 'note', `尚有 ${n} 局成績等待上傳，連線後會自動補傳。`)); else this.body.replaceChildren();
     if (!rows.length) { this.body.append(el('p', 'note', `${DIFFICULTY_MAP[this.diff].name}還沒有人上榜，第一名等你來拿。`)); return; }
-    const head = el('div', 'brow head'); for (const s of ['#', '暱稱', '存活', '等級', '擊殺', '首領']) head.append(el('span', '', s)); t.append(head);
+    const head = el('div', 'brow head'); for (const s of ['#', '暱稱', '存活', '等級', '擊殺', '首領', '死於']) head.append(el('span', '', s)); t.append(head);
     rows.forEach((r, i) => {
       const q = el('button', 'brow' + (r.pid === me ? ' me' : '')); q.type = 'button';
-      q.append(el('span', '', String(i + 1)), el('b', '', r.name || '無名騎士'), el('span', '', clock(r.time)), el('span', '', String(r.level)), el('span', '', r.kills.toLocaleString()), el('span', '', String(r.bosses)));
+      q.append(el('span', '', String(i + 1)), el('b', '', r.name || '無名騎士'), el('span', '', clock(r.time)), el('span', '', String(r.level)), el('span', '', r.kills.toLocaleString()), el('span', '', String(r.bosses)), el('span', 'kb', r.kb || '—'));
       let open: HTMLElement | null = null;
       q.addEventListener('click', () => { q.blur(); if (open) { open.remove(); open = null; q.classList.remove('open'); return; } open = loadout(r); q.after(open); q.classList.add('open'); });
       t.append(q);
     });
-    this.body.append(t, el('p', 'hint', '點一列可查看該玩家最佳紀錄的武器組合與 DPS。'));
+    this.body.append(t, el('p', 'hint', '點一列可查看該玩家最佳紀錄的武器組合與 DPS。「死於」是給最後一擊的敵人，更新前的紀錄沒有這項。'));
   }
   private async stats(): Promise<void> {
     const g = this.loading(), s = await fetchStats(this.diff); if (g !== this.gen) return;
@@ -77,8 +78,10 @@ export class CloudModal extends Modal {
       const box = el('div'), t = el('div', 'itable' + (weapon ? '' : ' p')), head = el('div', 'irow head');
       for (const h of weapon ? ['', '名稱', '出現', '選取率', '持有局數', '平均傷害', '進化率'] : ['', '名稱', '出現', '選取率', '持有率']) head.append(el('span', '', h));
       t.append(head);
-      const rows = Object.entries(data).filter(([id]) => (weapon ? WEAPON_MAP[id as WeaponId] : PASSIVE_MAP[id as PassiveId] ?? LEGACY_PASSIVES[id])).sort((a, b) => (b[1].offer ? b[1].pick / b[1].offer : 0) - (a[1].offer ? a[1].pick / a[1].offer : 0) || b[1].own - a[1].own);
+      const rows = Object.entries(data).filter(([id]) => (weapon ? WEAPON_MAP[id as WeaponId] : PASSIVE_MAP[id as PassiveId] ?? LEGACY_PASSIVES[id])).sort((a, b) => Math.floor(schoolRank(a[0]) / 100) - Math.floor(schoolRank(b[0]) / 100) || (b[1].offer ? b[1].pick / b[1].offer : 0) - (a[1].offer ? a[1].pick / a[1].offer : 0) || b[1].own - a[1].own);
+      let last: string | undefined;
       for (const [id, v] of rows) {
+        const sc = schoolOf(id), sn = sc ? SCHOOL_MAP[sc].name : '通用'; if (sn !== last) { last = sn; const h2 = el('div', 'schsep', sn); if (sc) h2.style.setProperty('--sc', SCHOOL_MAP[sc].color); t.append(h2); }
         const q = el('div', 'irow'), nm = weapon ? WEAPON_MAP[id as WeaponId].name : (PASSIVE_MAP[id as PassiveId] ?? LEGACY_PASSIVES[id]).name;
         q.append(iconEl(id), el('b', '', nm), el('span', '', String(v.offer)), el('span', '', pct(v.pick, v.offer)));
         if (weapon) q.append(el('span', '', String(v.own)), el('span', '', v.own ? short(v.dmg / v.own) : '—'), el('span', '', pct(v.evo, v.own))); else q.append(el('span', '', pct(v.own, s.games)));

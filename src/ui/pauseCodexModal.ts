@@ -5,7 +5,9 @@ import { canEvolve, damageRows, describeDelta, findPassive, findWeapon, weaponNa
 import { short } from '../render/fxRenderer';
 import { HEAL_NOTES, passiveSheet, weaponSheet } from './statDetail';
 import type { AutoPlan, World } from '../sim/world';
-import { fxSheet, schoolBadge, schoolPanel } from './schoolUi';
+import { bySchool } from '../config/schools';
+import { glossary } from './glossary';
+import { fxSheet, schoolBadge, schoolGroups, schoolPanel } from './schoolUi';
 import { affinityText } from '../sim/schools';
 import { baseStats } from '../sim/world';
 import { passiveLv, wishPanel } from './wishPanel';
@@ -39,8 +41,8 @@ export class PauseModal extends Modal {
     const w = this.w!, s = w.player.stats, d = el('div', 'state'), pc = (v: number): string => `${Math.round(v * 100)}%`;
     const rows: [string, string][] = [['難度', w.diff.name], ['存活', clock(w.time)], ['等級', String(w.level)], ['生命', `${Math.ceil(w.player.hp)} / ${Math.round(s.maxHp)}`], ['傷害', pc(s.dmgMult)], ['暴擊率', pc(s.critRate) + (w.buffCrit ? `（增幅 +${pc(w.buffCrit)}）` : '')], ['攻速', `+${pc(s.haste)}` + (w.buffHaste ? `（增幅 ×${(1 + w.buffHaste).toFixed(2)}）` : '')], ['範圍', pc(s.areaMult)], ['護甲', s.armor.toFixed(0)], ['移速', s.moveSpeed.toFixed(0)], ['幸運', s.luck.toFixed(0)], ['經驗', pc(s.xpMult)], ['回復／秒', (s.regenFlat + s.regenPct * s.maxHp).toFixed(1)]];
     const dl = el('dl', 'stats'); for (const [a, b] of rows) { const r = el('div'); r.append(el('dt', '', a), el('dd', '', b)); dl.append(r); }
-    const list = el('div', 'owned'); for (const i of w.weapons) { const r = el('div', 'own'); r.append(iconEl(i.id, i.evolved), el('b', '', weaponName(i)), el('span', '', i.level > WEAPON_MAX ? `超限 +${i.level - WEAPON_MAX}` : `Lv.${i.level}`)); list.append(r); }
-    for (const i of w.passives) { const r = el('div', 'own'); r.append(iconEl(i.id), el('b', '', PASSIVE_MAP[i.id].name), el('span', '', passiveLv(i.id, i.level))); list.append(r); }
+    const list = el('div', 'owned'); for (const i of bySchool(w.weapons, (x) => x.id)) { const r = el('div', 'own'); r.append(iconEl(i.id, i.evolved), el('b', '', weaponName(i)), el('span', '', i.level > WEAPON_MAX ? `超限 +${i.level - WEAPON_MAX}` : `Lv.${i.level}`)); list.append(r); }
+    for (const i of bySchool(w.passives, (x) => x.id)) { const r = el('div', 'own'); r.append(iconEl(i.id), el('b', '', PASSIVE_MAP[i.id].name), el('span', '', passiveLv(i.id, i.level))); list.append(r); }
     for (const [id, n] of w.blessings) { const r = el('div', 'own'); r.append(iconEl(id), el('b', '', BLESSING_MAP[id].name), el('span', '', `${n} 層`)); list.append(r); }
     d.append(dl, list, el('p', 'seed', `種子碼 ${w.seed}`)); return d;
   }
@@ -68,32 +70,31 @@ export class PauseModal extends Modal {
     all.append(subTabs(this.ctab, [['recipe', '超武配方'], ['weapons', '武器數值'], ['passives', '被動數值']], (v) => { this.ctab = v; this.render(); }));
     if (this.ctab === 'weapons') {
       all.append(el('p', 'hint', '不含任何被動加成的數值。超限 +1＝Lv.5 再升 1 級；進化＋超限 +1＝進化後再超限 1 級。特殊效果依序為 Lv.1 ／ 超限 +1 ／ 進化＋超限 +1。武器升級的百分比互相連乘；超限傷害每級 +18%，超過 +25 後逐漸遞減。'));
-      for (const x of WEAPONS) {
+      all.append(...schoolGroups(WEAPONS, (x) => x.id, (x) => {
         const r = el('article', 'wsheet' + (findWeapon(this.w!, x.id) ? ' have' : '')), h = el('div', 'wsh');
         h.append(iconEl(x.id), el('b', '', x.name), schoolBadge(x.id), el('small', '', x.fusesInto ? `合體素材 → ${WEAPON_MAP[x.fusesInto].evo.name}` : `進化 → ${x.evo.name}（${describeDelta(x.evo.mul)}）`));
-        r.append(h, el('p', '', x.desc), weaponSheet(x)); const fx = fxSheet(x, x.fusesInto ? [{ lv: 1, evo: false }, { lv: 6, evo: false }] : [{ lv: 1, evo: false }, { lv: 6, evo: false }, { lv: 6, evo: true }], baseStats()); if (fx) r.append(fx); all.append(r);
-      }
+        r.append(h, el('p', '', x.desc), weaponSheet(x)); const fx = fxSheet(x, x.fusesInto ? [{ lv: 1, evo: false }, { lv: 6, evo: false }] : [{ lv: 1, evo: false }, { lv: 6, evo: false }, { lv: 6, evo: true }], baseStats()); if (fx) r.append(fx); return r;
+      }));
       return all;
     }
     if (this.ctab === 'passives') {
       all.append(el('p', 'hint', '原始值為各層相加的結果，括號內為套用上限後實際生效的數值。治療相關的難度倍率另計。'));
-      for (const p of PASSIVES) { const r = el('article', 'wsheet' + (findPassive(this.w!, p.id) ? ' have' : '')), h = el('div', 'wsh'); h.append(iconEl(p.id), el('b', '', p.name), schoolBadge(p.id), el('small', '', p.desc)); const a1 = affinityText(p.id, 1), a5 = affinityText(p.id, 5), tail = (s: string): string => s.slice(s.indexOf('+'));
-        r.append(h, passiveSheet(p.id), el('p', '', `${a1.pair}（Lv.5 ${tail(a5.pair)}）`), el('p', '', `${a1.ally}（Lv.5 ${tail(a5.ally)}）`)); all.append(r); }
+      all.append(...schoolGroups(PASSIVES, (p) => p.id, (p) => { const r = el('article', 'wsheet' + (findPassive(this.w!, p.id) ? ' have' : '')), h = el('div', 'wsh'); h.append(iconEl(p.id), el('b', '', p.name), schoolBadge(p.id), el('small', '', p.desc)); const a1 = affinityText(p.id, 1), a5 = affinityText(p.id, 5), tail = (s: string): string => s.slice(s.indexOf('+'));
+        r.append(h, passiveSheet(p.id), el('p', '', `${a1.pair}（Lv.5 ${tail(a5.pair)}）`), el('p', '', `${a1.ally}（Lv.5 ${tail(a5.ally)}）`)); return r; }));
       const hn = el('article', 'wsheet'); hn.append(el('b', '', '其他治療來源')); for (const s of HEAL_NOTES()) hn.append(el('p', '', s)); all.append(hn);
       return all;
     }
     const w = this.w!, d = el('div', 'codex');
-    for (const x of WEAPONS) {
-      if (x.fusesInto) continue;
+    d.append(...schoolGroups(WEAPONS.filter((x) => !x.fusesInto), (x) => x.id, (x) => {
       const o = findWeapon(w, x.id), e = x.evo, pas = e.passive ? findPassive(w, e.passive) : undefined, par = e.partner ? findWeapon(w, e.partner) : undefined;
       const ready = o ? canEvolve(w, o) : false, r = el('article', `rec${o ? ' have' : ''}${ready ? ' ready' : ''}${o?.evolved ? ' done' : ''}`);
       const eq = el('div', 'eq'), cell = (id: string, on: boolean, label: string, evo = false): HTMLElement => { const q = el('div', 'cell' + (on ? ' on' : '')); q.append(iconEl(id, evo), el('small', '', label)); return q; };
       eq.append(cell(x.id, !!o, `${x.name} Lv.5`), el('i', '', '＋'), e.partner ? cell(e.partner, !!par || !!o?.evolved, `${WEAPON_MAP[e.partner].name} Lv.5`) : cell(e.passive!, !!pas, PASSIVE_MAP[e.passive!].name), el('i', '', '→'), cell(x.id, !!o?.evolved, e.name, true));
       const st = o?.evolved ? (o.level > WEAPON_MAX ? `已超限 +${o.level - WEAPON_MAX}` : '已進化') : ready ? '就緒可進化：擊破首領或菁英取得寶箱' : o ? `已擁有 Lv.${o.level}` : '';
-      r.append(eq, el('p', '', e.desc)); if (st) r.append(el('span', 'st', st)); d.append(r);
-    }
-    const ph = el('div', 'plist'); for (const p of PASSIVES) { const o = findPassive(w, p.id), r = el('div', 'own' + (o ? ' have' : '')); r.append(iconEl(p.id), el('b', '', p.name), el('span', '', o ? passiveLv(p.id, o.level) : ''), el('small', '', p.desc)); ph.append(r); }
-    all.append(el('h3', '', `超武配方（${WEAPONS.filter((x) => !x.fusesInto).length} 組）`), d, el('h3', '', `被動（${PASSIVES.length} 種；標示 MAX 者最高超限 +20，其餘可無限升級）`), ph); return all;
+      r.append(eq, el('p', '', e.desc)); if (st) r.append(el('span', 'st', st)); return r;
+    }));
+    const ph = el('div', 'plist'); ph.append(...schoolGroups(PASSIVES, (p) => p.id, (p) => { const o = findPassive(w, p.id), r = el('div', 'own' + (o ? ' have' : '')); r.append(iconEl(p.id), el('b', '', p.name), el('span', '', o ? passiveLv(p.id, o.level) : ''), el('small', '', p.desc)); return r; }));
+    all.append(el('h3', '', '名詞說明'), glossary(), el('h3', '', `超武配方（${WEAPONS.filter((x) => !x.fusesInto).length} 組）`), d, el('h3', '', `被動（${PASSIVES.length} 種；標示 MAX 者最高超限 +20，其餘可無限升級）`), ph); return all;
   }
   private sets(): HTMLElement {
     const S = this.h.settings, d = el('div', 'sets');

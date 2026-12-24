@@ -55,7 +55,7 @@ export class TelegraphRenderer {
       if (h.kind === 'pool') { c.beginPath(); c.arc(h.x, h.y, h.r, 0, TAU); c.strokeStyle = 'rgba(20,0,0,0.7)'; c.lineWidth = 5; c.stroke(); c.strokeStyle = PAL.dangerFill; c.lineWidth = 2.5; c.setLineDash([10, 7]); c.stroke(); c.setLineDash([]); }
       else if (h.kind === 'bar' || h.kind === 'wave') this.blueBody(c, h);
       else {
-        const x = Math.cos(h.ang), y = Math.sin(h.ang), ex = h.x + x * h.len, ey = h.y + y * h.len;
+        const x = Math.cos(h.ang), y = Math.sin(h.ang), L = Math.min(h.len, h.cut), ex = h.x + x * L, ey = h.y + y * L;
         c.lineCap = 'round'; const arm = h.t < h.arm; if (arm) c.globalAlpha = 0.3 + 0.3 * (h.t / h.arm); else if (h.blue) c.globalAlpha = 0.72;
         for (const [col, lw] of h.blue ? ([[BLUE_INK, h.r * 2 + 6], [BLUE, h.r * 2], [BLUE_HI, h.r * 0.5]] as const) : ([['rgba(20,0,0,0.8)', h.r * 2 + 6], [PAL.danger, h.r * 2], ['#ffd9b0', h.r * 0.8]] as const)) { c.beginPath(); c.moveTo(h.x, h.y); c.lineTo(ex, ey); c.strokeStyle = col; c.lineWidth = lw; c.stroke(); }
         c.globalAlpha = 1;

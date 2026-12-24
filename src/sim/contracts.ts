@@ -199,6 +199,8 @@ export interface EnemyShot extends Poolable {
   owner: number; ownerUid: number; orbitR: number; orbitA: number;
   /** 命中時緩速倍率（0＝無） */
   slow: number;
+  /** 發射者名稱（發射者可能已死）；inWall：生成時就在障礙裡，離開後才會被障礙擋下 */
+  by: string; inWall: boolean;
   /** 首領重彈：攔截耗較多額度、不吃接觸無敵 */
   heavy: boolean;
 }
@@ -206,6 +208,8 @@ export interface EnemyShot extends Poolable {
 export interface Hazard extends Poolable {
   /** bar：長條（中心 x,y、方向 ang、長 len、半寬 r）；wave：擴散環（半徑 len、半厚 r、擴散速度 spin） */
   kind: 'pool' | 'beam' | 'bar' | 'wave';
+  /** 光束被障礙擋下後的實際長度 */
+  cut: number;
   blue: boolean; arm: number; vx: number; vy: number;
   x: number; y: number; r: number; ang: number; spin: number; len: number;
   dmg: number; t: number; dur: number; owner: number; ownerUid: number;
@@ -269,7 +273,7 @@ export interface Chunk { cx: number; cy: number; key: number; biome: number; see
 export type SimEventType =
   | 'dmg' | 'kill' | 'bossKill' | 'playerHurt' | 'playerCC' | 'heal' | 'gem' | 'levelup' | 'pickup' | 'shot'
   | 'arc' | 'line' | 'burst' | 'ring' | 'chain' | 'crate' | 'bomb' | 'bossSpawn' | 'bossRage'
-  | 'exBoss' | 'slam' | 'evolve' | 'gameover' | 'block' | 'execute' | 'chestOpen' | 'toast' | 'dash' | 'dodge' | 'autoUp' | 'ult' | 'revive' | 'shrine' | 'plate' | 'legendWake' | 'timeStop' | 'devour' | 'tideRise' | 'tideEnd' | 'blueHint' | 'ban' | 'plague' | 'prismHit' | 'prismSplit' | 'greyBlood' | 'greyEnd' | 'vacuum' | 'twinFall' | 'twinRise' | 'sig';
+  | 'exBoss' | 'slam' | 'evolve' | 'gameover' | 'block' | 'execute' | 'chestOpen' | 'toast' | 'dash' | 'dodge' | 'autoUp' | 'ult' | 'revive' | 'shrine' | 'plate' | 'legendWake' | 'shotBlock' | 'timeStop' | 'devour' | 'tideRise' | 'tideEnd' | 'blueHint' | 'ban' | 'plague' | 'prismHit' | 'prismSplit' | 'greyBlood' | 'greyEnd' | 'vacuum' | 'twinFall' | 'twinRise' | 'sig';
 export interface SimEvent {
   type: SimEventType; x: number; y: number;
   a: number; b: number; c: number; d: number; s: string;
@@ -301,6 +305,8 @@ export interface RunStats {
   exEliteSpawned: number; exGruntSpawned: number; evolutions: number;
   /** 玩家主動提早結算 */
   endedEarly: boolean;
+  /** 給玩家最後一擊的敵人 */
+  killer: string;
 }
 /** 已退場武器（合體素材）的傷害帳本，避免結算遺失 */
 export interface DamageRow { /** 符文石借用品 */ loan?: boolean; id: WeaponId; name: string; evolved: boolean; level: number; dmg: number; dps: number; kills: number; bossDmg: number; bossDps: number; boss60: number;

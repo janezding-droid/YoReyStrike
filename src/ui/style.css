@@ -271,3 +271,12 @@ body[data-layout=portrait] .slots.many .slot{width:23px;height:23px}body[data-la
 .hpbar.plague{background:#0a0909}.hpbar.plague i{background:#211d1b}.hpbar.plague span{color:#9ad05a}
 .update{z-index:6}
 .speedbtn.sand{color:#ffcf6a;border-color:#ffcf6a;opacity:1}
+
+/* ── 流派小標、名詞說明、變化比例 ── */
+.schsep{--sc:#9a94a4;grid-column:1/-1;display:flex;align-items:center;gap:8px;color:var(--sc);font-size:12px;font-weight:700;margin:6px 0 2px}.schsep::after{content:'';flex:1;height:1px;background:var(--sc);opacity:.35}
+.terms{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;margin:0 0 10px;font-size:13px;line-height:1.55;text-align:left}.terms dt{color:var(--gold);font-weight:700;white-space:nowrap}.terms dd{margin:0;color:var(--ash)}
+.qr .pct{font-style:normal;font-size:11px;margin-left:6px;padding:0 4px;background:rgba(143,216,168,.14);border-radius:2px;white-space:nowrap}.qr .bad .pct{background:rgba(224,160,112,.16)}
+.brow{grid-template-columns:36px 1fr 70px 50px 80px 50px 84px}.brow .kb{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#e0a090}.brow.head .kb{color:inherit}
+@media (max-width:560px){.brow{grid-template-columns:24px 1fr 50px 34px 54px 60px;gap:6px}}
+@media (max-width:700px){.starters.all{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media (min-width:701px){.starters.all{grid-template-columns:repeat(8,minmax(0,1fr));width:min(680px,100%)}}

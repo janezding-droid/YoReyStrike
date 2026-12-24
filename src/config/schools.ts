@@ -49,6 +49,11 @@ for (const s of SCHOOLS) for (const id of [...s.weapons, ...s.passives]) byItem.
 /** 物品所屬流派；通用武器回傳 null */
 export const schoolOf = (id: string): SchoolId | null => byItem.get(id) ?? null;
 
+const ORDER = new Map<string, number>(); for (const [k, s] of SCHOOLS.entries()) [...s.weapons, ...s.passives].forEach((id, i) => ORDER.set(id, k * 100 + i));
+/** 顯示順序：依流派分組，同流派內順序固定；無流派的排最後 */
+export const schoolRank = (id: string): number => ORDER.get(id) ?? 1e4;
+export const bySchool = <T>(list: readonly T[], id: (x: T) => string): T[] => [...list].sort((a, b) => schoolRank(id(a)) - schoolRank(id(b)));
+
 export const SET = {
   tiers: [3, 5, 7] as const,
   /** 奧義間隔秒數 */

@@ -53,11 +53,15 @@ export function twinSettle(w: World, order: number): TwinSoul | null {
 export function updateTwins(w: World, dt: number): void {
   for (const t of w.twins) {
     const s = t.soul;
-    if (!s || (s.left -= dt) > 0) continue;
+    if (!s) continue;
+    // 另一位正在灰血階段：倒數暫停，否則 5 秒內多打一管血幾乎不可能
+    const o = living(w, t.a === s.order ? t.b : t.a); if (o && (o.bossRt?.grey ?? 0) > 0) continue;
+    if ((s.left -= dt) > 0) continue;
     const e = spawnBoss(w, s.order, s.x, s.y);
     if (!e) { s.left = 0.5; continue; }
     // 復活時收回同一位的黑潮型態
     for (const q of w.enemies.live) if (q.tide && q.alive && q.boss === s.order) { q.alive = false; cancelTelegraphs(w, q.uid); }
+    e.bossRt!.grey = 0; // 灰血每場只有一次，復活後不再有
     e.maxHp = s.maxHp; e.hp = s.maxHp * TWIN.revive[t.revives++]; t.soul = null;
     emit(w, 'twinRise', s.x, s.y, s.order, t.revives, TWIN.revive.length, 0, bossName(s.order));
   }

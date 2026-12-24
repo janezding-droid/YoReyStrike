@@ -2,7 +2,7 @@
 import { MAP } from '../config/balance';
 import { BIOMES } from '../config/biomes';
 import { bossDefAt, bossName } from '../config/bosses';
-import { schoolOf } from '../config/schools';
+import { bySchool, schoolOf } from '../config/schools';
 import { LEGEND_BASE, LEGENDS } from '../config/legends';
 import { PASSIVE_MAX, passiveCap } from '../config/passives';
 import { WEAPON_MAX } from '../config/weapons';
@@ -63,8 +63,8 @@ export class Hud {
     const mark = (d: HTMLElement, loan?: boolean, off?: boolean): HTMLElement => { if (loan) d.classList.add('loan'); if (off) d.classList.add('off'); return d; };
     // 持有種類多時縮小圖示，避免佔掉戰場
     this.ws.classList.toggle('many', w.weapons.length > 10); this.ps.classList.toggle('many', w.passives.length > 12);
-    this.ws.replaceChildren(...w.weapons.map((i) => mark(mk(i.id, i.level, WEAPON_MAX, i.evolved), i.temp, (i.offUntil ?? 0) > w.time || (w.field.stop > w.time && schoolOf(i.id) === 'throw'))));
-    this.ps.replaceChildren(...w.passives.map((i) => mark(mk(i.id, i.level, PASSIVE_MAX, false, passiveCap(i.id)), i.temp)));
+    this.ws.replaceChildren(...bySchool(w.weapons, (x) => x.id).map((i) => mark(mk(i.id, i.level, WEAPON_MAX, i.evolved), i.temp, (i.offUntil ?? 0) > w.time || (w.field.stop > w.time && schoolOf(i.id) === 'throw'))));
+    this.ps.replaceChildren(...bySchool(w.passives, (x) => x.id).map((i) => mark(mk(i.id, i.level, PASSIVE_MAX, false, passiveCap(i.id)), i.temp)));
   }
   private bar(n: number): BossBar {
     let b = this.bars[n];

@@ -26,8 +26,27 @@ const plateSprite = (sp: SpriteCache, col: string, on: boolean): Sprite => sp.ge
   oval(c, 0, y, 30, 19, on ? shade(col, -0.35) : '#6c6878'); oval(c, 0, y, 21, 12, on ? col : '#4c4958', on ? '#ffffff' : INK, 2);
   line(c, on ? [-7, y, -1, y + 5, 9, y - 6] : [-7, y, 7, y], on ? '#ffffff' : '#a8a4b8', 3); if (!on) line(c, [0, y - 5, 0, y + 5], '#a8a4b8', 3);
 });
+/** 封印陣之間的地面刻線：沿線走就能找到下一座。先裁到畫面內再畫，長線也不耗效能 */
+function drawLinks(c: Ctx, w: World, cam: Camera, t: number): void {
+  const x0 = cam.x - cam.hw - 40, x1 = cam.x + cam.hw + 40, y0 = cam.y - cam.hh - 40, y1 = cam.y + cam.hh + 40; c.lineCap = 'butt';
+  for (const l of w.map.links) {
+    const dx = l.bx - l.ax, dy = l.by - l.ay, len = Math.hypot(dx, dy), gap = LEGEND.plateR + 34; let lo = gap / len, hi = 1 - lo;
+    for (const [p, d, a, b] of [[l.ax, dx, x0, x1], [l.ay, dy, y0, y1]] as const) {
+      if (Math.abs(d) < 1e-6) { if (p < a || p > b) hi = -1; continue; }
+      const u = (a - p) / d, v = (b - p) / d; lo = Math.max(lo, Math.min(u, v)); hi = Math.min(hi, Math.max(u, v));
+    }
+    if (hi <= lo) continue;
+    const ax = l.ax + dx * lo, ay = l.ay + dy * lo, bx = l.ax + dx * hi, by = l.ay + dy * hi, s = lo * len, nx = (-dy / len) * 9, ny = (dx / len) * 9;
+    c.globalAlpha = 0.5; line(c, [ax, ay, bx, by], '#0b0912', 26); c.globalAlpha = 0.42;
+    line(c, [ax + nx, ay + ny, bx + nx, by + ny], '#8a7cc0', 2.5); line(c, [ax - nx, ay - ny, bx - nx, by - ny], '#8a7cc0', 2.5);
+    c.globalAlpha = 0.6; c.setLineDash([26, 38]); c.lineDashOffset = s; line(c, [ax, ay, bx, by], '#b8a8ff', 4);
+    c.globalAlpha = 0.5 + 0.2 * Math.sin(t * 2); c.setLineDash([10, 246]); c.lineDashOffset = s + 8; line(c, [ax, ay, bx, by], '#efe8ff', 8);
+    c.setLineDash([]); c.lineDashOffset = 0; c.globalAlpha = 1;
+  }
+}
 /** 封印陣（單位腳下） */
 export function drawSites(c: Ctx, w: World, cam: Camera, sp: SpriteCache, t: number): void {
+  drawLinks(c, w, cam, t);
   for (const s of w.map.sites) {
     if (!cam.visible(s.x, s.y, LEGEND.plateR + 120)) continue;
     const D = LEGENDS[s.i], n = platesDone(s), R = LEGEND.plateR;
@@ -54,7 +73,7 @@ export function drawSealed(c: Ctx, w: World, cam: Camera, sp: SpriteCache, t: nu
     // 鎖鏈隨踩過的板子一條條斷開
     for (let k = 0; k < 4; k++) if (n < (k + 1) * 2) { const a = -0.55 + k * 0.36, y = s.y - 18 - k * 24, u = Math.cos(a) * 46, v = Math.sin(a) * 14; for (let i = 0; i <= 8; i++) { const q = i / 8 - 0.5; circ(c, s.x + u * 2 * q, y + v * 2 * q + Math.cos(q * 3) * 8, 5, i & 1 ? '#9a96a8' : '#6a6678', INK, 2.5); } }
     label(c, '地方傳奇', s.x, s.y + 40, 15, '#d8d0e4'); label(c, D.name, s.x, s.y + 62, 28, D.color);
-    label(c, wake ? '封印崩解' : `踩下壓力板解封　${n}／${LEGEND.plates}`, s.x, s.y + 92, 17, wake ? '#ff8a72' : '#f0e8d8');
+    if (!wake) D.hint.split(/(?<=[；：，。])/).reduce<string[]>((o, x) => { const k = o.length - 1; if (k >= 0 && o[k].length + x.length <= 17) o[k] += x; else o.push(x); return o; }, []).forEach((x, k) => label(c, x.replace(/[，；]$/, ''), s.x, s.y + 118 + k * 18, 14, '#d8d0e4')); label(c, wake ? '封印崩解' : `踩下壓力板解封　${n}／${LEGEND.plates}`, s.x, s.y + 92, 17, wake ? '#ff8a72' : '#f0e8d8');
   }
 }
 /** 傳奇本體（含虛影，外觀完全相同） */

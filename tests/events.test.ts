@@ -16,7 +16,7 @@ import type { World } from '../src/sim/world';
 const still = { mx: 0, my: 0, aim: false, ax: 1, ay: 0 };
 const quiet = (): World => { const w = createWorld(7, 'knight_sword', 'normal'); w.cheats.noSpawn = true; w.cheats.god = true; w.weapons.length = 0; return w; };
 const run = (w: World, s: number): void => { for (let i = 0; i < s * 60; i++) { w.evN = 0; step(w, still); w.phase = 'playing'; w.pendingLevels = 0; w.chestQueue = 0; } };
-const slay = (w: World, order: number): void => { const e = w.enemies.live.find((x) => x.alive && x.role === 'boss' && x.boss === order)!; hurtEnemy(w, e, 1e12, null, 0, 0, 0, 4); };
+const slay = (w: World, order: number): void => { const e = w.enemies.live.find((x) => x.alive && x.role === 'boss' && x.boss === order)!; e.bossRt!.grey = 0; hurtEnemy(w, e, 1e12, null, 0, 0, 0, 4); };
 const alive = (w: World, order: number) => w.enemies.live.find((x) => x.alive && x.role === 'boss' && x.boss === order);
 const stone = (v: number) => ({ x: 0, y: 0, r: 20, hp: 0, broken: true, kind: 'shrine' as const, bit: 0, flash: 0, v });
 
@@ -75,9 +75,9 @@ describe('符文石', () => {
       for (const v of seen) expect(prev).not.toContain(v); if (seen.length) { m.useRune(seen[0]); prev = m.runeHist.slice(); for (let x = -6; x < 6; x++) for (const c of m.chunk(x, 2).crates) if (c.kind === 'shrine') expect(prev).not.toContain(c.v); }
     }
   });
-  it('借武：等級為最高 −5、25 秒後歸還；期間正式取得從 Lv.1 開始', () => {
+  it('借武：等級等於目前最高、25 秒後歸還；期間正式取得從 Lv.1 開始', () => {
     const w = quiet(); grantWeapon(w, 'knight_sword'); for (let k = 0; k < 11; k++) grantWeapon(w, 'knight_sword'); for (let k = 0; k < 8; k++) grantPassive(w, 'might_crest');
-    crateBroken(w, stone(idx('loan'))); const i = w.weapons.find((x) => x.temp)!, p = w.passives.find((x) => x.temp)!; expect(i.level).toBe(7); expect(i.evolved).toBe(true); expect(p.level).toBe(3); expect(i.def.evo.passive).toBe(p.id);
+    crateBroken(w, stone(idx('loan'))); const i = w.weapons.find((x) => x.temp)!, p = w.passives.find((x) => x.temp)!; expect(i.level).toBe(12); expect(i.evolved).toBe(true); expect(p.level).toBe(8); expect(i.def.evo.passive).toBe(p.id);
     expect(candidates(w).some((c) => c.c.id === i.id && c.c.isNew)).toBe(true); expect(candidates(w, true).some((c) => c.c.id === i.id)).toBe(false);
     const r = loadWorld(saveWorld(w)); expect(r.weapons.filter((x) => x.temp).length).toBe(1);
     grantWeapon(w, i.id); expect(findWeapon(w, i.id)!.level).toBe(1); expect(w.weapons.filter((x) => x.id === i.id).length).toBe(1); grantPassive(w, p.id); expect(w.passives.filter((x) => x.id === p.id)).toEqual([{ id: p.id, level: 1 }]);

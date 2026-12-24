@@ -129,8 +129,9 @@ export function loadWorld(text: string): World {
   w.stats.bossTime ??= 0; w.stats.shotHits ??= 0; w.stats.parried ??= 0; w.player.shotT ??= 0;
   for (const e of w.enemies.live) { e.stunCd ??= 0; e.kbFat ??= 0; e.bounty ??= 0; e.phantom ??= false; e.tide ??= false; if (e.bossRt) { e.bossRt.volT ??= 2; e.bossRt.grey ??= 0; e.bossRt.foe ??= 0; e.bossRt.lg ??= null; } }
   for (const t of w.telegraphs.live) { t.blue ??= false; }
-  for (const h of w.hazards.live) { h.blue ??= false; h.arm ??= 0; h.vx ??= 0; h.vy ??= 0; }
-  w.player.plagueT ??= 0; w.wave.legendsAlive ??= 0; w.field ??= newField(); w.loan ??= null; w.resonance ??= null;
+  for (const h of w.hazards.live) { h.blue ??= false; h.cut = Infinity; h.arm ??= 0; h.vx ??= 0; h.vy ??= 0; }
+  for (const s of w.shots.live) { s.by ??= ''; s.inWall ??= false; }
+  w.stats.killer ??= ''; w.player.plagueT ??= 0; w.wave.legendsAlive ??= 0; w.field ??= newField(); w.loan ??= null; w.resonance ??= null;
   const st = w.player.stats as unknown as Record<string, number>, def = baseStats() as unknown as Record<string, number>, raw = w.raw as unknown as Record<string, number>, raw0 = emptyRaw() as unknown as Record<string, number>;
   for (const k in def) st[k] ??= def[k];
   for (const k in raw0) raw[k] ??= 0;

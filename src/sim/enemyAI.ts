@@ -9,7 +9,7 @@ import { F_NOCRIT, hurtEnemy, hurtPlayer, tickStatus } from './combat';
 import { cancelTelegraphs } from './enemyAttacks';
 import { angDiff, clamp } from './math';
 import { kbDecay, resolveMap, sep } from './movement';
-import { shotRing, spawnShot, spawnTelegraph } from './spawn';
+import { foeName, shotRing, spawnShot, spawnTelegraph } from './spawn';
 import { pickSpawnPos, spawnPos } from './waveDirector';
 import { aggro, react } from './threat';
 import { emit, popBuf, pushBuf, type World } from './world';
@@ -80,7 +80,7 @@ export function updateEnemies(w: World, dt: number): void {
       const rr = e.r + PLAYER.radius - 3;
       if ((p.x - e.x) ** 2 + (p.y - e.y) ** 2 < rr * rr) {
         e.touchCd = ENEMY.hitIframeTouch;
-        hurtPlayer(w, e.dmg * (dashing ? 1.5 : 1) * (e.burnT > 0 || e.poisonT > 0 || e.bleedT > 0 ? 1 - p.stats.ex.weaken : 1), e.x, e.y);
+        hurtPlayer(w, e.dmg * (dashing ? 1.5 : 1) * (e.burnT > 0 || e.poisonT > 0 || e.bleedT > 0 ? 1 - p.stats.ex.weaken : 1), e.x, e.y, false, foeName(e));
       }
     }
   }

@@ -50,7 +50,7 @@ export const TWIN_PAIRS: readonly (readonly [string, string])[] = [['junqin', 'j
 export const TWIN = { window: 5, revive: [0.5, 0.25], hpMul: 0.65, holdMax: 5, emberHold: 3, gapMul: 1.35 };
 
 /** 灰血首領：打完一管後進入灰血條，期間受傷直接削減生命上限；time 秒後回復到剩餘上限，再打完才算擊敗。要增減首領改 ids 即可 */
-export const GREY = { ids: ['huiling', 'hongyin', 'yinhao', 'yingxiang'] as readonly string[], time: 10, mul: 1.5 };
+export const GREY = { ids: ['huiling', 'jinhua', 'yinhao', 'yingxiang'] as readonly string[], time: 10, mul: 1.5, /** 出場序號小於 early 的（前期首領）灰血只有 earlySize 管 */ early: 15, earlySize: 0.4 };
 
 export const BOSSES: readonly BossDef[] = [
   D('yourui', '右鋭', '裂甲先鋒', L('#7a2f33', '#d8b26a', '#4a1418', 'greatsword', 'horned'), 1, 92, 1, 'charge',

@@ -1,6 +1,6 @@
 /** 流派顯示：標章、流派分頁、選牌時「現在 → 之後」的數值清單。 */
 import { BLESSING_MAP, PASSIVE_MAP, type PassiveId, type RawBonus } from '../config/passives';
-import { AMP_FIT, AMP_OTHER, SCHOOLS, SCHOOL_MAP, SET, schoolOf } from '../config/schools';
+import { AMP_FIT, AMP_OTHER, bySchool, SCHOOLS, SCHOOL_MAP, SET, schoolOf } from '../config/schools';
 import { WEAPON_MAP, type WeaponDef, type WeaponId } from '../config/weapons';
 import type { Choice, WStat } from '../sim/contracts';
 import { COLLECT } from '../config/balance';
@@ -14,6 +14,12 @@ import { fieldsOf, passiveRawAt, RAW_INFO } from './statDetail';
 export function schoolBadge(id: string): HTMLElement {
   const s = schoolOf(id), b = el('span', 'badge', s ? SCHOOL_MAP[s].name : '通用'); if (s) b.style.setProperty('--sc', SCHOOL_MAP[s].color); return b;
 }
+/** 依流派排序並在每段前插入流派小標；cell 產生每一項 */
+export function schoolGroups<T>(list: readonly T[], id: (x: T) => string, cell: (x: T) => HTMLElement): HTMLElement[] {
+  const out: HTMLElement[] = []; let last: string | undefined;
+  for (const x of bySchool(list, id)) { const s = schoolOf(id(x)), n = s ? SCHOOL_MAP[s].name : '通用'; if (n !== last) { last = n; const h = el('div', 'schsep', n); if (s) h.style.setProperty('--sc', SCHOOL_MAP[s].color); out.push(h); } out.push(cell(x)); }
+  return out;
+}
 type Own = { id: string; level: number; evolved?: boolean };
 const withLevel = (list: readonly Own[], id: string, lv: number): Own[] => { const evo = list.find((x) => x.id === id)?.evolved, out: Own[] = list.filter((x) => x.id !== id).map((x) => ({ id: x.id, level: x.level, evolved: x.evolved })); if (lv > 0) out.push({ id, level: lv, evolved: evo }); return out; };
 /** 某武器在指定等級、含目前全部加成的能力與特殊效果，依顯示文字列出 */
@@ -22,7 +28,14 @@ function weaponLines(w: World, d: WeaponDef, lv: number, evo: boolean): { label:
   return [...fieldsOf(d).map(([k, n, fmt]) => ({ label: n, v: r.s[k as keyof WStat], text: fmt(r.s[k as keyof WStat]) })), ...weaponFx(d, lv, r.s, r.p)];
 }
 const LESS = new Set(['冷卻', '打擊間隔', '震波間隔', '重新充能', '受傷反擊間隔']);
-export interface Quick { label: string; now: string; next: string; good: boolean }
+export interface Quick { label: string; now: string; next: string; good: boolean; /** 相對原本（＝100%）的變化 */ pct?: string }
+/** 變化比例：原值當 100%。0 或無法比較時不顯示 */
+export function ratio(a: number, b: number): string | undefined {
+  if (!(a > 0) || !(b > 0)) return undefined; const v = (b / a - 1) * 100, s = Math.abs(v) < 9.95 ? v.toFixed(1) : v.toFixed(0);
+  return Number(s) === 0 ? undefined : `${v > 0 ? '+' : '−'}${s.replace('-', '')}%`;
+}
+/** 由顯示文字取出數值：「+20%」「−12%」這類加成以「1 ± 加成」為總量，其餘直接取數字 */
+const amountOf = (t: string): number => { const m = /([+−-]?)(\d+(?:\.\d+)?)(%?)/.exec(t.replace(/,/g, '')); if (!m) return 0; const n = Number(m[2]); return m[3] && m[1] ? 1 + (m[1] === '+' ? n : -n) / 100 : n; };
 /** 這個選項實際改變的數值；new＝尚未持有時列出全部能力 */
 export function quickLines(w: World, c: Choice): { rows: Quick[]; notes: string[] } {
   const rows: Quick[] = [], notes: string[] = [];
@@ -31,7 +44,7 @@ export function quickLines(w: World, c: Choice): { rows: Quick[]; notes: string[
     const d = WEAPON_MAP[c.id as WeaponId], o = w.weapons.find((x) => x.id === d.id), evolving = c.kind === 'evolve';
     const lvA = evolving ? c.toLevel : from, evoA = evolving ? false : !!o?.evolved, evoB = evolving || !!o?.evolved;
     const a = lvA > 0 ? weaponLines(w, d, lvA, evoA) : [], b = weaponLines(w, d, c.toLevel, evoB), old = new Map(a.map((x) => [x.label, x]));
-    for (const x of b) { const p = old.get(x.label); if (lvA > 0 && p && p.text === x.text) continue; rows.push({ label: x.label, now: p?.text ?? '', next: x.text, good: !p || (LESS.has(x.label) ? x.v < p.v : x.v > p.v) }); }
+    for (const x of b) { const p = old.get(x.label); if (lvA > 0 && p && p.text === x.text) continue; rows.push({ label: x.label, now: p?.text ?? '', next: x.text, good: !p || (LESS.has(x.label) ? x.v < p.v : x.v > p.v), pct: p && ratio(p.v, x.v) }); }
     if (evolving) return { rows, notes };
     const sid = schoolOf(d.id);
     if (sid) {
@@ -54,7 +67,7 @@ export function quickLines(w: World, c: Choice): { rows: Quick[]; notes: string[
   const curR = at(own), prevR = at(from);
   for (const k of Object.keys(give) as (keyof RawBonus)[]) {
     const I = RAW_INFO[k], v0 = raw[k] - (curR[k] ?? 0) + (prevR[k] ?? 0), v1 = v0 + give[k]!, f = I.eff ? (v: number): string => I.eff!(v, w) : I.raw;
-    rows.push({ label: I.label, now: f(v0), next: f(v1), good: true });
+    const now = f(v0), next = f(v1); rows.push({ label: I.label, now, next, good: true, pct: ratio(amountOf(now), amountOf(next)) });
   }
   if (c.kind === 'passive') {
     const a = from > 0 ? affinityText(c.id, from) : null, b = affinityText(c.id, c.toLevel);
@@ -71,7 +84,7 @@ function fillNotes(w: World, id: string, from: number, to: number): string[] {
 const trimSame = (a: string, b: string): string => { const m = /^[^\d+−-]+/.exec(b); return m && a.startsWith(m[0]) ? b.slice(m[0].length) : b; };
 export function quickEl(w: World, c: Choice): HTMLElement {
   const q = quickLines(w, c), box = el('div', 'quick' + (q.rows.length > 5 && !q.rows[0].now ? ' two' : ''));
-  for (const r of q.rows) { const x = el('div', 'qr'); x.append(el('span', '', r.label), el('b', r.good ? '' : 'bad', r.now ? `${r.now} → ${trimSame(r.now, r.next)}` : r.next)); box.append(x); }
+  for (const r of q.rows) { const x = el('div', 'qr'); x.append(el('span', '', r.label), el('b', r.good ? '' : 'bad', r.now ? `${r.now} → ${trimSame(r.now, r.next)}` : r.next)); if (r.now && r.pct) x.lastElementChild!.append(el('em', 'pct', r.pct)); box.append(x); }
   for (const n of q.notes) box.append(el('small', n.includes('啟動') ? 'hotnote' : '', n));
   return box;
 }
@@ -102,7 +115,7 @@ export function schoolPanel(w: World, redraw: () => void): HTMLElement {
     box.append(a);
   }
   const g = el('div', 'owned');
-  for (const i of w.weapons) { const m = modsFor(w.weapons, w.passives, i.id, w.player.stats.armor), t = modList(m), r = el('div', 'own'); r.append(iconEl(i.id, i.evolved), el('b', '', i.evolved ? i.def.evo.name : i.def.name), schoolBadge(i.id), el('small', '', t || '目前沒有流派加成')); g.append(r); }
+  for (const i of bySchool(w.weapons, (x) => x.id)) { const m = modsFor(w.weapons, w.passives, i.id, w.player.stats.armor), t = modList(m), r = el('div', 'own'); r.append(iconEl(i.id, i.evolved), el('b', '', i.evolved ? i.def.evo.name : i.def.name), schoolBadge(i.id), el('small', '', t || '目前沒有流派加成')); g.append(r); }
   box.append(el('h3', '', '每把武器得到的加成'), g);
   return box;
 }

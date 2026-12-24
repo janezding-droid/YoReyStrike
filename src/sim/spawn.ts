@@ -1,6 +1,6 @@
 /** 實體生成工廠：集中重設所有欄位，避免物件池殘留狀態。 */
 import { BOSS_PRESS, BOSS_SHOT, ENEMY, PLAYER, SCALING } from '../config/balance';
-import { BOSS, BOSSES, GREY } from '../config/bosses';
+import { BOSS, bossName, BOSSES, GREY } from '../config/bosses';
 import { LEGEND, LEGEND_BASE, LEGEND_FX, LEGENDS } from '../config/legends';
 import { ELITE, ENEMIES, EX_BOSS, type EnemyId } from '../config/enemies';
 import type { Enemy, EnemyRole, EnemyShot, Hazard, Motion, Projectile, Telegraph, TeleShape, WeaponInst, Zone, ZoneKind } from './contracts';
@@ -9,6 +9,8 @@ import { TAU } from './math';
 import { eased, foeBossHp, foeDmg, foeHp, foeSpeed, kbResistBonus, tenacity } from './threat';
 import { bossCount, type World } from './world';
 
+/** 擊殺玩家者的顯示名稱：首領與地方傳奇用名字，其餘統稱 */
+export const foeName = (e: Enemy): string => (e.role === 'boss' ? bossName(e.boss) : e.role === 'elite' || e.role === 'exElite' ? '精英' : '小怪');
 export function spawnProjectile(w: World, vis: string, motion: Motion, x: number, y: number, vx: number, vy: number, src: WeaponInst): Projectile | null {
   const p = w.projectiles.acquire();
   if (!p) return null;
@@ -110,6 +112,8 @@ export function spawnTelegraph(w: World, shape: TeleShape, x: number, y: number,
   if (!t) return null;
   t.shape = shape; t.x = x; t.y = y; t.ang = ang; t.r = r; t.w = width; t.t = 0; t.dur = Math.max(0.1, dur); t.dmg = dmg;
   t.owner = owner ? owner.idx : -1; t.ownerUid = owner ? owner.uid : 0; t.arrow = false; t.burstN = 0; t.burstSpd = 0; t.hazard = 0; t.pull = 0; t.stun = 0; t.slow = 0; t.slowT = 0; t.volley = 0; t.blue = false;
+  // 從攻擊者身上射出的直線會被石頭與樹擋下
+  if (shape === 'line' && dmg > 0 && owner && (x - owner.x) ** 2 + (y - owner.y) ** 2 < (owner.r + 24) ** 2) t.r = w.map.rayLen(x, y, ang, r, owner.r * 0.6);
   return t;
 }
 /** 首領彈速倍率：玩家跑得越快，彈也跟著加快一部分，靴子無法單純甩開 */
@@ -120,7 +124,7 @@ export function spawnShot(w: World, vis: EnemyShot['vis'], x: number, y: number,
   const heavy = owner?.role === 'boss';
   if (heavy) { speed *= bossShotSpeed(w); dmg *= BOSS_SHOT.dmg * eased(w, BOSS_PRESS.easeDmg); r *= BOSS_SHOT.size; }
   s.vis = vis; s.x = s.px = x; s.y = s.py = y; s.vx = Math.cos(ang) * speed; s.vy = Math.sin(ang) * speed; s.r = r; s.dmg = dmg; s.life = life; s.age = 0;
-  s.turn = 0; s.homing = 0; s.owner = owner ? owner.idx : -1; s.ownerUid = owner ? owner.uid : 0; s.orbitR = 0; s.orbitA = 0; s.slow = 0; s.heavy = heavy;
+  s.turn = 0; s.homing = 0; s.owner = owner ? owner.idx : -1; s.ownerUid = owner ? owner.uid : 0; s.orbitR = 0; s.orbitA = 0; s.slow = 0; s.heavy = heavy; s.by = owner ? foeName(owner) : ''; s.inWall = w.map.hitsObstacle(x, y, r * 0.5) !== null;
   w.shotGrid.insert(s.idx, x, y, r);
   return s;
 }
@@ -130,7 +134,7 @@ export function shotRing(w: World, vis: EnemyShot['vis'], x: number, y: number, 
 export function spawnHazard(w: World, kind: Hazard['kind'], x: number, y: number, r: number, dur: number, dmg: number, owner: Enemy | null): Hazard | null {
   const h = w.hazards.acquire();
   if (!h) return null;
-  h.kind = kind; h.x = x; h.y = y; h.r = r; h.dur = dur; h.t = 0; h.dmg = dmg; h.ang = 0; h.spin = 0; h.len = 0;
+  h.cut = Infinity; h.kind = kind; h.x = x; h.y = y; h.r = r; h.dur = dur; h.t = 0; h.dmg = dmg; h.ang = 0; h.spin = 0; h.len = 0;
   h.owner = owner ? owner.idx : -1; h.ownerUid = owner ? owner.uid : 0; h.slow = 0; h.blue = false; h.arm = 0; h.vx = h.vy = 0;
   return h;
 }

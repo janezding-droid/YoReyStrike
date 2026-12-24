@@ -5,6 +5,7 @@ import { PASSIVE_MAP } from '../config/passives';
 import { WEAPONS, WEAPON_MAP, WEAPON_MAX } from '../config/weapons';
 import { findPassive, findWeapon, weaponName } from '../sim/progression';
 import type { AutoPlan, World } from '../sim/world';
+import { bySchool } from '../config/schools';
 import { schoolBadge } from './schoolUi';
 import { btn, el, iconEl } from './dom';
 
@@ -58,7 +59,7 @@ export function wishPanel(w: World, a: AutoPlan, changed: () => void): HTMLEleme
     seg('志願外的新裝備', a.banish, [[false, '略過'], [true, '用排除次數移除']], (v) => (a.banish = v));
     seg('最後備案', a.others, [[true, '強化其他已持有'], [false, '回血']], (v) => (a.others = v));
   }
-  const items = wishItems(w), rank = new Map(a.list.map((id, k) => [id, k]));
+  const items = bySchool(wishItems(w), (x) => x.id), rank = new Map(a.list.map((id, k) => [id, k]));
   const sortKey = (x: WishItem): number => (x.max ? 1e6 : 0) + (rank.get(x.id) ?? 1e3);
   const section = (title: string, list: WishItem[]): void => {
     list.sort((p, q) => sortKey(p) - sortKey(q));

@@ -15,7 +15,7 @@ export function platePos(s: SealSite, k: number): void { const a = s.a0 + (k / L
 export const platesDone = (s: SealSite): number => { let n = 0; for (let k = 0; k < LEGEND.plates; k++) if (s.mask & (1 << k)) n++; return n; };
 
 export function updateLegends(w: World, dt: number): void {
-  const p = w.player;
+  const p = w.player; w.map.scan(p.x, p.y);
   for (let j = 0; j < w.map.sites.length; j++) {
     const s = w.map.sites[j];
     if (s.state === 0) {
@@ -28,6 +28,8 @@ export function updateLegends(w: World, dt: number): void {
       }
       if (platesDone(s) === LEGEND.plates) { s.state = 3; s.t = LEGEND.wake; emit(w, 'legendWake', s.x, s.y, s.i, 0, 0, 0, LEGENDS[s.i].name); }
     } else if (s.state === 3 && (s.t -= dt) <= 0) {
+      // 同一位傳奇仍在場時先等牠倒下，專屬機制才不會互相覆蓋
+      if (w.map.sites.some((q) => q !== s && q.i === s.i && q.state === 1)) { s.t = 0.5; continue; }
       if (spawnLegend(w, s.i, j, s.x, s.y)) { s.state = 1; emit(w, 'bossSpawn', s.x, s.y, LEGEND_BASE + s.i, 2, 0, 0, LEGENDS[s.i].name); } else s.t = 0.5;
     }
   }

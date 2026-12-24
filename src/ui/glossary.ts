@@ -1,0 +1,19 @@
+/** 名詞說明：首頁（收合）與合成圖鑑共用。數值直接讀 config。 */
+import { OVERLEVEL } from '../config/balance';
+import { GREY, TWIN } from '../config/bosses';
+import { LEGEND } from '../config/legends';
+import { WEAPON_MAX } from '../config/weapons';
+import { el } from './dom';
+
+export const TERMS = (): readonly (readonly [string, string])[] => [
+  ['進化', `武器升到 Lv.${WEAPON_MAX}，並持有配方指定的被動（少數是另一把武器），打開寶箱就會變成更強的超武，外觀與效果都會改變。配方在「暫停 → 合成圖鑑」。`],
+  ['超限', `Lv.${WEAPON_MAX} 之後還能繼續升級，超過的等級就叫超限。例如「超限 +3」＝Lv.${WEAPON_MAX + 3}，武器每級傷害約 +${Math.round(OVERLEVEL.dmgPer * 100)}%，越高增加得越慢。沒進化也能超限。`],
+  ['MAX', '少數被動有上限，到頂後顯示 MAX，不會再出現在升級選項。'],
+  ['流派', '同流派武器湊到 3、5、7 件會啟動額外加成。'],
+  ['地方傳奇', `沿著地上的刻線可以找到封印陣。踩完 ${LEGEND.plates} 塊壓力板就會解封開戰，擊敗後掉 ${LEGEND.chests} 個寶箱。`],
+  ['藍色攻擊', '只有地方傳奇會用。站著不動就不會受傷，移動中被打到才會。'],
+  ['雙生首領', `先倒下的會在 ${TWIN.window} 秒後復活，要在時限內打倒另一位。`],
+  ['灰血', `部分首領打完一管血後還有灰血條。攻擊灰血會削減生命上限，${GREY.time} 秒後牠會回復到剩下的上限。`],
+  ['符文石', '走過去碰到就會觸發，效果有增益、傷害法陣與召怪三類。'],
+];
+export function glossary(): HTMLElement { const d = el('dl', 'terms'); for (const [a, b] of TERMS()) d.append(el('dt', '', a), el('dd', '', b)); return d; }
