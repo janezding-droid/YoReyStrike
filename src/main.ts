@@ -23,7 +23,8 @@ import { dropPickup } from './sim/loot';
 import { spawnBoss, spawnLegend, spawnEnemy } from './sim/spawn';
 import { spawnTwins } from './sim/twins';
 import { breakRune } from './sim/runes';
-import { grantLoan, grantSchool } from './sim/boons';
+import { isLegend, LEGEND_BASE, LEGENDS } from './config/legends';
+import { grantLoan } from './sim/boons';
 import { UpdateModal } from './ui/updateModal';
 import { checkUpdate } from './net/version';
 import { FeedbackModal } from './ui/feedbackModal';
@@ -106,6 +107,7 @@ function begin(w: WeaponId, seed = (Math.random() * 0xffffffff) >>> 0): void {
 function start(world: World): void {
   speed.reset(); autoTold = world.level >= LEVELUP.autoLevel; bindWorld(world);
   audio.unlock(); over.hide(); title.hide(); pauseUi.hide(); levelUp.hide(); roulette.hide();
+  if (!world.duel) world.slain = store.slain(LEGENDS.length); // 對決保持雙方一致
   world.view.hw = renderer.cam.hw; world.view.hh = renderer.cam.hh; saveT = 0;
   engine = new Engine(world); syncSpeed(); renderer.reset(); hud.reset(); hud.root.hidden = false; input.clear(); input.enabled = true; paused = false; overT = 0; last = performance.now();
 }
@@ -172,6 +174,7 @@ function frame(now: number): void {
     const t0 = performance.now(); w.evN = 0;
     engine.advance(dt, debug.auto ? bot.think(w) : input.read(renderer.cam, w.player.x, w.player.y), debug.scale * gameSpeed); engine.simMs = performance.now() - t0;
     if (w.phase === 'playing') autoSpeed(w, raw);
+    if (!w.stats.tainted) for (let i = 0; i < w.evN; i++) { const e = w.events[i]; if (e.type === 'bossKill' && isLegend(e.a)) store.addSlain(e.a - LEGEND_BASE); }
     renderer.consume(w); audio.consume(w); hud.consume(w); w.evN = 0;
     openPhase(); roulette.update(dt);
     if (w.phase === 'gameover' && !over.open) {
@@ -202,4 +205,4 @@ addEventListener('keydown', (e) => {
 });
 apply(); toTitle(); requestAnimationFrame(frame); void flushOutbox(); void flushFeedback();
 // 自動化測試掛勾（唯讀使用）
-(window as unknown as Record<string, unknown>).__game = { get engine() { return engine; }, renderer, debug, input, audio, begin, dev: { dropPickup, grantPassive, grantWeapon, evolve, spawnEnemy, spawnBoss, spawnTwins, breakRune, grantLoan, grantSchool, openChest, spawnLegend } };
+(window as unknown as Record<string, unknown>).__game = { get engine() { return engine; }, renderer, debug, input, audio, begin, dev: { dropPickup, grantPassive, grantWeapon, evolve, spawnEnemy, spawnBoss, spawnTwins, breakRune, grantLoan, openChest, spawnLegend } };

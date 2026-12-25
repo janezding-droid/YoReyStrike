@@ -1,22 +1,37 @@
 /** 無限地圖：以 (seed, chunkX, chunkY) 確定性生成區塊；破壞狀態以位元遮罩獨立保存，區塊可安全淘汰。 */
 import { MAP } from '../config/balance';
-import { BIOME_SPAN, BIOMES, LANDMARK, RUNE_FNS } from '../config/biomes';
-import { LEGEND, LEGENDS } from '../config/legends';
+import { BIOME_SPAN, BIOMES, LANDMARK, RUNE_KINDS } from '../config/biomes';
+import { LEGEND } from '../config/legends';
 import type { Chunk, Crate, Obstacle } from './contracts';
 import { hash2, SeededRng } from './rng';
 
 const KEY_OFF = 1 << 20;
 const keyOf = (cx: number, cy: number): number => (cx + KEY_OFF) * (KEY_OFF * 2) + (cy + KEY_OFF);
 
-/** 地方傳奇的封印地。state：0 封印、3 甦醒中、1 開戰、2 已擊敗（符文石陣地）；mask＝踩過的壓力板 */
+/** 地方傳奇的封印地。i：哪一位，-1＝玩家還沒靠近、尚未決定；state：0 封印、3 甦醒中、1 開戰、2 已擊敗（化為符文石陣）；mask＝踩過的壓力板 */
 export interface SealSite { i: number; cx: number; cy: number; x: number; y: number; state: 0 | 1 | 2 | 3; mask: number; t: number; a0: number }
 /** 兩座封印地之間的地面刻線 */
 export interface SealLink { ax: number; ay: number; bx: number; by: number }
-const landmarkRoll = (cx: number, cy: number, seed: number): number => (hash2(cx, cy, seed ^ 0x1a4d) >>> 0) / 4294967296;
-/** 這個區塊是否為封印地：機率為符文石地標的 perRune 倍 */
-function isSite(cx: number, cy: number, seed: number): boolean {
-  if (Math.max(Math.abs(cx), Math.abs(cy)) < LEGEND.away) return false;
-  const u = landmarkRoll(cx, cy, seed); return u >= LANDMARK.chance && u < LANDMARK.chance * (1 + LEGEND.perRune);
+interface Special { cx: number; cy: number; site: boolean }
+const mod = (a: number, n: number): number => ((a % n) + n) % n;
+/**
+ * 地標格 (gx, gy) 的內容：每格恰有一個地標，因此符文石與封印地彼此都保有間距。
+ * 封印地落在斜格點上（每 perRune+1 格一座），再向右、向下各隨機偏移 0–1 格，密度固定又不會排成直線。
+ */
+function specialAt(gx: number, gy: number, seed: number): Special {
+  const h = hash2(gx, gy, seed ^ 0x1a4d) >>> 0, C = LANDMARK.cell, J = LANDMARK.jitter, M = LEGEND.perRune + 1, k = seed & 1 ? 4 : M - 4, o = (hash2(7, 11, seed ^ 0x6b5f) >>> 0) % M;
+  const cx = gx * C + (h % J), cy = gy * C + ((h >>> 8) % J);
+  let site = false;
+  if (Math.max(Math.abs(cx), Math.abs(cy)) >= LEGEND.away) for (let j = 0; j < 4 && !site; j++) {
+    const bx = gx - (j & 1), by = gy - (j >> 1);
+    site = mod(bx + k * by + o, M) === 0 && (hash2(bx, by, seed ^ 0x3c6ef372) >>> 0) % 4 === j;
+  }
+  return { cx, cy, site };
+}
+/** 這個區塊的地標；沒有則為 null */
+function specialOf(cx: number, cy: number, seed: number): Special | null {
+  if (cx === 0 && cy === 0) return null;
+  const s = specialAt(Math.floor(cx / LANDMARK.cell), Math.floor(cy / LANDMARK.cell), seed); return s.cx === cx && s.cy === cy ? s : null;
 }
 export class WorldMap {
   private chunks = new Map<number, Chunk>();
@@ -32,17 +47,19 @@ export class WorldMap {
   sites: SealSite[] = [];
   links: SealLink[] = [];
   private scanned = '';
+  /** 地標生成規則的版本：舊存檔沒有或不同時重算 */
+  gen = 3;
   constructor(readonly seed: number) { this.scan(0, 0); }
   private siteAt(cx: number, cy: number): SealSite | undefined {
-    const s = this.sites.find((q) => q.cx === cx && q.cy === cy); if (s || !isSite(cx, cy, this.seed)) return s;
-    const h = hash2(cx, cy, this.seed ^ 0x3c6ef372) >>> 0, n: SealSite = { i: h % LEGENDS.length, cx, cy, x: (cx + 0.5) * MAP.chunk, y: (cy + 0.5) * MAP.chunk, state: 0, mask: 0, t: 0, a0: ((h >>> 8) / 16777216) * Math.PI * 2 };
+    const s = this.sites.find((q) => q.cx === cx && q.cy === cy); if (s || !specialOf(cx, cy, this.seed)?.site) return s;
+    const n: SealSite = { i: -1, cx, cy, x: (cx + 0.5) * MAP.chunk, y: (cy + 0.5) * MAP.chunk, state: 0, mask: 0, t: 0, a0: ((hash2(cx, cy, this.seed ^ 0x51f1) >>> 0) / 4294967296) * Math.PI * 2 };
     this.sites.push(n); return n;
   }
   /** 玩家換區塊時更新附近的封印地與連線；只看種子與座標，與走法無關 */
   scan(x: number, y: number): void {
     const px = Math.floor(x / MAP.chunk), py = Math.floor(y / MAP.chunk), key = px + ',' + py; if (key === this.scanned) return; this.scanned = key;
     const R = LEGEND.reach, S = LEGEND.scan, all: [number, number][] = []; this.links = [];
-    for (let cy = py - R; cy <= py + R; cy++) for (let cx = px - R; cx <= px + R; cx++) if (isSite(cx, cy, this.seed)) all.push([cx, cy]);
+    const g = LANDMARK.cell; for (let gy = Math.floor((py - R) / g); gy <= Math.floor((py + R) / g); gy++) for (let gx = Math.floor((px - R) / g); gx <= Math.floor((px + R) / g); gx++) { const q = specialAt(gx, gy, this.seed); if (q.site) all.push([q.cx, q.cy]); }
     const mid = (c: number): number => (c + 0.5) * MAP.chunk, d2 = (a: [number, number], b: [number, number]): number => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2, had = new Set<string>();
     for (const a of all) {
       if (Math.abs(a[0] - px) > S || Math.abs(a[1] - py) > S) continue;
@@ -66,12 +83,11 @@ export class WorldMap {
     this.last = c;
     return c;
   }
-  /** 某顆符文石的功能：依權重抽，避開最近觸發的兩種 */
+  /** 某顆符文石的功能：避開最近觸發的兩種，其餘均等 */
   private runeFn(cx: number, cy: number, bit: number): number {
     const h = hash2(cx * 8 + bit, cy, this.seed ^ 0x7e31 ^ Math.imul(this.epoch + 1, 0x9e3779b1) ^ Math.imul(this.runeTurn, 0x85ebca6b)) >>> 0;
-    let sum = 0; for (let i = 0; i < RUNE_FNS.length; i++) if (!this.runeHist.includes(i)) sum += RUNE_FNS[i].w;
-    let r = (h / 4294967296) * sum;
-    for (let i = 0; i < RUNE_FNS.length; i++) if (!this.runeHist.includes(i) && (r -= RUNE_FNS[i].w) < 0) return i;
+    let r = h % RUNE_KINDS.filter((_, i) => !this.runeHist.includes(i)).length;
+    for (let i = 0; i < RUNE_KINDS.length; i++) if (!this.runeHist.includes(i) && r-- === 0) return i;
     return 0;
   }
   /** 新一輪：所有符文石恢復並重新決定功能 */
@@ -84,13 +100,16 @@ export class WorldMap {
     this.runeHist.push(fn); if (this.runeHist.length > 2) this.runeHist.shift(); this.runeTurn++;
     for (const c of this.chunks.values()) for (const k of c.crates) if (k.kind === 'shrine' && !k.broken && this.runeHist.includes(k.v ?? 0)) k.v = this.runeFn(c.cx, c.cy, k.bit);
   }
-  /** 舊存檔：補上符文輪次與封印地，並讓下一個 tick 立即刷新 */
-  migrate(): void {
-    if (!this.runeGone) { this.runeGone = new Set(); this.epoch = -1; }
-    if (this.links) return;
-    // 沒有封印地，或還是每局固定七座的舊存檔：原有的封印地保留（傳奇以索引對應），再照新規則補上其他的
-    if (!this.sites) { this.sites = []; this.runeHist = []; this.runeTurn = 0; this.runeGone.clear(); this.epoch = -1; }
-    this.links = []; this.scanned = ''; this.chunks.clear(); this.last = null;
+  /**
+   * 舊存檔：地標改用新規則重算，並讓下一個 tick 立即刷新符文石。
+   * keep＝場上傳奇仍在使用的封印地索引；回傳舊索引 → 新索引，不需處理時為 null
+   */
+  migrate(keep: ReadonlySet<number>): Map<number, number> | null {
+    if (this.gen === 3) return null;
+    const old = this.sites ?? [], to = new Map<number, number>(); this.sites = [];
+    old.forEach((s, k) => { if (keep.has(k)) { to.set(k, this.sites.length); this.sites.push(s); } });
+    this.gen = 3; this.runeGone = new Set(); this.runeHist = []; this.runeTurn = 0; this.epoch = -1; this.links = []; this.scanned = ''; this.chunks.clear(); this.last = null;
+    return to;
   }
   /** 封印地狀態改變後重新生成該區塊 */
   dropChunk(cx: number, cy: number): void { this.chunks.delete(keyOf(cx, cy)); this.last = null; }
@@ -107,12 +126,9 @@ export class WorldMap {
     const mask = this.broken.get(key) ?? 0;
     let bit = 0;
     const site = this.siteAt(cx, cy);
-    if (site) {
-      if (site.state === 2) for (let i = 0; i < LEGEND.runeStones; i++) { const a = site.a0 + (i / LEGEND.runeStones) * Math.PI * 2; crates.push({ x: site.x + Math.cos(a) * LEGEND.runeR, y: site.y + Math.sin(a) * LEGEND.runeR, r: 20, hp: 1, broken: this.runeGone.has(key * 8 + i), kind: 'shrine', bit: i, flash: 0, v: this.runeFn(cx, cy, i) }); }
-      return { cx, cy, key, biome, seed, obstacles, crates };
-    }
-    // 地標：一圈石柱圍著符文石，柱間留有足夠通道
-    if ((cx !== 0 || cy !== 0) && landmarkRoll(cx, cy, this.seed) < LANDMARK.chance) {
+    if (site && site.state !== 2) return { cx, cy, key, biome, seed, obstacles, crates };
+    // 地標：一圈石柱圍著符文石，柱間留有足夠通道。擊敗傳奇後，原封印處也變成同樣的符文石陣
+    if (site || specialOf(cx, cy, this.seed)) {
       const mx = (cx + 0.5) * MAP.chunk, my = (cy + 0.5) * MAP.chunk, n = LANDMARK.ringN, a0 = rng.angle(), skip = rng.int(n);
       for (let i = 0; i < n; i++) { if (i === skip) continue; const a = a0 + (i / n) * Math.PI * 2; obstacles.push({ x: mx + Math.cos(a) * LANDMARK.ringR, y: my + Math.sin(a) * LANDMARK.ringR, hw: 17, hh: 17, kind: 'pillar', v: rng.int(1024) }); }
       crates.push({ x: mx, y: my, r: 20, hp: 1, broken: this.runeGone.has(key * 8), kind: 'shrine', bit: 0, flash: 0, v: this.runeFn(cx, cy, 0) });

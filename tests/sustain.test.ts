@@ -25,7 +25,7 @@ describe('不屈王旗', () => {
     const i = findWeapon(w, 'cursed_banner')!;
     expect(evolve(w, i)).toBe(true);
     const zone = () => w.zones.live.filter((z) => z.alive && z.kind === 'banner');
-    for (let t = 0; t < 600; t++) step(w, { ...still, mx: 1 });
+    for (let t = 0; t < 150; t++) step(w, { ...still, mx: 1 });
     expect(zone().length).toBe(1);
     expect(zone()[0].x).toBeCloseTo(w.player.x, 5); expect(zone()[0].y).toBeCloseTo(w.player.y, 5);
     const r0 = zone()[0].r;

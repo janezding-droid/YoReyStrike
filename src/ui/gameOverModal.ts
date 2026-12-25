@@ -50,9 +50,9 @@ export class TitleModal extends Modal {
     const line = PROMOS[Math.floor(Math.random() * PROMOS.length)], promo = el('div', 'promo'); promo.append(el('p', 'tagline', line.tag)); const pts = el('div', 'points'); for (const x of SELLING) pts.append(el('span', '', x)); promo.append(pts);
     const sh = shareButton(line); promo.append(sh.button, sh.note);
     const launch = el('div', 'launch'); launch.append(dr, go); // 固定在底部：不必捲動就能選難度與開戰
-    p.append(h, promo, who, pn, el('p', 'desc', WEAPON_MAP[this.pick].desc), cards, el('p', 'desc dd', DIFFICULTY_MAP[diff].desc), launch);
-    const m = runMeta();
-    if (m) { const r = btn(`繼續上一局　${DIFFICULTY_MAP[m.diff].name}　${clock(m.time)}　Lv.${m.level}`, 'btn resume', () => this.resume()); p.append(r); }
+    // 有進行中的一局：放在暱稱正下方
+    const m = runMeta(), back = m ? [btn(`繼續上一局　${DIFFICULTY_MAP[m.diff].name}　${clock(m.time)}　Lv.${m.level}`, 'btn resume', () => this.resume())] : [];
+    p.append(h, promo, who, ...back, pn, el('p', 'desc', WEAPON_MAP[this.pick].desc), cards, el('p', 'desc dd', DIFFICULTY_MAP[diff].desc), launch);
     const net = el('div', 'netrow'); net.append(btn('排行榜', 'btn small', () => this.cloud('board')), btn('數據總覽', 'btn small', () => this.cloud('stats')), btn('同種子對決', 'btn small', () => this.cloud('duel')), btn('意見反饋', 'btn small', () => this.feedback()));
     const tm = el('details', 'hist'); tm.append(el('summary', '', '名詞說明：進化、超限、地方傳奇…'), glossary());
     p.append(net, best, tm, seed);

@@ -87,7 +87,7 @@ export class ZoneRenderer {
         c.globalAlpha = 1; break;
       }
       case 'sword': {
-        const k = z.b > 0 ? 1 - Math.max(0, z.delay) / z.b : 1, s = S.glyph('heaven_blade', col), big = z.r / 32;
+        const k = z.b > 0 ? 1 - Math.max(0, z.delay) / z.b : 1, s = S.glyph('heaven_blade', col), big = (z.r / 32) * 0.7; // 劍身縮為七成，避免遮住戰場；傷害範圍仍以地面圓圈為準
         if (z.delay > 0) { c.globalAlpha = 0.5; arcLine(c, z.x, z.y, z.r * (1.25 - 0.25 * k), 0, TAU, col, 2); c.globalAlpha = 0.14 * k; c.fillStyle = col; c.beginPath(); c.arc(z.x, z.y, z.r, 0, TAU); c.fill(); c.globalAlpha = Math.min(1, k * 1.6); blit(c, s, z.x, z.y - 24 * big - 520 * (1 - k * k), big); }
         else { const f = Math.min(1, (z.life - z.age) * 4); c.globalAlpha = 0.3 * f; blitRot(c, S.runeRing(col), z.x, z.y, (z.r * 2) / 128, time * 0.7); c.globalAlpha = f; blit(c, s, z.x, z.y - 20 * big, big); }
         c.globalAlpha = 1; break;

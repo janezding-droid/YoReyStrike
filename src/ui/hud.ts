@@ -12,12 +12,14 @@ import type { Enemy } from '../sim/contracts';
 import type { World } from '../sim/world';
 import { btn, clock, el, iconEl } from './dom';
 
+/** 達到這個等級後，不再提示舊首領淪為精英或雜兵 */
+const EX_NOTICE_LV = 50;
 interface BossBar { root: HTMLElement; name: HTMLElement; fill: HTMLElement; tag: HTMLElement }
 export class Hud {
   readonly root: HTMLElement;
   private xp = el('i'); private lv = el('b', 'lv'); private time = el('div', 'time'); private diff = el('div', 'diff'); private kills = el('div', 'kills'); private streak = el('div', 'streak');
   private hp = el('i'); private hpT = el('span'); private ws = el('div', 'slots'); private ps = el('div', 'slots p'); private sch = el('div', 'schbar'); private tiers: Record<string, number> = {}; private bosses = el('div', 'bosses'); private banners = el('div', 'banners');
-  private bars: BossBar[] = []; private memo: Record<string, string> = {}; private sig = ''; private busy = 0;
+  private bars: BossBar[] = []; private memo: Record<string, string> = {}; private sig = ''; private busy = 0; private hold = 0;
   private lootEl = el('div', 'lootwrap'); private lootT = 0; private autoEl = el('div', 'autowrap'); private autoN: { t: number; e: HTMLElement }[] = [];
   private speed = el('button', 'speedbtn', '1×');
   constructor(host: HTMLElement, onPause: () => void, onSpeed: () => void, private onFx: (id: SchoolId) => void) {
@@ -31,7 +33,7 @@ export class Hud {
   }
   private set(k: string, e: HTMLElement, v: string): void { if (this.memo[k] !== v) { this.memo[k] = v; e.textContent = v; } }
   private style(k: string, e: HTMLElement, v: string): void { if (this.memo[k] !== v) { this.memo[k] = v; e.style.transform = v; } }
-  reset(): void { this.memo = {}; this.sig = ''; this.busy = 0; this.banners.replaceChildren(); this.tiers = {}; this.sch.replaceChildren(); this.lootEl.replaceChildren(); this.lootT = 0; this.autoN = []; this.autoEl.replaceChildren(); this.ws.replaceChildren(); this.ps.replaceChildren(); }
+  reset(): void { this.memo = {}; this.sig = ''; this.busy = this.hold = 0; this.banners.replaceChildren(); this.tiers = {}; this.sch.replaceChildren(); this.lootEl.replaceChildren(); this.lootT = 0; this.autoN = []; this.autoEl.replaceChildren(); this.ws.replaceChildren(); this.ps.replaceChildren(); }
   update(w: World, dt: number): void {
     const p = w.player, s = w.stats;
     this.style('xp', this.xp, `scaleX(${Math.min(1, w.xp / w.xpNext).toFixed(3)})`); this.set('lv', this.lv, `Lv.${w.level}`);
@@ -42,16 +44,16 @@ export class Hud {
     this.slots(w); this.bossBars(w);
     if (this.lootT > 0 && w.phase === 'playing' && (this.lootT -= dt) <= 0) this.lootEl.replaceChildren();
     if (this.autoN.length) { for (const n of this.autoN) n.t -= dt; while (this.autoN.length && (this.autoN[0].t <= 0 || this.autoN.length > 4)) this.autoN.shift()!.e.remove(); }
-    if (this.busy > 0) this.busy -= dt;
+    if (this.busy > 0) this.busy -= dt; if (this.hold > 0) this.hold -= dt;
   }
   private slots(w: World): void {
-    const sig = w.weapons.map((i) => i.id + i.level + i.evolved).join() + '|' + w.passives.map((i) => i.id + i.level).join() + activeFx(w) + w.weapons.map((i) => ((i.offUntil ?? 0) > w.time || (w.field.stop > w.time && schoolOf(i.id) === 'throw') ? 'x' : i.temp ? 't' : '')).join('.') + (w.resonance?.id ?? '');
+    const sig = w.weapons.map((i) => i.id + i.level + i.evolved).join() + '|' + w.passives.map((i) => i.id + i.level).join() + activeFx(w) + w.weapons.map((i) => ((i.offUntil ?? 0) > w.time || (w.field.stop > w.time && schoolOf(i.id) === 'throw') ? 'x' : i.temp ? 't' : '')).join('.') + w.passives.map((i) => ((i.offUntil ?? 0) > w.time ? 'x' : '')).join('.');
     if (sig === this.sig) return; const first = this.sig === ''; this.sig = sig;
     // 流派件數：2 件以上才顯示；跨過門檻時以橫幅提示
     const chips: HTMLElement[] = [], act = activeFx(w);
     for (const s of SCHOOLS) {
       const x = w.sets[s.id], was = this.tiers[s.id] ?? 0; this.tiers[s.id] = x.tier;
-      if (!first && x.tier > was && w.resonance?.id !== s.id) this.banner(`${s.name} ${SET.tiers[x.tier - 1]} 件效果啟動${x.tier === 2 ? `：${s.fxName}` : x.tier === 3 ? `：奧義 ${s.ultName}` : ''}`, 'good');
+      if (!first && x.tier > was) this.banner(`${s.name} ${SET.tiers[x.tier - 1]} 件效果啟動${x.tier === 2 ? `：${s.fxName}` : x.tier === 3 ? `：奧義 ${s.ultName}` : ''}`, 'good');
       if (x.n < 2) continue;
       // 湊齊的流派可點擊切換額外效果；使用中的以實底標示
       const c = el(x.tier === 2 ? 'button' : 'span', 'schip' + (x.tier ? ' on' : '') + (act === s.id || x.tier === 3 ? ' act' : ''), x.tier === 3 ? `${s.name}・${s.ultName}` : x.tier === 2 ? `${s.name}${act === s.id ? `【${s.fxName}】` : ''} ${x.n}/${SET.tiers[2]}` : `${s.name} ${x.n}/${SET.tiers[x.tier]}`);
@@ -59,12 +61,12 @@ export class Hud {
     }
     this.sch.replaceChildren(...chips);
     const mk = (id: string, lv: number, max: number, evo: boolean, cap = Infinity): HTMLElement => { const d = el('div', 'slot' + (evo ? ' evo' : lv >= max ? ' max' : '')); d.append(iconEl(id, evo), el('em', lv >= cap ? 'mx' : '', lv >= cap ? 'MAX' : lv > max ? `+${lv - max}` : String(lv))); return d; };
-    /** 借用中：虛線框；被禁用：打叉 */
+    /** 借用中：虛線框；被封印：灰色 */
     const mark = (d: HTMLElement, loan?: boolean, off?: boolean): HTMLElement => { if (loan) d.classList.add('loan'); if (off) d.classList.add('off'); return d; };
     // 持有種類多時縮小圖示，避免佔掉戰場
     this.ws.classList.toggle('many', w.weapons.length > 10); this.ps.classList.toggle('many', w.passives.length > 12);
     this.ws.replaceChildren(...bySchool(w.weapons, (x) => x.id).map((i) => mark(mk(i.id, i.level, WEAPON_MAX, i.evolved), i.temp, (i.offUntil ?? 0) > w.time || (w.field.stop > w.time && schoolOf(i.id) === 'throw'))));
-    this.ps.replaceChildren(...bySchool(w.passives, (x) => x.id).map((i) => mark(mk(i.id, i.level, PASSIVE_MAX, false, passiveCap(i.id)), i.temp)));
+    this.ps.replaceChildren(...bySchool(w.passives, (x) => x.id).map((i) => mark(mk(i.id, i.level, PASSIVE_MAX, false, passiveCap(i.id)), i.temp, (i.offUntil ?? 0) > w.time)));
   }
   private bar(n: number): BossBar {
     let b = this.bars[n];
@@ -110,31 +112,32 @@ export class Hud {
     this.lootEl.prepend(d); while (this.lootEl.children.length > 2) this.lootEl.lastChild?.remove();
     this.lootT = 5;
   }
+  /** hold：傳奇首次介紹顯示期間，牠自己的招式提示先不蓋掉介紹 */
   /** 戰報：新的一則立刻取代舊的，不排隊。minor 為次要提示，不蓋掉正在顯示的戰報 */
-  banner(t: string, c = '', minor = false): void {
+  banner(t: string, c = '', minor = false, dur = 0): void {
     if (minor && this.busy > 0) return;
-    const b = el('div', `banner ${c}`, t); this.busy = c === 'ex' ? 3.6 : 2.4; b.style.animationDuration = `${this.busy}s`; b.addEventListener('animationend', () => b.remove()); this.banners.replaceChildren(b);
+    const b = el('div', `banner ${c}`, t); this.busy = dur || (c === 'ex' ? 3.6 : 2.4); b.style.animationDuration = `${this.busy}s`; b.addEventListener('animationend', () => b.remove()); this.banners.replaceChildren(b);
   }
   consume(w: World): void {
     for (let i = 0; i < w.evN; i++) {
       const e = w.events[i];
-      if (e.type === 'bossSpawn') this.banner(e.b === 2 ? `地方傳奇　${e.s}　解封：${LEGENDS[e.a - LEGEND_BASE].hint}` : e.b ? `雙生首領　${e.s}　降臨：須接連擊殺` : `${bossDefAt(e.a).title}　${e.s}　降臨`, 'boss-in');
+      if (e.type === 'bossSpawn') this.banner(e.b === 2 ? (e.c ? `${e.s}：${LEGENDS[e.a - LEGEND_BASE].hint}` : `地方傳奇　${e.s}　解封`) : e.b ? `雙生首領　${e.s}　降臨：須接連擊殺` : `${bossDefAt(e.a).title}　${e.s}　降臨`, 'boss-in', false, e.b === 2 && e.c ? 4.5 : 0), this.hold = e.b === 2 && e.c ? 4.5 : this.hold;
       else if (e.type === 'twinFall') this.banner(`${e.s} 化為殘魂！${Math.round(e.b)} 秒內擊殺另一位${e.c > 0 ? `（囚魂 +${Math.round(e.c)} 秒）` : ''}`, 'boss-in');
       else if (e.type === 'twinRise') this.banner(`${e.s} 復活（${e.b}／${e.c}）`, 'boss-in');
       else if (e.type === 'plate') { if (e.a < e.b) this.banner(`${e.s}　封印 ${e.a}／${e.b}`, 'ex'); }
       else if (e.type === 'legendWake') this.banner(`${e.s} 的封印正在崩解`, 'boss-in');
       else if (e.type === 'blueHint') this.banner('藍色攻擊：站著不動就不會受傷', 'blue');
-      else if (e.type === 'ban') this.banner(`逆編輯者刪除了【${e.s.split('|')[1]}】${e.a} 秒`, 'boss-in');
-      else if (e.type === 'timeStop') this.banner(`枯竭沙漏時停投擲武器 ${e.a} 秒`, 'boss-in');
-      else if (e.type === 'devour') this.banner(`黑潮吞噬了【${e.s}】，討伐燈塔後歸還`, 'boss-in');
-      else if (e.type === 'tideRise') this.banner(`${e.s} 化為黑潮型態：不死，傷害減半`, 'boss-in');
-      else if (e.type === 'plague') this.banner('染上瘟疫：持續流失生命，血量難以辨識', 'boss-in');
-      else if (e.type === 'prismSplit') this.banner('錯位棱鏡分裂：找出光屑最多的本體', 'boss-in');
+      else if (e.type === 'ban') this.banner(`逆編輯者封印了【${e.s}】${e.b > 1 ? `等 ${e.b} 件` : ''}`, 'boss-in', this.hold > 0);
+      else if (e.type === 'timeStop') this.banner('枯竭沙漏時停了投擲武器', 'boss-in', this.hold > 0);
+      else if (e.type === 'devour') this.banner(`黑潮吞噬了【${e.s}】`, 'boss-in', this.hold > 0);
+      else if (e.type === 'tideRise') this.banner(`${e.s} 化為黑潮型態`, 'boss-in');
+      else if (e.type === 'plague') this.banner('染上瘟疫', 'boss-in');
+      else if (e.type === 'prismSplit') this.banner('錯位棱鏡分裂', 'boss-in');
       else if (e.type === 'greyBlood') this.banner(`${e.s} 進入灰血：${e.b} 秒內盡量削減生命上限`, 'boss-in');
       else if (e.type === 'greyEnd') this.banner(`${e.s} 回復至剩餘的生命上限`, 'boss-in');
       else if (e.type === 'bossRage') this.banner(`${e.s} 進入狂暴`, 'boss-in');
       else if (e.type === 'bossKill') this.banner(e.b ? `地方傳奇　${e.s}　已被討伐，封印地化為符文石陣` : `${e.s} 已伏誅`, 'good');
-      else if (e.type === 'exBoss') this.banner(e.s, 'ex');
+      else if (e.type === 'exBoss') { if (w.level < EX_NOTICE_LV) this.banner(e.s, 'ex'); }
       else if (e.type === 'evolve') this.banner(`超武覺醒：${e.s}`, 'good');
       else if (e.type === 'revive') this.banner('不滅誓約：再起！誓約退回 Lv.1', 'good');
       else if (e.type === 'shrine') this.banner(e.s, 'good');

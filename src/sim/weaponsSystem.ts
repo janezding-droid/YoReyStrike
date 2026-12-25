@@ -1,6 +1,5 @@
 /** 武器排程器：冷卻推進與行為器分派。 */
 import type { WeaponId } from '../config/weapons';
-import { SHRINE } from '../config/biomes';
 import { schoolOf } from '../config/schools';
 import { EX_RULE } from '../config/balance';
 import type { World } from './world';
@@ -17,7 +16,7 @@ export const BEHAVIORS: Record<WeaponId, WeaponBehavior> = { ...MELEE, ...RANGED
 const RETRY = 0.12, ECHO = 0.35;
 
 export function updateWeapons(w: World, dt: number): void {
-  const list = w.weapons, X = w.player.stats.ex, hasteDt = dt * (1 + w.buffHaste + (w.shrine === 'gale' && w.time < w.shrineT ? SHRINE.haste : 0) + X.combo * Math.min(1, w.stats.streak / EX_RULE.comboFull));
+  const list = w.weapons, X = w.player.stats.ex, hasteDt = dt * (1 + w.buffHaste + X.combo * Math.min(1, w.stats.streak / EX_RULE.comboFull));
   for (let k = 0; k < list.length; k++) {
     const i = list[k], b = BEHAVIORS[i.id];
     if (i.offUntil && w.time < i.offUntil) continue;

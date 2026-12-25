@@ -5,7 +5,7 @@ import { bossName } from '../config/bosses';
 import type { Crate, Enemy, Pickup, PickupKind, WeaponInst } from './contracts';
 import { legendDown } from './legends';
 import { mergeCell, dropIntoExisting } from './pickupsSystem';
-import { bountyReward, breakRune } from './runes';
+import { bountyDown, breakRune } from './runes';
 import { twinFell, twinSettle } from './twins';
 import { spawnZone, spawnProjectile, spawnTide } from './spawn';
 import { emit, minutes, type World } from './world';
@@ -58,6 +58,8 @@ function bossDown(w: World, k: number, x: number, y: number, value: number): voi
   w.hitStop = Math.max(w.hitStop, HITSTOP.bossKill);
   emit(w, 'bossKill', x, y, k, 0, 0, 0, bossName(k));
 }
+/** 高等級後雞腿變少 */
+const meatMul = (w: World): number => (w.level >= PICKUPS.late.lv ? PICKUPS.late.meatMul : 1);
 const chestReady = (w: World): boolean => w.time >= w.wave.nextChest;
 export function onEnemyKilled(w: World, e: Enemy, src: WeaponInst | null): void {
   if (e.phantom) { emit(w, 'prismHit', e.x, e.y - e.r, 24); return; }
@@ -68,6 +70,7 @@ export function onEnemyKilled(w: World, e: Enemy, src: WeaponInst | null): void 
   const kindCode = e.role === 'boss' ? 2 : e.role === 'normal' || e.role === 'exGrunt' ? 0 : 1;
   emit(w, 'kill', e.x, e.y, kindCode, e.r, e.boss, st.streak, e.def.id);
   const value = e.xp * w.diff.xp * xpValueMult(m) * (1 + e.density);
+  if (e.bossRt) { let top = 0; for (const id in e.bossRt.by) if (e.bossRt.by[id] > top) { top = e.bossRt.by[id]; w.lastTop = id; } }
   if (e.bossRt?.lg) { legendDown(w, e, value); clearOwned(w, e); }
   else if (e.role === 'boss') {
     const k = e.bossRt?.order ?? 0;
@@ -79,14 +82,14 @@ export function onEnemyKilled(w: World, e: Enemy, src: WeaponInst | null): void 
     if (w.field.tide && spawnTide(w, k, e.x, e.y)) emit(w, 'tideRise', e.x, e.y, k, 0, 0, 0, bossName(k));
   } else {
     dropGem(w, e.x, e.y, value);
-    if (e.bounty === 2) bountyReward(w, e);
+    if (e.bounty) bountyDown(w, e);
     if (e.role === 'exElite' || e.role === 'exGrunt') st.topEx = Math.max(st.topEx, e.boss);
     const chestP = e.role === 'elite' ? P.eliteChest : e.role === 'exElite' ? P.exEliteChest : e.def.ai === 'heavy' ? P.heavyChest : 0;
     if (e.bounty !== 2 && chestP > 0 && chestReady(w) && w.rng.chance(chestP + luck * 0.004)) { dropPickup(w, 'chest', e.x, e.y); w.wave.nextChest = w.time + P.chestGap; }
     else {
-      const r = w.rng.next(), d = P.enemyDrop, lk = 1 + luck * 0.02;
-      if (r < d.meat * lk) dropPickup(w, 'meat', e.x, e.y);
-      else if (r < (d.meat + d.bomb) * lk) dropPickup(w, 'bomb', e.x, e.y);
+      const r = w.rng.next(), d = P.enemyDrop, lk = 1 + luck * 0.02, meat = d.meat * meatMul(w), bomb = w.level >= P.late.lv ? 0 : d.bomb;
+      if (r < meat * lk) dropPickup(w, 'meat', e.x, e.y);
+      else if (r < (meat + bomb) * lk) dropPickup(w, 'bomb', e.x, e.y);
     }
   }
   // 黑死瘴域：帶疫死亡 → 傳染毒霧
@@ -116,11 +119,12 @@ export function crateBroken(w: World, c: Crate): void {
   emit(w, 'crate', c.x, c.y, c.kind === 'jar' ? 1 : 0);
   const t = PICKUPS.crate, luck = w.player.stats.luck;
   const chest = t.chest + luck * t.chestPerLuck;
-  let r = w.rng.next() * (t.meat + t.coin + t.xp + t.bomb + chest);
-  if ((r -= t.meat) < 0) dropPickup(w, 'meat', c.x, c.y);
+  const meat = t.meat * meatMul(w), bomb = w.level >= PICKUPS.late.lv ? 0 : t.bomb;
+  let r = w.rng.next() * (meat + t.coin + t.xp + bomb + chest);
+  if ((r -= meat) < 0) dropPickup(w, 'meat', c.x, c.y);
   else if ((r -= t.coin) < 0) dropPickup(w, 'coin', c.x, c.y, PICKUPS.coin);
   else if ((r -= t.xp) < 0) dropGem(w, c.x, c.y, PICKUPS.crateXp * xpValueMult(minutes(w)));
-  else if ((r -= t.bomb) < 0) dropPickup(w, 'bomb', c.x, c.y);
+  else if ((r -= bomb) < 0) dropPickup(w, 'bomb', c.x, c.y);
   else if (chestReady(w)) { dropPickup(w, 'chest', c.x, c.y); w.wave.nextChest = w.time + PICKUPS.chestGap; }
   else dropPickup(w, 'coin', c.x, c.y, PICKUPS.coin * 3);
 }

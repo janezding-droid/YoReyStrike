@@ -87,7 +87,7 @@ export function updatePickups(w: World, dt: number): void {
     if (!it.alive) continue;
     it.t += dt;
     const dx = p.x - it.x, dy = p.y - it.y, d = Math.hypot(dx, dy);
-    if (d < R * 0.7 && d > 1) { const s = Math.min(d, 260 * dt); it.x += (dx / d) * s; it.y += (dy / d) * s; }
+    if (d < (it.kind === 'chest' ? PICKUPS.chestPull : PICKUPS.pull) && d > 1) { const s = Math.min(d, 260 * dt); it.x += (dx / d) * s; it.y += (dy / d) * s; }
     if (d < PICKUPS.itemRadius + PLAYER.radius) { it.alive = false; collect(w, it.kind, it.value); }
   }
 }

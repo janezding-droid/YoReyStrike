@@ -12,7 +12,7 @@ export const POOL = {
 export const GRID = { enemyCell: 64, gemCell: 48, shotCell: 96, buckets: 4096 };
 
 export const PLAYER = {
-  radius: 13, hp: 100, speed: 185, pickup: 110, critRate: 0.05, critMult: 1.6,
+  radius: 13, hp: 100, speed: 185, pickup: 220, critRate: 0.05, critMult: 1.6,
   iframe: 0.6, pushDecay: 7,
 };
 
@@ -75,7 +75,6 @@ export const TRAITS = {
   execGate: 0.35,
   dodge: [0.3, 1.5, 1.8] as Cap, dodgeIframe: 0.25,
   tough: [0.8, 3.75, 2.2] as Cap, toughIframe: 0.35,
-  thornsR: 130,
 };
 
 export const ARMOR = { k: 100, minDenom: 40 };

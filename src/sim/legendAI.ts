@@ -2,17 +2,18 @@
 import { BOSS, type SkillSpec } from '../config/bosses';
 import { BOSS_PRESS } from '../config/balance';
 import { LEGEND, LEGEND_FX, LEGENDS, type BlueSpec, type LegendId } from '../config/legends';
+import { isSurvival, PASSIVE_MAP } from '../config/passives';
 import { clearWeapon } from './boons';
 import { hunt } from './bossAI';
 import { schoolOf } from '../config/schools';
-import type { BossRuntime, Enemy, Hazard, LegendRt, WeaponInst } from './contracts';
+import type { BossRuntime, Enemy, Hazard, LegendRt, PassiveInst, WeaponInst } from './contracts';
 import { EState } from './contracts';
 import { cancelTelegraphs } from './enemyAttacks';
 import { clearPhantoms, EATEN, eaten } from './legends';
 import { TAU } from './math';
 import { spawnHazard, spawnPhantom, spawnShot, spawnTelegraph } from './spawn';
 import { eased, press, react } from './threat';
-import { weaponName } from './progression';
+import { refreshStats, weaponName } from './progression';
 import { emit, type World } from './world';
 
 interface Vec { x: number; y: number }
@@ -97,22 +98,39 @@ function split(w: World, e: Enemy, rt: BossRuntime, L: LegendRt): void {
   L.split = F.time; L.a = e.hp - e.maxHp * F.dmgOut; rt.skill = null; rt.gapT = 1;
   emit(w, 'prismSplit', p.x, p.y);
 }
+/** 逆編輯者的一次封印：針對一把武器，另外每擁有 per 種武器或被動就隨機多封一個；生存與回復類被動除外 */
+export function sealGear(w: World, best: WeaponInst | null): void {
+  const F = LEGEND_FX.editor, until = w.time + F.dur, names: string[] = [], ok = (i: WeaponInst): boolean => (i.offUntil ?? 0) <= w.time;
+  // 上一輪的封印先全部解除，再決定這一輪
+  for (const i of w.weapons) if (!eaten(i)) i.offUntil = 0;
+  const had = w.offT > 0; for (const p of w.passives) p.offUntil = 0; w.offT = 0;
+  const seal = (i: WeaponInst): void => { i.offUntil = until; clearWeapon(w, i); names.push(weaponName(i)); };
+  if (best) { best.offCd = w.time + F.again - 0.1; seal(best); }
+  const pool: (WeaponInst | PassiveInst)[] = [...w.weapons.filter(ok), ...w.passives.filter((p) => !isSurvival(p.id))];
+  for (let n = Math.floor((w.weapons.length + w.passives.length) / F.per); n > 0 && pool.length;) {
+    const q = pool.splice(w.rng.int(pool.length), 1)[0];
+    if ('def' in q) { if (w.weapons.filter(ok).length <= 1) continue; seal(q); } // 至少留一把武器能用
+    else { q.offUntil = until; w.offT = until; names.push(PASSIVE_MAP[q.id].name); }
+    n--;
+  }
+  if (had || w.offT) refreshStats(w);
+  if (names.length) emit(w, 'ban', w.player.x, w.player.y, F.dur, names.length, 0, 0, names[0]);
+}
 /** 專屬機制，每 tick 執行 */
 const SPECIAL: Partial<Record<LegendId, (w: World, e: Enemy, rt: BossRuntime, L: LegendRt, dt: number) => void>> = {
   prism(w, e, rt, L, dt) {
     if (rt.phase === 2 && L.gate === 0 && L.blueT <= 0 && !rt.skill) { L.gate = 1; split(w, e, rt, L); }
     if (L.split > 0 && ((L.split -= dt) <= 0 || e.hp < L.a)) { L.split = 0; clearPhantoms(w, e.boss); emit(w, 'prismHit', e.x, e.y - e.r, 40); }
   },
+  /** 出場立刻封印對上一位首領輸出最高的武器；之後每 10 秒封印這段時間對它傷害最高的一把 */
   editor(w, _e, _rt, L, dt) {
-    const F = LEGEND_FX.editor;
+    const F = LEGEND_FX.editor, top = (v: (i: WeaponInst) => number): WeaponInst | null => { let b = null as WeaponInst | null; for (const i of w.weapons) if (!eaten(i) && v(i) > (b ? v(b) : 0)) b = i; return b; };
+    if (L.gate === 0) { L.gate = 1; L.cd = 0; sealGear(w, w.weapons.find((i) => i.id === w.lastTop && !eaten(i)) ?? top((i) => i.bossDmg) ?? top((i) => i.dmgDone)); return; }
     if ((L.cd += dt) < F.every) return;
-    L.cd = 0;
-    let best = null as (typeof w.weapons)[number] | null;
-    for (const i of w.weapons) { if ((i.lgDmg ?? 0) > (best?.lgDmg ?? 0) && w.time >= (i.offCd ?? 0)) best = i; }
+    L.cd -= F.every;
+    const best = top((i) => (w.time >= (i.offCd ?? 0) ? i.lgDmg ?? 0 : 0));
     for (const i of w.weapons) i.lgDmg = 0;
-    if (!best) return;
-    best.offUntil = w.time + F.dur; best.offCd = w.time + F.again; clearWeapon(w, best);
-    emit(w, 'ban', w.player.x, w.player.y, F.dur, 0, 0, 0, `${best.id}|${weaponName(best)}`);
+    sealGear(w, best);
   },
   archer(w, e, _rt, L, dt) {
     const F = LEGEND_FX.night; L.cd = (L.cd + dt) % (F.on + F.off);

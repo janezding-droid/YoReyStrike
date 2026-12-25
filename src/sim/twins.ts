@@ -29,7 +29,7 @@ const living = (w: World, order: number): Enemy | null => { for (const e of w.en
 export function soulHold(w: World): number {
   let s = 0;
   for (const i of w.weapons) s += i.p.soulHold ?? 0;
-  const e = w.passives.find((p) => p.id === 'soul_ember');
+  const e = w.passives.find((p) => p.id === 'soul_ember' && (p.offUntil ?? 0) <= w.time);
   if (e) s += TWIN.emberHold * Math.min(1, e.level / PASSIVE_MAX);
   return Math.min(TWIN.holdMax, s);
 }

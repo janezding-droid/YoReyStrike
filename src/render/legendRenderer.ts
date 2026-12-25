@@ -6,7 +6,7 @@ import type { SealSite } from '../sim/mapGen';
 import type { World } from '../sim/world';
 import { at, badge } from './bossCompass';
 import type { Camera } from './camera';
-import { arcLine, circ, INK, line, oval, rgba, shade, TAU, type Ctx } from './draw';
+import { arcLine, circ, INK, line, oval, poly, rgba, shade, TAU, type Ctx } from './draw';
 import { legendFigure } from './legendFigures';
 import { blit, blitRot, type Sprite, type SpriteCache } from './spriteCache';
 
@@ -26,54 +26,61 @@ const plateSprite = (sp: SpriteCache, col: string, on: boolean): Sprite => sp.ge
   oval(c, 0, y, 30, 19, on ? shade(col, -0.35) : '#6c6878'); oval(c, 0, y, 21, 12, on ? col : '#4c4958', on ? '#ffffff' : INK, 2);
   line(c, on ? [-7, y, -1, y + 5, 9, y - 6] : [-7, y, 7, y], on ? '#ffffff' : '#a8a4b8', 3); if (!on) line(c, [0, y - 5, 0, y + 5], '#a8a4b8', 3);
 });
-/** 封印陣之間的地面刻線：沿線走就能找到下一座。先裁到畫面內再畫，長線也不耗效能 */
-function drawLinks(c: Ctx, w: World, cam: Camera, t: number): void {
-  const x0 = cam.x - cam.hw - 40, x1 = cam.x + cam.hw + 40, y0 = cam.y - cam.hh - 40, y1 = cam.y + cam.hh + 40; c.lineCap = 'butt';
+/**
+ * 封印陣之間的地面刻線：兩端都還在＝完全連續的長直線；一端已倒下＝長箭頭指向還活著的那位；都倒下就不畫。
+ * 先裁到畫面內再畫，長線也不耗效能。
+ */
+function drawLinks(c: Ctx, w: World, cam: Camera): void {
+  const x0 = cam.x - cam.hw - 40, x1 = cam.x + cam.hw + 40, y0 = cam.y - cam.hh - 40, y1 = cam.y + cam.hh + 40, down = (x: number, y: number): boolean => w.map.sites.some((s) => s.state === 2 && s.x === x && s.y === y);
+  c.lineCap = 'butt';
   for (const l of w.map.links) {
-    const dx = l.bx - l.ax, dy = l.by - l.ay, len = Math.hypot(dx, dy), gap = LEGEND.plateR + 34; let lo = gap / len, hi = 1 - lo;
-    for (const [p, d, a, b] of [[l.ax, dx, x0, x1], [l.ay, dy, y0, y1]] as const) {
+    let { ax: px, ay: py, bx: qx, by: qy } = l; const len = Math.hypot(qx - px, qy - py), gap = (LEGEND.plateR + 74) / len; let lo = gap, hi = 1 - gap;
+    for (const [p, d, a, b] of [[px, qx - px, x0, x1], [py, qy - py, y0, y1]] as const) {
       if (Math.abs(d) < 1e-6) { if (p < a || p > b) hi = -1; continue; }
       const u = (a - p) / d, v = (b - p) / d; lo = Math.max(lo, Math.min(u, v)); hi = Math.min(hi, Math.max(u, v));
     }
     if (hi <= lo) continue;
-    const ax = l.ax + dx * lo, ay = l.ay + dy * lo, bx = l.ax + dx * hi, by = l.ay + dy * hi, s = lo * len, nx = (-dy / len) * 9, ny = (dx / len) * 9;
-    c.globalAlpha = 0.5; line(c, [ax, ay, bx, by], '#0b0912', 26); c.globalAlpha = 0.42;
-    line(c, [ax + nx, ay + ny, bx + nx, by + ny], '#8a7cc0', 2.5); line(c, [ax - nx, ay - ny, bx - nx, by - ny], '#8a7cc0', 2.5);
-    c.globalAlpha = 0.6; c.setLineDash([26, 38]); c.lineDashOffset = s; line(c, [ax, ay, bx, by], '#b8a8ff', 4);
-    c.globalAlpha = 0.5 + 0.2 * Math.sin(t * 2); c.setLineDash([10, 246]); c.lineDashOffset = s + 8; line(c, [ax, ay, bx, by], '#efe8ff', 8);
-    c.setLineDash([]); c.lineDashOffset = 0; c.globalAlpha = 1;
+    const da = down(px, py), db = down(qx, qy); if (da && db) continue;
+    if (db) { [px, py, qx, qy] = [qx, qy, px, py]; [lo, hi] = [1 - hi, 1 - lo]; }
+    const ux = (qx - px) / len, uy = (qy - py) / len, at2 = (s: number, o: number): [number, number] => [px + ux * s - uy * o, py + uy * s + ux * o], a = lo * len, b = hi * len;
+    c.globalAlpha = 0.5; line(c, [...at2(a, 0), ...at2(b, 0)], '#0b0912', 26);
+    c.globalAlpha = 0.42; for (const o of [-9, 9]) line(c, [...at2(a, o), ...at2(b, o)], '#8a7cc0', 2.5);
+    if (!da && !db) { c.globalAlpha = 0.75; line(c, [...at2(a, 0), ...at2(b, 0)], '#c8bcff', 5); c.globalAlpha = 1; continue; }
+    // 長箭頭：每 340 一支，指向還沒倒下的一方
+    c.globalAlpha = 0.85; for (let k = Math.floor((a - 280) / 340); k * 340 < b; k++) { const s = k * 340 + 40; if (s < gap * len || s + 260 > len * (1 - gap)) continue; line(c, [...at2(s, 0), ...at2(s + 215, 0)], '#c8bcff', 7); poly(c, [...at2(s + 260, 0), ...at2(s + 206, -22), ...at2(s + 206, 22)], '#e4dcff', INK, 2.5); }
+    c.globalAlpha = 1;
   }
 }
 /** 封印陣（單位腳下） */
 export function drawSites(c: Ctx, w: World, cam: Camera, sp: SpriteCache, t: number): void {
-  drawLinks(c, w, cam, t);
+  drawLinks(c, w, cam);
   for (const s of w.map.sites) {
     if (!cam.visible(s.x, s.y, LEGEND.plateR + 120)) continue;
+    if (s.i < 0 || s.state === 2) continue; // 尚未決定身分；或已化為符文石陣
     const D = LEGENDS[s.i], n = platesDone(s), R = LEGEND.plateR;
-    if (s.state === 1 || s.state === 2) { c.globalAlpha = s.state === 1 ? 0.22 : 0.4; blitRot(c, sp.runeRing(s.state === 1 ? D.color : '#8fe8ff'), s.x, s.y, (R * 2) / 128, t * 0.05); c.globalAlpha = 1; continue; }
+    if (s.state === 1) { c.globalAlpha = 0.22; blitRot(c, sp.runeRing(D.color), s.x, s.y, (R * 2) / 128, t * 0.05); c.globalAlpha = 1; continue; }
     c.globalAlpha = 0.5; blit(c, sp.disc('seal' + s.i, D.color, 0.42, 0), s.x, s.y, (R * 2.7) / 128);
     c.globalAlpha = 0.85; blitRot(c, sp.runeRing(D.color), s.x, s.y, (R * 2.35) / 128, t * 0.08); blitRot(c, sp.runeRing(D.color), s.x, s.y, (R * 1.15) / 128, -t * (0.12 + n * 0.12)); c.globalAlpha = 1;
     for (let k = 0; k < LEGEND.plates; k++) {
       platePos(s, k); const on = (s.mask & (1 << k)) !== 0, x = plate.x, y = plate.y;
       // 踩過的板子把光灌進中央
       c.globalAlpha = on ? 0.75 : 0.22; line(c, [x, y, s.x + (x - s.x) * 0.3, s.y + (y - s.y) * 0.3], on ? D.color : '#8a8698', on ? 4 : 2); c.globalAlpha = 1;
-      if (!on) { c.globalAlpha = 0.45 + 0.35 * Math.sin(t * 4 + k); arcLine(c, x, y, 38, 0, TAU, D.color, 2.5); c.globalAlpha = 1; }
-      blit(c, plateSprite(sp, D.color, on), x, y);
+      if (!on) { c.globalAlpha = 0.45 + 0.35 * Math.sin(t * 4 + k); arcLine(c, x, y, 38 * LEGEND.plateScale, 0, TAU, D.color, 3); c.globalAlpha = 1; }
+      blit(c, plateSprite(sp, D.color, on), x, y, LEGEND.plateScale);
     }
   }
 }
 /** 被封印的石像、鎖鏈與名字（單位之上） */
 export function drawSealed(c: Ctx, w: World, cam: Camera, sp: SpriteCache, t: number): void {
   for (const s of w.map.sites) {
-    if (s.state !== 0 && s.state !== 3) continue;
+    if (s.i < 0 || (s.state !== 0 && s.state !== 3)) continue;
     if (!cam.visible(s.x, s.y, 220)) continue;
     const D = LEGENDS[s.i], n = platesDone(s), wake = s.state === 3, j = wake ? Math.sin(t * 60) * 3 : 0, g = c.createLinearGradient(0, s.y - cam.hh * 1.2, 0, s.y);
     g.addColorStop(0, rgba(D.color, 0)); g.addColorStop(1, rgba(D.color, wake ? 0.6 : 0.26)); c.fillStyle = g; c.fillRect(s.x - 26, s.y - cam.hh * 1.2, 52, cam.hh * 1.2);
     blit(c, legendSprite(sp, s.i, false, !wake), s.x + j, s.y + 22, 1.15);
     // 鎖鏈隨踩過的板子一條條斷開
-    for (let k = 0; k < 4; k++) if (n < (k + 1) * 2) { const a = -0.55 + k * 0.36, y = s.y - 18 - k * 24, u = Math.cos(a) * 46, v = Math.sin(a) * 14; for (let i = 0; i <= 8; i++) { const q = i / 8 - 0.5; circ(c, s.x + u * 2 * q, y + v * 2 * q + Math.cos(q * 3) * 8, 5, i & 1 ? '#9a96a8' : '#6a6678', INK, 2.5); } }
-    label(c, '地方傳奇', s.x, s.y + 40, 15, '#d8d0e4'); label(c, D.name, s.x, s.y + 62, 28, D.color);
-    if (!wake) D.hint.split(/(?<=[；：，。])/).reduce<string[]>((o, x) => { const k = o.length - 1; if (k >= 0 && o[k].length + x.length <= 17) o[k] += x; else o.push(x); return o; }, []).forEach((x, k) => label(c, x.replace(/[，；]$/, ''), s.x, s.y + 118 + k * 18, 14, '#d8d0e4')); label(c, wake ? '封印崩解' : `踩下壓力板解封　${n}／${LEGEND.plates}`, s.x, s.y + 92, 17, wake ? '#ff8a72' : '#f0e8d8');
+    for (let k = 0; k < 4; k++) if (n < ((k + 1) * LEGEND.plates) / 4) { const a = -0.55 + k * 0.36, y = s.y - 18 - k * 24, u = Math.cos(a) * 46, v = Math.sin(a) * 14; for (let i = 0; i <= 8; i++) { const q = i / 8 - 0.5; circ(c, s.x + u * 2 * q, y + v * 2 * q + Math.cos(q * 3) * 8, 5, i & 1 ? '#9a96a8' : '#6a6678', INK, 2.5); } }
+    label(c, D.name, s.x, s.y + 58, 30, D.color);
   }
 }
 /** 傳奇本體（含虛影，外觀完全相同） */
@@ -108,5 +115,6 @@ export function drawSealHint(c: Ctx, w: World, cam: Camera, sp: SpriteCache, top
   let best: SealSite | null = null, bd = LEGEND.hintR ** 2;
   for (const s of w.map.sites) { if (s.state !== 0) continue; const d = (s.x - w.player.x) ** 2 + (s.y - w.player.y) ** 2; if (d < bd) { bd = d; best = s; } }
   if (!best || cam.visible(best.x, best.y, 0)) return;
-  const D = LEGENDS[best.i]; c.globalAlpha = 0.85; badge(c, cam, best.x, best.y, topInset, D.color, 'rgba(12,10,20,0.82)'); blit(c, legendSprite(sp, best.i, false, true), at.x, at.y + 13, 0.19); c.globalAlpha = 1;
+  // 還沒決定是哪一位時只顯示封印圖樣
+  const D = LEGENDS[best.i], col = D?.color ?? '#b8a8ff'; c.globalAlpha = 0.85; badge(c, cam, best.x, best.y, topInset, col, 'rgba(12,10,20,0.82)'); if (D) blit(c, legendSprite(sp, best.i, false, true), at.x, at.y + 13, 0.19); else blit(c, sp.runeRing(col), at.x, at.y, 0.22); c.globalAlpha = 1;
 }

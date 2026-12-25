@@ -1,11 +1,11 @@
 /** 單局世界狀態容器。所有執行期狀態都在這裡；重開 = 重新 createWorld，保證零殘留。 */
+import { LEGENDS } from '../config/legends';
 import { GRID, PARRY, PLAYER, POOL, LEVELUP } from '../config/balance';
 import { EX_KEYS, type ExKey, type RawBonus } from '../config/passives';
 import { SCHOOLS, type SchoolId } from '../config/schools';
 import type { RuneCircle } from './runes';
 import type { TwinPair } from './twins';
 import type { SetState } from './schools';
-import type { ShrineKind } from '../config/biomes';
 import { STARTERS, type WeaponId } from '../config/weapons';
 import { DIFFICULTY_MAP, type DifficultyDef } from '../config/difficulty';
 import { ENEMIES } from '../config/enemies';
@@ -19,8 +19,8 @@ import { Pool } from './pool';
 import { SeededRng } from './rng';
 import { SpatialGrid } from './spatialGrid';
 
-export interface LegendField { dark: { x: number; y: number; r: number } | null; /** 枯竭沙漏指定的遊戲倍速；0＝未受影響 */ speed: number; /** 投擲武器時停到何時 */ stop: number; /** 黑潮燈塔存在中 */ tide: boolean; told: boolean }
-export const newField = (): LegendField => ({ dark: null, speed: 0, stop: 0, tide: false, told: false });
+export interface LegendField { dark: { x: number; y: number; r: number } | null; /** 枯竭沙漏指定的遊戲倍速；0＝未受影響 */ speed: number; /** 投擲武器時停到何時 */ stop: number; /** 黑潮燈塔存在中 */ tide: boolean; told: boolean; /** 本局已介紹過機制的傳奇（位元） */ met: number }
+export const newField = (): LegendField => ({ dark: null, speed: 0, stop: 0, tide: false, told: false, met: 0 });
 /** 場上首領總數（含交戰中的地方傳奇） */
 export const bossCount = (w: World): number => w.wave.bossesAlive + w.wave.legendsAlive;
 export interface ChestPrize { choice: Choice }
@@ -65,9 +65,12 @@ export interface World {
   /** 進行中的雙生首領與審判法陣 */
   twins: TwinPair[]; circles: RuneCircle[];
   /** 祝福與到期時間 */
-  shrine: ShrineKind | null; shrineT: number;
+  /** 綠色符文到期時間；被封印的被動何時恢復（0＝沒有） */
+  wideT: number; offT: number;
+  /** 上一位倒下的首領承受最多傷害的武器；各地方傳奇被這位玩家擊敗的次數（含過去的局） */
+  lastTop: string; slain: number[];
   /** 借用中的武器與被動；體系共鳴 */
-  loan: { until: number; wid: WeaponId; pid: string } | null; resonance: { id: SchoolId; lv: number; until: number } | null;
+  loan: { until: number; wid: WeaponId; pid: string } | null;
   /** 地方傳奇造成的場地效果：黑暗、枯竭程度與沙粒、黑潮 */
   field: LegendField;
   /** 敵彈攔截額度（所有擋彈武器共用） */
@@ -103,7 +106,7 @@ const newEnemy = (): Enemy => ({
   slowT: 0, slowMul: 1, stunT: 0, frozen: false, ten: 0, stunCd: 0, kbFat: 0, vulnT: 0, vuln: 0, markT: 0, mark: 0, shredT: 0, shred: 0, silenceT: 0,
   burnT: 0, burnDps: 0, burnSrc: null, poisonT: 0, poisonN: 0, poisonDps: 0, poisonSrc: null,
   bleedT: 0, bleedN: 0, bleedDps: 0, bleedSrc: null, statusT: 0, shoveT: 0, shoveDmg: 0, shoveSrc: null,
-  flash: 0, dmgAcc: 0, dmgTier: 0, dmgT: 0, bossRt: null, bounty: 0, phantom: false, tide: false,
+  flash: 0, dmgAcc: 0, dmgTier: 0, dmgT: 0, bossRt: null, bounty: 0, group: 0, phantom: false, tide: false,
 });
 const NO_SRC = null as unknown as WeaponInst;
 const newProjectile = (): Projectile => ({
@@ -142,7 +145,7 @@ export function createWorldState(seed: number, diff: DifficultyDef = DIFFICULTY_
     },
     input: { mx: 0, my: 0, aim: false, ax: 1, ay: 0 },
     weapons: [], passives: [], blessings: new Map(), consumed: new Set(), retired: [], banished: new Set(),
-    raw: emptyRaw(), buffHaste: 0, buffCrit: 0, sets: newSets(), setCd: perSchool(() => 0), ultAt: perSchool(() => 0), blastAt: 0, soulAt: 0, healFat: 0, healFatT: 0, shrine: null, shrineT: 0, loan: null, resonance: null, field: newField(), twins: [], circles: [], fxPick: null, ward: 0, wardAt: 0, parry: PARRY.cap, kbScale: 1, auto: null, level: 1, xp: 0, xpNext: 1, pendingLevels: 0,
+    raw: emptyRaw(), buffHaste: 0, buffCrit: 0, sets: newSets(), setCd: perSchool(() => 0), ultAt: perSchool(() => 0), blastAt: 0, soulAt: 0, healFat: 0, healFatT: 0, wideT: 0, offT: 0, lastTop: '', slain: LEGENDS.map(() => 0), loan: null, field: newField(), twins: [], circles: [], fxPick: null, ward: 0, wardAt: 0, parry: PARRY.cap, kbScale: 1, auto: null, level: 1, xp: 0, xpNext: 1, pendingLevels: 0,
     choices: [], rerolls: LEVELUP.rerolls, banishes: LEVELUP.banishes,
     chestQueue: 0, chest: null,
     enemies: new Pool(POOL.enemies, newEnemy), projectiles: new Pool(POOL.projectiles, newProjectile), zones: new Pool(POOL.zones, newZone),

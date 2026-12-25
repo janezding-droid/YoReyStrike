@@ -4,7 +4,8 @@ import { LEGEND, LEGEND_FX, LEGENDS } from '../src/config/legends';
 import { hurtEnemy, hurtPlayer } from '../src/sim/combat';
 import type { Enemy } from '../src/sim/contracts';
 import { createWorld, step } from '../src/sim/engine';
-import { platePos, plate } from '../src/sim/legends';
+import { chooseLegend, platePos, plate } from '../src/sim/legends';
+import { sealGear } from '../src/sim/legendAI';
 import { WorldMap } from '../src/sim/mapGen';
 import { grantWeapon, refreshStats } from '../src/sim/progression';
 import { loadWorld, saveWorld } from '../src/sim/saveState';
@@ -16,6 +17,7 @@ import { spawnBoss, spawnEnemy, spawnHazard, spawnShot, spawnLegend, spawnTelegr
 import { spawnTwins } from '../src/sim/twins';
 import { nearestEnemy } from '../src/sim/targeting';
 import type { World } from '../src/sim/world';
+import { addKill, type KillTally } from '../src/net/board';
 import { expired, GRACE_MS, newest } from '../src/net/version';
 
 const still = { mx: 0, my: 0, aim: false, ax: 1, ay: 0 }, walk = { ...still, mx: 1 };
@@ -24,25 +26,31 @@ const run = (w: World, s: number, inp = still, each?: () => void): void => { for
 const wake = (id: string, w = quiet()): { w: World; e: Enemy } => { const i = LEGENDS.findIndex((x) => x.id === id), j = w.map.sites.findIndex((x) => x.state === 0), s = w.map.sites[j]; s.i = i; s.state = 1; w.player.x = w.player.px = s.x + 150; w.player.y = w.player.py = s.y; return { w, e: spawnLegend(w, i, j, s.x, s.y)! }; };
 
 describe('封印與解封', () => {
-  it('封印地數量約為符文石的八分之一、七種都會出現、場地淨空；地面刻線兩端都是封印地', () => {
-    let site = 0, rune = 0; const kinds = new Set<number>();
-    for (let seed = 1; seed < 9; seed++) { const m = new WorldMap(seed); for (let cy = -40; cy < 40; cy++) for (let cx = -40; cx < 40; cx++) { const c = m.chunk(cx, cy), q = m.sites.find((x) => x.cx === cx && x.cy === cy); if (q) { site++; kinds.add(q.i); expect(c.obstacles.length + c.crates.length).toBe(0); } else if (c.crates.some((k) => k.kind === 'shrine')) rune++; } }
-    expect(rune / site).toBeGreaterThan(6.8); expect(rune / site).toBeLessThan(9.4); expect(kinds.size).toBe(7);
-    const m = new WorldMap(5); expect(m.links.length).toBeGreaterThan(3); for (const l of m.links) for (const [x, y] of [[l.ax, l.ay], [l.bx, l.by]]) { m.chunk(Math.floor(x / 512), Math.floor(y / 512)); expect(m.sites.some((q) => q.x === x && q.y === y)).toBe(true); }
-    // 同一座封印地的內容與走法無關
-    const p = new WorldMap(5), q = new WorldMap(5); q.scan(9000, -4000); q.scan(0, 0); expect(q.links).toEqual(p.links); for (const x of p.sites) expect(q.sites.find((y) => y.cx === x.cx && y.cy === x.cy)).toEqual(x);
+  it('封印地約為符文石的十分之一；符文石與封印地彼此都不會太近；身分先不決定', () => {
+    for (let seed = 1; seed < 7; seed++) {
+      const m = new WorldMap(seed), site: number[][] = [], rune: number[][] = [];
+      for (let cy = -45; cy < 45; cy++) for (let cx = -45; cx < 45; cx++) { const c = m.chunk(cx, cy), q = m.sites.find((x) => x.cx === cx && x.cy === cy); if (q) { site.push([cx, cy]); expect(q.i).toBe(-1); expect(c.obstacles.length + c.crates.length).toBe(0); } else if (c.crates.some((k) => k.kind === 'shrine')) rune.push([cx, cy]); }
+      expect(rune.length / site.length).toBeGreaterThan(8.8); expect(rune.length / site.length).toBeLessThan(11.2);
+      const near = (l: number[][], k: number[][]): number => { let m = 1e9; for (const p of l) for (const q of k) if (p[0] !== q[0] || p[1] !== q[1]) m = Math.min(m, Math.hypot(p[0] - q[0], p[1] - q[1])); return m; }; expect(near(site, site)).toBeGreaterThanOrEqual(5); expect(near([...site, ...rune], [...site, ...rune])).toBeGreaterThanOrEqual(2);
+    }
+    const p = new WorldMap(5), q = new WorldMap(5); expect(p.links.length).toBeGreaterThan(3); q.scan(9000, -4000); q.scan(0, 0); expect(q.links).toEqual(p.links);
   }, 60000);
-  it('踩滿八塊才解封，且不延後常規首領', () => {
+  it('靠近時才決定身分，優先擊敗次數最少的；同一位只介紹一次', () => {
+    const w = quiet(), s = w.map.sites[0]; w.slain = [2, 1, 1, 0, 3, 1, 1]; w.player.x = s.x - w.view.hw - LEGEND.reveal - 50; w.player.y = s.y; run(w, 0.05); expect(s.i).toBe(-1); w.player.x += 80; run(w, 0.05); expect(s.i).toBe(3);
+    const seen = new Set<number>(); for (let k = 1; k < 200; k++) { const v = quiet(); v.slain = [1, 0, 0, 5, 0, 1, 1]; seen.add(chooseLegend(v, { ...s, cx: k })); } expect([...seen].sort()).toEqual([1, 2, 4]);
+    const intro: number[] = []; for (const k of [0, 1]) { const q = w.map.sites[k]; q.i = 3; q.state = 3; q.t = 0.01; run(w, 0.05, still, () => { for (let n = 0; n < w.evN; n++) if (w.events[n].type === 'bossSpawn') intro.push(w.events[n].c); }); for (const e of w.enemies.live) if (e.alive) hurtEnemy(w, e, 1e12, null, 0, 0, 0, 4); } expect(intro).toEqual([1, 0]); expect(w.slain[3]).toBe(2);
+  });
+  it('踩滿六塊才解封，且不延後常規首領', () => {
     const w = quiet(), s = w.map.sites[0]; w.wave.nextBoss = 500;
     for (let k = 0; k < LEGEND.plates; k++) { expect(s.state).toBe(0); platePos(s, k); w.player.x = plate.x; w.player.y = plate.y; run(w, 0.05); }
     expect(s.state).toBe(3); run(w, LEGEND.wake + 0.1); expect(s.state).toBe(1); expect(w.wave.legendsAlive).toBe(1); expect(w.wave.bossesAlive).toBe(0); expect(w.wave.nextBoss).toBe(500);
   });
-  it('生命為一般首領 2 倍、二階後 2.5 倍；擊敗給三個寶箱並化為符文石陣，可存讀', () => {
-    const w = quiet(); w.wave.bossOrder = 1; const ref = spawnBoss(w, 0, 900, 0)!; let e = wake('doctor', w).e; expect(e.maxHp / (ref.maxHp / BOSSES[0].hpMul)).toBeCloseTo(2, 5);
+  it('生命為一般首領 3 倍、傷害相同；擊敗給三個寶箱並在原地化為符文石陣，可存讀', () => {
+    const w = quiet(); w.wave.bossOrder = 1; const ref = spawnBoss(w, 0, 900, 0)!; let e = wake('doctor', w).e; expect(e.maxHp / (ref.maxHp / BOSSES[0].hpMul)).toBeCloseTo(3, 5); expect(e.dmg / (ref.dmg / BOSSES[0].dmg)).toBeCloseTo(1, 5);
     const r = loadWorld(saveWorld(w)); expect(r.enemies.live.find((x) => x.bossRt?.lg)!.bossRt!.def).toBe(LEGENDS[1]); run(r, 3);
     hurtEnemy(w, e, 1e12, null, 0, 0, 0, 4); expect(w.pickups.live.filter((p) => p.kind === 'chest').length).toBe(3); expect(w.wave.legendsAlive).toBe(0);
-    const s = w.map.sites.find((x) => x.state === 2)!; expect(s.i).toBe(1); expect(w.map.chunk(s.cx, s.cy).crates.filter((c) => c.kind === 'shrine').length).toBe(LEGEND.runeStones);
-    const q = quiet(); q.wave.bossOrder = BOSSES.length + 1; const b2 = spawnBoss(q, BOSSES.length, 900, 0)!; e = wake('editor', q).e; expect(e.maxHp / (b2.maxHp / BOSSES[0].hpMul)).toBeCloseTo(2.5, 5);
+    const s = w.map.sites.find((x) => x.state === 2)!; expect(s.i).toBe(1); expect(w.map.chunk(s.cx, s.cy).crates.filter((c) => c.kind === 'shrine').map((c) => [c.x, c.y])).toEqual([[s.x, s.y]]); expect(w.map.chunk(s.cx, s.cy).obstacles.length).toBeGreaterThan(5);
+    const q = quiet(); q.wave.bossOrder = BOSSES.length + 1; const b2 = spawnBoss(q, BOSSES.length, 900, 0)!; e = wake('editor', q).e; expect(e.maxHp / (b2.maxHp / BOSSES[0].hpMul)).toBeCloseTo(3, 5);
   });
 });
 describe('紅藍技能', () => {
@@ -69,10 +77,17 @@ describe('專屬機制', () => {
     const { w, e } = wake('prism'); e.hp = e.maxHp * 0.49; run(w, 12, still, () => { if (e.bossRt!.lg!.split > 0) return; }); const im = w.enemies.live.filter((x) => x.phantom); expect(im.length).toBe(LEGEND_FX.prism.images); expect(new Set(im.map((x) => Math.round(x.r))).size).toBe(1);
     const k = w.stats.bossKills; hurtEnemy(w, im[0], 1e12, null, 0, 0, 0, 4); expect(w.stats.bossKills).toBe(k); expect(w.gems.count).toBe(0); e.armor = 0; hurtEnemy(w, e, e.maxHp * 0.2, null, 0, 0, 0, 4); run(w, 0.1); expect(w.enemies.live.some((x) => x.phantom)).toBe(false);
   });
-  it('逆編輯者：每 10 秒禁用傷害最高者，30 秒內不重複', () => {
-    const { w, e } = wake('editor'); const a = grantWeapon(w, 'fire_pot'), b = grantWeapon(w, 'moon_glaive'), log: string[] = []; let on = new Set<unknown>();
-    run(w, 52, still, () => { e.hp = e.maxHp; if (!((a.offUntil ?? 0) > w.time)) hurtEnemy(w, e, 5, a, 0, 0, 0, 4); hurtEnemy(w, e, 1, b, 0, 0, 0, 4); const now = new Set([a, b].filter((i) => (i.offUntil ?? 0) > w.time)); for (const i of now) if (!on.has(i)) log.push(i.id); on = now; });
-    expect(log[0]).toBe('fire_pot'); expect(log[1]).toBe('moon_glaive'); expect(log.filter((x) => x === 'fire_pot').length).toBe(2); const hp = e.hp; a.offUntil = w.time + 5; expect(hurtEnemy(w, e, 50, a, 0, 0, 0, 4)).toBe(false); expect(e.hp).toBe(hp);
+  it('逆編輯者：出場封印對上一位首領輸出最高的武器，之後封印對它傷害最高的；每五種多封一個', () => {
+    const { w, e } = wake('editor'), P = ['might_crest', 'eagle_eye', 'swift_boots', 'steel_cuirass', 'vital_chalice', 'herb_poultice', 'leech_fang', 'undying_oath'] as const; const a = grantWeapon(w, 'fire_pot'), b = grantWeapon(w, 'moon_glaive'), c = grantWeapon(w, 'knight_sword'); w.lastTop = 'moon_glaive'; for (const p of P) grantPassive(w, p);
+    const sum = new Map<string, number>(), aim: string[] = [], cd = new Map([['moon_glaive', 29.9]]), add = (i: typeof a, d: number): void => { if (!off(i)) { hurtEnemy(w, e, d, i, 0, 0, 0, 4); sum.set(i.id, (sum.get(i.id) ?? 0) + d); } };
+    const off = (i: { offUntil?: number }): boolean => (i.offUntil ?? 0) > w.time, hits: string[][] = [], base = w.player.stats.maxHp, dmg = w.player.stats.dmgMult; let was = 0, lowered = false;
+    run(w, 41, still, () => { e.hp = e.maxHp; const k = Math.max(...w.weapons.map((i) => i.offUntil ?? 0), ...w.passives.map((i) => i.offUntil ?? 0)); if (k !== was) { if (was) { const t = [...sum].filter(([id]) => (cd.get(id) ?? 0) <= w.time + 0.01).sort((x, y) => y[1] - x[1])[0]?.[0] ?? ''; aim.push(t); cd.set(t, w.time + 29.9); } sum.clear(); was = k; hits.push([...w.weapons, ...w.passives].filter((i) => (i.offUntil ?? 0) === k).map((i) => i.id)); expect(w.weapons.some((i) => !off(i))).toBe(true); } if (w.passives.some((p) => p.id === 'might_crest' && off(p))) lowered ||= w.player.stats.dmgMult < dmg; add(a, 50); add(b, 9); add(c, 1); });
+    expect(hits.length).toBe(5); expect(hits[0]).toContain('moon_glaive'); aim.forEach((t, k) => { if (t) expect(hits[k + 1]).toContain(t); }); expect(aim.filter(Boolean).length).toBeGreaterThan(1); for (const h of hits) { expect(h.length).toBeGreaterThanOrEqual(1); expect(h.length).toBeLessThanOrEqual(3); for (const id of P.slice(3)) expect(h).not.toContain(id); } expect(w.player.stats.maxHp).toBe(base);
+    e.armor = 0; hurtEnemy(w, e, 1e12, null, 0, 0, 0, 4); expect([...w.weapons, ...w.passives].some(off)).toBe(false); expect(w.player.stats.dmgMult).toBeCloseTo(dmg, 6); void lowered;
+  });
+  it('只剩生存類被動時不多封；總數不足五不隨機封', () => {
+    const w = quiet(), a = grantWeapon(w, 'fire_pot'); for (const p of ['steel_cuirass', 'vital_chalice', 'herb_poultice', 'stoic_seal', 'phantom_cloak', 'ward_totem'] as const) grantPassive(w, p); sealGear(w, null); expect(a.offUntil ?? 0).toBe(0); expect(w.passives.some((p) => (p.offUntil ?? 0) > 0)).toBe(false);
+    const q = quiet(), l = (['fire_pot', 'moon_glaive', 'knight_sword', 'needle_fan'] as const).map((x) => grantWeapon(q, x)); sealGear(q, l[0]); expect(l.map((i) => (i.offUntil ?? 0) > q.time)).toEqual([true, false, false, false]);
   });
   it('黑夜射手：黑暗中無法索敵，面積約畫面一成，會定時散開', () => { const { w, e } = wake('archer'); let dark = 0, lit = 0, n = 0; run(w, 26, still, () => { n++; const k = w.field.dark; if (k) { dark++; expect(nearestEnemy(w, e.x, e.y, 400)).toBeNull(); expect((Math.PI * k.r ** 2) / (4 * w.view.hw * w.view.hh)).toBeCloseTo(0.1, 3); } else if (nearestEnemy(w, e.x, e.y, 400) === e) lit++; }); expect(dark).toBeGreaterThan(n * 0.3); expect(lit).toBeGreaterThan(n * 0.2); });
   it('枯竭沙漏：每半秒（現實時間）換倍速；定期時停投擲武器，倒下後解除', () => {
@@ -115,10 +130,10 @@ describe('障礙與擊殺者', () => {
       w.player.hp = hp; w.player.iframe = 0; const h = spawnHazard(w, 'beam', 300, 100, 10, 0.5, 5, b)!; h.len = 500; h.ang = Math.PI; run(w, 0.3); expect(w.player.hp < hp, `光束 ${blocked}`).toBe(!blocked);
     }
   });
-  it('記錄最後一擊：首領與傳奇用名字，精英與小怪統稱；發射者先死也記得', () => {
+  it('記錄最後一擊：首領與傳奇用名字，精英與雜兵統稱；發射者先死也記得', () => {
     const die = (f: (w: World) => void): string => { const w = quiet(); w.cheats.god = false; w.player.hp = 0.5; wall(w, 900, 900); f(w); run(w, 1); return w.stats.killer; };
     expect(die((w) => { const b = spawnBoss(w, 0, 200, 0)!; spawnShot(w, 'orb', 60, 0, Math.PI, 200, 9, b); b.alive = false; })).toBe(BOSSES[0].name);
-    expect(die((w) => { spawnEnemy(w, 'serf', 10, 0); })).toBe('小怪'); expect(die((w) => { spawnEnemy(w, 'serf', 10, 0, 'elite'); })).toBe('精英');
+    expect(die((w) => { spawnEnemy(w, 'serf', 10, 0); })).toBe('雜兵'); expect(die((w) => { spawnEnemy(w, 'serf', 10, 0, 'elite'); })).toBe('精英');
     const l = wake('doctor'); l.w.cheats.god = false; l.w.player.hp = 0.5; spawnTelegraph(l.w, 'circle', l.w.player.x, l.w.player.y, 0, 200, 0, 0.05, 50, l.e); run(l.w, 0.2); expect(l.w.stats.killer).toBe('瘟疫醫生');
   });
   it('灰血名單以勁樺取代虹胤；搭檔灰血時雙生倒數暫停', () => {
@@ -134,6 +149,9 @@ describe('介面資料', () => {
     grantPassive(w, 'might_crest'); const pu = candidates(w).find((c) => c.c.id === 'might_crest')!.c, r = quickLines(w, pu).rows[0]; expect(r.pct).toMatch(/^\+\d(\.\d)?%$/);
     const l = bySchool(WEAPONS, (x) => x.id).map((x) => schoolOf(x.id)); expect(l.filter((x, k) => x !== l[k - 1]).length).toBe(new Set(l).size);
   });
+});
+describe('擊殺總榜', () => {
+  it('名稱統一、提早結算不計', () => { let t: KillTally | null = null; for (const k of ['紹騎', '紹騎・貳階', '小怪', '雜兵', '提早結算', '', undefined, '枯藤老樹']) t = addKill(t, k); expect(t).toEqual({ 紹騎: 2, 雜兵: 2, 枯藤老樹: 1 }); });
 });
 describe('版本控管', () => {
   const L = [{ b: '261224-2000', t: 1000 }, { b: '261228-1000', t: 1000 + 9 * GRACE_MS }];

@@ -6,6 +6,8 @@ import type { Enemy } from './contracts';
 import { dropGem, dropPickup } from './loot';
 import { TAU } from './math';
 import type { SealSite } from './mapGen';
+import { refreshStats } from './progression';
+import { hash2 } from './rng';
 import { spawnLegend } from './spawn';
 import { emit, type World } from './world';
 
@@ -14,11 +16,17 @@ export const plate = { x: 0, y: 0 };
 export function platePos(s: SealSite, k: number): void { const a = s.a0 + (k / LEGEND.plates) * TAU; plate.x = s.x + Math.cos(a) * LEGEND.plateR; plate.y = s.y + Math.sin(a) * LEGEND.plateR; }
 export const platesDone = (s: SealSite): number => { let n = 0; for (let k = 0; k < LEGEND.plates; k++) if (s.mask & (1 << k)) n++; return n; };
 
+/** 決定封印的是哪一位：玩家擊敗次數最少者優先，相同時隨機；正在場上的盡量不重複 */
+export function chooseLegend(w: World, s: SealSite): number {
+  const min = Math.min(...w.slain), tie = w.slain.flatMap((n, i) => (n === min ? [i] : [])), free = tie.filter((i) => !w.map.sites.some((q) => q.i === i && (q.state === 1 || q.state === 3))), l = free.length ? free : tie;
+  return l[(hash2(s.cx, s.cy, w.map.seed ^ 0x2545) >>> 0) % l.length];
+}
 export function updateLegends(w: World, dt: number): void {
   const p = w.player; w.map.scan(p.x, p.y);
   for (let j = 0; j < w.map.sites.length; j++) {
     const s = w.map.sites[j];
     if (s.state === 0) {
+      if (s.i < 0) { if (Math.abs(p.x - s.x) > w.view.hw + LEGEND.reveal || Math.abs(p.y - s.y) > w.view.hh + LEGEND.reveal) continue; s.i = chooseLegend(w, s); }
       if (Math.abs(p.x - s.x) > LEGEND.plateR + 60 || Math.abs(p.y - s.y) > LEGEND.plateR + 60) continue;
       for (let k = 0; k < LEGEND.plates; k++) {
         if (s.mask & (1 << k)) continue;
@@ -30,7 +38,11 @@ export function updateLegends(w: World, dt: number): void {
     } else if (s.state === 3 && (s.t -= dt) <= 0) {
       // 同一位傳奇仍在場時先等牠倒下，專屬機制才不會互相覆蓋
       if (w.map.sites.some((q) => q !== s && q.i === s.i && q.state === 1)) { s.t = 0.5; continue; }
-      if (spawnLegend(w, s.i, j, s.x, s.y)) { s.state = 1; emit(w, 'bossSpawn', s.x, s.y, LEGEND_BASE + s.i, 2, 0, 0, LEGENDS[s.i].name); } else s.t = 0.5;
+      if (spawnLegend(w, s.i, j, s.x, s.y)) {
+        s.state = 1;
+        // 機制介紹每局每位只出現一次
+        const first = w.field.met & (1 << s.i) ? 0 : 1; w.field.met |= 1 << s.i; emit(w, 'bossSpawn', s.x, s.y, LEGEND_BASE + s.i, 2, first, 0, LEGENDS[s.i].name);
+      } else s.t = 0.5;
     }
   }
   if (p.plagueT > 0) p.plagueT = Math.max(0, p.plagueT - dt);
@@ -48,7 +60,7 @@ export function legendDown(w: World, e: Enemy, value: number): void {
   const f = w.field, id = rt.def.id;
   if (id === 'archer') f.dark = null;
   else if (id === 'hourglass') f.speed = f.stop = 0;
-  else if (id === 'editor') { for (const i of w.weapons) if (!eaten(i)) i.offUntil = 0; }
+  else if (id === 'editor') { for (const i of w.weapons) if (!eaten(i)) i.offUntil = 0; for (const q of w.passives) q.offUntil = 0; w.offT = 0; refreshStats(w); }
   else if (id === 'lighthouse') {
     f.tide = false; for (const i of w.weapons) if (eaten(i)) i.offUntil = 0;
     for (const q of w.enemies.live) if (q.tide && q.alive) { q.alive = false; cancelTelegraphs(w, q.uid); emit(w, 'tideEnd', q.x, q.y); }
@@ -56,6 +68,8 @@ export function legendDown(w: World, e: Enemy, value: number): void {
   st.bossKills++; st.bossLifeSum += w.time - L.born; st.defeated.push(name);
   for (let i = 0; i < 16; i++) { const a = (i / 16) * TAU; dropGem(w, e.x + Math.cos(a) * 60, e.y + Math.sin(a) * 60, value / 16); }
   for (let i = 0; i < LEGEND.chests; i++) { const a = -TAU / 4 + (i / LEGEND.chests) * TAU; dropPickup(w, 'chest', e.x + Math.cos(a) * 54, e.y + Math.sin(a) * 54); }
+  w.slain[L.i]++;
+  // 原封印處化為符文石陣
   s.state = 2; w.map.dropChunk(s.cx, s.cy);
   w.hitStop = Math.max(w.hitStop, HITSTOP.bossKill);
   emit(w, 'bossKill', e.x, e.y, e.boss, 1, 0, 0, name);

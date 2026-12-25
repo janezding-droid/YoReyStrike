@@ -28,7 +28,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-
 .slot .ico{width:100%;height:100%;display:block}
 .slot em{position:absolute;right:1px;bottom:-1px;font:700 11px/1.15 var(--sans)}
 .slot.max{border-color:var(--brass)} .slot.evo{border-color:var(--gold);box-shadow:inset 0 0 0 1px var(--gold)}
-.slot.loan{border:1px dashed #8fe8ff;box-shadow:0 0 6px #4ac8ff}.slot.off .ico{filter:grayscale(1) brightness(.45)}.slot.off::after{content:'';position:absolute;inset:0;background:linear-gradient(45deg,transparent 46%,#ff6ab0 46% 54%,transparent 54%),linear-gradient(-45deg,transparent 46%,#ff6ab0 46% 54%,transparent 54%)}
+.slot.loan{border:1px dashed #8fe8ff;box-shadow:0 0 6px #4ac8ff}.slot.off{border-color:#4a4850!important;background:#2a2930}.slot.off .ico{filter:grayscale(1) brightness(.55)}.slot.off em{color:#7a7880}
 .slots.p .slot{width:26px;height:26px} .slots.p .slot em{font-size:10px}
 .time{position:absolute;left:50%;top:calc(var(--st) + 13px);transform:translateX(-50%);font:900 27px/1 var(--serif)}
 .hud-r{position:absolute;right:calc(var(--sr) + 12px);top:calc(var(--st) + 16px);display:grid;justify-items:end;gap:3px}
@@ -280,3 +280,7 @@ body[data-layout=portrait] .slots.many .slot{width:23px;height:23px}body[data-la
 @media (max-width:560px){.brow{grid-template-columns:24px 1fr 50px 34px 54px 60px;gap:6px}}
 @media (max-width:700px){.starters.all{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media (min-width:701px){.starters.all{grid-template-columns:repeat(8,minmax(0,1fr));width:min(680px,100%)}}
+.titlebox .resume{margin:0 auto}
+/* ── 擊殺總榜 ── */
+.kchart{display:grid;gap:6px}.krow{display:grid;grid-template-columns:92px 1fr 40px;align-items:center;gap:10px;font-size:14px}.krow b{text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.krow i{display:block;height:18px;min-width:3px;background:var(--kc,#a23a34);border-radius:0 2px 2px 0}.krow span{font-variant-numeric:tabular-nums;font-weight:700}
+@media (max-width:560px){.cloud .diffs{flex-wrap:wrap}.cloud .dbtn{min-width:0;flex:1 1 22%;padding:6px 4px;font-size:15px}}

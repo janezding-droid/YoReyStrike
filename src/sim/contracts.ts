@@ -83,8 +83,10 @@ export interface Enemy extends Poolable {
   // 視覺回饋
   flash: number; dmgAcc: number; dmgTier: number; dmgT: number;
   bossRt: BossRuntime | null;
-  /** 召戰符文石：1＝小怪、2＝首腦 */
+  /** 紅色符文的懸賞敵群：1＝小怪、2＝首腦 */
   bounty: number;
+  /** 所屬的懸賞敵群 */
+  group: number;
   /** 錯位棱鏡的虛影 */
   phantom: boolean;
   /** 黑潮型態：不死、傷害減半，燈塔倒下才消散 */
@@ -107,6 +109,8 @@ export interface BossRuntime {
   grey: number;
   /** 解封當下的傷害係數（0＝隨時間成長） */
   foe: number;
+  /** 各武器對這位首領的傷害（逆編輯者出場時針對用） */
+  by: Record<string, number>;
   /** 地方傳奇的執行期狀態 */
   lg: LegendRt | null;
 }
@@ -251,7 +255,7 @@ export interface WeaponInst {
   /** 最近 60 秒對首領傷害：以整秒分格，stamp 記該格屬於第幾秒 */
   bossRing: number[]; bossStamp: number[];
 }
-export interface PassiveInst { id: PassiveId; level: number; temp?: boolean }
+export interface PassiveInst { id: PassiveId; level: number; temp?: boolean; /** 被逆編輯者封印到何時 */ offUntil?: number }
 
 // ── 升級／寶箱 ────────────────────────────────────────────
 export type ChoiceKind = 'weapon' | 'passive' | 'blessing' | 'evolve';

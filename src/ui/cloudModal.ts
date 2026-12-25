@@ -3,8 +3,9 @@ import { DIFFICULTIES, DIFFICULTY_MAP, type DifficultyId } from '../config/diffi
 import { LEGACY_PASSIVES, PASSIVE_MAP, type PassiveId } from '../config/passives';
 import { WEAPON_MAP, type WeaponId } from '../config/weapons';
 import { bySchool, SCHOOL_MAP, schoolOf, schoolRank } from '../config/schools';
+import { LEGENDS } from '../config/legends';
 import { short } from '../render/fxRenderer';
-import { fetchBoard, fetchStats, flushOutbox, pendingUploads, type BoardRow, type ItemStat } from '../net/board';
+import { fetchBoard, fetchKills, fetchStats, flushOutbox, pendingUploads, type BoardRow, type ItemStat } from '../net/board';
 import { PASSIVE_MAX } from '../config/passives';
 import { WEAPON_MAX } from '../config/weapons';
 import { cleanName, profile, setName } from '../net/cloud';
@@ -32,7 +33,7 @@ function loadout(r: BoardRow): HTMLElement {
   return d;
 }
 export class CloudModal extends Modal {
-  private tab: CloudTab = 'board'; private diff: DifficultyId = 'normal'; private body = el('div', 'body');
+  private tab: CloudTab = 'board'; private diff: DifficultyId = 'normal'; private kills = false; private body = el('div', 'body');
   private lobby: Duel | null = null; private timer = 0; private gen = 0;
   constructor(host: HTMLElement, private getDiff: () => DifficultyId, private getStarter: () => WeaponId, private onDuel: (d: Duel) => void, private onClose: () => void) { super(host, 'cloud'); }
   present(tab: CloudTab): void { this.tab = tab; this.diff = this.getDiff(); this.render(); this.show(); void flushOutbox(); }
@@ -46,10 +47,11 @@ export class CloudModal extends Modal {
     name.addEventListener('change', () => { name.value = setName(name.value).name; });
     who.append(el('span', '', '暱稱'), name, btn('關閉', 'btn small', () => this.close()));
     const dr = el('div', 'diffs');
-    if (this.tab !== 'duel' || !this.lobby) for (const x of DIFFICULTIES) { const q = btn(x.name, 'dbtn' + (x.id === this.diff ? ' on' : ''), () => { this.diff = x.id; this.render(); }); q.style.setProperty('--dc', x.color); dr.append(q); }
+    if (this.tab !== 'duel' || !this.lobby) for (const x of DIFFICULTIES) { const q = btn(x.name, 'dbtn' + (x.id === this.diff && !(this.kills && this.tab === 'board') ? ' on' : ''), () => { this.diff = x.id; this.kills = false; this.render(); }); q.style.setProperty('--dc', x.color); dr.append(q); }
+    if (this.tab === 'board') dr.append(btn('擊殺總榜', 'dbtn' + (this.kills ? ' on' : ''), () => { this.kills = true; this.render(); }));
     this.body = el('div', 'body');
     p.append(tabs, who, dr, this.body); this.root.replaceChildren(p);
-    if (this.tab === 'board') void this.board(); else if (this.tab === 'stats') void this.stats(); else this.duel();
+    if (this.tab === 'board') void (this.kills ? this.killBoard() : this.board()); else if (this.tab === 'stats') void this.stats(); else this.duel();
   }
   private loading(): number { this.body.replaceChildren(el('p', 'note', '讀取中…')); return this.gen; }
   private fail(): void { this.body.replaceChildren(el('p', 'note', '無法連線到雲端，請確認網路後再開一次。')); }
@@ -62,12 +64,21 @@ export class CloudModal extends Modal {
     const head = el('div', 'brow head'); for (const s of ['#', '暱稱', '存活', '等級', '擊殺', '首領', '死於']) head.append(el('span', '', s)); t.append(head);
     rows.forEach((r, i) => {
       const q = el('button', 'brow' + (r.pid === me ? ' me' : '')); q.type = 'button';
-      q.append(el('span', '', String(i + 1)), el('b', '', r.name || '無名騎士'), el('span', '', clock(r.time)), el('span', '', String(r.level)), el('span', '', r.kills.toLocaleString()), el('span', '', String(r.bosses)), el('span', 'kb', r.kb || '—'));
+      q.append(el('span', '', String(i + 1)), el('b', '', r.name || '無名騎士'), el('span', '', clock(r.time)), el('span', '', String(r.level)), el('span', '', r.kills.toLocaleString()), el('span', '', String(r.bosses)), el('span', 'kb', r.kb === '小怪' ? '雜兵' : r.kb || '—'));
       let open: HTMLElement | null = null;
       q.addEventListener('click', () => { q.blur(); if (open) { open.remove(); open = null; q.classList.remove('open'); return; } open = loadout(r); q.after(open); q.classList.add('open'); });
       t.append(q);
     });
-    this.body.append(t, el('p', 'hint', '點一列可查看該玩家最佳紀錄的武器組合與 DPS。「死於」是給最後一擊的敵人，更新前的紀錄沒有這項。'));
+    this.body.append(t, el('p', 'hint', '點一列可查看該玩家最佳紀錄的武器組合與 DPS。「死於」是給最後一擊的敵人，自行結束的顯示提早結算；更新前的紀錄沒有這項。'));
+  }
+  /** 擊殺總榜：三個難度合計，誰殺了最多玩家 */
+  private async killBoard(): Promise<void> {
+    const g = this.loading(), rows = await fetchKills(); if (g !== this.gen) return;
+    if (!rows) return this.fail();
+    if (!rows.length) { this.body.replaceChildren(el('p', 'note', '還沒有人被擊殺過。')); return; }
+    const t = el('div', 'kchart'), top = rows[0][1], legends = new Set(LEGENDS.map((x) => x.name));
+    for (const [name, n] of rows) { const q = el('div', 'krow'), bar = el('i'); bar.style.width = `${(n / top) * 100}%`; bar.style.setProperty('--kc', legends.has(name) ? '#7a6ad0' : name === '精英' || name === '雜兵' ? '#6a6670' : '#a23a34'); q.append(el('b', '', name), bar, el('span', '', String(n))); q.setAttribute('aria-label', `${name} ${n} 次`); t.append(q); }
+    this.body.replaceChildren(t, el('p', 'hint', '三個難度合計，從 12 月 24 日晚間的版本開始統計。紅＝首領、紫＝地方傳奇、灰＝精英與雜兵。'));
   }
   private async stats(): Promise<void> {
     const g = this.loading(), s = await fetchStats(this.diff); if (g !== this.gen) return;

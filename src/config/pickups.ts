@@ -2,6 +2,10 @@ export const GEM_VALUES = [1, 5, 25, 125, 625] as const;
 export const PICKUPS = {
   gem: { recoil: 130, recoilT: 0.12, accel: 1500, startSpeed: 240, maxSpeed: 1100, catchR: 18, radius: 7 },
   itemRadius: 16,
+  /** 道具與寶箱開始被吸過來的距離 */
+  pull: 77, chestPull: 231,
+  /** 高等級後的掉落調整：bombLv 級起不再掉炸彈，雞腿機率乘上 meatMul */
+  late: { lv: 100, meatMul: 0.7 },
   meatHeal: 0.3,
   coin: 120,
   bomb: { dmgBase: 160, perMin: 110, bossPct: 0.08, bossCapMul: 6, r: 900 },

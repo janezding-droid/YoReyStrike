@@ -65,7 +65,23 @@ async function send(r: RunUpload): Promise<boolean> {
   const prev = await get<BoardRow>(`board/${r.diff}/${r.pid}`);
   if (!prev || prev.time <= r.time) await put(`board/${r.diff}/${r.pid}`, { ...me, ts: SERVER_TIME });
   await transact<DiffStats>(`stats/${r.diff}`, (cur) => mergeStats(cur, r));
+  if (killerKey(r.kb) && r.build !== EARLY_KB.build) await transact<KillTally>('stats/killers', (cur) => addKill(cur, r.kb));
   return true;
+}
+// ── 擊殺總榜：各首領、傳奇、精英與雜兵累計擊殺玩家的次數（三個難度合計） ──
+/** 這一版已記錄擊殺者，但還沒有總榜：改由逐局明細補算，避免漏掉 */
+const EARLY_KB = { build: '261224-2203', from: 1798121002458, days: 4 };
+/** 統一名稱：去掉階數、舊稱改為雜兵；提早結算與空白不算 */
+export function killerKey(kb: string | undefined): string | null {
+  const k = (kb ?? '').split('・')[0].replace(/[.#$[\]/]/g, '').trim(); return !k || k === '提早結算' || k === '—' ? null : k === '小怪' ? '雜兵' : k;
+}
+export type KillTally = Record<string, number>;
+export function addKill(cur: KillTally | null, kb: string | undefined): KillTally { const t = { ...(cur ?? {}) }, k = killerKey(kb); if (k) t[k] = (t[k] ?? 0) + 1; return t; }
+export async function fetchKills(): Promise<[string, number][] | null> {
+  const [now, runs] = await Promise.all([get<KillTally>('stats/killers'), get<Record<string, RunUpload>>('runs', `?orderBy=%22ts%22&startAt=${EARLY_KB.from}&endAt=${EARLY_KB.from + EARLY_KB.days * 86_400_000}`)]);
+  if (now === null && runs === null) return null;
+  let t = now ?? {}; for (const r of Object.values(runs ?? {})) if (r?.build === EARLY_KB.build) t = addKill(t, r.kb);
+  return Object.entries(t).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'zh-Hant'));
 }
 const readBox = (): RunUpload[] => { try { const a = JSON.parse(localStorage.getItem(OUTBOX) ?? '[]') as RunUpload[]; return Array.isArray(a) ? a : []; } catch { return []; } };
 const writeBox = (a: RunUpload[]): void => { try { localStorage.setItem(OUTBOX, JSON.stringify(a.slice(-30))); } catch { /* 無 */ } };

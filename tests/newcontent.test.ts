@@ -37,9 +37,7 @@ describe('新被動', () => {
     expect(hit(w2, () => {}) / base).toBeCloseTo(1, 4); expect(hit(w2, (e) => { e.hp = e.maxHp * 0.3; }) / base).toBeCloseTo(1.1, 4);
     const w3 = quiet(); grantPassive(w3, 'berserk_heart'); w3.player.hp = w3.player.stats.maxHp / 2; expect(hit(w3, () => {}) / base).toBeCloseTo(1.07, 4);
   });
-  it('荊棘符文反傷、閃避有上限、不屈縮短受控並延長無敵', () => {
-    const w = quiet(); w.shrine = 'thorn'; w.shrineT = 99; const e = spawnEnemy(w, 'serf', 40, 0)!; e.hp = e.maxHp = 1e6;
-    hurtPlayer(w, 10, 0, 0); expect(e.hp).toBeLessThan(1e6 - 20);
+  it('閃避有上限、不屈縮短受控並延長無敵', () => {
     const d = quiet(); for (let i = 0; i < 80; i++) grantPassive(d, 'phantom_cloak');
     expect(d.player.stats.dodge).toBeLessThanOrEqual(TRAITS.dodge[0]);
     let dodged = 0; for (let i = 0; i < 1000; i++) { d.player.hp = 100; d.player.iframe = 0; if (!hurtPlayer(d, 1, 0, 0)) dodged++; }

@@ -1,7 +1,6 @@
-/** 符文石的限時增益：借用一組未持有的武器與被動、體系共鳴。 */
+/** 符文石的限時增益：借用一組未持有的武器與被動、攻擊範圍；以及被封印被動的到期處理。 */
 import { SHRINE } from '../config/biomes';
 import { passiveCap, PASSIVE_MAP, PASSIVE_MAX, type PassiveId } from '../config/passives';
-import { SCHOOLS } from '../config/schools';
 import { WEAPONS, WEAPON_MAX } from '../config/weapons';
 import type { WeaponInst } from './contracts';
 import { bankWeapon, findPassive, findWeapon, newWeapon, refreshStats } from './progression';
@@ -34,13 +33,8 @@ export function returnWeapon(w: World, into?: WeaponInst): void {
 }
 export function returnPassive(w: World): void { const k = w.passives.findIndex((x) => x.temp); if (k >= 0) w.passives.splice(k, 1); }
 export function endLoan(w: World): void { if (!w.loan) return; w.loan = null; returnWeapon(w); returnPassive(w); refreshStats(w); }
-/** 體系共鳴：某流派的三件與五件增益，對全部武器生效 */
-export function grantSchool(w: World): string {
-  const s = SCHOOLS[w.rng.int(SCHOOLS.length)];
-  w.resonance = { id: s.id, lv: Math.max(SHRINE.schoolLv, top(w.weapons) - SHRINE.schoolGap), until: w.time + SHRINE.dur }; refreshStats(w);
-  return `${s.name}體系共鳴：3 件與 5 件增益對全部武器生效 ${SHRINE.dur} 秒`;
-}
 export function updateBoons(w: World): void {
   if (w.loan && w.time >= w.loan.until) endLoan(w);
-  if (w.resonance && w.time >= w.resonance.until) { w.resonance = null; refreshStats(w); }
+  if (w.wideT && w.time >= w.wideT) { w.wideT = 0; refreshStats(w); }
+  if (w.offT && w.time >= w.offT) { w.offT = 0; refreshStats(w); }
 }

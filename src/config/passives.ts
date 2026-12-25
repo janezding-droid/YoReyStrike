@@ -78,6 +78,9 @@ export const PASSIVES: readonly PassiveDef[] = [
 ];
 export const PASSIVE_MAP = Object.fromEntries(PASSIVES.map((p) => [p.id, p])) as Record<PassiveId, PassiveDef>;
 
+/** 生存與回復類屬性：含有其中任一項的被動不會被逆編輯者封印 */
+const SURVIVE: readonly (keyof RawBonus)[] = ['armor', 'hp', 'regen', 'regenPct', 'leech', 'dodge', 'tough', 'barrier', 'parry', 'undying', 'weaken', 'share'];
+export const isSurvival = (id: PassiveId): boolean => SURVIVE.some((k) => PASSIVE_MAP[id].per[k]);
 /** 等級上限；無上限回傳 Infinity */
 export const passiveCap = (id: PassiveId): number => PASSIVE_MAP[id]?.max ?? Infinity;
 /** 已移除的被動：只供舊排行榜與舊統計顯示名稱 */

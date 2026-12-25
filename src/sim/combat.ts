@@ -2,7 +2,6 @@
 import { BOSS_SHOT, CAPS, ENEMY, EX_RULE, FATIGUE, HITSTOP, KNOCKBACK, MAP, PARRY, PLAYER_CC, SUSTAIN, TRAITS } from '../config/balance';
 import { refreshStats } from './progression';
 import { OATH_COST, OATH_FULL } from '../config/passives';
-import { SHRINE } from '../config/biomes';
 import { BOSS, GREY } from '../config/bosses';
 import type { Enemy, WeaponInst } from './contracts';
 import { EState } from './contracts';
@@ -29,7 +28,6 @@ export function hurtEnemy(w: World, e: Enemy, raw: number, src: WeaponInst | nul
     if (w.rng.next() < critRateOf(cr)) { dmg *= critMultOf(cr, st.critMult); tier = critTierOf(cr); critHit = true; }
   }
   const X = st.ex;
-  if (w.shrine === 'fury' && w.time < w.shrineT) dmg *= 1 + SHRINE.dmg;
   if (X.far > 0) { const d = Math.hypot(e.x - w.player.x, e.y - w.player.y); if (d > EX_RULE.farFrom) dmg *= 1 + X.far * Math.min(1, (d - EX_RULE.farFrom) / EX_RULE.farSpan); }
   if (X.fresh > 0 && e.hp > e.maxHp * EX_RULE.freshGate) dmg *= 1 + X.fresh;
   if (X.dot > 0 && flags & F_DOT) dmg *= 1 + X.dot;
@@ -56,7 +54,7 @@ export function hurtEnemy(w: World, e: Enemy, raw: number, src: WeaponInst | nul
   dmg = mitigate(dmg, ar);
   const dealt = Math.min(dmg, e.hp);
   e.hp -= dmg;
-  if (src) { src.dmgDone += dealt; if (e.role === 'boss') { addBossDmg(w, src, dealt); if (e.bossRt?.lg) src.lgDmg = (src.lgDmg ?? 0) + dealt; } }
+  if (src) { src.dmgDone += dealt; if (e.role === 'boss') { addBossDmg(w, src, dealt); const B = e.bossRt?.by; if (B) B[src.id] = (B[src.id] ?? 0) + dealt; if (e.bossRt?.lg) src.lgDmg = (src.lgDmg ?? 0) + dealt; } }
   e.dmgAcc += dmg;
   if (tier > e.dmgTier) e.dmgTier = tier;
   if (e.dmgT <= 0) e.dmgT = ENEMY.dmgTextWindow;
@@ -281,7 +279,7 @@ export function hurtPlayer(w: World, raw: number, fromX: number, fromY: number, 
   const p = w.player;
   if ((heavy ? p.shotT : p.iframe) > 0 || w.cheats.god || w.phase !== 'playing' || !(raw > 0)) return false;
   if (p.stats.dodge > 0 && w.rng.next() < p.stats.dodge) { if (heavy) p.shotT = TRAITS.dodgeIframe; else p.iframe = TRAITS.dodgeIframe; emit(w, 'dodge', p.x, p.y); return false; }
-  const d = absorb(w, mitigate(raw, p.stats.armor) * (1 - p.stats.cut) * (w.shrine === 'thorn' && w.time < w.shrineT ? 1 - SHRINE.thornCut : 1));
+  const d = absorb(w, mitigate(raw, p.stats.armor) * (1 - p.stats.cut));
   p.hp -= d; if (heavy) p.shotT = BOSS_SHOT.icd; else p.iframe = p.stats.iframe; p.hurtFlash = 0.25;
   w.stats.damageTaken += d;
   if (d > 0) emit(w, 'playerHurt', p.x, p.y, d, fromX, fromY); else emit(w, 'block', p.x, p.y, 1);
@@ -293,24 +291,13 @@ export function hurtPlayer(w: World, raw: number, fromX: number, fromY: number, 
     emit(w, 'revive', p.x, p.y);
     return true;
   }
-  if (p.hp <= 0) { p.hp = 0; w.stats.killer = by || '小怪'; w.phase = 'gameover'; emit(w, 'gameover', p.x, p.y); }
+  if (p.hp <= 0) { p.hp = 0; w.stats.killer = by || '雜兵'; w.phase = 'gameover'; emit(w, 'gameover', p.x, p.y); }
   else {
-    if (w.shrine === 'thorn' && w.time < w.shrineT) thorns(w, raw * SHRINE.thorns * p.stats.dmgMult);
     onPlayerHurt(w);
     // 殉道血印：受傷立即反擊
     for (const i of w.weapons) if (i.p.vengeCd && i.t >= i.p.vengeCd) { i.t = 0; i.seq = i.s.count; i.n = 0; i.venge = true; }
   }
   return true;
-}
-/** 荊棘符文（符文石）：以減傷前的傷害反彈周圍敵人 */
-function thorns(w: World, dmg: number): void {
-  const p = w.player, r = TRAITS.thornsR * p.stats.areaMult, buf = pushBuf(w), n = w.grid.query(p.x, p.y, r, buf);
-  for (let i = 0; i < n; i++) {
-    const e = w.enemies.items[buf[i]], dx = e.x - p.x, dy = e.y - p.y, d = Math.hypot(dx, dy) || 1;
-    if (e.alive) hurtEnemy(w, e, dmg, null, 120, dx / d, dy / d, 0);
-  }
-  popBuf(w);
-  emit(w, 'burst', p.x, p.y, r, 0, 0, 0, 'thorns');
 }
 /** 敵方控場命中玩家：暈眩後有免疫期，緩速取較強者；皆有上限，避免被控到死 */
 export function ccPlayer(w: World, stunT: number, slowMul: number, slowT: number): void {

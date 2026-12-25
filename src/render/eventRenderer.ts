@@ -1,4 +1,4 @@
-/** 場地事件的繪製：審判法陣、雙生首領的殘魂倒數。 */
+/** 場地事件的繪製：隨身法陣、雙生首領的殘魂倒數。 */
 import { CIRCLE, RUNES } from '../config/biomes';
 import { BOSSES } from '../config/bosses';
 import { PAL } from '../config/palette';
@@ -7,16 +7,16 @@ import type { Camera } from './camera';
 import { arcLine, TAU, type Ctx } from './draw';
 import { blit, blitRot, type SpriteCache } from './spriteCache';
 
-/** 審判法陣：畫在單位腳下 */
-export function drawCircles(c: Ctx, w: World, cam: Camera, sp: SpriteCache, t: number): void {
-  const col = RUNES.circle.color;
+/** 紫色符文的隨身法陣：畫在單位腳下，跟著玩家 */
+export function drawCircles(c: Ctx, w: World, cam: Camera, sp: SpriteCache, t: number, alpha: number): void {
+  const p = w.player, x = p.px + (p.x - p.px) * alpha, y = p.py + (p.y - p.py) * alpha, col = RUNES.circle.color;
   for (const q of w.circles) {
-    if (!cam.visible(q.x, q.y, q.r)) continue;
+    if (!cam.visible(x, y, q.r)) continue;
     const a = Math.min(1, q.t * 4, (CIRCLE.dur - q.t) * 2), beat = 1 - (q.tickT / CIRCLE.tick);
-    c.globalAlpha = 0.34 * a; blit(c, sp.disc('rcircle', col, 0.8, 0.45), q.x, q.y, (q.r * 2) / 128);
-    c.globalAlpha = 0.45 * a; blitRot(c, sp.runeRing(col), q.x, q.y, (q.r * 2) / 128, t * 0.35); blitRot(c, sp.runeRing(col), q.x, q.y, (q.r * 1.15) / 128, -t * 0.6);
-    c.globalAlpha = 0.5 * a * (1 - beat); arcLine(c, q.x, q.y, q.r * beat, 0, TAU, '#f0e0ff', 4);
-    c.globalAlpha = 0.9 * a; arcLine(c, q.x, q.y, q.r, -TAU / 4, -TAU / 4 + TAU * (1 - q.t / CIRCLE.dur), col, 4); c.globalAlpha = 1;
+    c.globalAlpha = 0.34 * a; blit(c, sp.disc('rcircle', col, 0.8, 0.45), x, y, (q.r * 2) / 128);
+    c.globalAlpha = 0.45 * a; blitRot(c, sp.runeRing(col), x, y, (q.r * 2) / 128, t * 0.35); blitRot(c, sp.runeRing(col), x, y, (q.r * 1.15) / 128, -t * 0.6);
+    c.globalAlpha = 0.5 * a * (1 - beat); arcLine(c, x, y, q.r * beat, 0, TAU, '#f0e0ff', 4);
+    c.globalAlpha = 0.9 * a; arcLine(c, x, y, q.r, -TAU / 4, -TAU / 4 + TAU * (1 - q.t / CIRCLE.dur), col, 4); c.globalAlpha = 1;
   }
 }
 /** 殘魂：半透明首領與復活倒數環 */

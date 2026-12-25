@@ -1,50 +1,43 @@
-/** 符文石：祝福（隨機強化）、審判（範圍法陣）、召戰（懸賞怪），每兩分鐘全圖刷新。 */
-import { BOONS, BOUNTY, CIRCLE, RUNE_EVERY, RUNE_FNS, RUNES, SHRINE, type ShrineKind } from '../config/biomes';
+/** 四色符文石：紅＝懸賞敵群、藍＝借武、紫＝隨身法陣、綠＝攻擊範圍；每兩分鐘全圖刷新。 */
+import { BOUNTY, CIRCLE, RUNE_EVERY, RUNE_KINDS, runeKindOf, RUNES, SHRINE } from '../config/biomes';
 import { MAP } from '../config/balance';
-import { grantLoan, grantSchool, updateBoons } from './boons';
+import { grantLoan, updateBoons } from './boons';
 import { PICKUPS } from '../config/pickups';
-import { F_DOT, F_NOCRIT, F_NOFLASH, heal, hurtEnemy } from './combat';
+import { F_DOT, F_NOCRIT, F_NOFLASH, hurtEnemy } from './combat';
 import type { Crate, Enemy } from './contracts';
 import { dropGem, dropPickup } from './loot';
 import { TAU } from './math';
-import { holyBomb } from './pickupsSystem';
+import { refreshStats } from './progression';
 import { spawnEnemy } from './spawn';
 import { emit, popBuf, pushBuf, type World } from './world';
 
 export interface RuneCircle { x: number; y: number; r: number; t: number; tickT: number }
 
-/** 祝福類 */
-function boon(w: World, c: Crate, k: ShrineKind): void {
-  const p = w.player, got = k === 'loan' ? grantLoan(w) : k === 'school' ? grantSchool(w) : BOONS[k].desc;
-  // 已持有全部武器時沒有可借的，改給怒火
-  if (got === null) { boon(w, c, 'fury'); return; }
-  emit(w, 'shrine', c.x, c.y, c.v ?? 0, 0, 0, 0, `${BOONS[k].name}：${got}`);
-  if (k === 'loan' || k === 'school') return;
-  if (k === 'aegis') w.ward = Math.max(w.ward, p.stats.maxHp * SHRINE.ward);
-  else if (k === 'star') { heal(w, p.stats.maxHp * SHRINE.starHeal); holyBomb(w); }
-  else { w.shrine = k; w.shrineT = w.time + SHRINE.dur; }
-}
 function bounty(w: World, c: Crate): void {
-  const a0 = w.rng.angle(), n = BOUNTY.minions;
+  const a0 = w.rng.angle(), n = BOUNTY.minions, g = w.tick + 1;
   for (let i = 0; i <= n; i++) {
     const lead = i === n, a = a0 + (i / n) * TAU, R = lead ? BOUNTY.leadR : BOUNTY.ringR;
     const e = spawnEnemy(w, lead ? 'heavy' : i % 2 ? 'goblin' : 'shield', c.x + Math.cos(a) * R, c.y + Math.sin(a) * R, lead ? 'elite' : 'normal');
     if (!e) continue;
-    e.bounty = lead ? 2 : 1;
+    e.bounty = lead ? 2 : 1; e.group = g;
     if (lead) { e.hp = e.maxHp = e.maxHp * BOUNTY.leadHp; } else e.xp *= BOUNTY.minionXp;
   }
 }
 export function breakRune(w: World, c: Crate): void {
-  const f = RUNE_FNS[c.v ?? 0] ?? RUNE_FNS[0], k = f.id;
-  w.map.useRune(RUNE_FNS.indexOf(f));
-  if (k !== 'circle' && k !== 'bounty') { boon(w, c, k); return; }
-  emit(w, 'shrine', c.x, c.y, c.v ?? 0, 0, 0, 0, `${RUNES[k].name}：${RUNES[k].desc}`);
-  if (k === 'circle') w.circles.push({ x: c.x, y: c.y, r: CIRCLE.r, t: 0, tickT: 0 }); else bounty(w, c);
+  let k = runeKindOf(c.v ?? 0), txt = RUNES[k].desc;
+  w.map.useRune(RUNE_KINDS.indexOf(k));
+  // 已持有全部武器時沒有可借的，改給攻擊範圍
+  if (k === 'loan') { const got = grantLoan(w); if (got) txt = got; else { k = 'range'; txt = RUNES.range.desc; } }
+  if (k === 'range') { w.wideT = w.time + SHRINE.dur; refreshStats(w); }
+  else if (k === 'circle') { w.circles.length = 0; w.circles.push({ x: w.player.x, y: w.player.y, r: CIRCLE.r * w.player.stats.areaMult, t: 0, tickT: 0 }); }
+  else if (k === 'bounty') bounty(w, c);
+  emit(w, 'shrine', c.x, c.y, RUNE_KINDS.indexOf(k), 0, 0, 0, txt);
 }
-/** 懸賞首腦倒下：寶箱或大額經驗 */
-export function bountyReward(w: World, e: Enemy): void {
-  if (w.rng.chance(BOUNTY.chest)) dropPickup(w, 'chest', e.x, e.y);
-  else for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU; dropGem(w, e.x + Math.cos(a) * 40, e.y + Math.sin(a) * 40, (w.xpNext * BOUNTY.xpLevels) / 8); }
+/** 懸賞敵群的成員倒下：整群都倒下時掉寶箱與大額經驗 */
+export function bountyDown(w: World, e: Enemy): void {
+  for (const q of w.enemies.live) if (q !== e && q.alive && q.bounty && q.group === e.group) return;
+  dropPickup(w, 'chest', e.x, e.y);
+  for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU; dropGem(w, e.x + Math.cos(a) * 40, e.y + Math.sin(a) * 40, (w.xpNext * BOUNTY.xpLevels) / 8); }
   emit(w, 'pickup', e.x, e.y, 0, 0, 0, 0, 'coin'); w.stats.score += PICKUPS.coin * 5;
 }
 /** 碰到就觸發 */
@@ -61,7 +54,7 @@ export function updateRunes(w: World, dt: number): void {
   touchRunes(w); updateBoons(w);
   for (let i = w.circles.length - 1; i >= 0; i--) {
     const c = w.circles[i];
-    c.t += dt; c.tickT -= dt;
+    c.t += dt; c.tickT -= dt; c.x = w.player.x; c.y = w.player.y; c.r = CIRCLE.r * w.player.stats.areaMult;
     if (c.t >= CIRCLE.dur) { w.circles.splice(i, 1); continue; }
     if (c.tickT > 0) continue;
     c.tickT += CIRCLE.tick;

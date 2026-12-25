@@ -7,15 +7,17 @@ export const isLegend = (order: number): boolean => order >= LEGEND_BASE;
 export type LegendId = 'tree' | 'doctor' | 'prism' | 'editor' | 'archer' | 'hourglass' | 'lighthouse';
 /** bars：整排長條掃過；wave：由傳奇向外擴散的環；field：玩家腳下的巨大圓；spin：旋轉長臂 */
 export interface BlueSpec { kind: 'bars' | 'wave' | 'field' | 'spin'; n: number; w: number; speed: number; gap: number; cross?: boolean }
-export interface LegendDef extends BossDef { id: LegendId; color: string; hint: string; still: boolean; blue: BlueSpec[] }
+export interface LegendDef extends BossDef { id: LegendId; color: string; /** 每局第一次解封時的機制介紹：只講機制、不寫數值 */ hint: string; still: boolean; blue: BlueSpec[] }
 
 export const LEGEND = {
-  /** 解封當下以最近一位一般首領為基準的生命倍率；二階首領出現後改用 hp2 */
-  hp: 2, hp2: 2.5, xp: 2, chests: 3,
+  /** 解封當下以最近一位一般首領為基準的生命倍率（各難度相同）；傷害與一般首領相同 */
+  hp: 3, xp: 2, chests: 3,
   /** 壓力板：數量、離中心距離、觸發半徑；解封演出秒數 */
-  plates: 8, plateR: 190, plateHit: 34, wake: 1.8,
-  /** 封印地出現機率：符文石的幾分之幾；離起點至少幾個區塊 */
-  perRune: 1 / 8, away: 2,
+  plates: 6, plateR: 190, plateHit: 68, plateScale: 2, wake: 1.8,
+  /** 每幾顆符文石配一座封印地（排在交錯格點上，彼此至少隔兩個地標格）；離起點至少幾個區塊 */
+  perRune: 10, away: 2,
+  /** 玩家離封印地多近（畫面外再加這段距離）才決定封印的是哪一位 */
+  reveal: 320,
   /** 以玩家為中心先算好多少區塊內的封印地；搜尋鄰居的範圍；每座與最近的幾座以地面刻線相連 */
   scan: 14, reach: 28, links: 2,
   /** 接近到多少距離內，畫面邊緣才提示方向 */
@@ -25,14 +27,13 @@ export const LEGEND = {
   gap: 1.05, gapRage: 0.7,
   /** 每幾招施放一次藍技能（一般、狂暴） */
   blueEvery: 3, blueEveryRage: 2, blueArm: 0.95, barLen: 1300, barFrom: 560,
-  /** 擊敗後的符文石陣地 */
-  runeStones: 4, runeR: 120,
 };
 /** 專屬機制數值 */
 export const LEGEND_FX = {
   plague: { pct: 0.02, dur: 10 },
-  prism: { images: 4, r: 270, time: 24, dmgOut: 0.18, imageHp: 0.05, every: 1.25 },
-  editor: { every: 10, dur: 10, again: 30 },
+  prism: { images: 4, r: 540, time: 24, dmgOut: 0.18, imageHp: 0.05, every: 1.25 },
+  /** again：同一把武器多久內不會再被針對；per：每擁有幾種武器或被動就隨機多封一個 */
+  editor: { every: 10, dur: 10, again: 30, per: 5 },
   /** area：黑暗佔畫面面積比例；on／off：籠罩與散去秒數 */
   night: { area: 0.1, on: 9, off: 4 },
   /** speeds：每 every 現實秒隨機換一個遊戲倍速；stop／stopEvery：投擲時停的長度與週期（遊戲秒） */
@@ -44,31 +45,31 @@ const LOOK: BossLook = { body: '#444444', trim: '#888888', cape: '#222222', weap
 const L = (id: LegendId, name: string, title: string, color: string, r: number, speed: number, dmg: number, still: boolean, hint: string, blue: BlueSpec[], p1: SkillSpec[], p2: SkillSpec[]): LegendDef =>
   ({ id, name, title, color, look: LOOK, hpMul: 1, speed, r, dmg, still, hint, blue, p1, p2, mini: 'slam' });
 export const LEGENDS: readonly LegendDef[] = [
-  L('tree', '枯藤老樹', '不肯倒下的守墓者', '#c08a4a', 46, 0, 1.15, true, '不會移動；離開兩個畫面外會脫戰，但不會回血',
+  L('tree', '枯藤老樹', '不肯倒下的守墓者', '#c08a4a', 46, 0, 1, true, '不會移動，走遠就會脫戰',
     [{ kind: 'spin', n: 3, w: 58, speed: 0.75, gap: 5 }, { kind: 'wave', n: 2, w: 74, speed: 300, gap: 0.9 }],
     [{ type: 'cross', n: 6, len: 760, w: 46, tele: 1.0 }, { type: 'snipe', n: 3, tele: 0.85, w: 44, len: 900, gap: 0.42 }, { type: 'mortar', n: 9, r: 58, tele: 1.0, spread: 250 }],
     [{ type: 'array', n: 5, gap: 116, len: 900, w: 42, tele: 0.95, zig: 1 }, { type: 'cross', n: 9, len: 820, w: 44, tele: 0.95 }, { type: 'mortar', n: 15, r: 60, tele: 0.95, spread: 320 }]),
-  L('doctor', '瘟疫醫生', '送葬的行醫人', '#9ad05a', 30, 92, 1.1, false, '被夜鴉啄中會染上瘟疫：每秒流失 2% 生命，且看不清血量',
+  L('doctor', '瘟疫醫生', '送葬的行醫人', '#9ad05a', 30, 92, 1, false, '被夜鴉啄中會染上瘟疫，持續失血',
     [{ kind: 'field', n: 2, w: 430, speed: 0, gap: 1.1 }, { kind: 'bars', n: 2, w: 110, speed: 330, gap: 300 }],
     [{ type: 'fan', n: 4, arc: 1.1, speed: 185, waves: 2, vis: 'crow', homing: 1.3, tele: 0.6 }, { type: 'pools', n: 4, r: 66, dur: 3.5, tele: 1.0, spread: 170 }, { type: 'lead', n: 3, r: 68, tele: 0.85, gap: 0.35 }],
     [{ type: 'ring', n: 9, speed: 165, waves: 2, vis: 'crow', homing: 1.0, tele: 0.65 }, { type: 'fan', n: 6, arc: 1.5, speed: 200, waves: 2, vis: 'crow', homing: 1.2, tele: 0.6 }, { type: 'pools', n: 6, r: 70, dur: 4, tele: 0.95, spread: 220 }]),
-  L('prism', '錯位棱鏡', '千面折光', '#7ae8ff', 32, 74, 1.1, false, '半血時分裂出四個虛影，受擊時光屑最多的才是本體',
+  L('prism', '錯位棱鏡', '千面折光', '#7ae8ff', 32, 74, 1, false, '會分裂出虛影，光屑最多的才是本體',
     [{ kind: 'bars', n: 2, w: 96, speed: 350, gap: 270, cross: true }, { kind: 'spin', n: 4, w: 44, speed: 0.6, gap: 4.4 }],
     [{ type: 'cross', n: 6, len: 700, w: 40, tele: 0.95 }, { type: 'snipe', n: 4, tele: 0.8, w: 30, len: 900, gap: 0.32 }, { type: 'ring', n: 16, speed: 190, waves: 2, tele: 0.6 }],
     [{ type: 'array', n: 5, gap: 112, len: 900, w: 34, tele: 0.9, zig: 1 }, { type: 'ring', n: 22, speed: 200, waves: 3, tele: 0.6, spin: 0.14 }, { type: 'snipe', n: 6, tele: 0.75, w: 30, len: 900, gap: 0.26 }]),
-  L('editor', '逆編輯者', '刪改世界的手', '#ff6ab0', 30, 86, 1.1, false, '每 10 秒禁用對它傷害最高的武器',
+  L('editor', '逆編輯者', '刪改世界的手', '#ff6ab0', 30, 86, 1, false, '會不斷封印你的武器與被動',
     [{ kind: 'bars', n: 4, w: 70, speed: 370, gap: 210 }, { kind: 'field', n: 1, w: 470, speed: 0, gap: 1 }],
     [{ type: 'array', n: 4, gap: 120, len: 860, w: 40, tele: 0.95 }, { type: 'gapwall', n: 18, gap: 3, speed: 190, waves: 2, tele: 0.75 }, { type: 'slam', n: 3, at: 'player', tele: 0.9, r: 92, gap: 0.35 }],
     [{ type: 'array', n: 5, gap: 116, len: 900, w: 40, tele: 0.9, zig: 1 }, { type: 'mortar', n: 14, r: 54, tele: 0.95, spread: 290 }, { type: 'gapwall', n: 20, gap: 3, speed: 205, waves: 3, tele: 0.7 }]),
-  L('archer', '黑夜射手', '不點燈的獵人', '#8a7aff', 28, 100, 1.1, false, '黑暗中的敵人無法被自動索敵鎖定；它施放藍技能時黑暗會散開',
+  L('archer', '黑夜射手', '不點燈的獵人', '#8a7aff', 28, 100, 1, false, '躲在黑暗裡，自動瞄準的武器找不到它',
     [{ kind: 'wave', n: 3, w: 70, speed: 330, gap: 0.8 }, { kind: 'bars', n: 3, w: 80, speed: 400, gap: 250 }],
     [{ type: 'snipe', n: 3, tele: 0.8, w: 28, len: 950, gap: 0.35 }, { type: 'fan', n: 5, arc: 0.7, speed: 260, waves: 2, vis: 'bolt', tele: 0.55 }, { type: 'lead', n: 3, r: 64, tele: 0.8, gap: 0.32 }],
     [{ type: 'ring', n: 22, speed: 215, waves: 2, vis: 'bolt', tele: 0.6 }, { type: 'snipe', n: 6, tele: 0.7, w: 28, len: 950, gap: 0.24 }, { type: 'mortar', n: 13, r: 50, tele: 0.9, spread: 270 }]),
-  L('hourglass', '枯竭沙漏', '倒數眾生之人', '#ffcf6a', 34, 66, 1.1, false, '遊戲倍速每半秒亂跳且無法調整；會定期時停所有投擲武器',
+  L('hourglass', '枯竭沙漏', '倒數眾生之人', '#ffcf6a', 34, 66, 1, false, '會打亂遊戲速度，並時停投擲武器',
     [{ kind: 'field', n: 3, w: 380, speed: 0, gap: 0.95 }, { kind: 'wave', n: 2, w: 84, speed: 280, gap: 1.1 }],
     [{ type: 'slam', n: 3, at: 'player', tele: 0.95, r: 96, gap: 0.45 }, { type: 'quake', n: 3, w: 82, tele: 0.95 }, { type: 'cross', n: 5, len: 640, w: 46, tele: 0.95 }],
     [{ type: 'mortar', n: 11, r: 60, tele: 0.95, spread: 260 }, { type: 'sweep', n: 2, arc: 2.3, r: 260, tele: 0.9, gap: 0.6 }, { type: 'spiral', n: 3, dur: 2.4, speed: 180, spin: 2.1, tele: 0.6 }]),
-  L('lighthouse', '黑潮燈塔', '沉沒海岸的最後一盞燈', '#5ac8e8', 44, 0, 1.15, true, '吞噬召喚物；它還在的時候，倒下的首領會化為不死的黑潮型態',
+  L('lighthouse', '黑潮燈塔', '沉沒海岸的最後一盞燈', '#5ac8e8', 44, 0, 1, true, '會吞噬召喚物，也會讓倒下的首領化為黑潮',
     [{ kind: 'spin', n: 2, w: 96, speed: 0.95, gap: 5.6 }, { kind: 'spin', n: 1, w: 150, speed: 1.5, gap: 5 }],
     [{ type: 'ring', n: 18, speed: 180, waves: 2, tele: 0.65 }, { type: 'mortar', n: 9, r: 62, tele: 1.0, spread: 230 }, { type: 'quake', n: 3, w: 84, tele: 0.95 }],
     [{ type: 'ring', n: 24, speed: 195, waves: 3, tele: 0.6, spin: 0.13 }, { type: 'slam', n: 5, at: 'player', tele: 0.85, r: 88, gap: 0.26 }, { type: 'mortar', n: 16, r: 60, tele: 0.95, spread: 300 }]),

@@ -1,4 +1,5 @@
 /** 經驗、升級三選一、重抽／排除／跳過、進化／合體／超限、寶箱開獎。 */
+import { SHRINE } from '../config/biomes';
 import { COLLECT, COOLDOWN, EX_CAP, EX_RULE, GROWTH, LEVELUP, SUSTAIN, TRAITS, OVERLEVEL, PLAYER, type Cap } from '../config/balance';
 import { BLESSINGS, BLESSING_MAP, PASSIVES, PASSIVE_MAP, PASSIVE_MAX, OATH_FULL, passiveCap, EX_KEYS, type ExKey, type PassiveId, type RawBonus } from '../config/passives';
 import { OVER_CD_MUL, OVER_CD_STEPS, WEAPONS, WEAPON_MAP, WEAPON_MAX, type StatDelta, type WeaponDef, type WeaponId } from '../config/weapons';
@@ -7,7 +8,7 @@ import type { Choice, DamageRow, PassiveInst, PlayerStats, WeaponInst, WStat } f
 import { boss60, heal } from './combat';
 import { areaMult, areaOverflowDmg, calcCooldown, chestWeights, diminish, moveSpeed, overlevelDmgMult, capCurve, xpToNextLevel } from './math';
 import { SET, schoolOf, type Mods } from '../config/schools';
-import { allSets, ampBoost, guardCut, guardHp, modsFor, noMods, setPowerOf, withResonance } from './schools';
+import { allSets, ampBoost, guardCut, guardHp, modsFor, noMods, setPowerOf } from './schools';
 import { returnPassive, returnWeapon } from './boons';
 import { emit, emptyRaw, type World } from './world';
 
@@ -23,10 +24,13 @@ export function exStats(raw: RawBonus): Record<ExKey, number> {
 }
 /** 持有種類數；合體後的英靈軍團算兩種 */
 export const kindsOf = (w: World): { w: number; p: number } => ({ w: w.weapons.length + (w.weapons.some((i) => i.evolved && i.def.evo.partner) ? 1 : 0), p: w.passives.length });
+/** 目前有效的被動（扣掉被逆編輯者封印的） */
+export const activePassives = (w: World): PassiveInst[] => (w.offT > w.time ? w.passives.filter((p) => (p.offUntil ?? 0) <= w.time) : w.passives);
 export function refreshStats(w: World): void {
   const raw = emptyRaw();
-  for (const p of w.passives) {
-    p.level = Math.min(p.level, passiveCap(p.id));
+  const own = activePassives(w);
+  for (const p of w.passives) p.level = Math.min(p.level, passiveCap(p.id));
+  for (const p of own) {
     const d = PASSIVE_MAP[p.id];
     addRaw(raw, d.per, p.level);
     if (d.at) for (const lv in d.at) if (p.level >= Number(lv)) addRaw(raw, d.at[lv as unknown as number], 1);
@@ -36,11 +40,13 @@ export function refreshStats(w: World): void {
   // 收藏加成：種類越多越強
   const kinds = kindsOf(w); raw.dmg += COLLECT.dmg * Math.max(0, kinds.w - COLLECT.from) + raw.collect * (kinds.w + kinds.p); raw.hp += COLLECT.hp * Math.max(0, kinds.p - COLLECT.from);
   w.raw = raw;
-  w.sets = withResonance(allSets(w.weapons, setPowerOf(w.passives)), w.resonance);
+  w.sets = allSets(w.weapons, setPowerOf(own));
   const s = w.player.stats, oldMax = s.maxHp, G = GROWTH.raw;
   s.ex = exStats(raw);
-  s.areaMult = areaMult(raw.area);
-  s.dmgMult = (1 + diminish(raw.dmg, G.dmg)) * areaOverflowDmg(raw.area, s.areaMult);
+  const am = areaMult(raw.area);
+  // 綠色符文與其他範圍加成相乘，不受其上限稀釋
+  s.areaMult = am * (w.time < w.wideT ? SHRINE.range : 1);
+  s.dmgMult = (1 + diminish(raw.dmg, G.dmg)) * areaOverflowDmg(raw.area, am);
   s.critRate = PLAYER.critRate + raw.crit; s.critMult = PLAYER.critMult;
   s.projSpeed = 1 + Math.min(1, raw.projSpeed); s.amount = raw.amount; s.pierce = raw.pierce; s.armor = capCurve(raw.armor, SUSTAIN.armor);
   s.durMult = 1 + Math.min(2, raw.dur); s.moveSpeed = moveSpeed(PLAYER.speed, raw.move); s.maxHp = PLAYER.hp * (1 + diminish(raw.hp, G.hp)) * (1 + guardHp(w.sets));
@@ -60,7 +66,7 @@ function applyDelta(s: WStat, d: StatDelta): void {
 }
 /** 由 config 複製出執行期數值，永不回寫 config */
 export function computeWeapon(w: World, i: WeaponInst): void {
-  const m = modsFor(w.weapons, w.passives, i.id, w.player.stats.armor, w.resonance), r = weaponStatsFor(i.def, i.level, i.evolved, w.player.stats, m, ampBoost(w.sets));
+  const m = modsFor(w.weapons, activePassives(w), i.id, w.player.stats.armor), r = weaponStatsFor(i.def, i.level, i.evolved, w.player.stats, m, ampBoost(w.sets));
   i.s = r.s; i.p = r.p; i.mCrit = m.crit; i.mBoss = m.boss;
 }
 const NO_MODS = noMods();
