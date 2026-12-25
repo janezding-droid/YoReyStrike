@@ -4,13 +4,14 @@ import { COLLECT, COOLDOWN, EX_CAP, EX_RULE, GROWTH, LEVELUP, SUSTAIN, TRAITS, O
 import { BLESSINGS, BLESSING_MAP, PASSIVES, PASSIVE_MAP, PASSIVE_MAX, OATH_FULL, passiveCap, EX_KEYS, type ExKey, type PassiveId, type RawBonus } from '../config/passives';
 import { OVER_CD_MUL, OVER_CD_STEPS, WEAPONS, WEAPON_MAP, WEAPON_MAX, type StatDelta, type WeaponDef, type WeaponId } from '../config/weapons';
 import { PICKUPS } from '../config/pickups';
+import { PVP } from '../config/pvp';
 import type { Choice, DamageRow, PassiveInst, PlayerStats, WeaponInst, WStat } from './contracts';
 import { boss60, heal } from './combat';
 import { areaMult, areaOverflowDmg, calcCooldown, chestWeights, diminish, moveSpeed, overlevelDmgMult, capCurve, xpToNextLevel } from './math';
 import { SET, schoolOf, type Mods } from '../config/schools';
 import { allSets, ampBoost, guardCut, guardHp, modsFor, noMods, setPowerOf } from './schools';
 import { returnPassive, returnWeapon } from './boons';
-import { emit, emptyRaw, type World } from './world';
+import { emit, emptyRaw, type AutoPlan, type World } from './world';
 
 // ── 屬性彙算 ──────────────────────────────────────────────
 function addRaw(to: RawBonus, from: Partial<RawBonus>, mul: number): void {
@@ -271,6 +272,7 @@ export function rollChoices(w: World, n = LEVELUP.choices): Choice[] {
 // ── 升級流程 ──────────────────────────────────────────────
 export function addXp(w: World, v: number): void {
   if (!Number.isFinite(v) || v <= 0) return;
+  if (w.pvp) v *= PVP.xp;
   w.xp += v; w.stats.xpGained += v;
   while (w.xp >= w.xpNext) {
     w.xp -= w.xpNext; w.level++; w.pendingLevels++;
@@ -283,7 +285,7 @@ export function settlePhase(w: World): void {
   if (w.phase !== 'playing') return;
   if (w.chestQueue > 0) { w.chestQueue--; openChest(w); return; }
   // 達門檻且玩家開啟志願：不彈窗，直接依志願處理
-  while (w.pendingLevels > 0 && autoActive(w)) { w.pendingLevels--; w.choices = rollChoices(w); trackOffers(w, w.choices); autoResolve(w); w.choices = []; }
+  while (w.pendingLevels > 0 && autoActive(w)) { w.pendingLevels--; w.choices = rollChoices(w, LEVELUP.autoChoices); trackOffers(w, w.choices); autoResolve(w); w.choices = []; }
   if (w.pendingLevels > 0) {
     w.pendingLevels--; w.choices = rollChoices(w); trackOffers(w, w.choices); w.phase = 'levelup';
     emit(w, 'levelup', w.player.x, w.player.y, w.level);
@@ -293,11 +295,29 @@ export function settlePhase(w: World): void {
 export const skipFatigue = (w: World): number => Math.max(0, w.healFat - (w.time - w.healFatT) / LEVELUP.skipRecover);
 export const skipPct = (w: World): number => LEVELUP.skipHealPct * Math.pow(LEVELUP.skipDecay, skipFatigue(w));
 function skipHeal(w: World): number { const k = skipPct(w), n = skipFatigue(w); w.healFat = n + 1; w.healFatT = w.time; heal(w, w.player.stats.maxHp * k); w.stats.score += LEVELUP.skipScore; return k; }
+// ── 依比例自動升級 ──
+export const itemLevel = (w: World, id: string): number => findWeapon(w, id)?.level ?? findPassive(w, id)?.level ?? w.blessings.get(id) ?? 0;
+export const ratioOf = (A: AutoPlan, id: string): number => Math.max(0.01, A.ratio?.[id] ?? 1);
+/** 還能繼續升、會參與比例計算的志願 */
+export const ratioItems = (w: World, A: AutoPlan): string[] => A.list.filter((id) => { const o = findPassive(w, id); return !w.consumed.has(id as WeaponId) && !(o && o.level >= passiveCap(id as PassiveId)) && (itemLevel(w, id) > 0 || (A.takeNew && !w.banished.has(id))); });
+/** 越小越該升：升完之後的等級 ÷ 比例；同分時志願順序在前者優先 */
+const ratioDebt = (w: World, A: AutoPlan, id: string, order: number): number => (itemLevel(w, id) + 1) / ratioOf(A, id) + order * 1e-6;
+/** 依目前總等級換算出這一項的目標等級 */
+export function ratioGoal(w: World, A: AutoPlan, id: string, extra = 0): number { let lv = extra, sum = 0; for (const x of ratioItems(w, A)) { lv += itemLevel(w, x); sum += ratioOf(A, x); } return sum > 0 ? (lv * ratioOf(A, id)) / sum : 0; }
+/** 某一項落後到快要超出容許誤差、又沒被抽到時，把它換進最後一個選項 */
+function fillLag(w: World, A: AutoPlan): void {
+  let id = '', v = Infinity;
+  ratioItems(w, A).forEach((x, k) => { const d = ratioDebt(w, A, x, k); if (d < v) { v = d; id = x; } });
+  if (!id || w.choices.some((c) => c.id === id) || itemLevel(w, id) >= ratioGoal(w, A, id) * (1 - LEVELUP.ratioErr) - LEVELUP.ratioPad * 0.4) return;
+  const c = candidates(w).find((x) => x.c.id === id); if (c && w.choices.length) w.choices[w.choices.length - 1] = c.c;
+}
+/** 再升一級是否會超出容許誤差（目標的 20% 再加 5 級） */
+const ratioOver = (w: World, A: AutoPlan, id: string): boolean => itemLevel(w, id) + 1 > ratioGoal(w, A, id, 1) * (1 + LEVELUP.ratioErr) + LEVELUP.ratioPad;
 /** 是否正在使用志願自動升級 */
 export const autoActive = (w: World): boolean => !!w.auto?.on && w.level >= LEVELUP.autoLevel;
 /**
- * 依志願處理一次升級（與手動相同，先抽出三個選項再挑）：
- * 低血量先回血 → 選項中志願最高者 → 排除不要的新裝備／重抽再試 → 已持有的其他項目 → 直接強化任一已持有項目 → 回血。
+ * 依志願處理一次升級（先抽出 autoChoices 個選項再挑）：
+ * 低血量先回血 → 選項中志願最高者（依比例模式則是離目標比例最遠者）→ 排除不要的新裝備／重抽再試 → 已持有的其他項目 → 直接強化任一已持有項目 → 回血。
  */
 export function autoResolve(w: World): void {
   const A = w.auto!, p = w.player, done = (c: Choice, why = ''): void => {
@@ -307,14 +327,16 @@ export function autoResolve(w: World): void {
   const rest = (): void => { const k = skipHeal(w); emit(w, 'autoUp', p.x, p.y, 0, 0, 0, 0, `heal|回復 ${Math.round(k * 100)}% 生命|`); };
   if (A.healAt > 0 && p.hp <= p.stats.maxHp * A.healAt) { rest(); return; }
   const rank = new Map(A.list.map((id, k) => [id, k]));
+  if (A.byRatio) fillLag(w, A);
   for (let t = 0; t < 40; t++) {
     let best: Choice | null = null, br = Infinity;
-    for (const c of w.choices) { const r = rank.get(c.id); if (r !== undefined && r < br && (!c.isNew || A.takeNew)) { br = r; best = c; } }
-    if (best) { done(best); return; }
+    for (const c of w.choices) { const r = rank.get(c.id); if (r === undefined || (c.isNew && !A.takeNew)) continue; const v = A.byRatio ? ratioDebt(w, A, c.id, r) : r; if (v < br) { br = v; best = c; } }
+    // 依比例：眼前最好的選擇也會超出誤差時，先用重抽找落後的項目，抽完才勉強接受
+    if (best && !(A.byRatio && A.reroll && w.rerolls > 0 && ratioOver(w, A, best.id))) { done(best); return; }
     const junk = A.banish ? w.choices.findIndex((c) => c.isNew && !rank.has(c.id)) : -1;
     if (junk >= 0 && w.banishes > 0 && banish(w, junk)) continue;
     if (!A.reroll || w.rerolls <= 0 || !rank.size) break;
-    w.rerolls--; w.choices = rollChoices(w); trackOffers(w, w.choices);
+    w.rerolls--; w.choices = rollChoices(w, LEVELUP.autoChoices); trackOffers(w, w.choices);
   }
   if (A.others) {
     const own = w.choices.find((c) => c.enablesEvo && !c.isNew) ?? w.choices.find((c) => !c.isNew && c.kind !== 'blessing') ?? w.choices.find((c) => !c.isNew);

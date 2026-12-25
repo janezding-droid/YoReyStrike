@@ -20,6 +20,7 @@ import { Pool } from './pool';
 import { SeededRng } from './rng';
 import { refreshStats } from './progression';
 import { SpatialGrid } from './spatialGrid';
+import { BLINK } from '../config/balance';
 import { newField, baseStats, createWorldState, emptyRaw, type World } from './world';
 
 export const SAVE_VERSION = 2;
@@ -128,11 +129,14 @@ export function loadWorld(text: string): World {
   w.evN = 0; w.depth = 0;
   // 舊存檔沒有首領傷害欄位：補上預設值
   w.stats.bossTime ??= 0; w.stats.shotHits ??= 0; w.stats.parried ??= 0; w.player.shotT ??= 0;
-  for (const e of w.enemies.live) { e.stunCd ??= 0; e.kbFat ??= 0; e.bounty ??= 0; e.group ??= 0; e.phantom ??= false; e.tide ??= false; if (e.bossRt) { e.bossRt.volT ??= 2; e.bossRt.grey ??= 0; e.bossRt.foe ??= 0; e.bossRt.lg ??= null; e.bossRt.by ??= {}; } }
+  for (const e of w.enemies.live) { e.stunCd ??= 0; e.kbFat ??= 0; e.bounty ??= 0; e.group ??= 0; e.phantom ??= false; e.tide ??= false; e.rival ??= -1; if (e.bossRt) { e.bossRt.volT ??= 2; e.bossRt.grey ??= 0; e.bossRt.foe ??= 0; e.bossRt.lg ??= null; e.bossRt.by ??= {}; } }
   for (const t of w.telegraphs.live) { t.blue ??= false; }
-  for (const h of w.hazards.live) { h.blue ??= false; h.cut = Infinity; h.arm ??= 0; h.vx ??= 0; h.vy ??= 0; }
+  for (const h of w.hazards.live) { h.blue ??= false; h.cut = Infinity; h.arm ??= 0; h.vx ??= 0; h.vy ??= 0; h.touch ??= false; }
+  for (const p of w.projectiles.live) p.inWall ??= true;
+  for (const p of w.pickups.live) p.pull ??= false;
+  { const p = w.player; p.blueT ??= 0; p.blinkN ??= BLINK.max; p.blinkCd ??= 0; p.blinkT ??= 0; w.input.blink = false; }
   for (const s of w.shots.live) { s.by ??= ''; s.inWall ??= false; }
-  w.stats.killer ??= ''; w.player.plagueT ??= 0; w.wave.legendsAlive ??= 0; w.field ??= newField(); w.loan ??= null; w.wideT ??= 0; w.offT ??= 0; w.lastTop ??= ''; w.slain ??= LEGENDS.map(() => 0); w.field.met ??= 0;
+  w.stats.killer ??= ''; w.player.plagueT ??= 0; w.wave.legendsAlive ??= 0; w.field ??= newField(); w.loan ??= null; w.wideT ??= 0; w.offT ??= 0; w.lastTop ??= ''; w.slain ??= LEGENDS.map(() => 0); w.field.met ??= 0; w.field.runes ??= 0;
   const st = w.player.stats as unknown as Record<string, number>, def = baseStats() as unknown as Record<string, number>, raw = w.raw as unknown as Record<string, number>, raw0 = emptyRaw() as unknown as Record<string, number>;
   for (const k in def) st[k] ??= def[k];
   for (const k in raw0) raw[k] ??= 0;
@@ -141,11 +145,11 @@ export function loadWorld(text: string): World {
   for (const k in w.sets) { const id = k as keyof World['sets']; w.setCd[id] ??= 0; }
   // 舊存檔：移除已刪除的被動與磁鐵道具
   w.passives = w.passives.filter((p) => passives.PASSIVE_MAP[p.id]); w.choices = w.choices.filter((c) => c.kind !== 'passive' || passives.PASSIVE_MAP[c.id as passives.PassiveId]);
-  for (const p of w.pickups.live) if ((p.kind as string) === 'magnet') { p.kind = 'coin'; p.value = pickups.PICKUPS.coin; }
+  for (const p of w.pickups.live) if ((p.kind as string) === 'magnet') p.kind = 'coin';
   for (const b of w.banished) if (b === 'lode_charm' || b === 'thorn_mail') w.banished.delete(b);
   const seals = w.enemies.live.flatMap((e) => (e.alive && e.bossRt?.lg ? [e.bossRt.lg] : [])), to = w.map.migrate(new Set(seals.map((l) => l.site)));
   if (to) { for (const l of seals) l.site = to.get(l.site) ?? 0; w.circles = []; }
-  w.twins ??= []; w.circles ??= []; w.wave.vacT ??= 0;
+  w.pvp ??= null; w.coinT ??= 0; w.twins ??= []; w.circles ??= []; w.wave.vacT ??= 0;
   // 重算屬性：config 與流派加成可能已隨版本更新
   const hp = w.player.hp; refreshStats(w); w.player.hp = Math.min(hp, w.player.stats.maxHp);
   return w;

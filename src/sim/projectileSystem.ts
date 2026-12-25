@@ -1,14 +1,15 @@
 /** 我方投射物：13 種運動模式 + 命中效果。 */
-import { schoolOf } from '../config/schools';
+import { LEGEND_FX, PINNED } from '../config/legends';
+import { TERRAIN } from '../config/balance';
 import type { Enemy, Projectile } from './contracts';
 import { EState, Motion } from './contracts';
 import {
-  F_CLEARSHOT, F_PARTIAL_SHIELD, F_PIERCE_SHIELD, F_PROJ, F_WALLSTOP, clearShots, hitCrates, bleed, hurtEnemy, isBig, shred, slow, strikeCircle, stun,
+  F_CLEARSHOT, F_PARTIAL_SHIELD, F_PIERCE_SHIELD, F_PROJ, clearShots, hitCrates, bleed, hurtEnemy, isBig, shred, slow, strikeCircle, stun,
 } from './combat';
 import { angDiff, clamp, TAU } from './math';
 import { separateCircleBox, sep } from './movement';
 import { spawnProjectile, spawnZone } from './spawn';
-import { nearestEnemy } from './targeting';
+import { hidden, nearestEnemy } from './targeting';
 import { orbHit, poisonHit } from './weapons/pack2b';
 import { emit, popBuf, pushBuf, type World } from './world';
 
@@ -21,7 +22,7 @@ export function remember(p: Projectile, uid: number): void { p.hits[p.hitN % p.h
 
 function steer(w: World, p: Projectile, dt: number): void {
   let t: Enemy | null = p.targetIdx >= 0 ? w.enemies.items[p.targetIdx] : null;
-  if (!t || !t.alive || t.uid !== p.targetUid || seen(p, t.uid)) {
+  if (!t || !t.alive || t.uid !== p.targetUid || hidden(w, t) || seen(p, t.uid)) {
     t = nearestEnemy(w, p.x, p.y, 420, p.hitN ? p.hits[(p.hitN - 1) % p.hits.length] : 0);
     if (t && seen(p, t.uid)) t = null;
     p.targetIdx = t ? t.idx : -1; p.targetUid = t ? t.uid : 0;
@@ -165,13 +166,36 @@ function end(w: World, p: Projectile): void {
   }
 }
 
+/**
+ * 會被石頭與樹攔下的投射物。例外只有：環身轉的（Orbit、Flail，等同貼身武器）、從地面竄出的（SpikeLine）、
+ * 從天而降的隕星，以及本來就靠撞牆反彈的飛輪（Bounce，自己處理）。
+ */
+const flies = (p: Projectile): boolean => p.motion !== Motion.Orbit && p.motion !== Motion.Flail && p.motion !== Motion.SpikeLine && p.motion !== Motion.Bounce && p.vis !== 'meteor_rock';
+/** 碰到地形：拋投物就地落下，回力刃提前折返，其餘消失 */
+function blocked(w: World, p: Projectile): boolean {
+  const wall = w.map.hitsObstacle(p.x, p.y, Math.min(TERRAIN.shotR, p.r * 0.5)) !== null;
+  if (!wall) { p.inWall = false; return false; }
+  if (p.inWall) return false;
+  if (p.motion === Motion.Return && p.b === 0) { turnBack(w, p); p.inWall = true; return false; }
+  if (p.motion === Motion.Lob) { p.tx = p.x; p.ty = p.y; }
+  if ((p.x - w.player.x) ** 2 + (p.y - w.player.y) ** 2 < TERRAIN.sparkD ** 2) emit(w, 'shotBlock', p.x, p.y, Math.min(9, p.r));
+  p.alive = false; end(w, p); return true;
+}
+/** 回力刃折返 */
+function turnBack(w: World, p: Projectile): void {
+  const P = p.src.p; p.b = 1; p.hitN = 0; p.dmg *= P.back ?? 1;
+  if (P.blast) { emit(w, 'burst', p.x, p.y, P.blastR, 0, 0, 0, 'holy'); strikeCircle(w, p.x, p.y, P.blastR, p.dmg * P.blast, p.src, 60); }
+}
 export function updateProjectiles(w: World, dt: number): void {
   const pl = w.player, n = w.projectiles.live.length, halt = w.field.stop > w.time;
+  // 枯竭沙漏：釘住的投擲物過多時，先收掉較早的
+  let extra = 0; if (halt) { for (const p of w.projectiles.live) if (p.alive && p.age >= LEGEND_FX.sand.flight && PINNED.has(p.vis)) extra++; extra -= LEGEND_FX.sand.maxPins; }
   for (let k = 0; k < n; k++) {
     const p = w.projectiles.live[k];
     if (!p.alive) continue;
-    // 時停：已丟出的投擲物也凍在半空
-    if (halt && schoolOf(p.src.id) === 'throw') { p.px = p.x; p.py = p.y; continue; }
+    const pin = halt && PINNED.has(p.vis);
+    // 時停：離手的投擲物釘在原地，直到沙漏倒下
+    if (pin && p.age >= LEGEND_FX.sand.flight) { p.px = p.x; p.py = p.y; if (extra-- > 0) p.alive = false; continue; }
     p.px = p.x; p.py = p.y; p.age += dt;
     if (p.rehit > 0 && (p.rehitT -= dt) <= 0) { p.rehitT = p.rehit; p.hitN = 0; }
     let hits = true;
@@ -183,7 +207,7 @@ export function updateProjectiles(w: World, dt: number): void {
         if (p.b === 0) {
           // 去程逐漸減速，到最遠處折返
           const far = Math.hypot(p.x - p.ox, p.y - p.oy) / p.a, k = Math.max(0.25, 1.15 - far); p.x += p.vx * k * dt; p.y += p.vy * k * dt;
-          if (far >= 1 || p.age > 1.4) { p.b = 1; p.hitN = 0; p.dmg *= p.src.p.back ?? 1; if (p.src.p.blast) { emit(w, 'burst', p.x, p.y, p.src.p.blastR, 0, 0, 0, 'holy'); strikeCircle(w, p.x, p.y, p.src.p.blastR, p.dmg * p.src.p.blast, p.src, 60); } }
+          if (far >= 1 || p.age > 1.4) turnBack(w, p);
         } else {
           const dx = pl.x - p.x, dy = pl.y - p.y, d = Math.hypot(dx, dy) || 1, v = Math.hypot(p.vx, p.vy) * 1.25;
           if (d < v * dt + 16) { p.alive = false; p.src.cdT -= p.src.p.catchCd * p.src.s.cd; break; }
@@ -239,8 +263,8 @@ export function updateProjectiles(w: World, dt: number): void {
       case Motion.SpikeLine: hits = false; spikes(w, p, dt); break;
     }
     if (!p.alive) continue;
-    if (hits) {
-      if (p.flags & F_WALLSTOP && w.map.hitsObstacle(p.x, p.y, p.r * 0.5)) { p.alive = false; end(w, p); continue; }
+    if (flies(p) && blocked(w, p)) continue;
+    if (hits && !pin) {
       hitCrates(w, p.x, p.y, p.r, p.dmg);
       collide(w, p);
       if (p.flags & F_CLEARSHOT) shield(w, p);

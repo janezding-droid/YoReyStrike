@@ -1,8 +1,9 @@
 /** 圓 vs AABB 分離與滑動、玩家移動。 */
-import { KNOCKBACK, PLAYER } from '../config/balance';
+import { BLINK, KNOCKBACK, PLAYER } from '../config/balance';
+import { PICKUPS } from '../config/pickups';
 import type { SimInput } from './contracts';
 import { circleHitsBox, type Box, type WorldMap } from './mapGen';
-import type { World } from './world';
+import { emit, popBuf, pushBuf, type World } from './world';
 
 /** 模組級輸出暫存（避免每幀配置物件） */
 export const sep = { x: 0, y: 0, nx: 0, ny: 0, hit: false };
@@ -51,12 +52,37 @@ export function updatePlayer(w: World, input: SimInput, dt: number): void {
   if (p.moving && !input.aim) { const l = Math.hypot(mx, my); p.fx = mx / l; p.fy = my / l; }
   else if (input.aim) { const l = Math.hypot(input.ax, input.ay); if (l > 0.01) { p.fx = input.ax / l; p.fy = input.ay / l; } }
   const slow = p.slowT > 0 ? p.slowMul : 1;
-  const sp = p.stats.moveSpeed * slow;
+  const sp = p.stats.moveSpeed * slow * (w.time < w.coinT ? PICKUPS.coin.move : 1);
   const decay = Math.exp(-PLAYER.pushDecay * dt);
   p.x += (mx * sp + p.pushX) * dt; p.y += (my * sp + p.pushY) * dt;
   p.pushX *= decay; p.pushY *= decay;
   if (resolveMap(w.map, p.x, p.y, PLAYER.radius)) { p.x = sep.x; p.y = sep.y; }
+  if (p.blinkN < BLINK.max && (p.blinkCd += dt) >= BLINK.cd) { p.blinkCd = 0; p.blinkN++; }
+  p.blinkT = Math.max(0, p.blinkT - dt); p.blueT = Math.max(0, p.blueT - dt);
+  if (input.blink) { input.blink = false; blink(w, mx, my); }
   p.iframe = Math.max(0, p.iframe - dt); p.shotT = Math.max(0, p.shotT - dt); p.hurtFlash = Math.max(0, p.hurtFlash - dt);
   p.slowT = Math.max(0, p.slowT - dt); p.stunT = Math.max(0, p.stunT - dt); p.ccImmuneT = Math.max(0, p.ccImmuneT - dt); p.leechCd = Math.max(0, p.leechCd - dt);
+}
+/** 閃現：往移動方向（沒有移動就往面向）瞬移，途中可越過障礙；起點與落點震開附近敵人，期間無敵 */
+export function blink(w: World, mx: number, my: number): boolean {
+  const p = w.player; if (p.blinkN <= 0) return false;
+  const l = Math.hypot(mx, my), ux = l > 0.05 ? mx / l : p.fx, uy = l > 0.05 ? my / l : p.fy, x0 = p.x, y0 = p.y;
+  // 由遠到近找一個站得下的位置；都不行就留在原地（仍有震開與無敵）
+  for (let d = BLINK.dist; d > 0; d -= 19) if (!w.map.hitsObstacle(x0 + ux * d, y0 + uy * d, PLAYER.radius + 1)) { p.x = x0 + ux * d; p.y = y0 + uy * d; break; }
+  if (p.blinkN === BLINK.max) p.blinkCd = 0;
+  p.blinkN--; p.blinkT = BLINK.iframe; p.px = p.x; p.py = p.y; p.stunT = 0;
+  shove(w, x0, y0); shove(w, p.x, p.y);
+  emit(w, 'blink', x0, y0, p.x, p.y, BLINK.pushR);
+  return true;
+}
+function shove(w: World, x: number, y: number): void {
+  const buf = pushBuf(w), n = w.grid.query(x, y, BLINK.pushR, buf);
+  for (let i = 0; i < n; i++) {
+    const e = w.enemies.items[buf[i]]; if (!e.alive || e.phantom) continue;
+    const dx = e.x - x, dy = e.y - y, d = Math.hypot(dx, dy) || 1, k = BLINK.push * (1 - e.kbResist);
+    e.kbx += (dx / d) * k; e.kby += (dy / d) * k; const s = Math.hypot(e.kbx, e.kby); if (s > KNOCKBACK.maxSpeed) { e.kbx *= KNOCKBACK.maxSpeed / s; e.kby *= KNOCKBACK.maxSpeed / s; }
+    if (e.role === 'normal' && e.stunT < BLINK.stun) e.stunT = BLINK.stun;
+  }
+  popBuf(w);
 }
 export const kbDecay = (dt: number): number => Math.exp(-KNOCKBACK.decay * dt);

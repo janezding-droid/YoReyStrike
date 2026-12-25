@@ -81,7 +81,7 @@ describe('四色符文石', () => {
     run(r, 29); expect(r.weapons.length).toBe(2); run(r, 2); expect(r.weapons.length).toBe(1); expect(r.passives.length).toBe(1); expect(r.loan).toBeNull();
   });
   it('紫：法陣跟著玩家 30 秒，半徑吃範圍加成；綠：範圍與其他加成相乘、到期恢復', () => {
-    const w = quiet(); w.player.x = 2000; crateBroken(w, stone(idx('circle'))); w.player.x = 0; const b = spawnBoss(w, 0, 0, 0)!; b.speed = 0; run(w, 1); expect(b.hp).toBeLessThan(b.maxHp); expect(w.circles[0].x).toBe(w.player.x); expect(w.circles[0].r).toBeCloseTo(CIRCLE.r, 5);
+    const w = quiet(); w.player.x = 2000; crateBroken(w, stone(idx('circle'))); w.player.x = 0; const b = spawnBoss(w, 0, 0, 0)!; b.speed = 0; const g = grantWeapon(w, 'fire_pot'); g.dmgDone = 3000; g.offUntil = 1e9; g.gotAt = w.time - 60; run(w, 1); w.weapons.length = 0; expect(b.hp).toBeLessThan(b.maxHp); expect(w.circles[0].x).toBe(w.player.x); expect(w.circles[0].r).toBeCloseTo(CIRCLE.r, 5);
     grantWeapon(w, 'fire_pot'); for (let k = 0; k < 25; k++) grantPassive(w, 'scroll_area'); const a = w.player.stats.areaMult, r = w.weapons[0].s.radius, d = w.player.stats.dmgMult; crateBroken(w, stone(idx('range')));
     expect(w.player.stats.areaMult).toBeCloseTo(a * 1.5, 6); expect(w.weapons[0].s.radius).toBeCloseTo(r * 1.5, 4); expect(w.player.stats.dmgMult).toBeCloseTo(d, 6); run(w, 0.6); expect(w.circles[0].r).toBeCloseTo(CIRCLE.r * a * 1.5, 3);
     run(w, 29.6); expect(w.circles.length).toBe(0); expect(w.player.stats.areaMult).toBeCloseTo(a, 6);

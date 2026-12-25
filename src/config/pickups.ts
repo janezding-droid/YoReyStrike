@@ -3,11 +3,12 @@ export const PICKUPS = {
   gem: { recoil: 130, recoilT: 0.12, accel: 1500, startSpeed: 240, maxSpeed: 1100, catchR: 18, radius: 7 },
   itemRadius: 16,
   /** 道具與寶箱開始被吸過來的距離 */
-  pull: 77, chestPull: 231,
+  pull: 77, chestPull: 231, /** 首領登場時寶箱飛向玩家的基本速度 */ vacSpeed: 700,
   /** 高等級後的掉落調整：bombLv 級起不再掉炸彈，雞腿機率乘上 meatMul */
   late: { lv: 100, meatMul: 0.7 },
   meatHeal: 0.3,
-  coin: 120,
+  /** 金幣：移動速度倍率與秒數（重複撿到重新計時）；對戰模式改給戰意 */
+  coin: { move: 1.5, dur: 30 },
   bomb: { dmgBase: 160, perMin: 110, bossPct: 0.08, bossCapMul: 6, r: 900 },
   /** 一般敵人掉落機率 */
   enemyDrop: { meat: 0.003, bomb: 0.0006 },

@@ -1,6 +1,7 @@
 /** 傷害結算：命中、爆擊、盾弧、破甲、吸血、異常狀態、範圍打擊、玩家受傷。 */
 import { BOSS_SHOT, CAPS, ENEMY, EX_RULE, FATIGUE, HITSTOP, KNOCKBACK, MAP, PARRY, PLAYER_CC, SUSTAIN, TRAITS } from '../config/balance';
 import { refreshStats } from './progression';
+import { pvpDown, pvpHurt } from './pvp';
 import { OATH_COST, OATH_FULL } from '../config/passives';
 import { BOSS, GREY } from '../config/bosses';
 import type { Enemy, WeaponInst } from './contracts';
@@ -10,7 +11,7 @@ import { angDiff, critMultOf, critRateOf, critTierOf, knockbackImpulse, mitigate
 import { absorb, onPlayerHurt, onKillEx, onWeaponHit, onWeaponKill } from './schools';
 import { emit, popBuf, pushBuf, type World } from './world';
 
-export const F_PROJ = 1, F_PIERCE_SHIELD = 2, F_NOCRIT = 4, F_DOT = 8, F_PARTIAL_SHIELD = 16, F_WALLSTOP = 32, F_CLEARSHOT = 64, F_CRATE = 128, F_NOFLASH = 256, F_PROC = 512;
+export const F_PROJ = 1, F_PIERCE_SHIELD = 2, F_NOCRIT = 4, F_DOT = 8, F_PARTIAL_SHIELD = 16, F_CLEARSHOT = 64, F_CRATE = 128, F_NOFLASH = 256, F_PROC = 512;
 
 export const isBig = (e: Enemy): boolean => e.role === 'boss' || e.role === 'exElite' || e.role === 'elite';
 
@@ -52,6 +53,10 @@ export function hurtEnemy(w: World, e: Enemy, raw: number, src: WeaponInst | nul
   if (e.bossRt && e.bossRt.guardT > 0) dmg *= 1 - BOSS.guardReduce;
   let ar = e.armor - (e.shredT > 0 ? e.shred : 0); if (ar > 0 && X.pen > 0) ar *= 1 - X.pen;
   dmg = mitigate(dmg, ar);
+  // 錯位棱鏡的虛影：會被鎖定、會跳傷害，但打不死，也不計入輸出
+  if (e.phantom) { e.dmgAcc += dmg; if (tier > e.dmgTier) e.dmgTier = tier; if (e.dmgT <= 0) e.dmgT = ENEMY.dmgTextWindow; if (e.flash <= -ENEMY.flashGap && !(flags & (F_NOFLASH | F_DOT))) e.flash = ENEMY.flash; return false; }
+  // 對戰模式的對手：只累計傷害，由對方那端結算
+  if (e.rival >= 0 && w.pvp) { if (!w.pvp.rivals.some((r) => r.side === e.rival && r.inv)) { w.pvp.out[e.rival] += dmg; e.dmgAcc += dmg; if (tier > e.dmgTier) e.dmgTier = tier; if (e.dmgT <= 0) e.dmgT = ENEMY.dmgTextWindow; if (e.flash <= -ENEMY.flashGap && !(flags & F_DOT)) e.flash = ENEMY.flash; } return false; }
   const dealt = Math.min(dmg, e.hp);
   e.hp -= dmg;
   if (src) { src.dmgDone += dealt; if (e.role === 'boss') { addBossDmg(w, src, dealt); const B = e.bossRt?.by; if (B) B[src.id] = (B[src.id] ?? 0) + dealt; if (e.bossRt?.lg) src.lgDmg = (src.lgDmg ?? 0) + dealt; } }
@@ -275,23 +280,26 @@ export function clearShots(w: World, x: number, y: number, r: number, canHeavy: 
 
 // ── 玩家受傷 ──────────────────────────────────────────────
 /** heavy：首領飛行物走獨立命中間隔，不會被雜兵接觸的無敵時間吃掉 */
-export function hurtPlayer(w: World, raw: number, fromX: number, fromY: number, heavy = false, by = ''): boolean {
+/** blue：地方傳奇的藍色攻擊，閃避被動無效，也不吃其他攻擊（含閃避）留下的無敵時間 */
+export function hurtPlayer(w: World, raw: number, fromX: number, fromY: number, heavy = false, by = '', blue = false): boolean {
   const p = w.player;
-  if ((heavy ? p.shotT : p.iframe) > 0 || w.cheats.god || w.phase !== 'playing' || !(raw > 0)) return false;
-  if (p.stats.dodge > 0 && w.rng.next() < p.stats.dodge) { if (heavy) p.shotT = TRAITS.dodgeIframe; else p.iframe = TRAITS.dodgeIframe; emit(w, 'dodge', p.x, p.y); return false; }
+  if (w.pvp?.on) return pvpHurt(w, raw);
+  if ((blue ? p.blueT : heavy ? p.shotT : p.iframe) > 0 || p.blinkT > 0 || w.cheats.god || w.phase !== 'playing' || !(raw > 0)) return false;
+  if (!blue && p.stats.dodge > 0 && w.rng.next() < p.stats.dodge) { if (heavy) p.shotT = TRAITS.dodgeIframe; else p.iframe = TRAITS.dodgeIframe; emit(w, 'dodge', p.x, p.y); return false; }
   const d = absorb(w, mitigate(raw, p.stats.armor) * (1 - p.stats.cut));
-  p.hp -= d; if (heavy) p.shotT = BOSS_SHOT.icd; else p.iframe = p.stats.iframe; p.hurtFlash = 0.25;
+  p.hp -= d; if (heavy) p.shotT = BOSS_SHOT.icd; else p.iframe = p.stats.iframe; if (blue) p.blueT = p.stats.iframe; p.hurtFlash = 0.25;
   w.stats.damageTaken += d;
   if (d > 0) emit(w, 'playerHurt', p.x, p.y, d, fromX, fromY); else emit(w, 'block', p.x, p.y, 1);
   const oath = p.hp <= 0 ? w.passives.find((x) => x.id === 'undying_oath' && x.level >= OATH_FULL) : undefined;
   if (oath) {
     // 不滅誓約：圓滿才會觸發；再起後扣 5 級，須重新升滿
     oath.level = Math.max(1, oath.level - OATH_COST); p.hp = 1; refreshStats(w);
-    p.hp = p.stats.maxHp * EX_RULE.reviveHp; p.iframe = p.shotT = EX_RULE.reviveIframe;
+    p.hp = p.stats.maxHp * EX_RULE.reviveHp; p.iframe = p.shotT = p.blueT = EX_RULE.reviveIframe;
     emit(w, 'revive', p.x, p.y);
     return true;
   }
-  if (p.hp <= 0) { p.hp = 0; w.stats.killer = by || '雜兵'; w.phase = 'gameover'; emit(w, 'gameover', p.x, p.y); }
+  if (p.hp <= 0 && w.pvp) pvpDown(w);
+  else if (p.hp <= 0) { p.hp = 0; w.stats.killer = by || '雜兵'; w.phase = 'gameover'; emit(w, 'gameover', p.x, p.y); }
   else {
     onPlayerHurt(w);
     // 殉道血印：受傷立即反擊
@@ -302,7 +310,7 @@ export function hurtPlayer(w: World, raw: number, fromX: number, fromY: number, 
 /** 敵方控場命中玩家：暈眩後有免疫期，緩速取較強者；皆有上限，避免被控到死 */
 export function ccPlayer(w: World, stunT: number, slowMul: number, slowT: number): void {
   const p = w.player;
-  if (w.cheats.god || w.phase !== 'playing') return;
+  if (w.cheats.god || p.blinkT > 0 || w.phase !== 'playing') return;
   stunT *= 1 - p.stats.ccRes; slowT *= 1 - p.stats.ccRes;
   if (stunT > 0 && p.ccImmuneT <= 0 && p.stunT <= 0) {
     p.stunT = Math.min(PLAYER_CC.stunMax, stunT); p.ccImmuneT = p.stunT + PLAYER_CC.immune;

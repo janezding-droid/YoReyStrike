@@ -23,6 +23,8 @@ async function req<T>(method: string, path: string, body?: unknown, q = '', head
     return { ok: r.ok, status: r.status, data, etag: r.headers.get('ETag') };
   } catch { return { ok: false, status: 0, data: null, etag: null }; } finally { clearTimeout(timer); }
 }
+/** 即時串流網址（EventSource） */
+export const streamUrl = (path: string): string => url(path);
 export const get = <T>(path: string, q = ''): Promise<T | null> => req<T>('GET', path, undefined, q).then((r) => (r.ok ? r.data : null));
 export const put = (path: string, v: unknown): Promise<boolean> => req('PUT', path, v).then((r) => r.ok);
 export const patch = (path: string, v: unknown): Promise<boolean> => req('PATCH', path, v).then((r) => r.ok);
@@ -68,7 +70,15 @@ export function profile(): Profile {
   const p = { pid: randomId(12), name: '' }; try { localStorage.setItem(PROFILE, JSON.stringify(p)); } catch { /* 無 */ }
   return p;
 }
+/** 名字輸入成這個時，暫停選單會出現除錯面板；同時名字鎖定到本局結束 */
+export const ADMIN = '管理員';
+export const isAdmin = (): boolean => profile().name === ADMIN;
+let running = (): boolean => false;
+/** 由主程式告知是否有尚未結束的一局（含已存檔、暫時離開的） */
+export const setRunning = (f: () => boolean): void => { running = f; };
+export const nameLocked = (): boolean => isAdmin() && running();
 export function setName(name: string): Profile {
+  if (nameLocked()) return profile();
   const p = { ...profile(), name: cleanName(name) }; try { localStorage.setItem(PROFILE, JSON.stringify(p)); } catch { /* 無 */ }
   return p;
 }

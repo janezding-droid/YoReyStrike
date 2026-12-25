@@ -2,8 +2,8 @@
 import { MAP } from '../config/balance';
 import { BIOMES } from '../config/biomes';
 import { bossDefAt, bossName } from '../config/bosses';
-import { bySchool, schoolOf } from '../config/schools';
-import { LEGEND_BASE, LEGENDS } from '../config/legends';
+import { bySchool } from '../config/schools';
+import { gearPinned, LEGEND_BASE, LEGEND_FX, LEGENDS } from '../config/legends';
 import { PASSIVE_MAX, passiveCap } from '../config/passives';
 import { WEAPON_MAX } from '../config/weapons';
 import { SCHOOLS, SET, type SchoolId } from '../config/schools';
@@ -18,7 +18,7 @@ interface BossBar { root: HTMLElement; name: HTMLElement; fill: HTMLElement; tag
 export class Hud {
   readonly root: HTMLElement;
   private xp = el('i'); private lv = el('b', 'lv'); private time = el('div', 'time'); private diff = el('div', 'diff'); private kills = el('div', 'kills'); private streak = el('div', 'streak');
-  private hp = el('i'); private hpT = el('span'); private ws = el('div', 'slots'); private ps = el('div', 'slots p'); private sch = el('div', 'schbar'); private tiers: Record<string, number> = {}; private bosses = el('div', 'bosses'); private banners = el('div', 'banners');
+  private rush = el('div', 'rush'); private hp = el('i'); private hpT = el('span'); private ws = el('div', 'slots'); private ps = el('div', 'slots p'); private sch = el('div', 'schbar'); private tiers: Record<string, number> = {}; private bosses = el('div', 'bosses'); private banners = el('div', 'banners');
   private bars: BossBar[] = []; private memo: Record<string, string> = {}; private sig = ''; private busy = 0; private hold = 0;
   private lootEl = el('div', 'lootwrap'); private lootT = 0; private autoEl = el('div', 'autowrap'); private autoN: { t: number; e: HTMLElement }[] = [];
   private speed = el('button', 'speedbtn', '1×');
@@ -27,7 +27,7 @@ export class Hud {
     this.root = el('div', 'hud'); this.root.hidden = true;
     const xp = el('div', 'xpbar'); xp.append(this.xp);
     const hp = el('div', 'hpbar'); hp.append(this.hp, this.hpT);
-    const left = el('div', 'hud-l'); const row = el('div', 'hud-row'); row.append(this.lv, hp); left.append(row, this.ws, this.ps, this.sch);
+    const left = el('div', 'hud-l'); const row = el('div', 'hud-row'); row.append(this.lv, hp); left.append(row, this.rush, this.ws, this.ps, this.sch);
     const right = el('div', 'hud-r'); const tr = el('div', 'hud-btns'); tr.append(this.speed, btn('暫停', 'pausebtn', onPause)); right.append(tr, this.diff, this.kills, this.streak);
     this.root.append(xp, left, this.time, right, this.bosses, this.banners, this.lootEl, this.autoEl); host.append(this.root);
   }
@@ -41,13 +41,14 @@ export class Hud {
     this.set('s', this.streak, s.streak >= 15 ? `${s.streak} 連殺` : '');
     const big = s.streak >= 100 ? 'streak hot' : 'streak'; if (this.memo.sc !== big) { this.memo.sc = big; this.streak.className = big; }
     this.style('hp', this.hp, `scaleX(${Math.max(0, p.hp / p.stats.maxHp).toFixed(3)})`); { const pl = p.plagueT > 0 ? 'hpbar plague' : 'hpbar'; if (this.memo.pl !== pl) { this.memo.pl = pl; this.hp.parentElement!.className = pl; } } this.set('hpt', this.hpT, p.plagueT > 0 ? `瘟疫 ${Math.ceil(p.plagueT)}` : `${Math.min(Math.ceil(p.hp), Math.round(p.stats.maxHp))} / ${Math.round(p.stats.maxHp)}${w.ward >= 1 ? `　護壁 ${Math.ceil(w.ward)}` : ''}`);
+    { const left = Math.ceil(w.coinT - w.time), a = left > 0 ? `疾行 ${left} 秒` : ''; this.set('rush', this.rush, a); }
     this.slots(w); this.bossBars(w);
     if (this.lootT > 0 && w.phase === 'playing' && (this.lootT -= dt) <= 0) this.lootEl.replaceChildren();
     if (this.autoN.length) { for (const n of this.autoN) n.t -= dt; while (this.autoN.length && (this.autoN[0].t <= 0 || this.autoN.length > 4)) this.autoN.shift()!.e.remove(); }
     if (this.busy > 0) this.busy -= dt; if (this.hold > 0) this.hold -= dt;
   }
   private slots(w: World): void {
-    const sig = w.weapons.map((i) => i.id + i.level + i.evolved).join() + '|' + w.passives.map((i) => i.id + i.level).join() + activeFx(w) + w.weapons.map((i) => ((i.offUntil ?? 0) > w.time || (w.field.stop > w.time && schoolOf(i.id) === 'throw') ? 'x' : i.temp ? 't' : '')).join('.') + w.passives.map((i) => ((i.offUntil ?? 0) > w.time ? 'x' : '')).join('.');
+    const sig = w.weapons.map((i) => i.id + i.level + i.evolved).join() + '|' + w.passives.map((i) => i.id + i.level).join() + activeFx(w) + w.weapons.map((i) => ((i.offUntil ?? 0) > w.time || (w.field.stop > w.time && gearPinned(i.id, i.evolved)) ? 'x' : i.temp ? 't' : '')).join('.') + w.passives.map((i) => ((i.offUntil ?? 0) > w.time ? 'x' : '')).join('.');
     if (sig === this.sig) return; const first = this.sig === ''; this.sig = sig;
     // 流派件數：2 件以上才顯示；跨過門檻時以橫幅提示
     const chips: HTMLElement[] = [], act = activeFx(w);
@@ -65,7 +66,7 @@ export class Hud {
     const mark = (d: HTMLElement, loan?: boolean, off?: boolean): HTMLElement => { if (loan) d.classList.add('loan'); if (off) d.classList.add('off'); return d; };
     // 持有種類多時縮小圖示，避免佔掉戰場
     this.ws.classList.toggle('many', w.weapons.length > 10); this.ps.classList.toggle('many', w.passives.length > 12);
-    this.ws.replaceChildren(...bySchool(w.weapons, (x) => x.id).map((i) => mark(mk(i.id, i.level, WEAPON_MAX, i.evolved), i.temp, (i.offUntil ?? 0) > w.time || (w.field.stop > w.time && schoolOf(i.id) === 'throw'))));
+    this.ws.replaceChildren(...bySchool(w.weapons, (x) => x.id).map((i) => mark(mk(i.id, i.level, WEAPON_MAX, i.evolved), i.temp, (i.offUntil ?? 0) > w.time || (w.field.stop > w.time && gearPinned(i.id, i.evolved)))));
     this.ps.replaceChildren(...bySchool(w.passives, (x) => x.id).map((i) => mark(mk(i.id, i.level, PASSIVE_MAX, false, passiveCap(i.id)), i.temp, (i.offUntil ?? 0) > w.time)));
   }
   private bar(n: number): BossBar {
@@ -78,7 +79,7 @@ export class Hud {
     // 最多三條，最新登場者在最上
     for (let pass = 0; pass < 4; pass++) {
       let e: Enemy | null = null;
-      for (const x of w.enemies.live) if (x.role === 'boss' && x.alive && !x.phantom && !x.tide && x.bossRt?.lg?.fight !== false && x.boss < below && (!e || x.boss > e.boss)) e = x;
+      for (const x of w.enemies.live) if (x.role === 'boss' && x.alive && x.rival < 0 && !x.phantom && !x.tide && x.bossRt?.lg?.fight !== false && x.boss < below && (!e || x.boss > e.boss)) e = x;
       if (!e) break;
       below = e.boss;
       const b = this.bar(n);
@@ -128,11 +129,11 @@ export class Hud {
       else if (e.type === 'legendWake') this.banner(`${e.s} 的封印正在崩解`, 'boss-in');
       else if (e.type === 'blueHint') this.banner('藍色攻擊：站著不動就不會受傷', 'blue');
       else if (e.type === 'ban') this.banner(`逆編輯者封印了【${e.s}】${e.b > 1 ? `等 ${e.b} 件` : ''}`, 'boss-in', this.hold > 0);
-      else if (e.type === 'timeStop') this.banner('枯竭沙漏時停了投擲武器', 'boss-in', this.hold > 0);
+      else if (e.type === 'timeStop') this.banner('枯竭沙漏：離手的投擲物會被釘在原地', 'boss-in', this.hold > 0);
       else if (e.type === 'devour') this.banner(`黑潮吞噬了【${e.s}】`, 'boss-in', this.hold > 0);
       else if (e.type === 'tideRise') this.banner(`${e.s} 化為黑潮型態`, 'boss-in');
       else if (e.type === 'plague') this.banner('染上瘟疫', 'boss-in');
-      else if (e.type === 'prismSplit') this.banner('錯位棱鏡分裂', 'boss-in');
+      else if (e.type === 'prismSplit') this.banner(`錯位棱鏡分裂：${LEGEND_FX.prism.images} 個虛影與 1 個本體`, 'boss-in');
       else if (e.type === 'greyBlood') this.banner(`${e.s} 進入灰血：${e.b} 秒內盡量削減生命上限`, 'boss-in');
       else if (e.type === 'greyEnd') this.banner(`${e.s} 回復至剩餘的生命上限`, 'boss-in');
       else if (e.type === 'bossRage') this.banner(`${e.s} 進入狂暴`, 'boss-in');
@@ -140,7 +141,8 @@ export class Hud {
       else if (e.type === 'exBoss') { if (w.level < EX_NOTICE_LV) this.banner(e.s, 'ex'); }
       else if (e.type === 'evolve') this.banner(`超武覺醒：${e.s}`, 'good');
       else if (e.type === 'revive') this.banner('不滅誓約：再起！誓約退回 Lv.1', 'good');
-      else if (e.type === 'shrine') this.banner(e.s, 'good');
+      else if (e.type === 'shrine') this.banner(e.s, 'good', !e.b, e.b ? 0 : 1.4);
+      else if (e.type === 'pvp') { if (e.a === 2) this.banner('倒下！扣 1 分，原地重生', 'boss-in'); else if (e.a === 5) this.banner(`${e.s} 倒下了`, 'good', true); }
       else if (e.type === 'autoUp') { const [id, name, tag] = e.s.split('|'); this.autoNote(id, name, tag); }
     }
   }

@@ -1,8 +1,9 @@
 /** 單局世界狀態容器。所有執行期狀態都在這裡；重開 = 重新 createWorld，保證零殘留。 */
 import { LEGENDS } from '../config/legends';
-import { GRID, PARRY, PLAYER, POOL, LEVELUP } from '../config/balance';
+import { BLINK, GRID, PARRY, PLAYER, POOL, LEVELUP } from '../config/balance';
 import { EX_KEYS, type ExKey, type RawBonus } from '../config/passives';
 import { SCHOOLS, type SchoolId } from '../config/schools';
+import type { PvpSim } from './pvp';
 import type { RuneCircle } from './runes';
 import type { TwinPair } from './twins';
 import type { SetState } from './schools';
@@ -19,8 +20,8 @@ import { Pool } from './pool';
 import { SeededRng } from './rng';
 import { SpatialGrid } from './spatialGrid';
 
-export interface LegendField { dark: { x: number; y: number; r: number } | null; /** 枯竭沙漏指定的遊戲倍速；0＝未受影響 */ speed: number; /** 投擲武器時停到何時 */ stop: number; /** 黑潮燈塔存在中 */ tide: boolean; told: boolean; /** 本局已介紹過機制的傳奇（位元） */ met: number }
-export const newField = (): LegendField => ({ dark: null, speed: 0, stop: 0, tide: false, told: false, met: 0 });
+export interface LegendField { dark: { x: number; y: number; r: number } | null; /** 枯竭沙漏指定的遊戲倍速；0＝未受影響 */ speed: number; /** 大於目前時間＝投擲物會被釘在原地 */ stop: number; /** 黑潮燈塔存在中 */ tide: boolean; told: boolean; /** 本局已介紹過機制的傳奇（位元） */ met: number; /** 本局已介紹過功能的符文石（位元） */ runes: number }
+export const newField = (): LegendField => ({ dark: null, speed: 0, stop: 0, tide: false, told: false, met: 0, runes: 0 });
 /** 場上首領總數（含交戰中的地方傳奇） */
 export const bossCount = (w: World): number => w.wave.bossesAlive + w.wave.legendsAlive;
 export interface ChestPrize { choice: Choice }
@@ -30,6 +31,10 @@ export interface AutoPlan {
   on: boolean; list: string[];
   /** 血量低於此比例時優先選回血（0＝不使用） */
   healAt: number;
+  /** 志願各項的升級比例（沒填＝1）；0 或以上皆可，只看相對大小 */
+  ratio?: Record<string, number>;
+  /** true＝依比例分配升級，false＝依順序 */
+  byRatio?: boolean;
   /** 是否允許自動取得志願內尚未持有的裝備；是否允許志願外的已持有裝備作為備案 */
   takeNew: boolean; others: boolean;
   /** 志願都沒出現時自動重抽；自動排除不在志願內的新裝備 */
@@ -95,7 +100,11 @@ export interface World {
   scratch: Int32Array[]; depth: number;
   dt: number;
   /** 對決局資訊（null＝一般局）；對決局不存檔 */
-  duel: { code: string; side: 0 | 1 } | null;
+  duel: { code: string; side: number } | null;
+  /** 對戰模式狀態（null＝不是對戰局） */
+  pvp: PvpSim | null;
+  /** 金幣的加速到何時 */
+  coinT: number;
 }
 
 const base = { idx: 0, livePos: -1, alive: false };
@@ -106,13 +115,13 @@ const newEnemy = (): Enemy => ({
   slowT: 0, slowMul: 1, stunT: 0, frozen: false, ten: 0, stunCd: 0, kbFat: 0, vulnT: 0, vuln: 0, markT: 0, mark: 0, shredT: 0, shred: 0, silenceT: 0,
   burnT: 0, burnDps: 0, burnSrc: null, poisonT: 0, poisonN: 0, poisonDps: 0, poisonSrc: null,
   bleedT: 0, bleedN: 0, bleedDps: 0, bleedSrc: null, statusT: 0, shoveT: 0, shoveDmg: 0, shoveSrc: null,
-  flash: 0, dmgAcc: 0, dmgTier: 0, dmgT: 0, bossRt: null, bounty: 0, group: 0, phantom: false, tide: false,
+  flash: 0, dmgAcc: 0, dmgTier: 0, dmgT: 0, bossRt: null, bounty: 0, group: 0, phantom: false, tide: false, rival: -1,
 });
 const NO_SRC = null as unknown as WeaponInst;
 const newProjectile = (): Projectile => ({
   ...base, vis: '', evolved: false, motion: Motion.Linear, x: 0, y: 0, px: 0, py: 0, vx: 0, vy: 0, ox: 0, oy: 0, tx: 0, ty: 0,
   ang: 0, angV: 0, spin: 0, r: 0, z: 0, dmg: 0, kb: 0, flags: 0, pierce: 0, bounces: 0, life: 0, age: 0, rehit: 0, rehitT: 0,
-  a: 0, b: 0, c: 0, targetUid: 0, targetIdx: -1, src: NO_SRC, hits: new Int32Array(40), hitN: 0,
+  a: 0, b: 0, c: 0, targetUid: 0, targetIdx: -1, src: NO_SRC, hits: new Int32Array(40), hitN: 0, inWall: false,
 });
 const newZone = (): Zone => ({
   ...base, kind: 'fire', evolved: false, x: 0, y: 0, r: 0, r0: 0, r1: 0, age: 0, life: 0, delay: 0, tick: 0, tickT: 0,
@@ -141,9 +150,9 @@ export function createWorldState(seed: number, diff: DifficultyDef = DIFFICULTY_
     seed: s, diff, rng: new SeededRng(s ^ 0xa5a5a5a5), map: new WorldMap(s), tick: 0, time: 0, phase: 'playing',
     player: {
       x: 0, y: 0, px: 0, py: 0, fx: 1, fy: 0, moving: false, hp: PLAYER.hp, iframe: 0, hurtFlash: 0, leechCd: 0, plagueT: 0,
-      pushX: 0, pushY: 0, slowT: 0, slowMul: 1, stunT: 0, ccImmuneT: 0, shotT: 0, stats: baseStats(),
+      pushX: 0, pushY: 0, slowT: 0, slowMul: 1, stunT: 0, ccImmuneT: 0, shotT: 0, blueT: 0, blinkN: BLINK.max, blinkCd: 0, blinkT: 0, stats: baseStats(),
     },
-    input: { mx: 0, my: 0, aim: false, ax: 1, ay: 0 },
+    input: { mx: 0, my: 0, aim: false, ax: 1, ay: 0, blink: false },
     weapons: [], passives: [], blessings: new Map(), consumed: new Set(), retired: [], banished: new Set(),
     raw: emptyRaw(), buffHaste: 0, buffCrit: 0, sets: newSets(), setCd: perSchool(() => 0), ultAt: perSchool(() => 0), blastAt: 0, soulAt: 0, healFat: 0, healFatT: 0, wideT: 0, offT: 0, lastTop: '', slain: LEGENDS.map(() => 0), loan: null, field: newField(), twins: [], circles: [], fxPick: null, ward: 0, wardAt: 0, parry: PARRY.cap, kbScale: 1, auto: null, level: 1, xp: 0, xpNext: 1, pendingLevels: 0,
     choices: [], rerolls: LEVELUP.rerolls, banishes: LEVELUP.banishes,
@@ -151,9 +160,9 @@ export function createWorldState(seed: number, diff: DifficultyDef = DIFFICULTY_
     enemies: new Pool(POOL.enemies, newEnemy), projectiles: new Pool(POOL.projectiles, newProjectile), zones: new Pool(POOL.zones, newZone),
     shots: new Pool<EnemyShot>(POOL.shots, () => ({ ...base, vis: 'orb', x: 0, y: 0, px: 0, py: 0, vx: 0, vy: 0, r: 0, dmg: 0, life: 0, age: 0, turn: 0, homing: 0, owner: -1, ownerUid: 0, orbitR: 0, orbitA: 0, slow: 0, heavy: false, by: '', inWall: false })),
     telegraphs: new Pool<Telegraph>(POOL.telegraphs, () => ({ ...base, shape: 'circle', x: 0, y: 0, ang: 0, r: 0, w: 0, t: 0, dur: 1, dmg: 0, owner: -1, ownerUid: 0, arrow: false, burstN: 0, burstSpd: 0, hazard: 0, pull: 0, stun: 0, slow: 0, slowT: 0, volley: 0, blue: false})),
-    hazards: new Pool<Hazard>(POOL.hazards, () => ({ ...base, kind: 'pool', x: 0, y: 0, r: 0, ang: 0, spin: 0, len: 0, dmg: 0, t: 0, dur: 0, owner: -1, ownerUid: 0, slow: 0, cut: Infinity, blue: false, arm: 0, vx: 0, vy: 0 })),
+    hazards: new Pool<Hazard>(POOL.hazards, () => ({ ...base, kind: 'pool', x: 0, y: 0, r: 0, ang: 0, spin: 0, len: 0, dmg: 0, t: 0, dur: 0, owner: -1, ownerUid: 0, slow: 0, cut: Infinity, blue: false, arm: 0, vx: 0, vy: 0, touch: false })),
     gems: new Pool<Gem>(POOL.gems, () => ({ ...base, x: 0, y: 0, px: 0, py: 0, value: 0, tier: 0, state: 0, t: 0, vx: 0, vy: 0, spd: 0 })),
-    pickups: new Pool<Pickup>(POOL.pickups, () => ({ ...base, kind: 'meat', x: 0, y: 0, t: 0, value: 0 })),
+    pickups: new Pool<Pickup>(POOL.pickups, () => ({ ...base, kind: 'meat', x: 0, y: 0, t: 0, value: 0, pull: false })),
     companions: [],
     grid: new SpatialGrid(GRID.enemyCell, POOL.enemies, GRID.buckets), gemGrid: new SpatialGrid(GRID.gemCell, POOL.gems, GRID.buckets),
     shotGrid: new SpatialGrid(GRID.shotCell, POOL.shots, 1024),
@@ -165,14 +174,14 @@ export function createWorldState(seed: number, diff: DifficultyDef = DIFFICULTY_
     view: { hw: 640, hh: 360 },
     events: Array.from({ length: POOL.events }, () => ({ type: 'dmg' as SimEventType, x: 0, y: 0, a: 0, b: 0, c: 0, d: 0, s: '' })), evN: 0, evDropped: 0,
     hitStop: 0, executeStopT: 0, uid: 1, cheats: { god: false, noSpawn: false },
-    scratch: Array.from({ length: 6 }, () => new Int32Array(POOL.enemies)), depth: 0, dt: 1 / 60, duel: null,
+    scratch: Array.from({ length: 6 }, () => new Int32Array(POOL.enemies)), depth: 0, dt: 1 / 60, duel: null, pvp: null, coinT: 0,
   };
 }
 export const DEFAULT_START: WeaponId = STARTERS[0];
 
 /** 高頻雜訊事件在佇列 70% 滿時先行丟棄，保留關鍵事件 */
 export function emit(w: World, type: SimEventType, x = 0, y = 0, a = 0, b = 0, c = 0, d = 0, s = ''): void {
-  const noisy = type === 'dmg' || type === 'kill' || type === 'gem' || type === 'shot';
+  const noisy = type === 'dmg' || type === 'shotBlock' || type === 'kill' || type === 'gem' || type === 'shot';
   if (w.evN >= (noisy ? w.events.length * 0.7 : w.events.length)) { w.evDropped++; return; }
   const e = w.events[w.evN++];
   e.type = type; e.x = x; e.y = y; e.a = a; e.b = b; e.c = c; e.d = d; e.s = s;

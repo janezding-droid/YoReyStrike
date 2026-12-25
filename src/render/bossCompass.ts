@@ -2,6 +2,7 @@
 import { BOSSES } from '../config/bosses';
 import { isLegend, LEGEND_BASE } from '../config/legends';
 import { legendSprite } from './legendRenderer';
+import { SIDE_COLORS } from '../config/pvp';
 import { PAL } from '../config/palette';
 import type { World } from '../sim/world';
 import type { Camera } from './camera';
@@ -20,10 +21,22 @@ export function badge(c: Ctx, cam: Camera, tx: number, ty: number, topInset: num
 }
 export function drawBossCompass(c: Ctx, w: World, cam: Camera, sp: SpriteCache, topInset: number): void {
   for (const e of w.enemies.live) {
-    if (e.role !== 'boss' || e.phantom || e.tide || (e.bossRt?.lg?.split ?? 0) > 0 || cam.visible(e.x, e.y - e.r, 0)) continue;
+    if (e.rival >= 0 && !cam.visible(e.x, e.y, 0)) { badge(c, cam, e.x, e.y, topInset, SIDE_COLORS[e.rival], 'rgba(10,12,20,0.85)'); blit(c, sp.player(1, e.x < cam.x), at.x, at.y + 12, 0.42); continue; }
+    if (e.role !== 'boss' || e.rival >= 0 || e.tide || cam.visible(e.x, e.y - e.r, 0)) continue;
     badge(c, cam, e.x, e.y, topInset, PAL.danger, 'rgba(14,8,10,0.82)');
     if (isLegend(e.boss)) blit(c, legendSprite(sp, e.boss - LEGEND_BASE), at.x, at.y + 13, 0.19); else blit(c, sp.boss(e.boss % BOSSES.length, 1, e.x > cam.x), at.x, at.y + 13, 0.42);
   }
+}
+/** 錯位棱鏡分裂期間：玩家腳邊固定四支箭頭指向三個虛影與本體（外觀相同，不透露哪個是真的），附上距離遠近 */
+export function drawPrismRing(c: Ctx, w: World, x: number, y: number): void {
+  if (!w.enemies.live.some((e) => e.alive && (e.bossRt?.lg?.split ?? 0) > 0)) return;
+  c.globalAlpha = 0.35; c.strokeStyle = '#7ae8ff'; c.lineWidth = 2; c.beginPath(); c.arc(x, y, 72, 0, 7); c.stroke();
+  for (const e of w.enemies.live) {
+    if (!e.alive || !isLegend(e.boss) || !(e.phantom || (e.bossRt?.lg?.split ?? 0) > 0)) continue;
+    const dx = e.x - w.player.x, dy = e.y - w.player.y, d = Math.hypot(dx, dy) || 1, u = dx / d, v = dy / d, k = Math.max(0.7, Math.min(1.35, 420 / d)), a = 72, b = a + 27 * k, q = 15 * k;
+    c.globalAlpha = 0.95; poly(c, [x + u * b, y + v * b, x + u * a - v * q, y + v * a + u * q, x + u * (a + 8 * k), y + v * (a + 8 * k), x + u * a + v * q, y + v * a - u * q], '#d8faff', INK, 3);
+  }
+  c.globalAlpha = 1;
 }
 export function drawChestCompass(c: Ctx, w: World, cam: Camera, sp: SpriteCache, topInset: number): void {
   for (const p of w.pickups.live) {

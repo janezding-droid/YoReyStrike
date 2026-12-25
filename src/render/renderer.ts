@@ -4,14 +4,14 @@ import { BIOMES } from '../config/biomes';
 import { bossColorAt } from '../config/bossSigs';
 import { PAL } from '../config/palette';
 import type { World } from '../sim/world';
-import { drawBossCompass, drawChestCompass } from './bossCompass';
+import { drawBossCompass, drawChestCompass, drawPrismRing } from './bossCompass';
 import { Camera } from './camera';
 import { makeCanvas, rgba, type Ctx } from './draw';
 import { EntityRenderer } from './entityRenderer';
 import { FxRenderer } from './fxRenderer';
 import { LodManager } from './lodManager';
 import { MapRenderer } from './mapRenderer';
-import { drawCircles, drawSouls } from './eventRenderer';
+import { drawArena, drawCircles, drawSouls } from './eventRenderer';
 import { drawDark, drawSealed, drawSealHint, drawSites } from './legendRenderer';
 import { blit, SpriteCache, type SpriteProvider } from './spriteCache';
 import { TelegraphRenderer } from './telegraphRenderer';
@@ -85,6 +85,7 @@ export class Renderer {
     if (this.lod.glow) { c.globalCompositeOperation = 'lighter'; blit(c, this.sprites.disc('torch', '#6a5236', 0.34, 0), cam.x, cam.y, 4.6); c.globalCompositeOperation = 'source-over'; }
     this.zones.draw(w, cam, t, (x, y, col) => this.fx.particle(x, y, 0, -40 - Math.random() * 40, 0.6, 4, col, -30, 1), this.lod.particleRate, dense);
     drawCircles(c, w, cam, this.sprites, t, alpha);
+    drawArena(c, w, t);
     drawSites(c, w, cam, this.sprites, t);
     this.tele.drawFill(c, w, cam);
     this.ent.drawLoot(c, w, cam, alpha, t);
@@ -101,6 +102,7 @@ export class Renderer {
     this.ent.playerMarker(c, w, alpha, t);
     drawSealHint(c, w, cam, this.sprites, 92 / cam.scale);
     drawChestCompass(c, w, cam, this.sprites, 92 / cam.scale);
+    drawPrismRing(c, w, p.px + (p.x - p.px) * alpha, p.py + (p.y - p.py) * alpha);
     drawBossCompass(c, w, cam, this.sprites, 92 / cam.scale);
     this.fx.drawTexts(c, cam); this.fx.drawWords(c);
     c.setTransform(1, 0, 0, 1, 0, 0);

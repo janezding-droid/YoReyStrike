@@ -2,7 +2,7 @@
 import type { WeaponInst } from '../contracts';
 import { Motion } from '../contracts';
 import { PLAYER } from '../../config/balance';
-import { F_CLEARSHOT, F_PIERCE_SHIELD, F_PROJ, F_WALLSTOP } from '../combat';
+import { F_CLEARSHOT, F_PIERCE_SHIELD, F_PROJ } from '../combat';
 import { TAU } from '../math';
 import { LANCE_FLAGS } from '../projectileSystem';
 import { spawnProjectile } from '../spawn';
@@ -23,7 +23,7 @@ const throwing_dagger: WeaponBehavior = {
       if (!t) { i.seq = 0; return; }
       const a = Math.atan2(t.y - p.y, t.x - p.x) + w.rng.range(-0.05, 0.05);
       const q = spawnProjectile(w, i.evolved ? 'hunter_bolt' : 'throwing_dagger', i.evolved ? Motion.Homing : Motion.Linear, p.x, p.y, Math.cos(a) * i.s.speed, Math.sin(a) * i.s.speed, i);
-      if (q) { q.life = i.s.dur; q.a = i.p.turn ?? 0; q.flags = F_PROJ | F_WALLSTOP; }
+      if (q) { q.life = i.s.dur; q.a = i.p.turn ?? 0; q.flags = F_PROJ; }
       shot(w, i);
     }
   },

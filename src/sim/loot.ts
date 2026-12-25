@@ -5,6 +5,9 @@ import { bossName } from '../config/bosses';
 import type { Crate, Enemy, Pickup, PickupKind, WeaponInst } from './contracts';
 import { legendDown } from './legends';
 import { mergeCell, dropIntoExisting } from './pickupsSystem';
+import { PVP } from '../config/pvp';
+import { isBig } from './combat';
+import { gainWill } from './pvp';
 import { bountyDown, breakRune } from './runes';
 import { twinFell, twinSettle } from './twins';
 import { spawnZone, spawnProjectile, spawnTide } from './spawn';
@@ -31,7 +34,7 @@ export function dropPickup(w: World, kind: PickupKind, x: number, y: number, val
   // 場上道具滿了：汰換離玩家最遠的一般道具，確保寶箱與新掉落一定看得到
   const p = w.pickups.acquire() ?? recyclePickup(w);
   if (!p) { if (kind === 'chest') w.chestQueue++; return; }
-  p.alive = true; p.kind = kind; p.x = x; p.y = y; p.t = 0; p.value = value;
+  p.alive = true; p.kind = kind; p.x = x; p.y = y; p.t = 0; p.value = value; p.pull = false;
 }
 
 function recyclePickup(w: World): Pickup | null {
@@ -67,6 +70,7 @@ export function onEnemyKilled(w: World, e: Enemy, src: WeaponInst | null): void 
   st.kills++; st.streak++; st.streakT = STREAK.window;
   if (st.streak > st.bestStreak) st.bestStreak = st.streak;
   st.score += Math.round(10 * (1 + e.density) * (e.role === 'normal' ? 1 : e.role === 'boss' ? 100 : 5));
+  if (w.pvp) gainWill(w, e.role === 'boss' ? PVP.will.boss : isBig(e) ? PVP.will.elite : PVP.will.kill);
   const kindCode = e.role === 'boss' ? 2 : e.role === 'normal' || e.role === 'exGrunt' ? 0 : 1;
   emit(w, 'kill', e.x, e.y, kindCode, e.r, e.boss, st.streak, e.def.id);
   const value = e.xp * w.diff.xp * xpValueMult(m) * (1 + e.density);
@@ -122,9 +126,9 @@ export function crateBroken(w: World, c: Crate): void {
   const meat = t.meat * meatMul(w), bomb = w.level >= PICKUPS.late.lv ? 0 : t.bomb;
   let r = w.rng.next() * (meat + t.coin + t.xp + bomb + chest);
   if ((r -= meat) < 0) dropPickup(w, 'meat', c.x, c.y);
-  else if ((r -= t.coin) < 0) dropPickup(w, 'coin', c.x, c.y, PICKUPS.coin);
+  else if ((r -= t.coin) < 0) dropPickup(w, 'coin', c.x, c.y);
   else if ((r -= t.xp) < 0) dropGem(w, c.x, c.y, PICKUPS.crateXp * xpValueMult(minutes(w)));
   else if ((r -= bomb) < 0) dropPickup(w, 'bomb', c.x, c.y);
   else if (chestReady(w)) { dropPickup(w, 'chest', c.x, c.y); w.wave.nextChest = w.time + PICKUPS.chestGap; }
-  else dropPickup(w, 'coin', c.x, c.y, PICKUPS.coin * 3);
+  else dropPickup(w, 'coin', c.x, c.y);
 }

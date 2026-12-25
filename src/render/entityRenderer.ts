@@ -1,4 +1,5 @@
 /** 單位層：障礙、木箱、掉落物、敵人、玩家、召喚物依 y 排序繪製；我方投射物另層。 */
+import { SIDE_COLORS } from '../config/pvp';
 import { isLegend } from '../config/legends';
 import { drawLegend, drawTideBack, drawTideFront } from './legendRenderer';
 import { RUNES, runeKindOf } from '../config/biomes';
@@ -46,7 +47,9 @@ export class EntityRenderer {
     if (p.kind === 'chest') { c.globalAlpha = 0.6; blitRot(c, this.sp.runeRing(PAL.gold), p.x, p.y + 4, 0.5, t * 0.6); c.globalAlpha = 1; }
     blit(c, this.sp.glyph(p.kind, '#fff'), p.x, p.y + Math.sin(t * 3.5 + p.idx) * 3 - 3, p.kind === 'chest' ? 0.72 : 0.55);
   }
+  private world: World | null = null;
   drawUnits(c: Ctx, w: World, cam: Camera, a: number, t: number): void {
+    this.world = w;
     this.n = 0;
     const C = MAP.chunk, x0 = Math.floor((cam.x - cam.hw - 90) / C), x1 = Math.floor((cam.x + cam.hw + 90) / C), y0 = Math.floor((cam.y - cam.hh - 60) / C), y1 = Math.floor((cam.y + cam.hh + 100) / C);
     for (let cy = y0; cy <= y1; cy++) for (let cx = x0; cx <= x1; cx++) {
@@ -73,6 +76,7 @@ export class EntityRenderer {
   private enemy(c: Ctx, e: Enemy, a: number, t: number): void {
     const x = e.px + (e.x - e.px) * a, y = e.py + (e.y - e.py) * a, mirror = Math.cos(e.face) < 0, ex = e.role === 'exElite' || e.role === 'exGrunt', boss = e.role === 'boss';
     const moving = e.stunT <= 0 && e.state !== EState.Cast, f = moving ? Math.floor(t * FRAME_RATE * (0.7 + e.speed / 160) + e.idx) & 3 : 1;
+    if (e.rival >= 0) { this.rival(c, e, x, y, t); return; }
     if (isLegend(e.boss)) { drawLegend(c, this.sp, e, x, y, t); return; }
     const feet = y + e.r * 0.75;
     let s: Sprite, key: string, k: number;
@@ -99,6 +103,14 @@ export class EntityRenderer {
     if (boss) { const col = CYCLE_COLORS[Math.min(CYCLE_COLORS.length - 1, e.bossRt?.cycle ?? 0)]; blit(c, this.sp.crown(col), x, top - 6 + Math.sin(t * 2.5) * 2, 1.05); if ((e.bossRt?.guardT ?? 0) > 0) { c.globalAlpha = 0.55; arcLine(c, x, y - e.r * 0.5, e.r * 1.6, 0, TAU, '#bcd0ff', 4); c.globalAlpha = 1; } }
     if (e.role === 'exElite' || e.role === 'elite' || (e.def.ai === 'heavy' && !boss && !ex)) this.bar(c, x, top - 2, Math.max(30, e.r * 2), e.hp / e.maxHp);
     if (ex) this.tag(c, e.boss % BOSSES.length, x, top - (e.role === 'exElite' ? 9 : 1), e.role === 'exElite');
+  }
+  /** 對戰模式的對手：與主角同款造型，以座位顏色區分 */
+  private rival(c: Ctx, e: Enemy, x: number, y: number, t: number): void {
+    const P = this.world?.pvp, r = P?.rivals.find((q) => q.side === e.rival), col = SIDE_COLORS[e.rival] ?? '#fff', mirror = Math.cos(e.face) < 0, f = Math.hypot(e.vx, e.vy) > 20 ? Math.floor(t * 9) & 3 : 1, s = this.sp.player(f, mirror);
+    c.globalAlpha = 0.7; blitRot(c, this.sp.runeRing(col), x, y + 10, 0.62, t * 0.8); c.globalAlpha = 0.9; arcLine(c, x, y + 9, 19, 0, TAU, col, 3); c.globalAlpha = r?.inv ? 0.45 : 1;
+    blit(c, e.flash > 0 ? this.sp.white(`player:${f}${mirror ? 'm' : ''}`, s) : s, x, y + 11, 0.95); c.globalAlpha = 1;
+    c.fillStyle = '#0c0a0c'; c.fillRect(x - 27, y - 46, 54, 8); c.fillStyle = col; c.fillRect(x - 25.5, y - 44.5, 51 * Math.max(0, Math.min(1, (r?.hp ?? 100) / 100)), 5);
+    c.font = '700 14px "Noto Sans TC", "PingFang TC", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'alphabetic'; c.lineJoin = 'round'; c.strokeStyle = '#0c0a0c'; c.lineWidth = 4; const nm = r?.name ?? ''; c.strokeText(nm, x, y - 51); c.fillStyle = col; c.fillText(nm, x, y - 51);
   }
   private bar(c: Ctx, x: number, y: number, w: number, k: number): void { c.fillStyle = '#0c0a0c'; c.fillRect(x - w / 2 - 1.5, y - 1.5, w + 3, 6); c.fillStyle = '#c8323c'; c.fillRect(x - w / 2, y, w * Math.max(0, k), 3); }
   private tag(c: Ctx, bi: number, x: number, y: number, elite: boolean): void {

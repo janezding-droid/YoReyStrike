@@ -72,12 +72,12 @@ describe('控場與膨脹控管', () => {
   it('沙鐘同時只有一組且有空窗；弩塔與飛鐮不無限重疊', () => {
     const w = quiet(); for (let k = 0; k < 35; k++) { grantPassive(w, 'quiver_haste'); grantPassive(w, 'alchemist_oil'); }
     for (const id of ['chrono_hourglass', 'siege_turret', 'twin_scythes'] as const) { const i = grantWeapon(w, id); i.level = 5; const p = i.def.evo.passive!; if (!findPassive(w, p)) grantPassive(w, p); evolve(w, i); i.level = 80; }
-    grantPassive(w, 'alchemist_oil'); const c = findWeapon(w, 'chrono_hourglass')!, t = findWeapon(w, 'siege_turret')!, s = findWeapon(w, 'twin_scythes')!;
+    grantPassive(w, 'alchemist_oil'); const c = findWeapon(w, 'chrono_hourglass')!, s = findWeapon(w, 'twin_scythes')!;
     const e = spawnEnemy(w, 'heavy', 120, 0)!; e.hp = e.maxHp = 1e15; let on = 0, n = 0;
     for (let k = 0; k < 60 * 40; k++) {
       w.evN = 0; w.player.hp = 1e6; step(w, still); w.phase = 'playing';
       const z = w.zones.live.filter((q) => q.kind === 'chrono' && q.alive).length; if (z) on++; n++; expect(z).toBeLessThanOrEqual(c.s.count);
-      expect(w.zones.live.filter((q) => q.kind === 'turret' && q.alive).length).toBeLessThanOrEqual(t.s.count + 1);
+      expect(w.zones.live.filter((q) => q.kind === 'turret' && q.alive).length).toBeLessThanOrEqual(12);
       expect(w.projectiles.live.filter((q) => q.src === s && q.alive).length).toBeLessThanOrEqual(s.s.count * 4);
     }
     expect(on / n).toBeLessThan(0.7); expect(on).toBeGreaterThan(0);

@@ -4,7 +4,7 @@ import { runMeta } from './runSave';
 import { BOSSES } from '../config/bosses';
 import { DIFFICULTIES, DIFFICULTY_MAP, type DifficultyId } from '../config/difficulty';
 import { STARTERS, WEAPONS, WEAPON_MAP, type WeaponId } from '../config/weapons';
-import { profile, setName } from '../net/cloud';
+import { profile, nameLocked, setName } from '../net/cloud';
 import { short } from '../render/fxRenderer';
 import { damageRows } from '../sim/progression';
 import type { World } from '../sim/world';
@@ -30,7 +30,7 @@ export class GameOverModal extends Modal {
 }
 export class TitleModal extends Modal {
   private pick: WeaponId = STARTERS[0]; private picked = false;
-  constructor(host: HTMLElement, private store: Store, private diag: () => void, private start: (w: WeaponId, seed: string, d: DifficultyId) => void, private resume: () => void, private cloud: (t: 'board' | 'stats' | 'duel') => void, private feedback: () => void) { super(host, 'title'); }
+  constructor(host: HTMLElement, private store: Store, private diag: () => void, private start: (w: WeaponId, seed: string, d: DifficultyId) => void, private resume: () => void, private cloud: (t: 'board' | 'stats' | 'duel') => void, private feedback: () => void, private pvp: () => void) { super(host, 'title'); }
   present(keepSeed = ''): void {
     if (!this.picked) { this.picked = true; const s = this.store.starter as WeaponId | undefined; if (s && WEAPON_MAP[s]) this.pick = s; }
     const diff = this.store.diff, p = el('div', 'titlebox'), h = el('h1'); h.append(el('span', '', '右鋭'), el('span', '', '特攻'));
@@ -38,7 +38,7 @@ export class TitleModal extends Modal {
     const who = el('label', 'who title-who'), name = el('input', 'namein'); name.maxLength = 16; name.placeholder = '輸入暱稱（排行榜與對決顯示）'; name.value = profile().name; name.setAttribute('aria-label', '暱稱');
     const ok = el('span', 'saved', '');
     name.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') name.blur(); });
-    name.addEventListener('change', () => { name.value = setName(name.value).name; ok.textContent = name.value ? '已儲存' : ''; });
+    name.addEventListener('change', () => { name.value = setName(name.value).name; ok.textContent = name.value ? '已儲存' : ''; if (nameLocked()) { name.disabled = true; ok.textContent = '本局結束後才能改名'; } }); if (nameLocked()) { name.disabled = true; ok.textContent = '本局結束後才能改名'; }
     who.append(el('span', '', '暱稱'), name, ok);
     // 起始武器：全部武器可選
     const cards = el('div', 'starters all');
@@ -49,7 +49,7 @@ export class TitleModal extends Modal {
     const pn = el('p', 'desc pickname', `起始武器：${WEAPON_MAP[this.pick].name}　`); pn.append(schoolBadge(this.pick));
     const line = PROMOS[Math.floor(Math.random() * PROMOS.length)], promo = el('div', 'promo'); promo.append(el('p', 'tagline', line.tag)); const pts = el('div', 'points'); for (const x of SELLING) pts.append(el('span', '', x)); promo.append(pts);
     const sh = shareButton(line); promo.append(sh.button, sh.note);
-    const launch = el('div', 'launch'); launch.append(dr, go); // 固定在底部：不必捲動就能選難度與開戰
+    const launch = el('div', 'launch'); launch.append(dr, btn('對戰', 'btn big versus', () => this.pvp()), go); // 固定在底部：不必捲動就能選難度與開戰
     // 有進行中的一局：放在暱稱正下方
     const m = runMeta(), back = m ? [btn(`繼續上一局　${DIFFICULTY_MAP[m.diff].name}　${clock(m.time)}　Lv.${m.level}`, 'btn resume', () => this.resume())] : [];
     p.append(h, promo, who, ...back, pn, el('p', 'desc', WEAPON_MAP[this.pick].desc), cards, el('p', 'desc dd', DIFFICULTY_MAP[diff].desc), launch);

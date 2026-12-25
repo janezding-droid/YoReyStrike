@@ -29,3 +29,8 @@
 - 新雙生組：`config/bosses.ts` 的 `TWIN_PAIRS`，兩位在 BOSSES 內必須相鄰。靈魂系武器加 `p.soulHold`。
 - 新地方傳奇：`config/legends.ts` 加資料、`render/legendFigures.ts` 加造型，專屬機制寫在 `sim/legendAI.ts` 的 `SPECIAL`。首領序號 ≥1000，取資料用 `bossDefAt`。
 - 灰血首領名單：`config/bosses.ts` 的 `GREY.ids`。
+- 地形攔截：我方飛行物是否被擋由 `projectileSystem.ts` 的 `flies()` 決定；新增投射物若離手後不回來，要把外觀代號加進 `config/legends.ts` 的 `PINNED`（枯竭沙漏會釘住），整把武器都靠它輸出就再加進 `PINNED_GEAR`。
+- 會瞄準的程式（含保留目標）一律先過 `targeting.ts` 的 `hidden()`。
+- 地標生成規則一改就要調高 `WorldMap.gen` 並在 `migrate` 對應更新。
+- 對戰模式：數值在 `config/pvp.ts`，規則純函式在 `sim/pvpRules.ts`，模擬端 `sim/pvp.ts`，連線 `net/pvp.ts`（練習用電腦 `net/pvpBots.ts`），控制器與介面 `ui/pvp*.ts`。改完跑 `npx vitest run tests/pvp.test.ts` 與 `npx tsx scripts/pvp-bench.ts 2 5`、`4 3`。RTDB 會把連號鍵回傳成陣列、缺項為 null，判斷有無一律用 `!= null`。
+- 除錯面板只在暱稱為「管理員」時出現於暫停選單（`ui/debugPanel.ts`）。

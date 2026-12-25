@@ -16,6 +16,7 @@ import { quickLines, ratio } from '../src/ui/schoolUi';
 import { spawnBoss, spawnEnemy, spawnHazard, spawnShot, spawnLegend, spawnTelegraph } from '../src/sim/spawn';
 import { spawnTwins } from '../src/sim/twins';
 import { nearestEnemy } from '../src/sim/targeting';
+import { aimAngle, lineAim } from '../src/sim/weapons/types';
 import type { World } from '../src/sim/world';
 import { addKill, type KillTally } from '../src/net/board';
 import { expired, GRACE_MS, newest } from '../src/net/version';
@@ -73,9 +74,9 @@ describe('專屬機制', () => {
     w.player.x = w.player.px = e.x + 300; run(w, 0.1); expect(e.bossRt!.lg!.fight).toBe(true); expect(w.wave.legendsAlive).toBe(1);
   });
   it('瘟疫：每秒 2%、不致死', () => { const w = quiet(); w.cheats.god = false; w.player.plagueT = 10; run(w, 5); expect(w.player.hp / w.player.stats.maxHp).toBeCloseTo(0.9, 1); w.player.hp = 1.5; run(w, 4); expect(w.player.hp).toBeGreaterThan(0.9); run(w, 2); expect(w.player.plagueT).toBe(0); });
-  it('錯位棱鏡：半血分裂四個虛影，虛影不給獎勵', () => {
+  it('錯位棱鏡：半血分裂三個虛影，會被索敵但打不死', () => {
     const { w, e } = wake('prism'); e.hp = e.maxHp * 0.49; run(w, 12, still, () => { if (e.bossRt!.lg!.split > 0) return; }); const im = w.enemies.live.filter((x) => x.phantom); expect(im.length).toBe(LEGEND_FX.prism.images); expect(new Set(im.map((x) => Math.round(x.r))).size).toBe(1);
-    const k = w.stats.bossKills; hurtEnemy(w, im[0], 1e12, null, 0, 0, 0, 4); expect(w.stats.bossKills).toBe(k); expect(w.gems.count).toBe(0); e.armor = 0; hurtEnemy(w, e, e.maxHp * 0.2, null, 0, 0, 0, 4); run(w, 0.1); expect(w.enemies.live.some((x) => x.phantom)).toBe(false);
+    const k = w.stats.bossKills; hurtEnemy(w, im[0], 1e12, null, 0, 0, 0, 4); expect(im[0].alive).toBe(true); expect(im[0].hp).toBe(im[0].maxHp); expect(w.stats.bossKills).toBe(k); expect(w.gems.count).toBe(0); im.forEach((x) => expect(nearestEnemy(w, x.x, x.y, 60)).toBe(x)); e.armor = 0; hurtEnemy(w, e, e.maxHp * 0.2, null, 0, 0, 0, 4); run(w, 0.1); expect(w.enemies.live.some((x) => x.phantom)).toBe(false);
   });
   it('逆編輯者：出場封印對上一位首領輸出最高的武器，之後封印對它傷害最高的；每五種多封一個', () => {
     const { w, e } = wake('editor'), P = ['might_crest', 'eagle_eye', 'swift_boots', 'steel_cuirass', 'vital_chalice', 'herb_poultice', 'leech_fang', 'undying_oath'] as const; const a = grantWeapon(w, 'fire_pot'), b = grantWeapon(w, 'moon_glaive'), c = grantWeapon(w, 'knight_sword'); w.lastTop = 'moon_glaive'; for (const p of P) grantPassive(w, p);
@@ -89,12 +90,18 @@ describe('專屬機制', () => {
     const w = quiet(), a = grantWeapon(w, 'fire_pot'); for (const p of ['steel_cuirass', 'vital_chalice', 'herb_poultice', 'stoic_seal', 'phantom_cloak', 'ward_totem'] as const) grantPassive(w, p); sealGear(w, null); expect(a.offUntil ?? 0).toBe(0); expect(w.passives.some((p) => (p.offUntil ?? 0) > 0)).toBe(false);
     const q = quiet(), l = (['fire_pot', 'moon_glaive', 'knight_sword', 'needle_fan'] as const).map((x) => grantWeapon(q, x)); sealGear(q, l[0]); expect(l.map((i) => (i.offUntil ?? 0) > q.time)).toEqual([true, false, false, false]);
   });
-  it('黑夜射手：黑暗中無法索敵，面積約畫面一成，會定時散開', () => { const { w, e } = wake('archer'); let dark = 0, lit = 0, n = 0; run(w, 26, still, () => { n++; const k = w.field.dark; if (k) { dark++; expect(nearestEnemy(w, e.x, e.y, 400)).toBeNull(); expect((Math.PI * k.r ** 2) / (4 * w.view.hw * w.view.hh)).toBeCloseTo(0.1, 3); } else if (nearestEnemy(w, e.x, e.y, 400) === e) lit++; }); expect(dark).toBeGreaterThan(n * 0.3); expect(lit).toBeGreaterThan(n * 0.2); });
-  it('枯竭沙漏：每半秒（現實時間）換倍速；定期時停投擲武器，倒下後解除', () => {
-    const { w, e } = wake('hourglass'), a = grantWeapon(w, 'throwing_dagger'), b = grantWeapon(w, 'fire_pot'); let real = 0, n = 0, last = 0, stop = 0, moved = 0;
-    run(w, 30, still, () => { e.hp = e.maxHp; const f = w.field; real += 1 / 60 / (last || 1); if (f.speed !== last) { n++; last = f.speed; expect(LEGEND_FX.sand.speeds).toContain(f.speed); } if (f.stop > w.time + 0.02) { stop++; for (const p of w.projectiles.live) if (p.alive && p.src === a && (p.x !== p.px || p.y !== p.py)) moved++; } });
-    expect(real / n).toBeGreaterThan(0.45); expect(real / n).toBeLessThan(0.6); expect(moved).toBe(0); expect(stop / 1800).toBeGreaterThan(0.25); expect(stop / 1800).toBeLessThan(0.6); expect(a.dmgDone + b.dmgDone).toBeGreaterThan(0);
-    e.armor = 0; e.bossRt!.guardT = 0; hurtEnemy(w, e, 1e12, null, 0, 0, 0, 4); expect(w.field.speed).toBe(0); expect(w.field.stop).toBe(0);
+  it('黑夜射手：開戰到倒下都在黑暗裡，貼身也無法索敵；沒有瞄準的攻擊仍打得到', () => {
+    const { w, e } = wake('archer'); run(w, 26, still, () => { const k = w.field.dark!; expect(k).not.toBeNull(); expect(nearestEnemy(w, e.x, e.y, 400)).toBeNull(); expect((Math.PI * k.r ** 2) / (4 * w.view.hw * w.view.hh)).toBeCloseTo(0.1, 3); });
+    // 面向錐形與貫穿型瞄準也不能偷看：玩家背對牠時，方向一律是面向
+    w.player.x = w.player.px = e.x - 60; w.player.y = w.player.py = e.y; w.field.dark = { x: e.x, y: e.y, r: 200 }; w.player.fx = 0; w.player.fy = 1; expect(aimAngle(w, false)).toBeCloseTo(Math.PI / 2); expect(aimAngle(w, true)).toBeCloseTo(Math.PI / 2); expect(lineAim(w, 700, 30)).toBeCloseTo(Math.PI / 2);
+    const hp = e.hp; grantWeapon(w, 'executioner_axe'); run(w, 4, still, () => { w.player.x = w.player.px = e.x - 60; w.player.y = w.player.py = e.y; }); expect(e.hp).toBeLessThan(hp);
+  });
+  it('枯竭沙漏：每半秒（現實時間）在 0.5～3 倍之間跳動；離手的投擲物釘在原地，倒下後全部放行', () => {
+    const { w, e } = wake('hourglass'), a = grantWeapon(w, 'throwing_dagger'), b = grantWeapon(w, 'dawn_beam'), g = grantWeapon(w, 'moon_glaive'); let real = 0, n = 0, last = 0; const seen = new Set<number>();
+    run(w, 40, still, () => { e.hp = e.maxHp; const f = w.field; real += 1 / 60 / (last || 1); if (f.speed !== last) { n++; last = f.speed; seen.add(last); expect(last * 4).toBe(Math.round(last * 4)); expect(last).toBeGreaterThanOrEqual(0.5); expect(last).toBeLessThanOrEqual(3); } for (const p of w.projectiles.live) if (p.alive && p.src === a && p.age > LEGEND_FX.sand.flight + 0.05) { expect(p.x).toBe(p.px); expect(p.y).toBe(p.py); } });
+    expect(seen.size).toBe(11); expect(real / n).toBeGreaterThan(0.45); expect(real / n).toBeLessThan(0.6); expect(a.dmgDone).toBe(0); expect(g.dmgDone).toBeGreaterThan(0); void b;
+    const pins = w.projectiles.live.filter((p) => p.alive && p.src === a).length; expect(pins).toBeGreaterThan(20); expect(pins).toBeLessThanOrEqual(LEGEND_FX.sand.maxPins + 10);
+    e.armor = 0; e.bossRt!.guardT = 0; hurtEnemy(w, e, 1e12, null, 0, 0, 0, 4); expect(w.field.speed).toBe(0); expect(w.field.stop).toBe(0); w.weapons.length = 0; run(w, 2.5); expect(w.projectiles.live.filter((p) => p.alive && p.src === a).length).toBe(0);
   });
   it('黑潮燈塔：吞噬召喚武器、其他首領倒下化為不死的黑潮型態，燈塔倒下後全部解除', () => {
     const { w, e } = wake('lighthouse'); grantWeapon(w, 'frost_wolves'); grantWeapon(w, 'scout_falcon'); const k = grantWeapon(w, 'fire_pot'); w.cheats.god = true;

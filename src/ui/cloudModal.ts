@@ -5,10 +5,10 @@ import { WEAPON_MAP, type WeaponId } from '../config/weapons';
 import { bySchool, SCHOOL_MAP, schoolOf, schoolRank } from '../config/schools';
 import { LEGENDS } from '../config/legends';
 import { short } from '../render/fxRenderer';
-import { fetchBoard, fetchKills, fetchStats, flushOutbox, pendingUploads, type BoardRow, type ItemStat } from '../net/board';
+import { fetchBoard, fetchKills, fetchOwnKills, fetchStats, flushOutbox, pendingUploads, type BoardRow, type ItemStat } from '../net/board';
 import { PASSIVE_MAX } from '../config/passives';
 import { WEAPON_MAX } from '../config/weapons';
-import { cleanName, profile, setName } from '../net/cloud';
+import { cleanName, profile, nameLocked, setName } from '../net/cloud';
 import { createDuel, DUEL, joinDuel, quickMatch, type Duel } from '../net/duel';
 import { btn, clock, el, iconEl, Modal } from './dom';
 
@@ -44,7 +44,7 @@ export class CloudModal extends Modal {
     for (const [k, n] of [['board', '排行榜'], ['stats', '數據總覽'], ['duel', '同種子對決']] as const) tabs.append(btn(n, 'tab' + (k === this.tab ? ' on' : ''), () => { if (this.lobby && k !== 'duel') return; this.tab = k; this.render(); }));
     const who = el('div', 'who'), name = el('input', 'namein'); name.maxLength = 16; name.placeholder = '輸入暱稱（排行榜與對決顯示）'; name.value = profile().name;
     name.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') name.blur(); });
-    name.addEventListener('change', () => { name.value = setName(name.value).name; });
+    name.addEventListener('change', () => { name.value = setName(name.value).name; }); if (nameLocked()) { name.disabled = true; name.title = '本局結束後才能改名'; }
     who.append(el('span', '', '暱稱'), name, btn('關閉', 'btn small', () => this.close()));
     const dr = el('div', 'diffs');
     if (this.tab !== 'duel' || !this.lobby) for (const x of DIFFICULTIES) { const q = btn(x.name, 'dbtn' + (x.id === this.diff && !(this.kills && this.tab === 'board') ? ' on' : ''), () => { this.diff = x.id; this.kills = false; this.render(); }); q.style.setProperty('--dc', x.color); dr.append(q); }
@@ -73,12 +73,12 @@ export class CloudModal extends Modal {
   }
   /** 擊殺總榜：三個難度合計，誰殺了最多玩家 */
   private async killBoard(): Promise<void> {
-    const g = this.loading(), rows = await fetchKills(); if (g !== this.gen) return;
+    const g = this.loading(), [rows, own] = await Promise.all([fetchKills(), fetchOwnKills()]); if (g !== this.gen) return;
     if (!rows) return this.fail();
     if (!rows.length) { this.body.replaceChildren(el('p', 'note', '還沒有人被擊殺過。')); return; }
     const t = el('div', 'kchart'), top = rows[0][1], legends = new Set(LEGENDS.map((x) => x.name));
-    for (const [name, n] of rows) { const q = el('div', 'krow'), bar = el('i'); bar.style.width = `${(n / top) * 100}%`; bar.style.setProperty('--kc', legends.has(name) ? '#7a6ad0' : name === '精英' || name === '雜兵' ? '#6a6670' : '#a23a34'); q.append(el('b', '', name), bar, el('span', '', String(n))); q.setAttribute('aria-label', `${name} ${n} 次`); t.append(q); }
-    this.body.replaceChildren(t, el('p', 'hint', '三個難度合計，從 12 月 24 日晚間的版本開始統計。紅＝首領、紫＝地方傳奇、灰＝精英與雜兵。'));
+    for (const [name, n] of rows) { const q = el('div', 'krow'), bar = el('i'); bar.style.width = `${(n / top) * 100}%`; bar.style.setProperty('--kc', legends.has(name) ? '#7a6ad0' : name === '精英' || name === '雜兵' ? '#6a6670' : '#a23a34'); const mine = Math.min(n, own[name] ?? 0), num = el('span', '', String(n)); if (mine) { const u = el('u'); u.style.width = `${(mine / n) * 100}%`; bar.append(u); num.append(el('em', '', `（${mine}）`)); } q.append(el('b', '', name), bar, num); q.setAttribute('aria-label', `${name} ${n} 次${mine ? `，其中你 ${mine} 次` : ''}`); t.append(q); }
+    this.body.replaceChildren(t, el('p', 'hint', '三個難度合計，從 12 月 24 日晚間的版本開始統計。紅＝首領、紫＝地方傳奇、灰＝精英與雜兵；黃色與括號內的數字是你自己被擊殺的次數。'));
   }
   private async stats(): Promise<void> {
     const g = this.loading(), s = await fetchStats(this.diff); if (g !== this.gen) return;

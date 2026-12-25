@@ -5,7 +5,8 @@ import type { WeaponId } from '../config/weapons';
 import type { SimInput, WorldSnapshot } from './contracts';
 import { updateEnemies } from './enemyAI';
 import { updateHazards, updateShots, updateTelegraphs } from './enemyAttacks';
-import { heal } from './combat';
+import { heal, tickStatus } from './combat';
+import { updatePvp } from './pvp';
 import { xpToNextLevel } from './math';
 import { updatePlayer } from './movement';
 import { updatePickups } from './pickupsSystem';
@@ -35,13 +36,11 @@ export function step(w: World, input: SimInput): void {
   const dt = FIXED_DT;
   w.dt = dt; w.tick++; w.time = w.time + dt; w.depth = 0;
   w.input.mx = input.mx; w.input.my = input.my; w.input.aim = input.aim; w.input.ax = input.ax; w.input.ay = input.ay;
+  if (input.blink) { input.blink = false; w.input.blink = true; }
   updatePlayer(w, w.input, dt);
-  updateWaves(w, dt);
-  updateTwins(w, dt);
-  updateRunes(w, dt);
-  updateLegends(w, dt);
-  tickPlague(w, dt);
-  updateEnemies(w, dt);
+  if (w.pvp) updatePvp(w, dt);
+  // 決鬥場內：獵場整個凍結，等人回來再繼續
+  if (!w.pvp?.on) { updateWaves(w, dt); updateTwins(w, dt); updateRunes(w, dt); updateLegends(w, dt); tickPlague(w, dt); updateEnemies(w, dt); } else for (const e of w.enemies.live) if (e.alive && e.rival >= 0) tickStatus(w, e, dt);
   updateTelegraphs(w, dt);
   updateShots(w, dt);
   updateHazards(w, dt);

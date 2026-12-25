@@ -11,6 +11,8 @@ import { fxSheet, schoolBadge, schoolGroups, schoolPanel } from './schoolUi';
 import { affinityText } from '../sim/schools';
 import { baseStats } from '../sim/world';
 import { passiveLv, wishPanel } from './wishPanel';
+import { debugPanel, type DebugHooks } from './debugPanel';
+import { isAdmin } from '../net/cloud';
 import { AUTO_SPEED } from './autoSpeed';
 import type { AimMode, ControlMode } from '../input/inputManager';
 import { btn, clock, el, iconEl, Modal } from './dom';
@@ -21,8 +23,8 @@ export interface Settings { mode: ControlMode; aim: AimMode; muted: boolean; sha
   /** 降低我方擊退的百分比（0＝原值） */
   kbCut: number;
   auto: AutoPlan }
-export interface PauseHooks { resume(): void; restart(): void; quit(): void; endRun(): void; settings: Settings; apply(): void; debug(): void; diag(): void; feedback(): void }
-type Tab = 'state' | 'dmg' | 'school' | 'wish' | 'codex' | 'set';
+export interface PauseHooks { resume(): void; restart(): void; quit(): void; endRun(): void; settings: Settings; apply(): void; debug: DebugHooks; diag(): void; feedback(): void }
+type Tab = 'state' | 'dmg' | 'school' | 'wish' | 'codex' | 'set' | 'debug';
 type DmgTab = 'all' | 'boss' | 'boss60';
 type CodexTab = 'recipe' | 'weapons' | 'passives';
 /** 分頁標籤列 */
@@ -30,10 +32,10 @@ export function subTabs<T extends string>(cur: T, opts: readonly (readonly [T, s
 export class PauseModal extends Modal {
   private tab: Tab = 'state'; private dtab: DmgTab = 'all'; private ctab: CodexTab = 'recipe'; private w: World | null = null;
   constructor(host: HTMLElement, private h: PauseHooks) { super(host, 'pause'); }
-  present(w: World, tab?: Tab): void { this.w = w; if (tab) this.tab = tab; this.render(); this.show(); }
+  present(w: World, tab?: Tab): void { this.w = w; if (tab) this.tab = tab; if (this.tab === 'debug' && !isAdmin()) this.tab = 'state'; this.render(); this.show(); }
   private render(): void {
-    const tabs = el('nav', 'tabs'); for (const [t, n] of [['state', '戰況'], ['dmg', '出傷'], ['school', '流派'], ['wish', '志願'], ['codex', '合成圖鑑'], ['set', '設定']] as const) tabs.append(btn(n, 'tab' + (this.tab === t ? ' on' : ''), () => { this.tab = t; this.render(); }));
-    const body = el('div', 'body'); body.append(this.tab === 'state' ? this.state() : this.tab === 'dmg' ? this.dmg() : this.tab === 'school' ? schoolPanel(this.w!, () => this.render()) : this.tab === 'wish' ? wishPanel(this.w!, this.h.settings.auto, () => this.h.apply()) : this.tab === 'codex' ? this.codex() : this.sets());
+    const tabs = el('nav', 'tabs'); for (const [t, n] of [['state', '戰況'], ['dmg', '出傷'], ['school', '流派'], ['wish', '志願'], ['codex', '合成圖鑑'], ['set', '設定'], ...(isAdmin() ? [['debug', '除錯'] as const] : [])] as const) tabs.append(btn(n, 'tab' + (this.tab === t ? ' on' : ''), () => { this.tab = t; this.render(); }));
+    const body = el('div', 'body'); body.append(this.tab === 'debug' ? debugPanel(this.w!, this.h.debug) : this.tab === 'state' ? this.state() : this.tab === 'dmg' ? this.dmg() : this.tab === 'school' ? schoolPanel(this.w!, () => this.render()) : this.tab === 'wish' ? wishPanel(this.w!, this.h.settings.auto, () => this.h.apply()) : this.tab === 'codex' ? this.codex() : this.sets());
     const bar = el('div', 'bar'); bar.append(btn('繼續戰鬥', 'btn primary', () => this.h.resume()), btn('提早結算', 'btn', () => this.h.endRun()), btn('重新開始', 'btn', () => this.h.restart()), btn('回到標題', 'btn', () => this.h.quit()), btn('意見反饋', 'btn', () => this.h.feedback()));
     const p = el('div', 'panel wide'); p.append(tabs, body, bar); this.root.replaceChildren(p);
   }
@@ -111,8 +113,8 @@ export class PauseModal extends Modal {
     grp('寶箱轉盤', S.chestSkip ? 'skip' : 'play', [['play', '播放動畫'], ['skip', '每次都立即跳過']], (v) => (S.chestSkip = v === 'skip'));
     grp('升級計算方式', S.detail ? 'on' : 'off', [['off', '收起'], ['on', '展開']], (v) => (S.detail = v === 'on'));
     grp('畫面震動', S.shake ? 'on' : 'off', [['on', '開啟'], ['off', '關閉']], (v) => (S.shake = v === 'on'));
-    const r = el('div', 'set'); r.append(el('b', '', '測試工具'), btn('開關除錯面板（F3）', 'btn', () => this.h.debug()), btn('觸控診斷', 'btn', () => this.h.diag())); d.append(r);
-    d.append(el('p', 'hint', 'WASD／方向鍵移動。Esc 或 P 暫停。升級時按 1、2、3 選牌，R 重抽、X 排除、C 跳過、V 計算方式。空白鍵或 Enter 跳過轉盤。湊齊兩個以上流派時，按 G 或點左上角的流派標籤切換額外效果。遊戲速度：畫面右上角的倍速鈕或按 F 切換 1×／2×／3×。'));
+    const r = el('div', 'set'); r.append(el('b', '', '測試工具'), ...(isAdmin() ? [btn('開啟除錯面板', 'btn', () => { this.tab = 'debug'; this.render(); })] : []), btn('觸控診斷', 'btn', () => this.h.diag())); d.append(r);
+    d.append(el('p', 'hint', 'WASD／方向鍵移動。Esc 或 P 暫停。升級時按 1、2、3 選牌，R 重抽、X 排除、C 跳過、V 計算方式。戰鬥中按空白鍵或 Shift 閃現；轉盤畫面按空白鍵或 Enter 跳過。湊齊兩個以上流派時，按 G 或點左上角的流派標籤切換額外效果。遊戲速度：畫面右上角的倍速鈕或按 F 切換 1×／2×／3×。'));
     return d;
   }
 }

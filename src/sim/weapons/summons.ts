@@ -17,7 +17,7 @@ function ensure(w: World, i: WeaponInst, kind: CompanionKind, n: number): void {
   for (let k = w.companions.length - 1; k >= 0; k--) { const c = w.companions[k]; if (c.src === i && c.kind === kind && ++have > n) { w.companions.splice(k, 1); have--; } }
   while (have < n) { const p = w.player; w.companions.push({ kind, src: i, slot: have++, x: p.x, y: p.y, px: p.x, py: p.y, ang: 0, state: 0, t: 0, cd: 0.3 + have * 0.25, tx: 0, ty: 0, targetIdx: -1, targetUid: 0 }); }
 }
-const target = (w: World, c: Companion): Enemy | null => { const e = c.targetIdx >= 0 ? w.enemies.items[c.targetIdx] : null; return e && e.alive && e.uid === c.targetUid ? e : null; };
+const target = (w: World, c: Companion): Enemy | null => { const e = c.targetIdx >= 0 ? w.enemies.items[c.targetIdx] : null; return e && e.alive && e.uid === c.targetUid && !hidden(w, e) ? e : null; };
 const follow = (c: Companion, x: number, y: number, rate: number, dt: number): void => { const k = 1 - Math.exp(-rate * dt); c.x += (x - c.x) * k; c.y += (y - c.y) * k; };
 const markHit = (w: World, e: Enemy, i: WeaponInst): void => mark(e, i.p.mark, 3);
 

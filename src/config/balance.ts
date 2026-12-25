@@ -156,7 +156,7 @@ export const ENEMY = {
 };
 
 export const LEVELUP = {
-  choices: 3, rerolls: 3, banishes: 3, rerollEveryLevels: 10,
+  choices: 3, autoChoices: 7, /** 依比例自動升級的容許誤差：目標等級的比例＋固定級數 */ ratioErr: 0.2, ratioPad: 5, rerolls: 3, banishes: 3, rerollEveryLevels: 10,
   skipHealPct: 0.5,
   /** 跳過回血疲勞：連續使用時每次乘上 skipDecay，每 skipRecover 秒恢復一階 */
   skipDecay: 0.6, skipRecover: 20,
@@ -176,6 +176,10 @@ export const HITSTOP = { execute: 0.03, bomb: 0.05, bossKill: 0.06, max: 0.06, e
 
 export const STREAK = { window: 2.2 };
 
+/** 地形攔截我方飛行物：判定半徑上限（大型劍氣以中心為準，不會擦邊就消失）；多近才噴火花 */
+export const TERRAIN = { shotR: 14, sparkD: 700 };
+/** 閃現：冷卻、儲存次數、距離、無敵秒數、震開半徑與力道、讓雜兵停頓的秒數 */
+export const BLINK = { cd: 10, max: 2, dist: 190, iframe: 0.45, pushR: 150, push: 620, stun: 0.35 };
 export const MAP = {
   chunk: 512, slots: 4, safeRadius: 240,
   obstacleChance: 0.2, crateChance: 0.12, slotMargin: 30, crateHp: 18,

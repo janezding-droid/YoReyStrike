@@ -1,5 +1,5 @@
 import type { Enemy, WeaponInst } from '../contracts';
-import { nearestEnemy } from '../targeting';
+import { hidden, nearestEnemy } from '../targeting';
 import { angDiff } from '../math';
 import { popBuf, pushBuf, type World } from '../world';
 
@@ -22,7 +22,7 @@ export function aimAngle(w: World, preferNearest: boolean, range = 520): number 
     let bd = Infinity, ba = 0;
     for (let k = 0; k < n; k++) {
       const e = w.enemies.items[buf[k]], dx = e.x - p.x, dy = e.y - p.y, d = dx * dx + dy * dy;
-      if (e.alive && d < bd) { const a = Math.atan2(dy, dx); if (Math.abs(angDiff(a, face)) < CONE) { bd = d; ba = a; } }
+      if (e.alive && d < bd && !hidden(w, e)) { const a = Math.atan2(dy, dx); if (Math.abs(angDiff(a, face)) < CONE) { bd = d; ba = a; } }
     }
     popBuf(w);
     if (bd < Infinity) return ba;
@@ -39,13 +39,13 @@ export function lineAim(w: World, len: number, hw: number): number {
   for (let t = 0; t < 7 && n > 0; t++) {
     let c = w.enemies.items[buf[w.rng.int(n)]];
     // 前兩次取樣固定留給首領與菁英
-    if (t < 2) for (let k = 0; k < n; k++) { const e = w.enemies.items[buf[k]]; if (e.alive && !e.tide && (t === 0 ? e.role === 'boss' : e.role === 'elite' || e.role === 'exElite')) { c = e; break; } }
-    if (!c.alive) continue;
+    if (t < 2) for (let k = 0; k < n; k++) { const e = w.enemies.items[buf[k]]; if (e.alive && !hidden(w, e) && (t === 0 ? e.role === 'boss' : e.role === 'elite' || e.role === 'exElite')) { c = e; break; } }
+    if (!c.alive || hidden(w, c)) continue;
     const a = Math.atan2(c.y - p.y, c.x - p.x), ca = Math.cos(a), sa = Math.sin(a);
     let s = 0;
     for (let k = 0; k < n; k++) {
       const e = w.enemies.items[buf[k]], dx = e.x - p.x, dy = e.y - p.y;
-      if (!e.alive || dx * ca + dy * sa < 0 || Math.abs(-dx * sa + dy * ca) > hw + e.r) continue;
+      if (!e.alive || hidden(w, e) || dx * ca + dy * sa < 0 || Math.abs(-dx * sa + dy * ca) > hw + e.r) continue;
       s += e.role === 'boss' ? 25 : e.role === 'normal' ? 1 : 5;
     }
     if (s > best) { best = s; ba = a; }

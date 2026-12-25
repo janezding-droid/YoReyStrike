@@ -1,5 +1,6 @@
 /** 名詞說明：首頁（收合）與合成圖鑑共用。數值直接讀 config。 */
-import { OVERLEVEL } from '../config/balance';
+import { BLINK, OVERLEVEL } from '../config/balance';
+import { PICKUPS } from '../config/pickups';
 import { GREY, TWIN } from '../config/bosses';
 import { LEGEND } from '../config/legends';
 import { WEAPON_MAX } from '../config/weapons';
@@ -11,7 +12,10 @@ export const TERMS = (): readonly (readonly [string, string])[] => [
   ['MAX', '少數被動有上限，到頂後顯示 MAX，不會再出現在升級選項。'],
   ['流派', '同流派武器湊到 3、5、7 件會啟動額外加成。'],
   ['地方傳奇', `沿著地上的刻線可以找到封印陣，箭頭會指向還沒被擊敗的一方。踩完 ${LEGEND.plates} 塊壓力板就會解封開戰，擊敗後掉 ${LEGEND.chests} 個寶箱。`],
-  ['藍色攻擊', '只有地方傳奇會用。站著不動就不會受傷，移動中被打到才會。'],
+  ['藍色攻擊', '只有地方傳奇會用。命中的那一瞬間站著不動就不會受傷，正在移動就會；閃避類被動對它無效，閃現期間的無敵有效。'],
+  ['閃現', `按右側按鈕、空白鍵或 Shift，往移動方向瞬移，期間無敵並震開附近敵人。最多存 ${BLINK.max} 次，每 ${BLINK.cd} 秒回復一次。`],
+  ['地形', '石頭與樹會擋下雙方的劍氣、子彈與投擲物。環身旋轉的武器、地刺與從天而降的攻擊不受影響。'],
+  ['金幣', `撿到後移動速度 +${Math.round((PICKUPS.coin.move - 1) * 100)}%，持續 ${PICKUPS.coin.dur} 秒。`],
   ['雙生首領', `先倒下的會在 ${TWIN.window} 秒後復活，要在時限內打倒另一位。`],
   ['灰血', `部分首領打完一管血後還有灰血條。攻擊灰血會削減生命上限，${GREY.time} 秒後牠會回復到剩下的上限。`],
   ['符文石', '走過去碰到就會觸發。紅：懸賞敵群，全數擊敗掉寶箱與經驗；藍：借一組武器與被動；紫：跟著你的傷害法陣；綠：攻擊範圍提升。'],

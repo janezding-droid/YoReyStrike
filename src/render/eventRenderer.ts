@@ -1,4 +1,5 @@
 /** 場地事件的繪製：隨身法陣、雙生首領的殘魂倒數。 */
+import { PVP } from '../config/pvp';
 import { CIRCLE, RUNES } from '../config/biomes';
 import { BOSSES } from '../config/bosses';
 import { PAL } from '../config/palette';
@@ -7,6 +8,13 @@ import type { Camera } from './camera';
 import { arcLine, TAU, type Ctx } from './draw';
 import { blit, blitRot, type SpriteCache } from './spriteCache';
 
+/** 對戰模式的決鬥場邊界 */
+export function drawArena(c: Ctx, w: World, t: number): void {
+  const P = w.pvp; if (!P?.on) return; const hot = P.left < PVP.rampAt, col = hot ? '#ff6a4a' : '#c8bcff', R = PVP.arenaR + 13;
+  c.globalAlpha = 0.5; c.beginPath(); c.arc(P.cx, P.cy, R + 800, 0, TAU); c.arc(P.cx, P.cy, R, 0, TAU, true); c.fillStyle = '#07060a'; c.fill();
+  c.globalAlpha = 0.9; arcLine(c, P.cx, P.cy, R, 0, TAU, '#0c0a0c', 10); arcLine(c, P.cx, P.cy, R, 0, TAU, col, 4); c.globalAlpha = 0.6;
+  for (let i = 0; i < 12; i++) arcLine(c, P.cx, P.cy, R + 12, t * 0.25 + (i / 12) * TAU, t * 0.25 + (i / 12) * TAU + 0.22, col, 5); c.globalAlpha = 1;
+}
 /** 紫色符文的隨身法陣：畫在單位腳下，跟著玩家 */
 export function drawCircles(c: Ctx, w: World, cam: Camera, sp: SpriteCache, t: number, alpha: number): void {
   const p = w.player, x = p.px + (p.x - p.px) * alpha, y = p.py + (p.y - p.py) * alpha, col = RUNES.circle.color;

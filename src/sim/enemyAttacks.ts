@@ -1,7 +1,7 @@
 /** 敵方預警、敵彈、持續危險區。所有傷害都在預警讀條完成後才結算。 */
 import { BOSS_SHOT, PARRY, PLAYER } from '../config/balance';
-import { BOSS } from '../config/bosses';
-import type { Enemy, Telegraph } from './contracts';
+import { BOSS, bossTune } from '../config/bosses';
+import type { Enemy, Hazard, Telegraph } from './contracts';
 import { ccPlayer, hurtPlayer } from './combat';
 import { LEGEND_FX } from '../config/legends';
 import { angDiff } from './math';
@@ -41,18 +41,18 @@ export function updateTelegraphs(w: World, dt: number): void {
     if (t.t < t.dur) continue;
     t.alive = false;
     if (t.volley > 0 && own) {
-      for (let k = 0; k < t.volley; k++) { const b = spawnShot(w, 'bolt', own.x, own.y, t.ang + (t.volley > 1 ? k / (t.volley - 1) - 0.5 : 0) * BOSS_SHOT.volleyArc, BOSS_SHOT.volleySpeed, BOSS.shotDmg * foeDmg(w), own, 8); if (b) b.homing = BOSS_SHOT.homing; }
+      for (let k = 0; k < t.volley; k++) { const b = spawnShot(w, 'bolt', own.x, own.y, t.ang + (t.volley > 1 ? k / (t.volley - 1) - 0.5 : 0) * BOSS_SHOT.volleyArc, BOSS_SHOT.volleySpeed, BOSS.shotDmg * foeDmg(w) * bossTune(own.bossRt?.def.id), own, 8); if (b) b.homing = BOSS_SHOT.homing; }
       emit(w, 'shot', own.x, own.y, 1, 0, 0, 0, 'bolt');
     }
     if (t.dmg <= 0) continue;
     emit(w, 'slam', t.x, t.y, t.r, t.shape === 'circle' ? 0 : t.shape === 'line' ? 1 : t.shape === 'sector' ? 2 : 3, t.ang, t.w);
-    // 藍技能：站著不動就不受傷
-    if (!(t.blue && !p.moving) && inTelegraph(t, p.x, p.y, HURT_R) && hurtPlayer(w, t.dmg * weak(w, t), t.x, t.y, false, own ? foeName(own) : '')) {
+    // 藍技能：命中的這一瞬間站著不動就不受傷；閃避被動無效
+    if (!(t.blue && !p.moving) && inTelegraph(t, p.x, p.y, HURT_R) && hurtPlayer(w, t.dmg * weak(w, t), t.x, t.y, false, own ? foeName(own) : '', t.blue)) {
       if (t.pull !== 0) { const dx = t.x - p.x, dy = t.y - p.y, d = Math.hypot(dx, dy) || 1; p.pushX += (dx / d) * t.pull; p.pushY += (dy / d) * t.pull; }
       if (t.stun > 0 || t.slow > 0) ccPlayer(w, t.stun, t.slow, t.slowT);
     }
     if (t.burstN > 0) shotRing(w, 'fire', t.x, t.y, t.burstN, t.burstSpd, t.dmg * 0.5, own, 0, t.slow);
-    if (t.hazard > 0) { const h = spawnHazard(w, 'pool', t.x, t.y, t.r * 0.9, t.hazard, BOSS.hazardDmg * foeDmg(w), own); if (h) h.slow = t.slow; }
+    if (t.hazard > 0) { const h = spawnHazard(w, 'pool', t.x, t.y, t.r * 0.9, t.hazard, BOSS.hazardDmg * foeDmg(w) * bossTune(own?.bossRt?.def.id), own); if (h) h.slow = t.slow; }
   }
 }
 export function updateShots(w: World, dt: number): void {
@@ -85,12 +85,22 @@ export function updateShots(w: World, dt: number): void {
     if (d2 < (s.r + HURT_R) ** 2) {
       const hit = hurtPlayer(w, s.dmg * weak(w, s), s.x, s.y, s.heavy, s.by);
       if (hit && s.heavy) w.stats.shotHits++;
-      if (hit && s.vis === 'crow') { if (p.plagueT <= 0) emit(w, 'plague', p.x, p.y); p.plagueT = LEGEND_FX.plague.dur; }
+      if (hit && s.vis === 'crow') { if (p.plagueT <= 0) emit(w, 'plague', p.x, p.y); p.plagueT = Math.min(LEGEND_FX.plague.max, p.plagueT + LEGEND_FX.plague.dur); }
       if (hit && s.slow > 0) ccPlayer(w, 0, s.slow, 1.2);
       if (hit && s.orbitR <= 0) { s.alive = false; continue; }
     }
     w.shotGrid.update(s.idx, s.x, s.y, s.r);
   }
+}
+/**
+ * 掃過型危險區。紅色：碰著就持續判定。藍色：只在「碰到的那一瞬間」判定有沒有在移動，
+ * 當下站定就整段安全通過，離開後再碰到才重新判定。
+ */
+function sweepHit(w: World, h: Hazard, o: Enemy | null, touch: boolean): boolean {
+  if (!touch) { h.touch = false; return false; }
+  if (h.blue) { if (h.touch) return false; h.touch = true; if (!w.player.moving) return false; }
+  hurtPlayer(w, h.dmg * weak(w, h), h.x, h.y, false, o ? foeName(o) : '', h.blue);
+  return true;
 }
 export function updateHazards(w: World, dt: number): void {
   const p = w.player;
@@ -99,21 +109,21 @@ export function updateHazards(w: World, dt: number): void {
     h.t += dt;
     const o = ownerAlive(w, h.owner, h.ownerUid);
     if (h.t >= h.dur || (h.owner >= 0 && !o)) { h.alive = false; continue; }
-    const on = h.t >= h.arm, safe = !on || (h.blue && !p.moving);
+    const on = h.t >= h.arm;
     if (h.kind === 'bar') {
       if (on) { h.x += h.vx * dt; h.y += h.vy * dt; }
       const dx = p.x - h.x, dy = p.y - h.y, c = Math.cos(h.ang), s = Math.sin(h.ang);
-      if (!safe && Math.abs(dx * c + dy * s) < h.len / 2 && Math.abs(-dx * s + dy * c) < h.r + HURT_R * 0.6) hurtPlayer(w, h.dmg * weak(w, h), h.x, h.y, false, o ? foeName(o) : '');
+      sweepHit(w, h, o, on && Math.abs(dx * c + dy * s) < h.len / 2 && Math.abs(-dx * s + dy * c) < h.r + HURT_R * 0.6);
     } else if (h.kind === 'wave') {
       if (on) h.len += h.spin * dt;
-      if (!safe && Math.abs(Math.hypot(p.x - h.x, p.y - h.y) - h.len) < h.r + HURT_R * 0.6) hurtPlayer(w, h.dmg * weak(w, h), h.x, h.y, false, o ? foeName(o) : '');
+      sweepHit(w, h, o, on && Math.abs(Math.hypot(p.x - h.x, p.y - h.y) - h.len) < h.r + HURT_R * 0.6);
     } else if (h.kind === 'beam') {
       if (on) h.ang += h.spin * dt;
       if (o) { h.x = o.x; h.y = o.y; }
       h.cut = w.map.rayLen(h.x, h.y, h.ang, h.len, (o?.r ?? 0) * 0.6);
       const dx = p.x - h.x, dy = p.y - h.y, c = Math.cos(h.ang), s = Math.sin(h.ang);
       const along = dx * c + dy * s, side = Math.abs(-dx * s + dy * c);
-      if (!safe && along > 0 && along < h.cut && side < h.r + HURT_R * 0.6) { hurtPlayer(w, h.dmg * weak(w, h), h.x, h.y, false, o ? foeName(o) : ''); if (h.slow > 0) ccPlayer(w, 0, h.slow, 0.6); }
+      if (sweepHit(w, h, o, on && along > 0 && along < h.cut && side < h.r + HURT_R * 0.6) && h.slow > 0) ccPlayer(w, 0, h.slow, 0.6);
     } else {
       if (h.spin !== 0 && o) { h.x = o.x; h.y = o.y; }
       if ((p.x - h.x) ** 2 + (p.y - h.y) ** 2 < (h.r + 2) ** 2) { hurtPlayer(w, h.dmg * weak(w, h), h.x, h.y, false, o ? foeName(o) : ''); if (h.slow > 0) ccPlayer(w, 0, h.slow, 0.4); }

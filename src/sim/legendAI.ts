@@ -132,16 +132,15 @@ const SPECIAL: Partial<Record<LegendId, (w: World, e: Enemy, rt: BossRuntime, L:
     for (const i of w.weapons) i.lgDmg = 0;
     sealGear(w, best);
   },
-  archer(w, e, _rt, L, dt) {
-    const F = LEGEND_FX.night; L.cd = (L.cd + dt) % (F.on + F.off);
-    // 面積＝畫面的一成；施放藍技能時散開，讓自動索敵的武器有出手時機
-    w.field.dark = L.cd < F.on && L.blueT <= 0 ? { x: e.x, y: e.y, r: Math.sqrt((F.area * 4 * w.view.hw * w.view.hh) / Math.PI) } : null;
+  archer(w, e) {
+    // 面積＝畫面的一成，戰鬥期間不散去：裡面的敵人只會被沒有瞄準的攻擊碰巧打到
+    w.field.dark = { x: e.x, y: e.y, r: Math.sqrt((LEGEND_FX.night.area * 4 * w.view.hw * w.view.hh) / Math.PI) };
   },
-  /** 倍速每半「現實」秒亂跳（以目前倍速換算），並定期時停投擲武器 */
+  /** 倍速每半「現實」秒亂跳（以目前倍速換算）；存在期間離手的投擲物一律釘在原地（見 projectileSystem） */
   hourglass(w, e, _rt, L, dt) {
     const F = LEGEND_FX.sand, f = w.field;
-    if ((L.a -= dt / (f.speed || 1)) <= 0) { L.a = F.every; const k = F.speeds.indexOf(f.speed), n = F.speeds.length; f.speed = F.speeds[k < 0 ? w.rng.int(n) : (k + 1 + w.rng.int(n - 1)) % n]; }
-    if ((L.cd += dt) >= F.first && L.gate === 0 || L.cd >= F.stopEvery) { L.cd = 0; L.gate = 1; f.stop = w.time + F.stop; emit(w, 'timeStop', e.x, e.y, F.stop); }
+    if ((L.a -= dt / (f.speed || 1)) <= 0) { L.a = F.every; const n = Math.round((F.max - F.min) / F.step) + 1, k = Math.round((f.speed - F.min) / F.step); f.speed = F.min + F.step * (f.speed > 0 ? (k + 1 + w.rng.int(n - 1)) % n : w.rng.int(n)); }
+    if (f.stop < EATEN) { f.stop = EATEN; emit(w, 'timeStop', e.x, e.y); }
   },
   /** 存在期間倒下的首領化為黑潮型態（見 loot.ts）；逐一吞噬召喚武器 */
   lighthouse(w, e, _rt, L, dt) {

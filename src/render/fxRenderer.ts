@@ -90,6 +90,8 @@ export class FxRenderer {
         cam.addShake(Math.min(4, 1 + e.a / 60)); break;
       }
       case 'dodge': this.shape('ring', e.x, e.y, 34, 0, 0, 0, 0.3, '#a8b4ff'); this.spray(e.x, e.y - 12, 10, 160, '#a8b4ff', 3, 0.35); break;
+      case 'blink': { const n = 9; for (let i = 0; i <= n; i++) { const q = i / n; this.spray(e.x + (e.a - e.x) * q, e.y + (e.b - e.y) * q - 8, 3, 60, i & 1 ? '#8fd8ff' : '#ffffff', 5, 0.4, 0); } this.shape('ring', e.x, e.y, e.c, 0, 0, 0, 0.32, '#8fd8ff'); this.shape('ring', e.a, e.b, e.c, 0, 0, 0, 0.36, '#d8f4ff'); cam.addShake(2.5); break; }
+      case 'pvp': if (e.a === 3 || e.a === 4) { cam.addShake(5); this.shape('sigil', e.x, e.y, 170, 0, 0, 0, 1, '#ff6a4a'); break; } cam.addShake(6); for (let i = 0; i < 3; i++) this.shape('ring', e.x, e.y, 140 + i * 120, 0, 0, 0, 0.5 + i * 0.12, '#c8bcff'); this.shape('pillar', e.x, e.y, 46, 0, 0, 0, 0.9, '#c8bcff'); break;
       case 'dash': cam.addShake(2.5); break;
       case 'block': this.spray(e.x, e.y, 3, 150, e.a ? '#ffe9a8' : '#cfd8e6', 2.6, 0.22); break;
       case 'execute': this.shape('burst', e.x, e.y, 46, 0, 0, 0, 0.25, '#ff2e4a'); this.spray(e.x, e.y, 14, 260, '#ff2e4a', 4, 0.4); break;

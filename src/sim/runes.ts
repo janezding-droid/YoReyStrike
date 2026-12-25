@@ -2,7 +2,7 @@
 import { BOUNTY, CIRCLE, RUNE_EVERY, RUNE_KINDS, runeKindOf, RUNES, SHRINE } from '../config/biomes';
 import { MAP } from '../config/balance';
 import { grantLoan, updateBoons } from './boons';
-import { PICKUPS } from '../config/pickups';
+import { coinRush } from './pickupsSystem';
 import { F_DOT, F_NOCRIT, F_NOFLASH, hurtEnemy } from './combat';
 import type { Crate, Enemy } from './contracts';
 import { dropGem, dropPickup } from './loot';
@@ -24,21 +24,23 @@ function bounty(w: World, c: Crate): void {
   }
 }
 export function breakRune(w: World, c: Crate): void {
-  let k = runeKindOf(c.v ?? 0), txt = RUNES[k].desc;
+  let k = runeKindOf(c.v ?? 0), txt = RUNES[k].desc, got: string | null = null;
   w.map.useRune(RUNE_KINDS.indexOf(k));
   // 已持有全部武器時沒有可借的，改給攻擊範圍
-  if (k === 'loan') { const got = grantLoan(w); if (got) txt = got; else { k = 'range'; txt = RUNES.range.desc; } }
+  if (k === 'loan') { got = grantLoan(w); if (got) txt = got; else { k = 'range'; txt = RUNES.range.desc; } }
   if (k === 'range') { w.wideT = w.time + SHRINE.dur; refreshStats(w); }
   else if (k === 'circle') { w.circles.length = 0; w.circles.push({ x: w.player.x, y: w.player.y, r: CIRCLE.r * w.player.stats.areaMult, t: 0, tickT: 0 }); }
   else if (k === 'bounty') bounty(w, c);
-  emit(w, 'shrine', c.x, c.y, RUNE_KINDS.indexOf(k), 0, 0, 0, txt);
+  // 同種類只在本局第一次說明功能，之後只報名稱（借武仍要說借到什麼）
+  const i = RUNE_KINDS.indexOf(k), first = !(w.field.runes & (1 << i)); w.field.runes |= 1 << i;
+  emit(w, 'shrine', c.x, c.y, i, first ? 1 : 0, 0, 0, first ? txt : got ?? RUNES[k].name);
 }
 /** 懸賞敵群的成員倒下：整群都倒下時掉寶箱與大額經驗 */
 export function bountyDown(w: World, e: Enemy): void {
   for (const q of w.enemies.live) if (q !== e && q.alive && q.bounty && q.group === e.group) return;
   dropPickup(w, 'chest', e.x, e.y);
   for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU; dropGem(w, e.x + Math.cos(a) * 40, e.y + Math.sin(a) * 40, (w.xpNext * BOUNTY.xpLevels) / 8); }
-  emit(w, 'pickup', e.x, e.y, 0, 0, 0, 0, 'coin'); w.stats.score += PICKUPS.coin * 5;
+  emit(w, 'pickup', e.x, e.y, 0, 0, 0, 0, 'coin'); coinRush(w);
 }
 /** 碰到就觸發 */
 function touchRunes(w: World): void {
@@ -47,6 +49,12 @@ function touchRunes(w: World): void {
     const ch = w.map.chunk(cx, cy);
     for (const k of ch.crates) if (k.kind === 'shrine' && !k.broken && (k.x - p.x) ** 2 + (k.y - p.y) ** 2 < R * R) { w.map.breakCrate(ch, k); breakRune(w, k); return; }
   }
+}
+/** 法陣每次跳動對每個敵人的傷害：隨等級成長，但整座法陣每秒總傷害不超過目前最高 DPS 武器的 80% */
+export function circleHit(w: World, n: number): number {
+  let best = 0; for (const i of w.weapons) if (!i.temp) best = Math.max(best, i.dmgDone / Math.max(CIRCLE.minAge, w.time - i.gotAt));
+  const lv = (CIRCLE.base + CIRCLE.perLv * w.level) * w.player.stats.dmgMult;
+  return CIRCLE.tick * Math.min(lv, (best * CIRCLE.cap) / Math.max(1, n));
 }
 export function updateRunes(w: World, dt: number): void {
   const ep = Math.floor(w.time / RUNE_EVERY);
@@ -59,11 +67,11 @@ export function updateRunes(w: World, dt: number): void {
     if (c.tickT > 0) continue;
     c.tickT += CIRCLE.tick;
     const buf = pushBuf(w), n = w.grid.query(c.x, c.y, c.r, buf);
+    const hit = circleHit(w, n);
     for (let k = 0; k < n; k++) {
       const e = w.enemies.items[buf[k]];
       if (!e.alive) continue;
-      const pct = e.role === 'boss' ? CIRCLE.boss : e.role === 'normal' || e.role === 'exGrunt' ? CIRCLE.grunt : CIRCLE.elite;
-      hurtEnemy(w, e, e.maxHp * pct + CIRCLE.flat * w.player.stats.dmgMult, null, 0, 0, 0, F_DOT | F_NOCRIT | F_NOFLASH);
+      hurtEnemy(w, e, hit, null, 0, 0, 0, F_DOT | F_NOCRIT | F_NOFLASH);
     }
     popBuf(w);
   }

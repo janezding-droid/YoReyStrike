@@ -42,6 +42,8 @@ export interface Player {
   stunT: number; ccImmuneT: number;
   /** 首領飛行物的獨立命中間隔 */
   shotT: number;
+  /** 藍色攻擊的獨立命中間隔；閃現剩餘次數、充能秒數、無敵剩餘秒數 */
+  blueT: number; blinkN: number; blinkCd: number; blinkT: number;
   stats: PlayerStats;
 }
 
@@ -88,7 +90,7 @@ export interface Enemy extends Poolable {
   /** 所屬的懸賞敵群 */
   group: number;
   /** 錯位棱鏡的虛影 */
-  phantom: boolean;
+  /** 對戰模式的對手座位，-1＝不是 */ rival: number; phantom: boolean;
   /** 黑潮型態：不死、傷害減半，燈塔倒下才消散 */
   tide: boolean;
 }
@@ -137,6 +139,8 @@ export interface Projectile extends Poolable {
   dmg: number; kb: number; flags: number;
   pierce: number; bounces: number;
   life: number; age: number;
+  /** 生成時就在障礙裡：離開前不受地形攔截 */
+  inWall: boolean;
   rehit: number; rehitT: number;
   a: number; b: number; c: number;
   targetUid: number; targetIdx: number;
@@ -214,7 +218,8 @@ export interface Hazard extends Poolable {
   kind: 'pool' | 'beam' | 'bar' | 'wave';
   /** 光束被障礙擋下後的實際長度 */
   cut: number;
-  blue: boolean; arm: number; vx: number; vy: number;
+  /** touch：藍色攻擊正碰著玩家（只在剛碰到的瞬間判定一次） */
+  blue: boolean; arm: number; vx: number; vy: number; touch: boolean;
   x: number; y: number; r: number; ang: number; spin: number; len: number;
   dmg: number; t: number; dur: number; owner: number; ownerUid: number;
   /** 站在範圍內持續緩速（0＝無） */
@@ -230,7 +235,7 @@ export interface Gem extends Poolable {
 }
 export type PickupKind = 'meat' | 'bomb' | 'coin' | 'chest';
 export interface Pickup extends Poolable {
-  kind: PickupKind; x: number; y: number; t: number; value: number;
+  kind: PickupKind; x: number; y: number; t: number; value: number; /** 首領登場時被吸向玩家 */ pull: boolean;
 }
 
 // ── 武器執行期 ────────────────────────────────────────────
@@ -277,7 +282,7 @@ export interface Chunk { cx: number; cy: number; key: number; biome: number; see
 export type SimEventType =
   | 'dmg' | 'kill' | 'bossKill' | 'playerHurt' | 'playerCC' | 'heal' | 'gem' | 'levelup' | 'pickup' | 'shot'
   | 'arc' | 'line' | 'burst' | 'ring' | 'chain' | 'crate' | 'bomb' | 'bossSpawn' | 'bossRage'
-  | 'exBoss' | 'slam' | 'evolve' | 'gameover' | 'block' | 'execute' | 'chestOpen' | 'toast' | 'dash' | 'dodge' | 'autoUp' | 'ult' | 'revive' | 'shrine' | 'plate' | 'legendWake' | 'shotBlock' | 'timeStop' | 'devour' | 'tideRise' | 'tideEnd' | 'blueHint' | 'ban' | 'plague' | 'prismHit' | 'prismSplit' | 'greyBlood' | 'greyEnd' | 'vacuum' | 'twinFall' | 'twinRise' | 'sig';
+  | 'exBoss' | 'slam' | 'evolve' | 'gameover' | 'block' | 'execute' | 'chestOpen' | 'toast' | 'dash' | 'dodge' | 'autoUp' | 'ult' | 'revive' | 'shrine' | 'plate' | 'legendWake' | 'shotBlock' | 'timeStop' | 'devour' | 'tideRise' | 'tideEnd' | 'blueHint' | 'ban' | 'plague' | 'prismHit' | 'prismSplit' | 'blink' | 'pvp' | 'greyBlood' | 'greyEnd' | 'vacuum' | 'twinFall' | 'twinRise' | 'sig';
 export interface SimEvent {
   type: SimEventType; x: number; y: number;
   a: number; b: number; c: number; d: number; s: string;
@@ -288,6 +293,8 @@ export interface SimInput {
   mx: number; my: number;
   /** 滑鼠導向：aim=true 時 ax/ay 為單位向量 */
   aim: boolean; ax: number; ay: number;
+  /** 按下閃現：模擬處理後自行清除 */
+  blink?: boolean;
 }
 
 // ── 統計 ──────────────────────────────────────────────────

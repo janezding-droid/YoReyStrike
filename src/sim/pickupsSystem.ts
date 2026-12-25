@@ -1,6 +1,7 @@
 /** 寶石聚堆合併、磁吸加速弧線、道具效果。 */
 import { CAPS, HITSTOP, PLAYER } from '../config/balance';
 import { PICKUPS } from '../config/pickups';
+import { PVP } from '../config/pvp';
 import type { Gem } from './contracts';
 import { F_NOCRIT, heal, hurtEnemy } from './combat';
 import { gemTier } from './loot';
@@ -87,24 +88,29 @@ export function updatePickups(w: World, dt: number): void {
     if (!it.alive) continue;
     it.t += dt;
     const dx = p.x - it.x, dy = p.y - it.y, d = Math.hypot(dx, dy);
-    if (d < (it.kind === 'chest' ? PICKUPS.chestPull : PICKUPS.pull) && d > 1) { const s = Math.min(d, 260 * dt); it.x += (dx / d) * s; it.y += (dy / d) * s; }
+    if (it.pull && d > 1) { const s = Math.min(d, (PICKUPS.vacSpeed + d) * dt); it.x += (dx / d) * s; it.y += (dy / d) * s; }
+    else if (d < (it.kind === 'chest' ? PICKUPS.chestPull : PICKUPS.pull) && d > 1) { const s = Math.min(d, 260 * dt); it.x += (dx / d) * s; it.y += (dy / d) * s; }
     if (d < PICKUPS.itemRadius + PLAYER.radius) { it.alive = false; collect(w, it.kind, it.value); }
   }
 }
 /** 吸取全場經驗（首領登場前） */
 export function attractAll(w: World): void { for (const g of w.gems.live) if (g.alive && g.state === 0) attract(w, g); }
+/** 首領登場當下吸取全圖寶箱 */
+export function attractChests(w: World): void { for (const p of w.pickups.live) if (p.alive && p.kind === 'chest') p.pull = true; }
 export function attract(w: World, g: Gem): void {
   const p = w.player, dx = g.x - p.x, dy = g.y - p.y, d = Math.hypot(dx, dy) || 1;
   g.state = 1; g.t = 0;
   g.vx = (dx / d) * PICKUPS.gem.recoil; g.vy = (dy / d) * PICKUPS.gem.recoil;
   w.gemGrid.remove(g.idx);
 }
+/** 金幣效果 */
+export function coinRush(w: World): void { if (w.pvp) w.pvp.will += PVP.will.coin; else w.coinT = w.time + PICKUPS.coin.dur; }
 export function collect(w: World, kind: string, value: number): void {
   const p = w.player;
   emit(w, 'pickup', p.x, p.y, value, 0, 0, 0, kind);
   switch (kind) {
     case 'meat': heal(w, p.stats.maxHp * PICKUPS.meatHeal); break;
-    case 'coin': w.stats.score += value; break;
+    case 'coin': coinRush(w); break;
     case 'bomb': holyBomb(w); break;
     case 'chest': w.chestQueue++; break;
   }

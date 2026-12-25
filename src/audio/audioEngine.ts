@@ -82,6 +82,8 @@ export class AudioEngine {
         case 'vacuum': if (this.ok('vac')) this.tone(260, 1040, 0.5, 0.1, 'triangle'); break;
         case 'shrine': case 'twinFall': if (this.ok('rune')) [0, 7, 12].forEach((n, k) => this.tone(330 * semi(n), 330 * semi(n), 0.5, 0.09, 'triangle', k * 0.08)); break;
         case 'twinRise': if (this.ok('rage')) { this.tone(60, 180, 0.8, 0.26, 'sawtooth'); this.hiss(200, 1800, 0.7, 0.2, 0.8); } break;
+        case 'blink': if (this.ok('blink')) { this.hiss(2200, 500, 0.18, 0.2, 1.2); this.tone(700, 1500, 0.12, 0.08, 'sine'); } break;
+        case 'pvp': if (this.ok('horn')) { this.tone(110, 110, 0.5, 0.2, 'sawtooth'); this.tone(165, 165, 0.7, 0.18, 'sawtooth', 0.2); } break;
         case 'dash': if (this.ok('whoosh')) this.hiss(300, 1800, 0.25, 0.22, 1); break;
         case 'exBoss': if (this.ok('ex')) [12, 7, 0].forEach((n, k) => this.tone(196 * semi(n), 196 * semi(n), 0.35, 0.1, 'triangle', k * 0.12)); break;
       }

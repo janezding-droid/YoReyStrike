@@ -32,13 +32,16 @@ export interface BossDef {
   mini: 'charge' | 'slam' | 'shot';
 }
 const L = (body: string, trim: string, cape: string, weapon: WeaponLook, helm: HelmLook, bulk = 1, mount = false): BossLook => ({ body, trim, cape, weapon, helm, bulk, mount });
+/** 個別首領的傷害微調（乘在共用傷害上）：勁樺比調整前低 10%，其他首領因共用傷害提高而多 10% */
+const TUNE: Record<string, number> = { jinhua: 0.9 / 1.1 };
+export const bossTune = (id: string | undefined): number => (id ? TUNE[id] ?? 1 : 1);
 const D = (id: string, name: string, title: string, look: BossLook, hpMul: number, speed: number, dmg: number, mini: BossDef['mini'], p1: SkillSpec[], p2: SkillSpec[]): BossDef =>
-  ({ id, name, title, look, hpMul, speed, dmg, r: Math.round(38 * look.bulk), mini, p1, p2 });
+  ({ id, name, title, look, hpMul, speed, dmg: dmg * bossTune(id), r: Math.round(38 * look.bulk), mini, p1, p2 });
 
 /** 首領通用節奏 */
 export const BOSS = {
   gapP1: 1.35, gapP2: 0.75, enrageTime: 1.2, enrageAt: 0.5, kbResist: 0.9, armor: 20, mass: 12,
-  touchDmg: 14, shotDmg: 11, slamDmg: 25, chargeDmg: 27, hazardDmg: 11, minTele: 0.4, slowT: 1.6,
+  touchDmg: 15.4, shotDmg: 12.1, slamDmg: 27.5, chargeDmg: 29.7, hazardDmg: 12.1, minTele: 0.4, slowT: 1.6,
   rageSpeed: 1.18, guardReduce: 0.7, cyclePower: 0.25, retreatDist: 1500,
   /** 畫面外追獵：速度為玩家移速的倍數；超過秒數仍追不上則自玩家前進方向重新殺入 */
   huntSpeed: 1.3, huntMax: 3.5, huntMargin: 20, entryGap: 0.9,

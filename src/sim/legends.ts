@@ -1,6 +1,6 @@
 /** 地方傳奇的封印地：壓力板、解封、擊敗後的獎勵與符文石陣地。 */
 import { cancelTelegraphs } from './enemyAttacks';
-import { HITSTOP } from '../config/balance';
+import { HITSTOP, MAP } from '../config/balance';
 import { LEGEND, LEGEND_BASE, LEGENDS } from '../config/legends';
 import type { Enemy } from './contracts';
 import { dropGem, dropPickup } from './loot';
@@ -46,6 +46,18 @@ export function updateLegends(w: World, dt: number): void {
     }
   }
   if (p.plagueT > 0) p.plagueT = Math.max(0, p.plagueT - dt);
+}
+/** 除錯用：在玩家附近的空區塊直接解封一位；同一位已在場時不重複。倒下後該處一樣化為符文石陣 */
+export function summonLegend(w: World, i: number): boolean {
+  const p = w.player, C = MAP.chunk, m = w.map, px = Math.floor(p.x / C), py = Math.floor(p.y / C);
+  if (m.sites.some((q) => q.i === i && q.state === 1)) return false;
+  for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1], [2, 0], [0, 2], [-2, 0], [0, -2]]) {
+    const cx = px + dx, cy = py + dy; if (m.sites.some((q) => q.cx === cx && q.cy === cy) || m.chunk(cx, cy).crates.some((k) => k.kind === 'shrine')) continue;
+    const s: SealSite = { i, cx, cy, x: (cx + 0.5) * C, y: (cy + 0.5) * C, state: 1, mask: (1 << LEGEND.plates) - 1, t: 0, a0: 0 };
+    if (!spawnLegend(w, i, m.sites.length, s.x, s.y)) return false;
+    m.sites.push(s); m.dropChunk(cx, cy); emit(w, 'bossSpawn', s.x, s.y, LEGEND_BASE + i, 2, 1, 0, LEGENDS[i].name); return true;
+  }
+  return false;
 }
 /** 被黑潮燈塔吞噬（直到燈塔倒下） */
 export const EATEN = 1e9;

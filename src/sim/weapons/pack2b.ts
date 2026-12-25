@@ -4,7 +4,7 @@ import { Motion } from '../contracts';
 import { F_NOFLASH, hurtEnemy, mark, poison, slow, strikeCircle, vulnerable } from '../combat';
 import { TAU } from '../math';
 import { spawnProjectile, spawnZone } from '../spawn';
-import { densestSpot, nearestEnemy, randomEnemy, spot, valuableEnemy } from '../targeting';
+import { hidden, densestSpot, nearestEnemy, randomEnemy, spot, valuableEnemy } from '../targeting';
 import { emit, type World } from '../world';
 import type { WeaponBehavior } from './types';
 
@@ -31,7 +31,7 @@ const locust_jar: WeaponBehavior = {
 };
 export function swarmMove(w: World, z: Zone, dt: number): void {
   let t = z.a >= 0 ? w.enemies.items[z.a] : null;
-  if (!t || !t.alive || t.uid !== z.b) { t = nearestEnemy(w, z.x, z.y, 460); z.a = t ? t.idx : -1; z.b = t ? t.uid : 0; }
+  if (!t || !t.alive || t.uid !== z.b || hidden(w, t)) { t = nearestEnemy(w, z.x, z.y, 460); z.a = t ? t.idx : -1; z.b = t ? t.uid : 0; }
   if (!t) return;
   const dx = t.x - z.x, dy = t.y - z.y, d = Math.hypot(dx, dy) || 1, s = Math.min(d, z.src.p.chase * dt); z.x += (dx / d) * s; z.y += (dy / d) * s;
 }
@@ -124,7 +124,7 @@ export function groundling(w: World, c: Companion, dt: number): boolean {
   c.cd -= dt; c.t += dt;
   if (!wolf && c.t > i.s.dur) { if (i.p.blast) { const r = i.p.blastR * p.stats.areaMult; emit(w, 'burst', c.x, c.y, r, 0, 0, 0, 'spike'); strikeCircle(w, c.x, c.y, r, i.s.dmg * i.p.blast, i, 60, F_NOFLASH); } return false; }
   let t: Enemy | null = c.targetIdx >= 0 ? w.enemies.items[c.targetIdx] : null;
-  if (!t || !t.alive || t.uid !== c.targetUid || Math.hypot(t.x - p.x, t.y - p.y) > i.s.range * 1.3) {
+  if (!t || !t.alive || t.uid !== c.targetUid || hidden(w, t) || Math.hypot(t.x - p.x, t.y - p.y) > i.s.range * 1.3) {
     t = c.slot % 3 === 0 ? valuableEnemy(w, p.x, p.y, i.s.range, 0.4) : c.slot % 3 === 1 ? nearestEnemy(w, p.x, p.y, i.s.range) : randomEnemy(w, p.x, p.y, i.s.range); c.targetIdx = t ? t.idx : -1; c.targetUid = t ? t.uid : 0;
   }
   const a = w.time * 0.7 + c.slot * 1.1, gx = t ? t.x : p.x + Math.cos(a) * 80, gy = t ? t.y : p.y + Math.sin(a) * 80, dx = gx - c.x, dy = gy - c.y, d = Math.hypot(dx, dy) || 1, R = i.s.radius * (alpha > 1 ? 1.4 : 1), reach = t ? t.r + R * 0.5 : 6;

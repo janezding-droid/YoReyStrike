@@ -5,7 +5,7 @@ import { ENEMIES, type EnemyId } from '../config/enemies';
 import { WAVES } from '../config/waves';
 import type { EnemyRole } from './contracts';
 import { clamp, TAU } from './math';
-import { attractAll } from './pickupsSystem';
+import { attractAll, attractChests } from './pickupsSystem';
 import { spawnTwins, twinPartner } from './twins';
 import { foeSpawnRate } from './threat';
 import { spawnBoss, spawnEnemy } from './spawn';
@@ -86,6 +86,7 @@ export function updateWaves(w: World, dt: number): void {
     let ok: boolean;
     if (twin >= 0) { pickSpawnPos(w, 50, (Math.atan2(w.player.y - y, w.player.x - x) + TAU) % TAU); ok = spawnTwins(w, k, x, y, spawnPos.x, spawnPos.y); } else ok = !!spawnBoss(w, k, x, y);
     if (ok) {
+      attractChests(w);
       v.bossOrder += need; v.lastBossAt = t; v.vacT = 0; for (let i = 0; i < need; i++) w.stats.bossTimes.push(t);
       v.nextBoss = t + clamp((w.diff.bossEvery + w.rng.range(-WAVES.bossJitter, WAVES.bossJitter)) * (twin >= 0 ? TWIN.gapMul : 1), 60, WAVES.bossMax);
       emit(w, 'bossSpawn', x, y, k, twin >= 0 ? 1 : 0, 0, 0, twin >= 0 ? `${bossName(k)}＆${bossName(twin)}` : bossName(k));

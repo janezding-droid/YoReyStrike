@@ -1,5 +1,5 @@
 /** 實體生成工廠：集中重設所有欄位，避免物件池殘留狀態。 */
-import { BOSS_PRESS, BOSS_SHOT, ENEMY, PLAYER, SCALING } from '../config/balance';
+import { BOSS_PRESS, BOSS_SHOT, ENEMY, PLAYER, SCALING, TERRAIN } from '../config/balance';
 import { BOSS, bossName, BOSSES, GREY } from '../config/bosses';
 import { LEGEND, LEGEND_BASE, LEGEND_FX, LEGENDS } from '../config/legends';
 import { ELITE, ENEMIES, EX_BOSS, type EnemyId } from '../config/enemies';
@@ -19,7 +19,7 @@ export function spawnProjectile(w: World, vis: string, motion: Motion, x: number
   p.ang = Math.atan2(vy, vx); p.angV = 0; p.spin = 0; p.r = src.s.radius; p.z = 0;
   p.dmg = src.s.dmg; p.kb = src.s.kb; p.flags = 1; p.pierce = src.s.pierce; p.bounces = 0;
   p.life = 1; p.age = 0; p.rehit = 0; p.rehitT = 0; p.a = p.b = p.c = 0;
-  p.targetUid = 0; p.targetIdx = -1; p.src = src; p.hitN = 0;
+  p.targetUid = 0; p.targetIdx = -1; p.src = src; p.hitN = 0; p.inWall = w.map.hitsObstacle(x, y, Math.min(TERRAIN.shotR, p.r * 0.5)) !== null;
   return p;
 }
 export function spawnZone(w: World, kind: ZoneKind, x: number, y: number, r: number, life: number, dmg: number, src: WeaponInst): Zone | null {
@@ -37,7 +37,7 @@ function resetEnemy(w: World, e: Enemy, x: number, y: number): void {
   e.slowT = 0; e.slowMul = 1; e.stunT = 0; e.frozen = false; e.ten = 0; e.stunCd = e.kbFat = 0; e.vulnT = e.vuln = e.markT = e.mark = e.shredT = e.shred = e.silenceT = 0;
   e.burnT = e.burnDps = e.poisonT = e.poisonN = e.poisonDps = e.bleedT = e.bleedN = e.bleedDps = 0;
   e.burnSrc = e.poisonSrc = e.bleedSrc = null; e.statusT = w.rng.next() * ENEMY.statusTick;
-  e.shoveT = 0; e.shoveDmg = 0; e.shoveSrc = null; e.flash = -1; e.dmgAcc = e.dmgTier = e.dmgT = 0; e.bossRt = null; e.bounty = 0; e.group = 0; e.phantom = e.tide = false;
+  e.shoveT = 0; e.shoveDmg = 0; e.shoveSrc = null; e.flash = -1; e.dmgAcc = e.dmgTier = e.dmgT = 0; e.bossRt = null; e.bounty = 0; e.group = 0; e.phantom = e.tide = false; e.rival = -1;
 }
 export function spawnEnemy(w: World, id: EnemyId, x: number, y: number, role: EnemyRole = 'normal', density = 0, boss = -1): Enemy | null {
   const e = w.enemies.acquire();
@@ -103,7 +103,15 @@ export function spawnTide(w: World, order: number, x: number, y: number): Enemy 
 export function spawnPhantom(w: World, src: Enemy, x: number, y: number): Enemy | null {
   const e = w.enemies.acquire(); if (!e) return null;
   resetEnemy(w, e, x, y);
-  e.def = src.def; e.role = 'boss'; e.boss = src.boss; e.density = 0; e.phantom = true; e.hp = e.maxHp = src.maxHp * LEGEND_FX.prism.imageHp; e.dmg = src.dmg; e.r = src.r; e.mass = 1e6; e.kbResist = 1; e.armor = src.armor; e.speed = 0; e.xp = 0; e.ten = 1;
+  e.def = src.def; e.role = 'boss'; e.boss = src.boss; e.density = 0; e.phantom = true; e.hp = e.maxHp = src.maxHp; e.dmg = src.dmg; e.r = src.r; e.mass = 1e6; e.kbResist = 1; e.armor = src.armor; e.speed = 0; e.xp = 0; e.ten = 1;
+  w.grid.insert(e.idx, x, y, e.r);
+  return e;
+}
+/** 對戰模式：對手的分身。只當靶子，位置由網路決定 */
+export function spawnRivalBody(w: World, side: number, x: number, y: number): Enemy | null {
+  const e = w.enemies.acquire(); if (!e) return null;
+  resetEnemy(w, e, x, y);
+  e.def = ENEMIES.serf; e.role = 'boss'; e.rival = side; e.density = 0; e.hp = e.maxHp = 1e12; e.dmg = 0; e.r = 20; e.mass = 1e6; e.kbResist = 1; e.armor = 0; e.speed = 0; e.xp = 0; e.ten = 1;
   w.grid.insert(e.idx, x, y, e.r);
   return e;
 }

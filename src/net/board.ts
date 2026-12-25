@@ -66,6 +66,7 @@ async function send(r: RunUpload): Promise<boolean> {
   if (!prev || prev.time <= r.time) await put(`board/${r.diff}/${r.pid}`, { ...me, ts: SERVER_TIME });
   await transact<DiffStats>(`stats/${r.diff}`, (cur) => mergeStats(cur, r));
   if (killerKey(r.kb) && r.build !== EARLY_KB.build) await transact<KillTally>('stats/killers', (cur) => addKill(cur, r.kb));
+  if (killerKey(r.kb)) await addOwn(r);
   return true;
 }
 // ── 擊殺總榜：各首領、傳奇、精英與雜兵累計擊殺玩家的次數（三個難度合計） ──
@@ -82,6 +83,22 @@ export async function fetchKills(): Promise<[string, number][] | null> {
   if (now === null && runs === null) return null;
   let t = now ?? {}; for (const r of Object.values(runs ?? {})) if (r?.build === EARLY_KB.build) t = addKill(t, r.kb);
   return Object.entries(t).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'zh-Hant'));
+}
+/** 本人被各敵人擊殺的次數。第一次由逐局明細補算（只取能計入總榜的局），之後每局累加 */
+interface OwnTally { t: KillTally; at: number }
+async function scanOwn(pid: string): Promise<KillTally | null> {
+  const [runs, list] = await Promise.all([get<Record<string, RunUpload & { ts?: number }>>('runs', `?orderBy=%22ts%22&startAt=${EARLY_KB.from}`), releases()]); if (!runs) return null;
+  let t: KillTally = {}; for (const r of Object.values(runs)) if (r?.pid === pid && !expired(r.build, r.ts ?? 0, list)) t = addKill(t, r.kb);
+  return t;
+}
+/** 上傳一局之後呼叫：這局的明細已寫入，所以首次補算已包含它 */
+async function addOwn(r: RunUpload): Promise<void> {
+  const path = `stats/ownKills/${r.pid}`, cur = await get<OwnTally>(path);
+  const t = cur?.t ? addKill(cur.t, r.kb) : await scanOwn(r.pid); if (t) await put(path, { t, at: SERVER_TIME });
+}
+export async function fetchOwnKills(): Promise<KillTally> {
+  const pid = profile().pid, path = `stats/ownKills/${pid}`, cur = await get<OwnTally>(path); if (cur) return cur.t ?? {};
+  const t = await scanOwn(pid); if (!t) return {}; if (Object.keys(t).length) void put(path, { t, at: SERVER_TIME }); return t;
 }
 const readBox = (): RunUpload[] => { try { const a = JSON.parse(localStorage.getItem(OUTBOX) ?? '[]') as RunUpload[]; return Array.isArray(a) ? a : []; } catch { return []; } };
 const writeBox = (a: RunUpload[]): void => { try { localStorage.setItem(OUTBOX, JSON.stringify(a.slice(-30))); } catch { /* 無 */ } };

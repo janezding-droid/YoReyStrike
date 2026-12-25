@@ -20,8 +20,12 @@ const mod = (a: number, n: number): number => ((a % n) + n) % n;
  */
 function specialAt(gx: number, gy: number, seed: number): Special {
   const h = hash2(gx, gy, seed ^ 0x1a4d) >>> 0, C = LANDMARK.cell, J = LANDMARK.jitter, M = LEGEND.perRune + 1, k = seed & 1 ? 4 : M - 4, o = (hash2(7, 11, seed ^ 0x6b5f) >>> 0) % M;
-  const cx = gx * C + (h % J), cy = gy * C + ((h >>> 8) % J);
-  let site = false;
+  let cx = gx * C + (h % J), cy = gy * C + ((h >>> 8) % J), site = false;
+  // 出生點旁：正中央那格必為符文石，左方或上方那格必為封印地
+  const q = hash2(3, 5, seed ^ 0x77a1) >>> 0, hx = q % 3 === 1 ? 0 : -1, hy = q % 3 === 0 ? 0 : -1;
+  if (gx === 0 && gy === 0) { const r = (q >>> 8) % 3; return { cx: r === 1 ? 0 : 1, cy: r === 0 ? 0 : 1, site: false }; }
+  if (gx === hx && gy === hy) { if (hx) cx = -2; if (hy) cy = -2; return { cx, cy, site: true }; }
+  if (Math.max(Math.abs(gx - hx), Math.abs(gy - hy)) <= LEGEND.homeGap) return { cx, cy, site };
   if (Math.max(Math.abs(cx), Math.abs(cy)) >= LEGEND.away) for (let j = 0; j < 4 && !site; j++) {
     const bx = gx - (j & 1), by = gy - (j >> 1);
     site = mod(bx + k * by + o, M) === 0 && (hash2(bx, by, seed ^ 0x3c6ef372) >>> 0) % 4 === j;
@@ -48,7 +52,7 @@ export class WorldMap {
   links: SealLink[] = [];
   private scanned = '';
   /** 地標生成規則的版本：舊存檔沒有或不同時重算 */
-  gen = 3;
+  gen = 4;
   constructor(readonly seed: number) { this.scan(0, 0); }
   private siteAt(cx: number, cy: number): SealSite | undefined {
     const s = this.sites.find((q) => q.cx === cx && q.cy === cy); if (s || !specialOf(cx, cy, this.seed)?.site) return s;
@@ -105,10 +109,10 @@ export class WorldMap {
    * keep＝場上傳奇仍在使用的封印地索引；回傳舊索引 → 新索引，不需處理時為 null
    */
   migrate(keep: ReadonlySet<number>): Map<number, number> | null {
-    if (this.gen === 3) return null;
+    if (this.gen === 4) return null;
     const old = this.sites ?? [], to = new Map<number, number>(); this.sites = [];
     old.forEach((s, k) => { if (keep.has(k)) { to.set(k, this.sites.length); this.sites.push(s); } });
-    this.gen = 3; this.runeGone = new Set(); this.runeHist = []; this.runeTurn = 0; this.epoch = -1; this.links = []; this.scanned = ''; this.chunks.clear(); this.last = null;
+    this.gen = 4; this.runeGone = new Set(); this.runeHist = []; this.runeTurn = 0; this.epoch = -1; this.links = []; this.scanned = ''; this.chunks.clear(); this.last = null;
     return to;
   }
   /** 封印地狀態改變後重新生成該區塊 */
@@ -132,7 +136,7 @@ export class WorldMap {
       const mx = (cx + 0.5) * MAP.chunk, my = (cy + 0.5) * MAP.chunk, n = LANDMARK.ringN, a0 = rng.angle(), skip = rng.int(n);
       for (let i = 0; i < n; i++) { if (i === skip) continue; const a = a0 + (i / n) * Math.PI * 2; obstacles.push({ x: mx + Math.cos(a) * LANDMARK.ringR, y: my + Math.sin(a) * LANDMARK.ringR, hw: 17, hh: 17, kind: 'pillar', v: rng.int(1024) }); }
       crates.push({ x: mx, y: my, r: 20, hp: 1, broken: this.runeGone.has(key * 8), kind: 'shrine', bit: 0, flash: 0, v: this.runeFn(cx, cy, 0) });
-      return { cx, cy, key, biome, seed, obstacles, crates };
+      return { cx, cy, key, biome, seed, obstacles: this.clearLinks(cx, cy, obstacles), crates };
     }
     // 每個障礙都被限制在自己的 slot 內並留 margin，因此任兩障礙間距 >= 2*margin，不會封死道路
     for (let sy = 0; sy < MAP.slots; sy++) {
@@ -155,7 +159,12 @@ export class WorldMap {
         }
       }
     }
-    return { cx, cy, key, biome, seed, obstacles, crates };
+    return { cx, cy, key, biome, seed, obstacles: this.clearLinks(cx, cy, obstacles), crates };
+  }
+  /** 封印地連線經過的地方不留石頭與樹 */
+  private clearLinks(cx: number, cy: number, list: Obstacle[]): Obstacle[] {
+    const C = MAP.chunk, box = { x: (cx + 0.5) * C, y: (cy + 0.5) * C, hw: C / 2, hh: C / 2 }, near = this.links.filter((l) => segHitsBox(l, box, LEGEND.linkClear));
+    return near.length ? list.filter((o) => !near.some((l) => segHitsBox(l, o, LEGEND.linkClear))) : list;
   }
   breakCrate(c: Chunk, crate: Crate): void {
     crate.broken = true;
@@ -204,6 +213,15 @@ export function rayBox(x: number, y: number, dx: number, dy: number, o: Box): nu
     const a = (c - h - p) / d, b = (c + h - p) / d; lo = Math.max(lo, Math.min(a, b)); hi = Math.min(hi, Math.max(a, b));
   }
   return hi < lo || lo <= 0 ? Infinity : lo;
+}
+/** 線段是否穿過（外擴 pad 的）方框 */
+export function segHitsBox(l: SealLink, o: Box, pad: number): boolean {
+  let lo = 0, hi = 1;
+  for (const [p, d, c, h] of [[l.ax, l.bx - l.ax, o.x, o.hw + pad], [l.ay, l.by - l.ay, o.y, o.hh + pad]] as const) {
+    if (Math.abs(d) < 1e-9) { if (Math.abs(p - c) > h) return false; continue; }
+    const a = (c - h - p) / d, b = (c + h - p) / d; lo = Math.max(lo, Math.min(a, b)); hi = Math.min(hi, Math.max(a, b));
+  }
+  return hi >= lo;
 }
 export interface Box { x: number; y: number; hw: number; hh: number }
 export function circleHitsBox(x: number, y: number, r: number, o: Box): boolean {

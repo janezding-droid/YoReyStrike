@@ -1,7 +1,7 @@
 /** 秘術型：影牙突襲、裂星魔彈、機關弩塔、殉道血印、曦光聖輪、深淵漩渦。 */
 import type { Enemy, WeaponInst, Zone } from '../contracts';
 import { Motion } from '../contracts';
-import { F_NOFLASH, F_PIERCE_SHIELD, F_PROJ, F_WALLSTOP, burn, clearShots, hurtEnemy, isBig, strikeArc, strikeCircle, strikeLine, vulnerable } from '../combat';
+import { F_NOFLASH, F_PIERCE_SHIELD, F_PROJ, burn, clearShots, hurtEnemy, isBig, strikeArc, strikeCircle, strikeLine, vulnerable } from '../combat';
 import { TAU } from '../math';
 import { spawnProjectile, spawnZone } from '../spawn';
 import { densestSpot, nearestEnemy, spot, valuableEnemy } from '../targeting';
@@ -43,7 +43,7 @@ const splinter_star: WeaponBehavior = {
     const a0 = Math.atan2(t.y - p.y, t.x - p.x);
     for (let k = 0; k < i.s.count; k++) {
       const a = a0 + (k - (i.s.count - 1) / 2) * 0.35, q = spawnProjectile(w, 'splinter_star', Motion.Homing, p.x, p.y, Math.cos(a) * i.s.speed, Math.sin(a) * i.s.speed, i);
-      if (q) { q.a = i.p.turn; q.life = i.s.dur; q.b = i.p.gen; q.flags = F_PROJ | F_WALLSTOP; }
+      if (q) { q.a = i.p.turn; q.life = i.s.dur; q.b = i.p.gen; q.flags = F_PROJ; }
     }
     shot(w, i);
     return true;
@@ -51,7 +51,7 @@ const splinter_star: WeaponBehavior = {
 };
 const siege_turret: WeaponBehavior = {
   fire(w, i) {
-    const p = w.player, a0 = w.rng.angle(), cap = i.s.count + i.p.extra;
+    const p = w.player, a0 = w.rng.angle(), cap = i.p.cap;
     // 同時存在上限：攻速與持續時間再高也不會疊出整排弩塔
     let live = 0;
     for (let k = w.zones.live.length - 1; k >= 0; k--) { const z = w.zones.live[k]; if (z.alive && z.kind === 'turret' && z.src === i && ++live > cap - i.s.count) z.alive = false; }
@@ -69,7 +69,7 @@ export function turretShoot(w: World, z: Zone): void {
   z.a = Math.atan2(t.y - z.y, t.x - z.x); z.b = z.age;
   for (let k = 0; k < i.p.shots; k++) {
     const a = z.a + (k - (i.p.shots - 1) / 2) * i.p.fan, q = spawnProjectile(w, 'turret_bolt', Motion.Linear, z.x + Math.cos(a) * 16, z.y - 10 + Math.sin(a) * 16, Math.cos(a) * i.s.speed, Math.sin(a) * i.s.speed, i);
-    if (q) { q.life = Math.min(1.2, i.s.range / i.s.speed * 1.2); q.flags = F_PROJ | F_WALLSTOP; }
+    if (q) { q.life = Math.min(1.2, i.s.range / i.s.speed * 1.2); q.flags = F_PROJ; }
   }
 }
 const martyr_sigil: WeaponBehavior = {

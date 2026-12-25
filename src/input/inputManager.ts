@@ -28,10 +28,13 @@ export class InputManager {
   private active: '' | 'touch' | 'ptr' = ''; private pid = -1; private tid = -1;
   private mouseX = 0; private mouseY = 0; private hasMouse = false;
   private base: HTMLElement; private knob: HTMLElement;
-  private out: SimInput = { mx: 0, my: 0, aim: false, ax: 1, ay: 0 };
+  private out: SimInput = { mx: 0, my: 0, aim: false, ax: 1, ay: 0, blink: false };
   /** 觸控診斷：各類事件的累計次數與最後一筆 */
   readonly diag = { n: {} as Record<string, number>, last: '', hasTouch: HAS_TOUCH };
   private log(k: string, extra = ''): void { this.diag.n[k] = (this.diag.n[k] ?? 0) + 1; this.diag.last = k + extra; }
+  private blinkQ = false;
+  /** 要求閃現：下一次 read() 交給模擬 */
+  blink(): void { if (this.enabled) this.blinkQ = true; }
   constructor(el: HTMLElement, host: HTMLElement) {
     this.base = document.createElement('div'); this.base.className = 'stick'; this.knob = document.createElement('div'); this.knob.className = 'stick-knob'; this.base.append(this.knob); host.append(this.base);
     // 鍵盤：擷取階段監聽，面板不會吞掉事件；中文輸入法（注音）攔截時以 e.code 與注音符號對照還原方向鍵
@@ -116,7 +119,7 @@ export class InputManager {
   }
   private end(): void { this.active = ''; this.pid = this.tid = -1; this.sx = this.sy = 0; this.paint(false); }
   private paint(on: boolean): void { this.base.style.opacity = on ? '1' : '0'; if (on) { this.base.style.transform = `translate(${this.ox}px,${this.oy}px)`; this.knob.style.transform = `translate(${this.sx * MAX_R}px,${this.sy * MAX_R}px)`; } }
-  clear(): void { this.down.clear(); this.seen.clear(); this.end(); }
+  clear(): void { this.blinkQ = this.out.blink = false; this.down.clear(); this.seen.clear(); this.end(); }
   /** 診斷用：搖桿狀態 */
   get stick(): string { return `${this.active || '無'} ${this.sx.toFixed(2)},${this.sy.toFixed(2)}`; }
   read(cam: Camera, px: number, py: number): SimInput {
@@ -125,7 +128,7 @@ export class InputManager {
     x = Math.sign(x); y = Math.sign(y);
     if (x === 0 && y === 0 && this.active) { const d = Math.hypot(this.sx, this.sy); if (d > DEAD) { const k = Math.min(1, (d - DEAD) / (0.75 - DEAD)) / d; x = this.sx * k; y = this.sy * k; } }
     const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; }
-    o.mx = x; o.my = y; o.aim = false;
+    o.mx = x; o.my = y; o.aim = false; if (this.blinkQ) { this.blinkQ = false; o.blink = true; }
     if (this.aimMode === 'mouse' && this.hasMouse) { const w = cam.toWorld(this.mouseX, this.mouseY), dx = w.x - px, dy = w.y - py, d = Math.hypot(dx, dy); if (d > 6) { o.aim = true; o.ax = dx / d; o.ay = dy / d; } }
     return o;
   }

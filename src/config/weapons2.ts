@@ -86,7 +86,7 @@ export const WEAPONS2: readonly WeaponDef[] = [
     evo: { name: '蛛母發條城', desc: '自爆後再彈出三隻小蜘蛛。', passive: 'gear_core', mul: { dmg: 1.3, speed: 1.2 }, p: { brood: 3, broodDmg: 0.45 } } },
   // ── 通用
   { id: 'comet_staff', name: '彗星法杖', color: '#7ac8ff', evoColor: '#ffc86a', desc: '彗星從畫面外劃過整個戰場，軌跡燃燒片刻。',
-    base: B(62, 2.8, 1, 999, 780, 36, 0, 2, 120), levels: [{ dmg: 1.3 }, { radius: 1.15 }, { dmg: 1.3, cd: 0.9 }, { count: 1 }],
+    base: B(84, 2.8, 1, 999, 780, 36, 0, 2, 120), levels: [{ dmg: 1.3 }, { radius: 1.15 }, { dmg: 1.3, cd: 0.9 }, { count: 1 }],
     p: { tail: 0.09, tailDmg: 0.12, tailDur: 1.2 }, maxCount: 5,
     evo: { name: '群星葬送', desc: '每次多劃過兩顆，軌跡燃燒更久。', passive: 'soul_ember', mul: { dmg: 1.25, count: 2 }, p: { tailDur: 2, tailDmg: 0.18 } } },
   { id: 'blood_codex', name: '血契魔典', color: '#c83a5a', evoColor: '#ff3a8a', desc: '以少量生命換取血頁，追殺周圍敵人；生命低於四成時不再付出代價。',

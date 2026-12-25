@@ -12,13 +12,14 @@ import { kbDecay, resolveMap, sep } from './movement';
 import { foeName, shotRing, spawnShot, spawnTelegraph } from './spawn';
 import { pickSpawnPos, spawnPos } from './waveDirector';
 import { aggro, react } from './threat';
+import { curseSpeed } from './pvp';
 import { emit, popBuf, pushBuf, type World } from './world';
 
 /** AI 意圖輸出（目標速度） */
 const want = { x: 0, y: 0 };
 
 export function updateEnemies(w: World, dt: number): void {
-  const p = w.player, decay = kbDecay(dt), steer = 1 - Math.exp(-ENEMY.steer * dt);
+  const p = w.player, decay = kbDecay(dt), steer = 1 - Math.exp(-ENEMY.steer * dt), curse = curseSpeed(w);
   const far = Math.hypot(w.view.hw, w.view.hh) * 2 * ENEMY.recycleDist, count = w.enemies.live.length;
   w.wave.archers = 0; w.wave.cavalry = 0;
   for (let i = 0; i < count; i++) {
@@ -47,7 +48,7 @@ export function updateEnemies(w: World, dt: number): void {
     const dashing = e.state === EState.Dash && e.stunT <= 0;
     if (dashing) { e.vx = e.dashX * e.dashSpd; e.vy = e.dashY * e.dashSpd; }
     else {
-      const sl = e.slowT > 0 ? e.slowMul : 1;
+      const sl = (e.slowT > 0 ? e.slowMul : 1) * curse;
       e.vx += (want.x * sl - e.vx) * steer; e.vy += (want.y * sl - e.vy) * steer;
       if (e.stunT > 0) { e.vx = 0; e.vy = 0; }
       separate(w, e, dt);

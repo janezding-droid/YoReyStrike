@@ -34,7 +34,10 @@ export const RUNE_KINDS: readonly RuneKind[] = ['bounty', 'loan', 'circle', 'ran
 export const runeKindOf = (v: number): RuneKind => RUNE_KINDS[v] ?? RUNE_KINDS[0];
 /** dur：增益秒數；range：綠色符文的範圍倍率（與其他範圍加成相乘）；hit：碰觸半徑 */
 export const SHRINE = { dur: 30, range: 1.5, hit: 40 };
-/** 傷害法陣：跟隨玩家，半徑吃攻擊範圍加成；每跳造成最大生命的比例傷害（一般、菁英、首領） */
-export const CIRCLE = { r: 240, dur: 30, tick: 0.5, grunt: 0.05, elite: 0.015, boss: 0.0015, flat: 6 };
+/**
+ * 傷害法陣：跟隨玩家，半徑吃攻擊範圍加成。每秒對每個敵人造成（base＋perLv×等級）×傷害倍率，
+ * 但全部敵人合計不超過目前最高 DPS 武器的 cap 倍；minAge：武器剛到手時至少以這麼多秒換算 DPS。
+ */
+export const CIRCLE = { r: 240, dur: 30, tick: 0.5, base: 14, perLv: 5, cap: 0.8, minAge: 10 };
 /** 懸賞敵群：小怪圈＋一名首腦；全數擊敗後掉寶箱與 xpLevels 級份的經驗 */
 export const BOUNTY = { minions: 10, ringR: 330, leadR: 300, leadHp: 1.8, minionXp: 3, xpLevels: 0.9 };
