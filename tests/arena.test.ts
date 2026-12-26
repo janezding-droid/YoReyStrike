@@ -63,8 +63,8 @@ describe('瘟疫、符文、寶箱', () => {
     for (let k = 0; k < 2; k++) { w.evN = 0; breakRune(w, c); got.push(w.events.slice(0, w.evN).find((e) => e.type === 'shrine')!.s); }
     expect(got[0]).toContain('30 秒'); expect(got[1]).toBe('紫色符文石');
   });
-  it('法陣每次跳動打掉雜兵 35% 生命，攻擊速度越快跳得越快', () => {
-    const w = quiet(), e = spawnEnemy(w, 'serf', w.player.x + 60, w.player.y)!; e.armor = 0; expect(circleHit(w) / e.maxHp).toBeCloseTo(0.35, 1);
+  it('法陣每次跳動打掉雜兵 70% 生命，攻擊速度越快跳得越快', () => {
+    const w = quiet(), e = spawnEnemy(w, 'serf', w.player.x + 60, w.player.y)!; e.armor = 0; expect(circleHit(w) / e.maxHp).toBeCloseTo(0.7, 1);
     const a = circleTick(w); w.player.stats.haste += 1; expect(circleTick(w)).toBeLessThan(a * 0.75);
   });
   it('首領登場當下吸取全圖寶箱，早 3 秒的吸經驗不會動到', () => {

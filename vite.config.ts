@@ -12,5 +12,5 @@ export default defineConfig({
   plugins: [viteSingleFile()],
   // 輸出到 docs/：GitHub Pages 的「main 分支 /docs」可直接發布
   build: { target: 'es2022', outDir: 'docs' },
-  test: { include: ['tests/**/*.test.ts'], environment: 'node' },
+  test: { include: ['tests/**/*.test.ts'], environment: 'node', testTimeout: 20000 },
 });

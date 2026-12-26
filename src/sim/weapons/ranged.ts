@@ -69,9 +69,10 @@ const ballista_bolt: WeaponBehavior = {
   fire(w, i) {
     const p = w.player;
     if (!w.input.aim && !nearestEnemy(w, p.x, p.y, i.s.range)) return false;
-    const a0 = lineAim(w, i.s.range, i.s.radius);
+    // 支數多時收窄間距，總張角不超過 fanMax，單一目標才不會越多支越打不到
+    const a0 = lineAim(w, i.s.range, i.s.radius), gap = Math.min(i.p.fanGap, i.p.fanMax / Math.max(1, i.s.count - 1));
     for (let k = 0; k < i.s.count; k++) {
-      const a = a0 + (k - (i.s.count - 1) / 2) * i.p.spread;
+      const a = a0 + (k - (i.s.count - 1) / 2) * gap;
       const q = spawnProjectile(w, 'ballista_bolt', Motion.Linear, p.x, p.y, Math.cos(a) * i.s.speed, Math.sin(a) * i.s.speed, i);
       if (q) { q.life = i.s.dur; q.flags = LANCE_FLAGS; }
     }

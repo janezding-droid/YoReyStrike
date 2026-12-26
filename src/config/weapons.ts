@@ -87,7 +87,7 @@ export const WEAPONS: readonly WeaponDef[] = [
     evo: { name: '破城星墜', desc: '反向雙星錘，命中炸出碎石衝擊波。', passive: 'leech_fang', mul: { dmg: 1.45, count: 1, radius: 1.2 }, p: { counter: 1, blast: 0.5, blastR: 58, blastCd: 0.16 } } },
   { id: 'ballista_bolt', name: '十字重弩砲', color: '#a98a5c', evoColor: '#ff7a5c', desc: '巨型貫穿箭，自動瞄準首領或能貫穿最多敵人的方向；每貫穿一名敵人就更痛。',
     base: B(88, 2.1, 1, 99, 1000, 26, 680, 0.9, 220), levels: [{ dmg: 1.3 }, { cd: 0.87 }, { dmg: 1.3, radius: 1.15 }, { count: 1 }],
-    p: { spread: 0.16, skewer: 0.06, skewerMax: 0.6 }, maxCount: 5,
+    p: { fanGap: 0.16, fanMax: 0.72, skewer: 0.06, skewerMax: 0.6 }, maxCount: 15,
     evo: { name: '屠龍攻城巨弩', desc: '巨型三連貫穿弩箭，尾段二次爆裂。', passive: 'eagle_eye', mul: { dmg: 1.15, count: 2, radius: 1.2 }, p: { blast: 0.6, blastR: 95 } } },
   { id: 'frost_rune', name: '冰霜符文陣', color: '#8fd8ff', evoColor: '#c8f0ff', desc: '在敵群腳下刻繪冰陣，引爆後冰凍定身；被冰凍者受到所有武器更高傷害。輸出低、專職控場。',
     base: B(20, 2.9, 1, 0, 0, 80, 430, 1.3, 0), levels: [{ dmg: 1.25 }, { count: 1 }, { radius: 1.18 }, { dmg: 1.3, count: 1 }],

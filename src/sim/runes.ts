@@ -53,7 +53,7 @@ function touchRunes(w: World): void {
     for (const k of ch.crates) if (k.kind === 'shrine' && !k.broken && (k.x - p.x) ** 2 + (k.y - p.y) ** 2 < R * R) { w.map.breakCrate(ch, k); if (w.coop) say(w, { k: 'crate', x: ch.cx, y: ch.cy, b: k.bit, s: k.v ?? 0 }); breakRune(w, k); return; }
   }
 }
-/** 法陣每次跳動對每個敵人的傷害：當前雜兵（農兵）生命的 35% */
+/** 法陣每次跳動對每個敵人的傷害：當前雜兵（農兵）生命的 70% */
 export const circleHit = (w: World): number => ENEMIES.serf.hp * foeHp(w) * CIRCLE.foeHp;
 /** 法陣跳動間隔：與武器相同，隨攻擊速度縮短 */
 export const circleTick = (w: World): number => calcCooldown(CIRCLE.tick, w.player.stats.haste + w.buffHaste);
