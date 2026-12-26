@@ -282,7 +282,7 @@ export function addXp(w: World, v: number): void {
 }
 /** tick 結尾呼叫：依序處理寶箱與升級，切換 phase 以凍結模擬 */
 export function settlePhase(w: World): void {
-  if (w.phase !== 'playing') return;
+  if (w.phase !== 'playing' || w.pvp?.on) return; // 決鬥中不跳選牌，離場後再補
   if (w.chestQueue > 0) { w.chestQueue--; openChest(w); return; }
   // 達門檻且玩家開啟志願：不彈窗，直接依志願處理
   while (w.pendingLevels > 0 && autoActive(w)) { w.pendingLevels--; w.choices = rollChoices(w, LEVELUP.autoChoices); trackOffers(w, w.choices); autoResolve(w); w.choices = []; }

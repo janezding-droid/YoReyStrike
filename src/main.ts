@@ -207,6 +207,11 @@ function openPhase(): void {
     input.hold(); roulette.present(w);
   }
 }
+/** 面板開著但模擬已離開該階段（傳送進決鬥、隊伍結算等）：一律收起，不留下按不動的面板 */
+function dropStale(w: World): void {
+  const a = levelUp.open && w.phase !== 'levelup', b = roulette.open && w.phase !== 'chest'; if (!a && !b) return;
+  if (a) levelUp.hide(); if (b) roulette.hide(); input.release(); if (paused && !pauseUi.open) { paused = false; audio.freeze(false); }
+}
 /** 立即跳過轉盤：獎勵已在開箱時套用，這裡只顯示獲得什麼並繼續 */
 function skipChest(w: World): void {
   const c = w.chest; if (!c) return;
@@ -222,6 +227,7 @@ function frame(now: number): void {
   const w = engine.world;
   if (pvp) { pvp.update(w, dt); if (!engine) { renderer.draw(w, 0, 0); return; } pvpHud.update(w, dt); }
   if (coop) { coop.update(w, raw, paused || w.phase === 'levelup' || w.phase === 'chest'); coopHud.update(w, raw); }
+  dropStale(w);
   const allow = !!settings.gm && gmTarget(); presence.update(guide.on ? null : w, allow, gameSpeed, (c) => applyGm(w, c, (v) => { gmSpeed = v; syncSpeed(); }));
   const waiting = pvp !== null && pvp.waitMs() > 0;
   // 合作：暫停時戰場照常進行，只有自己不動、不出手也不會被攻擊

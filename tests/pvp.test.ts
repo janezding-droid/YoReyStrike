@@ -4,7 +4,7 @@ import { applyDelta } from '../src/net/pvp';
 import { hurtPlayer } from '../src/sim/combat';
 import { createWorld, step } from '../src/sim/engine';
 import { collect } from '../src/sim/pickupsSystem';
-import { rollChestTier } from '../src/sim/progression';
+import { chooseLevelUp, closeChest, rollChestTier, settlePhase } from '../src/sim/progression';
 import { arenaAt, clearArena, enterClash, leaveClash, newPvp, standAt } from '../src/sim/pvp';
 import { clashPoints, clashTimes, eloDeltas, finalOrder, loadCode, loadParse, mpRate, pvpState, stakesOf, tierText, type PvpRoom } from '../src/sim/pvpRules';
 import { bossList } from '../src/ui/debugPanel';
@@ -85,6 +85,14 @@ describe('真實武器互打', () => {
   });
   it('遠程武器會真的飛過來；在對方螢幕外不會被鎖定；閃現期間不受傷', () => {
     const a = duel('ballista_bolt:8:0||', 300); expect(a.go(6)).toBeGreaterThan(3); expect(duel('ballista_bolt:8:0||', 300, 200).go(6)).toBe(0); const c = duel('ballista_bolt:8:0||', 300); expect(c.go(6, () => (c.w.player.blinkT = 1))).toBe(0);
+  });
+});
+describe('傳送時還有升級沒選', () => {
+  it('同一組牌留到離場再選，決鬥中不跳升級與寶箱', () => {
+    const w = createWorld(31, 'knight_sword', PVP.diff); w.pvp = newPvp(0, 2); w.cheats.noSpawn = true; w.pendingLevels = 3; settlePhase(w); expect(w.phase).toBe('levelup');
+    const c = w.choices.map((x) => x.id), n = w.pendingLevels, own = w.weapons.length + w.passives.length; enterClash(w, 0, 40, [{ side: 1, name: 'a', pw: 40, sc: 'free', bl: 0 }]); expect(w.phase).toBe('playing'); w.chestQueue = 1;
+    for (let i = 0; i < 120; i++) { step(w, still); expect(w.phase).toBe('playing'); } expect(w.weapons.length + w.passives.length).toBe(own);
+    leaveClash(w); expect(w.phase).toBe('levelup'); expect(w.choices.map((x) => x.id)).toEqual(c); expect(w.pendingLevels).toBe(n); expect(chooseLevelUp(w, 0)).toBe(true); expect(w.phase).toBe('chest'); closeChest(w); expect(w.phase).toBe('levelup');
   });
 });
 describe('除錯面板', () => { it('首領清單：傳奇 → 特殊 → 一般', () => { const k = bossList().map((x) => x.kind); expect(k.length).toBe(39); expect(k.slice(0, 7).every((x) => x === 'legend')).toBe(true); expect(k.lastIndexOf('special')).toBeLessThan(k.indexOf('normal')); expect(k.filter((x) => x === 'special').length).toBe(9); }); });

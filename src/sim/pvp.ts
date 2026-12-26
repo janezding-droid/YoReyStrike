@@ -2,12 +2,13 @@
 import { MAP, PLAYER } from '../config/balance';
 import { DOC_SIDE, PVP, type PvpMode } from '../config/pvp';
 import { SCHOOLS, schoolOf, type SchoolId } from '../config/schools';
+import type { Choice } from './contracts';
 import { mitigate, TAU } from './math';
 import type { WorldMap } from './mapGen';
 import { resolveMap, sep } from './movement';
 import { clearWeapon } from './boons';
 import { newMate, tickMates } from './mates';
-import { closeChest, chooseLevelUp, refreshStats } from './progression';
+import { closeChest, refreshStats } from './progression';
 import { spawnHazard, spawnEnemy, spawnRivalBody, spawnShot, spawnTelegraph } from './spawn';
 import { pickSpawnPos, spawnPos } from './waveDirector';
 import { emit, type World } from './world';
@@ -16,10 +17,10 @@ export interface PvpRival { side: number; name: string; /** 網路送來的最�
 export interface PvpSim {
   side: number; n: number; /** 正在決鬥 */ on: boolean; k: number; left: number; hp: number; t: number; cx: number; cy: number; bx: number; by: number;
   /** 還能承受的武器傷害額度（%） */ cap: number; out: number[]; rivals: PvpRival[]; will: number; blade: number; guard: number; deaths: number;
-  /** 獵場火力量測；ratio：對單一對手的火力是獵場 DPS 的幾倍（每輪實測更新）；pw：估計的單體火力 */ dmg0: number; t0: number; hunt: number; ratio: number; pw: number; /** 本輪共同參考火力 */ ref: number; curseT: number; /** 中央瘟疫醫生已施法次數 */ doc: number; /** 已開寶箱數：獎數只看種子與順序，各端相同 */ chests: number; mode: PvpMode; /** 進場前的符文增益暫存 */ off: RuneOff | null;
+  /** 獵場火力量測；ratio：對單一對手的火力是獵場 DPS 的幾倍（每輪實測更新）；pw：估計的單體火力 */ dmg0: number; t0: number; hunt: number; ratio: number; pw: number; /** 本輪共同參考火力 */ ref: number; curseT: number; /** 中央瘟疫醫生已施法次數 */ doc: number; /** 已開寶箱數：獎數只看種子與順序，各端相同 */ chests: number; mode: PvpMode; /** 進場前的符文增益暫存 */ off: RuneOff | null; /** 傳送時還沒選的升級牌 */ held: Choice[] | null;
 }
 interface RuneOff { circles: World['circles']; at: number; wide: number }
-export const newPvp = (side: number, n: number, mode: PvpMode = n === 2 ? 'duel' : 'ffa'): PvpSim => ({ side, n, mode, doc: 0, chests: 0, off: null, on: false, k: -1, left: 0, hp: 100, t: 0, cx: 0, cy: 0, bx: 0, by: 0, cap: PVP.capBurst, out: new Array<number>(n).fill(0), rivals: [], will: PVP.will.start, blade: 0, guard: 0, deaths: 0, dmg0: 0, t0: 0, hunt: 16, ratio: PVP.duelRatio, pw: 40, ref: 40, curseT: 0 });
+export const newPvp = (side: number, n: number, mode: PvpMode = n === 2 ? 'duel' : 'ffa'): PvpSim => ({ side, n, mode, doc: 0, chests: 0, off: null, held: null, on: false, k: -1, left: 0, hp: 100, t: 0, cx: 0, cy: 0, bx: 0, by: 0, cap: PVP.capBurst, out: new Array<number>(n).fill(0), rivals: [], will: PVP.will.start, blade: 0, guard: 0, deaths: 0, dmg0: 0, t0: 0, hunt: 16, ratio: PVP.duelRatio, pw: 40, ref: 40, curseT: 0 });
 
 const totalDmg = (w: World): number => { let s = 0; for (const i of w.weapons) s += i.dmgDone; for (const r of w.retired) s += r.dmg; return s; };
 /** 估計的單體火力：本階段獵場平均 DPS × 上一輪實測倍率；剛開始時沿用上一階段 */
@@ -59,9 +60,10 @@ function runesOn(w: World): void {
 }
 export function enterClash(w: World, k: number, left: number, rivals: { side: number; name: string; pw: number; sc: string; bl: number; load?: string }[], mates: { side: number; name: string; load?: string }[] = []): void {
   const P = w.pvp!, p = w.player; measurePower(w);
-  // 正在選牌或開箱：自動處理，決鬥不等人
-  for (let i = 0; i < 200 && w.phase !== 'playing'; i++) { if (w.phase === 'levelup') chooseLevelUp(w, 0); else if (w.phase === 'chest') closeChest(w); else return; }
-  P.on = true; P.doc = 0; clearArena(w.map, k); runesOff(w); P.k = k; P.cap = PVP.capBurst; P.left = left; P.t = 0; P.hp = Math.max(PVP.minHp, (100 * p.hp) / p.stats.maxHp); P.out.fill(0); P.bx = p.x; P.by = p.y;
+  if (w.phase === 'gameover') return;
+  // 決鬥不等人：選到一半的牌原封不動留到離場再選（決鬥中 settlePhase 不處理升級與寶箱）
+  P.on = true; if (w.phase === 'levelup') { P.held = w.choices; w.choices = []; w.phase = 'playing'; } else if (w.phase === 'chest') closeChest(w);
+  P.doc = 0; clearArena(w.map, k); runesOff(w); P.k = k; P.cap = PVP.capBurst; P.left = left; P.t = 0; P.hp = Math.max(PVP.minHp, (100 * p.hp) / p.stats.maxHp); P.out.fill(0); P.bx = p.x; P.by = p.y;
   const all = [P.pw, ...rivals.map((r) => Math.max(20, r.pw))]; P.ref = Math.exp(all.reduce((a, b) => a + Math.log(b), 0) / all.length);
   sweepField(w); const c = arenaAt(w.map, k), s = standAt(w.map, k, P.side, P.n); P.cx = c.x; P.cy = c.y; moveTo(w, s.x, s.y); p.blinkT = 0.6;
   P.rivals = rivals.map((r) => { const q = standAt(w.map, k, r.side, P.n), e = spawnRivalBody(w, r.side, q.x, q.y); return { ...r, load: r.load ?? '', f: Math.atan2(c.y - q.y, c.x - q.x), vw: 640, vh: 360, cds: null, acc: 0, accT: 0, tx: q.x, ty: q.y, vx: 0, vy: 0, hp: 100, inv: false, down: false, uid: e?.uid ?? 0 }; });
@@ -75,6 +77,7 @@ export function leaveClash(w: World): void {
   // 實測這一輪的單體火力，作為之後的依據
   if (P.t > 1.5) { let s = 0; for (const v of P.out) s += v; if (s > 0) P.ratio = Math.min(PVP.ratioMax, Math.max(PVP.ratioMin, s / P.t / P.hunt)); } P.blade = P.guard = 0; P.rivals = [];
   for (const e of w.enemies.live) if (e.rival >= 0) e.alive = false;
+  if (P.held) { if (w.phase === 'playing') { w.choices = P.held; w.phase = 'levelup'; } P.held = null; }
   sweepField(w); moveTo(w, P.bx, P.by); w.player.iframe = w.player.shotT = 1.2; P.dmg0 = totalDmg(w); P.t0 = w.time; emit(w, 'pvp', P.bx, P.by, 1, P.k);
 }
 const ramp = (P: PvpSim): number => (P.left < PVP.rampAt ? 1 + (PVP.rampMul - 1) * (1 - Math.max(0, P.left) / PVP.rampAt) : 1);
