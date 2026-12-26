@@ -9,7 +9,7 @@ import { addMate, coopCatchUp, coopRevive, idle, mateOf, moveSelf, nameOf, rtOf,
 import { applyFx, applySnap, askUnknown, coopGrant, flushHits, onCrate, onPickup } from '../sim/coopGuest';
 import { ackOf, flushFx, inSight, onGuestBounty, onGuestHits, statOf, type Known } from '../sim/coopHost';
 import { packSnap, readSnap, type SnapHead } from '../sim/coopWire';
-import { birdPop } from '../sim/legendAI2';
+import { birdPop, packWalls } from '../sim/legendAI2';
 import type { Mate } from '../sim/mates';
 import { fullCode } from '../sim/pvpRules';
 import { emit, type World } from '../sim/world';
@@ -82,6 +82,7 @@ export class CoopGame {
       case 'fx': if (from) applyFx(w, d, Math.min(0.5, Math.max(0, (now - Number(d.at)) / 1000))); break;
       case 'stat': if (from) applyFx(w, d, 0); break;
       case 'key': if (from) this.keyIn(w, d); break;
+      case 'seal': if (from) this.walls(w, d.l as number[][]); break;
       case 'boss': if (!this.granted.has(Number(d.u))) { this.granted.add(Number(d.u)); coopGrant(w, d); } break;
       case 'hit': if (lead) onGuestHits(w, i, d); break;
       case 'want': if (lead) { const l = new Set(d.l as number[]), n = w.enemies.live.filter((e) => e.alive && l.has(e.uid)).map((e) => statOf(w, e)); if (n.length) this.post({ k: 'stat', n }, i); } break;
@@ -145,9 +146,11 @@ export class CoopGame {
     const b = l.filter((e) => e.bossRt && !e.phantom).map((e) => { const t = e.bossRt!, q = t.lg; return [e.uid, r(e.maxHp), t.phase, r(t.grey), r(t.guardT), r(t.enraging), q ? (q.lockT === undefined ? -1 : r(q.lockT)) : -1, q?.fight ? 1 : 0, q ? r(q.split) : 0, q?.gate ?? 0, q ? r(w.time - q.born) : 0, q ? r(q.a) : 0]; });
     return packSnap({ t: r(w.time), at: now, n: w.coop!.term, s: w.coop!.speed, z: w.coop!.frozen ? 1 : 0, a: ackOf(w).slice(), f: f.speed, l: L ? [L.x, L.y, L.hw, L.hh, P[0]?.x ?? 0, P[0]?.y ?? 0, P[1]?.x ?? 0, P[1]?.y ?? 0].map(r) : 0, b, w: [v.nextBoss, v.bossOrder, v.vacT, v.lastBossAt, v.nextHeavy, v.nextSurge, v.nextExElite, v.nextChest].map(r), o: [Math.round(ms[0]?.x ?? 0), Math.round(ms[0]?.y ?? 0)], c: 0, tw: w.twins }, l);
   }
-  private keyOut(w: World): CoopEvent { const m = w.map; return { k: 'key', s: m.sites.map((s) => [s.cx, s.cy, s.i, s.state, s.mask, Math.round(s.t * 10) / 10]), b: w.born, d: w.wave.defeated, h: m.runeHist, u: m.runeTurn }; }
+  private keyOut(w: World): CoopEvent { const m = w.map; return { k: 'key', s: m.sites.map((s) => [s.cx, s.cy, s.i, s.state, s.mask, Math.round(s.t * 10) / 10]), b: w.born, d: w.wave.defeated, h: m.runeHist, u: m.runeTurn, w: packWalls(w) }; }
+  /** 空間禁制：內容沒變就不換，避免重畫 */
+  private walls(w: World, l: number[][] | undefined): void { const m = w.map, v = l ?? []; if (v.length === m.seals.length && v.every((q, i) => q[0] === m.seals[i].x && q[1] === m.seals[i].y)) return; m.seals = v.map(([x, y, hw, hh, k]) => ({ x, y, hw, hh, kind: 'seal' as const, v: k })); }
   private keyIn(w: World, d: CoopEvent): void {
-    const m = w.map; w.born = (d.b as number[]).slice(); w.wave.defeated = (d.d as number[]).slice(); m.syncRunes(d.h as number[], Number(d.u));
+    const m = w.map; w.born = (d.b as number[]).slice(); w.wave.defeated = (d.d as number[]).slice(); m.syncRunes(d.h as number[], Number(d.u)); this.walls(w, d.w as number[][]);
     for (const [cx, cy, i, state, mask, t] of d.s as number[][]) { let s = m.sites.find((q) => q.cx === cx && q.cy === cy); if (!s) { m.scan(w.player.x, w.player.y); m.chunk(cx, cy); s = m.sites.find((q) => q.cx === cx && q.cy === cy); } if (!s) continue; const was = s.state; s.i = i; s.state = state as 0; s.mask = mask; s.t = t; if (was !== state && (state === 2 || was === 2)) m.dropChunk(cx, cy); }
   }
   /** 切到背景：交出帶隊權，只維持存活訊號 */

@@ -76,7 +76,7 @@ export function legendClear(w: World, e: Enemy): void {
   if (id === 'archer') f.dark = null;
   else if (id === 'hourglass') f.speed = f.stop = 0;
   else if (id === 'editor') { for (const i of w.weapons) if (!eaten(i)) i.offUntil = 0; for (const q of w.passives) q.offUntil = 0; w.offT = 0; refreshStats(w); }
-  else if (id === 'walker') { f.lock = null; f.portals = []; f.portT = 0; }
+  else if (id === 'walker') { w.map.seals = []; f.lock = null; f.portals = []; f.portT = 0; }
   else if (id === 'lighthouse') {
     f.tide = false; for (const i of w.weapons) if (eaten(i)) i.offUntil = 0;
     for (const q of w.enemies.live) if (q.tide && q.alive) { q.alive = false; cancelTelegraphs(w, q.uid); emit(w, 'tideEnd', q.x, q.y); }

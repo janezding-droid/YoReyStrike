@@ -136,7 +136,7 @@ export function loadWorld(text: string): World {
   for (const p of w.projectiles.live) p.inWall ??= true;
   for (const p of w.pickups.live) { p.pull ??= false; p.nid ??= 0; }
   { const p = w.player; p.blueT ??= 0; p.gasT ??= 0; p.blinkN ??= BLINK.max; p.blinkCd ??= 0; p.blinkT ??= 0; w.input.blink = false; }
-  for (const s of w.shots.live) { s.by ??= ''; s.inWall ??= false; s.fuse ??= false; s.port ??= 0; s.side ??= -1; s.sent ??= true; s.tgt ??= -1; }
+  for (const s of w.shots.live) { s.by ??= ''; s.inWall ??= false; s.fuse ??= false; s.port ??= 0; s.hop ??= 0; s.side ??= -1; s.sent ??= true; s.tgt ??= -1; }
   w.stats.killer ??= ''; w.player.plagueT ??= 0; w.wave.legendsAlive ??= 0; w.field ??= newField(); w.loan ??= null; w.wideT ??= 0; w.offT ??= 0; w.lastTop ??= ''; w.born ??= LEGENDS.map(() => 0); while (w.born.length < LEGENDS.length) w.born.push(0); w.field.lock ??= null; w.field.portals ??= []; w.field.portT ??= 0; w.field.splats ??= []; w.map.voids ??= []; w.field.met ??= 0; w.field.runes ??= 0;
   const st = w.player.stats as unknown as Record<string, number>, def = baseStats() as unknown as Record<string, number>, raw = w.raw as unknown as Record<string, number>, raw0 = emptyRaw() as unknown as Record<string, number>;
   for (const k in def) st[k] ??= def[k];
@@ -150,7 +150,7 @@ export function loadWorld(text: string): World {
   for (const b of w.banished) if (b === 'lode_charm' || b === 'thorn_mail') w.banished.delete(b);
   const seals = w.enemies.live.flatMap((e) => (e.alive && e.bossRt?.lg ? [e.bossRt.lg] : [])), to = w.map.migrate(new Set(seals.map((l) => l.site)));
   if (to) { for (const l of seals) l.site = to.get(l.site) ?? 0; w.circles = []; }
-  w.pvp ??= null; w.coinT ??= 0; w.twins ??= []; w.mates ??= []; w.coop ??= null; if (w.coop) w.coop = { ...newCoop(w.coop.side), down: w.coop.down, downs: w.coop.downs, tiers: w.coop.tiers ?? [], lead: false, term: 0 }; w.lastBoss ??= null; w.cheats.noXp ??= false; w.cheats.last ??= false; w.cheats.bossLock ??= false; w.cheats.blink ??= false; w.circles ??= []; w.wave.vacT ??= 0;
+  w.pvp ??= null; w.coinT ??= 0; w.twins ??= []; w.mates ??= []; w.coop ??= null; if (w.coop) w.coop = { ...newCoop(w.coop.side), down: w.coop.down, downs: w.coop.downs, tiers: w.coop.tiers ?? [], lead: false, term: 0 }; w.lastBoss ??= null; w.cheats.noXp ??= false; w.cheats.last ??= false; w.cheats.bossLock ??= false; w.cheats.blink ??= false; w.cheats.noBoss ??= false; w.map.seals ??= []; w.circles ??= []; w.wave.vacT ??= 0;
   // 重算屬性：config 與流派加成可能已隨版本更新
   const hp = w.player.hp; refreshStats(w); w.player.hp = Math.min(hp, w.player.stats.maxHp);
   return w;

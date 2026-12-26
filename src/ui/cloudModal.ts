@@ -8,13 +8,14 @@ import { short } from '../render/fxRenderer';
 import { fetchBoard, fetchKills, fetchOwnKills, fetchStats, flushOutbox, pendingUploads, type BoardRow, type ItemStat } from '../net/board';
 import { PASSIVE_MAX } from '../config/passives';
 import { WEAPON_MAX } from '../config/weapons';
-import { profile, nameLocked, setName } from '../net/cloud';
+import { legendPanel } from './legendStats';
+import { isAdmin, profile, nameLocked, setName } from '../net/cloud';
 import { fetchLadder } from '../net/pvp';
 import { ladderList } from './pvpLobby';
 import { btn, clock, el, iconEl, Modal } from './dom';
 
 export type CloudTab = 'board' | 'stats';
-type View = DifficultyId | 'kills' | 'pvp';
+type View = DifficultyId | 'kills' | 'pvp' | 'legends';
 const pct = (a: number, b: number): string => (b > 0 ? `${((a / b) * 100).toFixed(1)}%` : '—');
 
 /** 排行榜單人詳情：武器組合、總 DPS、對首領 DPS；舊紀錄沒有這些資料 */
@@ -43,17 +44,17 @@ export class CloudModal extends Modal {
   private render(): void {
     this.gen++;
     const p = el('div', 'panel wide'), tabs = el('div', 'tabs');
-    for (const [k, n] of [['board', '排行榜'], ['stats', '數據總覽']] as const) tabs.append(btn(n, 'tab' + (k === this.tab ? ' on' : ''), () => { this.tab = k; if (k === 'stats' && this.view === 'kills') this.view = this.getDiff(); this.render(); }));
+    for (const [k, n] of [['board', '排行榜'], ['stats', '數據總覽']] as const) tabs.append(btn(n, 'tab' + (k === this.tab ? ' on' : ''), () => { this.tab = k; if (k === 'stats' && (this.view === 'kills' || this.view === 'legends')) this.view = this.getDiff(); this.render(); }));
     const who = el('div', 'who'), name = el('input', 'namein'); name.maxLength = 16; name.placeholder = '輸入單機暱稱（排行榜顯示）'; name.value = profile().name;
     name.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') name.blur(); });
     name.addEventListener('change', () => { name.value = setName(name.value).name; }); if (nameLocked()) { name.disabled = true; name.title = '本局結束後才能改名'; }
     who.append(el('span', '', '暱稱'), name, btn('關閉', 'btn small', () => this.close()));
     const dr = el('div', 'diffs');
     const pick = (v: View, n: string, col = ''): void => { const q = btn(n, 'dbtn' + (v === this.view ? ' on' : ''), () => { this.view = v; this.render(); }); if (col) q.style.setProperty('--dc', col); dr.append(q); };
-    for (const x of DIFFICULTIES) pick(x.id, x.name, x.color); pick('pvp', this.tab === 'board' ? '對戰積分' : '對戰', '#c08aff'); if (this.tab === 'board') pick('kills', '擊殺總榜');
+    for (const x of DIFFICULTIES) pick(x.id, x.name, x.color); pick('pvp', this.tab === 'board' ? '對戰積分' : '對戰', '#c08aff'); if (this.tab === 'board') { pick('kills', '擊殺總榜'); if (isAdmin()) pick('legends', '傳奇統計'); }
     this.body = el('div', 'body');
     p.append(tabs, who, dr, this.body); this.root.replaceChildren(p);
-    if (this.tab === 'stats') void this.stats(); else if (this.view === 'kills') void this.killBoard(); else if (this.view === 'pvp') void this.ladder(); else void this.board();
+    if (this.tab === 'stats') void this.stats(); else if (this.view === 'kills') void this.killBoard(); else if (this.view === 'legends') this.body.append(legendPanel()); else if (this.view === 'pvp') void this.ladder(); else void this.board();
   }
   private loading(): number { this.body.replaceChildren(el('p', 'note', '讀取中…')); return this.gen; }
   private fail(): void { this.body.replaceChildren(el('p', 'note', '無法連線到雲端，請確認網路後再開一次。')); }

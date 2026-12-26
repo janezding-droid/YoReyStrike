@@ -69,8 +69,9 @@ const F: Record<LegendId, (c: Ctx, k: string) => void> = {
     circ(c, 2, -100, 15, '#1e1836', INK, 4); poly(c, [-16, -98, -8, -124, 4, -116, 16, -126, 19, -98], '#2a2148', INK, 3); poly(c, [-4, -103, 16, -103, 10, -95, 0, -95], '#e8d8ff', null);
     // 肩後的空間裂隙
     poly(c, [-30, -118, -40, -90, -34, -62, -48, -88], k, INK, 2.5); poly(c, [-32, -108, -38, -90, -35, -74, -43, -89], '#f4ecff', null);
-    // 一刀雙色：半藍半紅
-    rod(c, [16, -58, 36, -60], '#1e1836', 7); poly(c, [38, -58, 72, -140, 80, -142, 50, -54], '#4aa8ff', INK, 3.5); poly(c, [48, -56, 80, -142, 82, -132, 56, -52], '#ff4a3a', null); line(c, [32, -54, 58, -46], '#d8c8a0', 5); line(c, [40, -46, 34, -34], '#5a4a30', 6);
   },
 };
-export const legendFigure = (c: Ctx, id: LegendId, col: string): void => { c.lineJoin = 'round'; F[id](c, col); };
+/** 空間行者的刀：一刀雙色，半藍半紅；col 有值時整把刀身變成該色 */
+export function walkerBlade(c: Ctx, col?: string): void { c.lineJoin = 'round'; rod(c, [16, -58, 36, -60], '#1e1836', 7); poly(c, [38, -58, 72, -140, 80, -142, 50, -54], col ?? '#4aa8ff', INK, 3.5); poly(c, [48, -56, 80, -142, 82, -132, 56, -52], col ?? '#ff4a3a', null); line(c, [32, -54, 58, -46], '#d8c8a0', 5); line(c, [40, -46, 34, -34], '#5a4a30', 6); }
+/** bare：不畫會動的刀（由畫面另外疊上） */
+export const legendFigure = (c: Ctx, id: LegendId, col: string, bare = false): void => { c.lineJoin = 'round'; F[id](c, col); if (id === 'walker' && !bare) walkerBlade(c); };

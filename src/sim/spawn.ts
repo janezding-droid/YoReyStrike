@@ -134,7 +134,7 @@ export function spawnShot(w: World, vis: EnemyShot['vis'], x: number, y: number,
   const heavy = owner?.role === 'boss';
   if (heavy) { speed *= bossShotSpeed(w); dmg *= BOSS_SHOT.dmg * eased(w, BOSS_PRESS.easeDmg); r *= BOSS_SHOT.size; }
   s.vis = vis; s.x = s.px = x; s.y = s.py = y; s.vx = Math.cos(ang) * speed; s.vy = Math.sin(ang) * speed; s.r = r; s.dmg = dmg; s.life = life; s.age = 0;
-  s.turn = 0; s.homing = 0; s.owner = owner ? owner.idx : -1; s.ownerUid = owner ? owner.uid : 0; s.orbitR = 0; s.orbitA = 0; s.slow = 0; s.side = -1; s.sent = false; s.tgt = w.coop ? w.coop.cur : -1; s.fuse = false; s.port = 0; s.heavy = heavy; s.by = owner ? foeName(owner) : ''; s.inWall = w.map.hitsObstacle(x, y, r * 0.5) !== null;
+  s.turn = 0; s.homing = 0; s.owner = owner ? owner.idx : -1; s.ownerUid = owner ? owner.uid : 0; s.orbitR = 0; s.orbitA = 0; s.slow = 0; s.side = -1; s.sent = false; s.tgt = w.coop ? w.coop.cur : -1; s.fuse = false; s.port = 0; s.hop = 0; s.heavy = heavy; s.by = owner ? foeName(owner) : ''; s.inWall = w.map.hitsObstacle(x, y, r * 0.5) !== null;
   w.shotGrid.insert(s.idx, x, y, r);
   return s;
 }

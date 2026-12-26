@@ -210,6 +210,7 @@ export interface EnemyShot extends Poolable {
   vis: 'bolt' | 'orb' | 'fire' | 'stone' | 'crow' | 'bomb';
   /** 飛到最接近玩家的位置就引爆（廚餘飛鳥） */ fuse: boolean; /** 剛穿過傳送門，age 到這之前不再傳送 */ port: number;
   x: number; y: number; px: number; py: number; vx: number; vy: number;
+  /** 被空間禁制彈過幾次 */ hop: number;
   r: number; dmg: number; life: number; age: number;
   turn: number; homing: number;
   owner: number; ownerUid: number; orbitR: number; orbitA: number;
@@ -283,7 +284,7 @@ export interface Choice {
 export type Phase = 'playing' | 'levelup' | 'chest' | 'gameover';
 
 // ── 地圖 ──────────────────────────────────────────────────
-export interface Obstacle { x: number; y: number; hw: number; hh: number; kind: 'pillar' | 'wall'; v: number }
+export interface Obstacle { x: number; y: number; hw: number; hh: number; kind: 'pillar' | 'wall' | 'seal'; v: number }
 export interface Crate { /** 符文石類型索引 */ v?: number; x: number; y: number; r: number; hp: number; broken: boolean; kind: 'crate' | 'jar' | 'shrine'; bit: number; flash: number }
 export interface Chunk { cx: number; cy: number; key: number; biome: number; seed: number; obstacles: Obstacle[]; crates: Crate[] }
 
@@ -291,7 +292,7 @@ export interface Chunk { cx: number; cy: number; key: number; biome: number; see
 export type SimEventType =
   | 'dmg' | 'kill' | 'bossKill' | 'playerHurt' | 'playerCC' | 'heal' | 'gem' | 'levelup' | 'pickup' | 'shot'
   | 'arc' | 'line' | 'burst' | 'ring' | 'chain' | 'crate' | 'bomb' | 'bossSpawn' | 'bossRage'
-  | 'exBoss' | 'slam' | 'evolve' | 'gameover' | 'block' | 'execute' | 'chestOpen' | 'toast' | 'dash' | 'dodge' | 'autoUp' | 'ult' | 'revive' | 'shrine' | 'plate' | 'legendWake' | 'shotBlock' | 'timeStop' | 'devour' | 'tideRise' | 'tideEnd' | 'blueHint' | 'ban' | 'plague' | 'prismHit' | 'prismSplit' | 'blink' | 'blinkLost' | 'warp' | 'rift' | 'splat' | 'deathLock' | 'coop' | 'pvp' | 'greyBlood' | 'greyEnd' | 'vacuum' | 'twinFall' | 'twinRise' | 'sig';
+  | 'exBoss' | 'slam' | 'evolve' | 'gameover' | 'block' | 'execute' | 'chestOpen' | 'toast' | 'dash' | 'dodge' | 'autoUp' | 'ult' | 'revive' | 'shrine' | 'plate' | 'legendWake' | 'shotBlock' | 'sealHit' | 'timeStop' | 'devour' | 'tideRise' | 'tideEnd' | 'blueHint' | 'ban' | 'plague' | 'prismHit' | 'prismSplit' | 'blink' | 'blinkLost' | 'warp' | 'rift' | 'splat' | 'deathLock' | 'coop' | 'pvp' | 'greyBlood' | 'greyEnd' | 'vacuum' | 'twinFall' | 'twinRise' | 'sig';
 export interface SimEvent {
   type: SimEventType; x: number; y: number;
   a: number; b: number; c: number; d: number; s: string;

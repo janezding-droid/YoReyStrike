@@ -50,7 +50,7 @@ export const LEGEND_FX = {
    */
   bird: { gasGap: 44, gasR: 40, gasDur: 20, gasPct: 0.05, every: 5, shots: 3, gap: 0.5, speed: 330, blastR: 64, keep: 270, dive: 1700, fuse: 2, pop: 1 },
   /** 空間行者。every：兩次斬擊的間隔；blue／red：兩段讀條；r／arc：斬擊扇形；front：傳送後彼此的距離；push：推開經驗與寶箱的半徑與速度 */
-  walker: { every: 10, first: 3, blue: 0.5, red: 1, r: 215, arc: 2.5, front: 95, keep: 150, pushR: 170, push: 260, portalR: 30, portalCd: 1.2, pad: 26, /** 兩次斬擊之間的一般招式：第一招延遲、間隔（狂暴後）、斬擊前幾秒停手 */ skillFirst: 1.1, skillEvery: 2.2, skillRage: 1.6, quiet: 1.7, fanLen: 620, fanW: 40, orbs: 14, orbSpd: 190, rifts: 5, riftR: 78 },
+  walker: { every: 10, first: 3, /** 斬擊前舉刀的秒數：前半刀身全藍、後半全紅 */ raise: 0.5, blue: 0.5, red: 1, r: 193.5, /** 空間禁制：額外長出幾塊、嘗試次數、邊長一半的範圍、彼此沒相貼時至少留多寬、離玩家多遠、飛彈最多彈幾次、彈射後至少再飛幾秒、撞擊面與玩家方向的最小餘弦 */ wall: { extra: 10, tries: 240, min: 16, max: 20, gap: 46, clear: 125, hops: 2, life: 4, angle: 0.12 }, arc: 2.5, front: 95, keep: 150, pushR: 170, push: 260, portalR: 30, portalCd: 1.2, pad: 26, /** 兩次斬擊之間的一般招式：第一招延遲、間隔（狂暴後）、斬擊前幾秒停手 */ skillFirst: 1.1, skillEvery: 2.2, skillRage: 1.6, quiet: 1.7, fanLen: 620, fanW: 40, orbs: 14, orbSpd: 190, rifts: 5, riftR: 78 },
 };
 /**
  * 枯竭沙漏會釘住的投射物（依外觀代號）：離手後不會回來的才算。
@@ -98,5 +98,5 @@ export const LEGENDS: readonly LegendDef[] = [
     [{ type: 'ring', n: 24, speed: 195, waves: 3, tele: 0.6, spin: 0.13 }, { type: 'slam', n: 5, at: 'player', tele: 0.85, r: 88, gap: 0.26 }, { type: 'mortar', n: 16, r: 60, tele: 0.95, spread: 300 }]),
   L('bird', '廚餘飛鳥', '剩飯堆裡的王', '#8ad04a', 32, 118, 1, false, '飛過的地方會留下毒霧；殘血後改用衝刺，倒下時還會撲過來自爆', [],
     [], [{ type: 'charge', n: 3, tele: 0.7, speed: 760, len: 640 }]),
-  L('walker', '空間行者', '折疊距離之人', '#b07aff', 32, 88, 1, false, '困住這片空間並禁用閃現；平時躲斬線、裂隙與彈環，藍光時站定，刀身轉紅後離開斬擊範圍再站定', [], [], []),
+  L('walker', '空間行者', '折疊距離之人', '#b07aff', 32, 88, 1, false, '困住這片空間並禁用閃現；紅色方塊是空間禁制，會擋路並把首領的飛彈朝你彈過來。舉刀閃藍再閃紅後才開始斬擊：藍光時站定，刀身轉紅後離開斬擊範圍再站定', [], [], []),
 ];

@@ -6,14 +6,14 @@ import { platePos, plate, platesDone } from '../sim/legends';
 import type { World } from '../sim/world';
 import type { Camera } from './camera';
 import { arcLine, circ, INK, line, oval, poly, rgba, shade, TAU, type Ctx } from './draw';
-import { legendFigure } from './legendFigures';
+import { legendFigure, walkerBlade } from './legendFigures';
 import { blit, blitRot, type Sprite, type SpriteCache } from './spriteCache';
 
 const SERIF = '"Noto Serif TC", "Songti TC", "PMingLiU", serif';
-export function legendSprite(sp: SpriteCache, i: number, mirror = false, stone = false): Sprite {
+export function legendSprite(sp: SpriteCache, i: number, mirror = false, stone = false, bare = false): Sprite {
   const D = LEGENDS[i];
-  return sp.get(`legend:${i}:${mirror ? 'm' : ''}${stone ? 's' : ''}`, 190, 200, 0.5, 0.88, (c) => {
-    oval(c, 0, 2, 44, 12, 'rgba(0,0,0,0.45)', null); if (mirror) c.scale(-1, 1); legendFigure(c, D.id, D.color);
+  return sp.get(`legend:${i}:${mirror ? 'm' : ''}${stone ? 's' : ''}${bare ? 'b' : ''}`, 190, 200, 0.5, 0.88, (c) => {
+    oval(c, 0, 2, 44, 12, 'rgba(0,0,0,0.45)', null); if (mirror) c.scale(-1, 1); legendFigure(c, D.id, D.color, bare);
     if (stone) { c.globalCompositeOperation = 'source-atop'; c.fillStyle = 'rgba(132,134,164,0.6)'; c.fillRect(-100, -180, 200, 210); }
   }, 2);
 }
@@ -84,14 +84,19 @@ export function drawSealed(c: Ctx, w: World, cam: Camera, sp: SpriteCache, t: nu
 }
 /** 傳奇本體（含虛影，外觀完全相同） */
 export function drawLegend(c: Ctx, sp: SpriteCache, e: Enemy, x: number, y: number, t: number): void {
-  const i = e.boss - LEGEND_BASE, D = LEGENDS[i], mirror = Math.cos(e.face) < 0 && !D.still, s = legendSprite(sp, i, mirror), feet = y + e.r * 0.75, k = (e.r / 32) * (D.still ? 0.95 : 0.88), rage = e.phantom || e.bossRt?.phase === 2, blue = (e.bossRt?.lg?.blueT ?? 0) > 0;
+  const i = e.boss - LEGEND_BASE, D = LEGENDS[i], mirror = Math.cos(e.face) < 0 && !D.still, s = legendSprite(sp, i, mirror, false, true), feet = y + e.r * 0.75, k = (e.r / 32) * (D.still ? 0.95 : 0.88), rage = e.phantom || e.bossRt?.phase === 2, blue = (e.bossRt?.lg?.blueT ?? 0) > 0;
   c.globalAlpha = 0.7; blitRot(c, sp.runeRing(blue ? '#4aa8ff' : D.color), x, feet - 4, (e.r * (rage ? 4 : 3.4)) / 128, t * (rage ? 1.4 : 0.5));
   c.globalAlpha = rage ? 0.5 : 0.32; blit(c, sp.disc('aura' + D.color, D.color, 0.75, 0), x, y - e.r * 0.6, (e.r * (rage ? 5.4 : 4.2)) / 128); c.globalAlpha = 1;
   if (dying(e)) { const q = Math.max(0, e.bossRt!.lg!.a) / LEGEND_FX.bird.fuse, kk = k * (1 + q * 1.1 + Math.sin(t * (12 + q * 40)) * 0.05); blit(c, q > 0.6 && Math.sin(t * 40) > 0 ? sp.white(`legend:${i}:${mirror ? 'm' : ''}`, s) : s, x, feet - 20 * q, kk); return; }
   const bob = D.still ? 0 : Math.sin(t * 2.6) * 3;
   blit(c, e.flash > 0 ? sp.white(`legend:${i}:${mirror ? 'm' : ''}`, s) : s, x, feet + bob, k);
   // 空間行者：出招時整把劍亮起藍光或紅光
-  const gate = D.id === 'walker' ? e.bossRt?.lg?.gate ?? 0 : 0; if (gate > 1) { const col = gate === 2 ? '#4aa8ff' : '#ff3a2a', m = mirror ? -1 : 1, q = [x + 42 * k * m, feet + bob - 54 * k, x + 80 * k * m, feet + bob - 144 * k]; c.globalAlpha = 0.45 + 0.3 * Math.sin(t * 40); line(c, q, col, 26); c.globalAlpha = 1; line(c, q, col, 12); line(c, q, '#ffffff', 4); }
+  if (D.id !== 'walker') return; const L = e.bossRt?.lg, gate = L?.gate ?? 0, m = mirror ? -1 : 1, col = gate === 4 ? (L!.a > LEGEND_FX.walker.raise / 2 ? '#4aa8ff' : '#ff3a2a') : gate === 2 ? '#4aa8ff' : gate === 3 ? '#ff3a2a' : undefined;
+  c.save(); c.translate(x, feet + bob); c.scale(k * m, k);
+  // 舉刀：以握柄為軸轉到頭頂正上方
+  if (gate === 4) { c.translate(2, -62); c.rotate(-0.42); c.translate(-16, 26); c.scale(1.25, 1.25); }
+  if (col) { const p = c.globalAlpha; c.globalAlpha = 0.35 + 0.2 * Math.sin(t * 40); line(c, [42, -54, 80, -144], col, 34); c.globalAlpha = p; }
+  walkerBlade(c, col); if (col) line(c, [46, -62, 77, -138], '#ffffff', 4); c.restore();
 }
 /** 黑潮型態：腳下黑水、身後黑霧（畫在本體之前） */
 export function drawTideBack(c: Ctx, sp: SpriteCache, e: Enemy, x: number, y: number, t: number): void {

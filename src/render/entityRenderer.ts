@@ -1,4 +1,5 @@
 /** 單位層：障礙、木箱、掉落物、敵人、玩家、召喚物依 y 排序繪製；我方投射物另層。 */
+import { SealRenderer } from './sealRenderer';
 import { SIDE_COLORS } from '../config/pvp';
 import { isLegend } from '../config/legends';
 import { drawLegend, drawTideBack, drawTideFront } from './legendRenderer';
@@ -23,6 +24,7 @@ const FRAME_RATE = 7;
 export class EntityRenderer {
   private items: Item[] = []; private n = 0; private order: Item[] = [];
   drawn = 0;
+  private seal = new SealRenderer();
   constructor(private sp: SpriteCache, private map: MapRenderer) {}
   private push(y: number, k: K, ref: unknown): void { const it = this.items[this.n] ?? (this.items[this.n] = { y: 0, k, ref }); it.y = y; it.k = k; it.ref = ref; this.n++; }
 
@@ -57,6 +59,7 @@ export class EntityRenderer {
       for (const o of ch.obstacles) if (cam.visible(o.x, o.y, 90)) this.push(o.y + o.hh, K.Obstacle, o);
       for (const k of ch.crates) if (!k.broken && cam.visible(k.x, k.y, 40)) this.push(k.y + 8, K.Crate, k);
     }
+    for (const o of w.map.seals) if (cam.visible(o.x, o.y, 120)) this.push(o.y + o.hh, K.Obstacle, o);
     for (const e of w.enemies.live) if (cam.visible(e.x, e.y, 100)) this.push(e.y + e.r * 0.5, K.Enemy, e);
     for (const m of w.companions) this.push(m.kind === 'falcon' ? m.y + 60 : m.y + 8, K.Companion, m);
     for (const G of w.ghosts) if (G.on) for (const m of G.w.companions) if (cam.visible(m.x, m.y, 60)) this.push(m.kind === 'falcon' ? m.y + 60 : m.y + 8, K.Companion, m);
@@ -68,7 +71,7 @@ export class EntityRenderer {
     for (let i = 0; i < L.length; i++) {
       const it = L[i];
       if (it.k === K.Enemy) this.enemy(c, it.ref as Enemy, a, t);
-      else if (it.k === K.Obstacle) this.map.obstacle(c, it.ref as Obstacle, w.map);
+      else if (it.k === K.Obstacle) { const o = it.ref as Obstacle; if (o.kind === 'seal') this.seal.draw(c, o, w.map.seals, w.time); else this.map.obstacle(c, o, w.map); }
       else if (it.k === K.Crate) { const k = it.ref as Crate, s = this.sp.crate(k.kind, k.v); if (k.kind === 'shrine') { const col = RUNES[runeKindOf(k.v ?? 0)].color; c.globalAlpha = 0.6; blitRot(c, this.sp.runeRing(col), k.x, k.y, 0.95 + Math.sin(t * 2) * 0.04, t * 0.5); c.globalAlpha = 1; } blit(c, k.flash > 0 ? this.sp.white('crate:' + k.kind + (k.v ?? ''), s) : s, k.x, k.y); k.flash = Math.max(0, k.flash - 1 / 60); }
       else if (it.k === K.Companion) this.companion(c, it.ref as Companion, a, t);
       else this.player(c, w, a, t);

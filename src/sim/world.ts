@@ -98,7 +98,7 @@ export interface World {
   view: { hw: number; hh: number };
   events: SimEvent[]; evN: number; evDropped: number;
   hitStop: number; executeStopT: number; uid: number;
-  cheats: { god: boolean; noSpawn: boolean; /** 不掉也不吸經驗（管理員） */ noXp: boolean; /** 生命最低鎖在 1 */ last: boolean; /** 首領打不死（管理員互動） */ bossLock: boolean; /** 無限閃現（管理員） */ blink: boolean };
+  cheats: { god: boolean; noSpawn: boolean; /** 不掉也不吸經驗（管理員） */ noXp: boolean; /** 生命最低鎖在 1 */ last: boolean; /** 首領打不死（管理員互動） */ bossLock: boolean; /** 無限閃現（管理員） */ blink: boolean; /** 不隨時間生成首領（管理員） */ noBoss: boolean };
   /** 查詢緩衝堆疊：巢狀查詢各用一層 */
   scratch: Int32Array[]; depth: number;
   dt: number;
@@ -164,7 +164,7 @@ export function createWorldState(seed: number, diff: DifficultyDef = DIFFICULTY_
     choices: [], rerolls: LEVELUP.rerolls, banishes: LEVELUP.banishes,
     chestQueue: 0, chest: null,
     enemies: new Pool(N.enemies, newEnemy), projectiles: new Pool(N.projectiles, newProjectile), zones: new Pool(N.zones, newZone),
-    shots: new Pool<EnemyShot>(N.shots, () => ({ ...base, vis: 'orb', x: 0, y: 0, px: 0, py: 0, vx: 0, vy: 0, r: 0, dmg: 0, life: 0, age: 0, turn: 0, homing: 0, owner: -1, ownerUid: 0, orbitR: 0, orbitA: 0, slow: 0, heavy: false, by: '', inWall: false, fuse: false, port: 0, side: -1, sent: false, tgt: -1 })),
+    shots: new Pool<EnemyShot>(N.shots, () => ({ ...base, vis: 'orb', x: 0, y: 0, px: 0, py: 0, vx: 0, vy: 0, r: 0, dmg: 0, life: 0, age: 0, turn: 0, homing: 0, owner: -1, ownerUid: 0, orbitR: 0, orbitA: 0, slow: 0, heavy: false, by: '', inWall: false, fuse: false, port: 0, hop: 0, side: -1, sent: false, tgt: -1 })),
     telegraphs: new Pool<Telegraph>(N.telegraphs, () => ({ ...base, shape: 'circle', x: 0, y: 0, ang: 0, r: 0, w: 0, t: 0, dur: 1, dmg: 0, owner: -1, ownerUid: 0, arrow: false, burstN: 0, burstSpd: 0, hazard: 0, pull: 0, stun: 0, slow: 0, slowT: 0, volley: 0, blue: false, inv: false, side: -1, sent: false })),
     hazards: new Pool<Hazard>(N.hazards, () => ({ ...base, kind: 'pool', x: 0, y: 0, r: 0, ang: 0, spin: 0, len: 0, dmg: 0, t: 0, dur: 0, owner: -1, ownerUid: 0, slow: 0, cut: Infinity, blue: false, arm: 0, vx: 0, vy: 0, touch: false, sent: false })),
     gems: new Pool<Gem>(N.gems, () => ({ ...base, x: 0, y: 0, px: 0, py: 0, value: 0, tier: 0, state: 0, t: 0, vx: 0, vy: 0, spd: 0 })),
@@ -179,7 +179,7 @@ export function createWorldState(seed: number, diff: DifficultyDef = DIFFICULTY_
     },
     view: { hw: 640, hh: 360 },
     events: Array.from({ length: N.events }, () => ({ type: 'dmg' as SimEventType, x: 0, y: 0, a: 0, b: 0, c: 0, d: 0, s: '' })), evN: 0, evDropped: 0,
-    hitStop: 0, executeStopT: 0, uid: 1, cheats: { god: false, noSpawn: false, noXp: false, last: false, bossLock: false, blink: false },
+    hitStop: 0, executeStopT: 0, uid: 1, cheats: { god: false, noSpawn: false, noXp: false, last: false, bossLock: false, blink: false, noBoss: false },
     scratch: Array.from({ length: 6 }, () => new Int32Array(N.enemies)), depth: 0, dt: 1 / 60, duel: null, pvp: null, coinT: 0, ghosts: [], ghost: 0,
   };
 }

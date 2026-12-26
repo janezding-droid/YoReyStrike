@@ -55,6 +55,10 @@ export class WorldMap {
   gen = 4;
   /** 被空間行者清空的範圍：不再生成石頭、樹與符文石（傳奇倒下後形成的符文石陣除外） */
   voids: Box[] = [];
+  /** 空間禁制（空間行者在場時才有） */
+  seals: Obstacle[] = [];
+  /** 範圍內的石頭與樹 */
+  within(b: Box): Obstacle[] { const C = MAP.chunk, l: Obstacle[] = []; for (let cy = Math.floor((b.y - b.hh) / C); cy <= Math.floor((b.y + b.hh) / C); cy++) for (let cx = Math.floor((b.x - b.hw) / C); cx <= Math.floor((b.x + b.hw) / C); cx++) for (const o of this.chunk(cx, cy).obstacles) if (Math.abs(o.x - b.x) < b.hw + o.hw && Math.abs(o.y - b.y) < b.hh + o.hh) l.push(o); return l; }
   constructor(readonly seed: number) { this.scan(0, 0); }
   private siteAt(cx: number, cy: number): SealSite | undefined {
     const s = this.sites.find((q) => q.cx === cx && q.cy === cy); if (s || !specialOf(cx, cy, this.seed)?.site) return s;
@@ -187,6 +191,7 @@ export class WorldMap {
   }
   /** 走訪與圓相交之障礙；fn 回傳 true 則中止 */
   eachObstacle(x: number, y: number, r: number, fn: (o: Obstacle) => boolean | void): boolean {
+    for (const o of this.seals) if (Math.abs(x - o.x) < o.hw + r && Math.abs(y - o.y) < o.hh + r && fn(o)) return true;
     const C = MAP.chunk;
     const x0 = Math.floor((x - r) / C), x1 = Math.floor((x + r) / C), y0 = Math.floor((y - r) / C), y1 = Math.floor((y + r) / C);
     for (let cy = y0; cy <= y1; cy++) for (let cx = x0; cx <= x1; cx++) {
@@ -200,13 +205,14 @@ export class WorldMap {
   }
   /** 射線被障礙擋下的距離；skip＝離起點多近的障礙不算（首領自己踩著的） */
   rayLen(x: number, y: number, ang: number, len: number, skip: number): number {
-    const dx = Math.cos(ang), dy = Math.sin(ang), C = MAP.chunk, ex = x + dx * len, ey = y + dy * len; let best = len;
+    const dx = Math.cos(ang), dy = Math.sin(ang), C = MAP.chunk, ex = x + dx * len, ey = y + dy * len; let best = len; for (const o of this.seals) { const d = rayBox(x, y, dx, dy, o); if (d < best && d > skip) best = d; }
     for (let cy = Math.floor(Math.min(y, ey) / C); cy <= Math.floor(Math.max(y, ey) / C); cy++) for (let cx = Math.floor(Math.min(x, ex) / C); cx <= Math.floor(Math.max(x, ex) / C); cx++) for (const o of this.chunk(cx, cy).obstacles) {
       const d = rayBox(x, y, dx, dy, o); if (d < best && d > skip) best = d;
     }
     return best;
   }
   hitsObstacle(x: number, y: number, r: number): Obstacle | null {
+    for (const o of this.seals) if (circleHitsBox(x, y, r, o)) return o;
     const C = MAP.chunk;
     const x0 = Math.floor((x - r) / C), x1 = Math.floor((x + r) / C), y0 = Math.floor((y - r) / C), y1 = Math.floor((y + r) / C);
     for (let cy = y0; cy <= y1; cy++) for (let cx = x0; cx <= x1; cx++) {

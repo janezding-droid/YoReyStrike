@@ -6,6 +6,7 @@ import { ccPlayer, hurtPlayer } from './combat';
 import { LEGEND, LEGEND_BASE, LEGEND_FX } from '../config/legends';
 import { isGuest, rtOf, seatPos } from './coop';
 import { angDiff } from './math';
+import { ricochet } from './voidWalls';
 import { foeDmg } from './threat';
 import { foeName, shotRing, spawnHazard, spawnShot } from './spawn';
 import { emit, type World } from './world';
@@ -101,7 +102,8 @@ export function updateShots(w: World, dt: number): void {
       }
       s.x += s.vx * dt; s.y += s.vy * dt;
       // 石頭與樹擋下所有遠程飛彈（含首領）；生成時就在障礙裡的先放行
-      const wall = w.map.hitsObstacle(s.x, s.y, s.r * 0.5) !== null;
+      const hit = w.map.hitsObstacle(s.x, s.y, s.r * 0.5), wall = hit !== null;
+      if (wall && !s.inWall && ricochet(w, s, hit)) continue;
       if (wall && !s.inWall) { s.alive = false; if (d2p(s, p) < 700 * 700) emit(w, 'shotBlock', s.x, s.y, s.r); if (s.fuse) burst(w, s); continue; }
       if (!wall) s.inWall = false;
     }

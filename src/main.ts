@@ -46,7 +46,7 @@ import { Guide, GuideCard, guideWorld } from './ui/guide';
 import { FeedbackModal } from './ui/feedbackModal';
 import { flushFeedback } from './net/feedback';
 import { CloudModal } from './ui/cloudModal';
-import { runUpload, submitPvpRun, submitRun, flushOutbox } from './net/board';
+import { runUpload, submitCoopLegends, submitPvpRun, submitRun, flushOutbox } from './net/board';
 import { activeFx, pickFx } from './sim/schools';
 import { SCHOOL_MAP, type SchoolId } from './config/schools';
 import { AutoSpeed } from './ui/autoSpeed';
@@ -163,7 +163,7 @@ function begin(w: WeaponId, seed = (Math.random() * 0xffffffff) >>> 0): void {
 }
 /** 讓某個世界開始跑（新局或讀檔） */
 function start(world: World): void {
-  gmSpeed = 0; const solo = !world.pvp && !world.duel && !world.coop; world.cheats.noXp = world.cheats.blink = solo && isAdmin(); if (isAdmin()) world.stats.tainted = true;
+  gmSpeed = 0; const solo = !world.pvp && !world.duel && !world.coop; world.cheats.noXp = world.cheats.blink = solo && isAdmin(); if (!solo || !isAdmin()) world.cheats.noBoss = false; if (isAdmin()) world.stats.tainted = true;
   debug.reset(); speed.reset(); autoTold = world.level >= LEVELUP.autoLevel; bindWorld(world);
   audio.unlock(); over.hide(); title.hide(); pauseUi.hide(); levelUp.hide(); roulette.hide();
   world.view.hw = renderer.cam.hw; world.view.hh = renderer.cam.hh; saveT = 0;
@@ -239,7 +239,7 @@ function frame(now: number): void {
     if (w.phase === 'gameover' && !over.open) {
       if (overT === 0) { audio.gameOver(); clearRun(slot); }
       overT += dt;
-      if (overT > 1.1) { input.enabled = false; const s = w.stats; over.present(w, w.coop || isAdmin() ? { best: null, isBest: false } : store.record({ time: w.time, level: w.level, kills: s.kills, bosses: s.bossKills, score: s.score, seed: w.seed, diff: w.diff.id })); if (coop) { coop = null; coopHud.stop(); } void submitRun(runUpload(w)); lookForUpdate(true); }
+      if (overT > 1.1) { input.enabled = false; const s = w.stats; over.present(w, w.coop || isAdmin() ? { best: null, isBest: false } : store.record({ time: w.time, level: w.level, kills: s.kills, bosses: s.bossKills, score: s.score, seed: w.seed, diff: w.diff.id })); if (coop) { void submitCoopLegends(w); coop = null; coopHud.stop(); } void submitRun(runUpload(w)); lookForUpdate(true); }
     }
     hud.update(w, dt); guide.update(w, dt);
     if (!engine) return; // 導引剛結束，已回到標題

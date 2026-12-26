@@ -163,7 +163,7 @@ const SPECIAL: Partial<Record<LegendId, (w: World, e: Enemy, rt: BossRuntime, L:
 };
 /** 合作跟隨端：會影響自己裝備與畫面的專屬機制由自己的裝置處理 */
 const PERSONAL = new Set<LegendId>(['editor', 'archer', 'hourglass', 'lighthouse']);
-export function legendPersonal(w: World, e: Enemy, rt: BossRuntime, L: LegendRt, dt: number): void { const id = LEGENDS[L.i].id; if (id === 'walker') { portals(w, dt); return; } if (L.fight && PERSONAL.has(id)) SPECIAL[id]?.(w, e, rt, L, dt); }
+export function legendPersonal(w: World, e: Enemy, rt: BossRuntime, L: LegendRt, dt: number): void { const id = LEGENDS[L.i].id; if (id === 'walker') { L.a -= dt; portals(w, dt); return; } if (L.fight && PERSONAL.has(id)) SPECIAL[id]?.(w, e, rt, L, dt); }
 /** 瘟疫：每秒流失最大生命的比例，但不會直接致死 */
 export function tickPlague(w: World, dt: number): void {
   const p = w.player; if (p.plagueT <= 0 || w.cheats.god) return;

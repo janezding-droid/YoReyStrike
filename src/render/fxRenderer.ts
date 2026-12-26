@@ -130,6 +130,7 @@ export class FxRenderer {
       case 'devour': cam.addShake(4); for (let i = 0; i <= 14; i++) { const q = i / 14; this.spray(e.x + (e.a - e.x) * q, e.y + (e.b - e.y) * q, 3, 70, i & 1 ? '#0a1a2a' : '#5ac8e8', 7, 0.8, -20); } this.shape('ring', e.a, e.b, 90, 0, 0, 0, 0.5, '#5ac8e8'); break;
       case 'tideRise': cam.addShake(7); this.shape('sigil', e.x, e.y, 130, 0, 0, 0, 1.1, '#2a8aa8'); this.spray(e.x, e.y, 60, 280, '#0a1420', 8, 1.1, -60); break;
       case 'tideEnd': this.spray(e.x, e.y, 50, 300, '#0a1420', 7, 0.9); this.shape('ring', e.x, e.y, 150, 0, 0, 0, 0.6, '#5ac8e8'); break;
+      case 'sealHit': this.shape('ring', e.x, e.y, 34, 0, 0, 0, 0.25, '#ff5a4a'); this.spray(e.x, e.y, 9, 210, '#ff6a4a', 4, 0.35); break;
       case 'shotBlock': this.spray(e.x, e.y, 4, 110, '#b8b0a8', 3, 0.3, 80); break;
       case 'ban': cam.addShake(4); this.shape('sigil', e.x, e.y, 90, 0, 0, 0, 0.8, '#ff6ab0'); this.spray(e.x, e.y, 26, 220, '#ff6ab0', 4, 0.6); break;
       case 'prismHit': for (let i = 0; i < 3; i++) this.spray(e.x, e.y + 20, e.a / 3, 260, ['#7ae8ff', '#ff8ae0', '#fff2a0'][i], 5, 0.6, 60); break;

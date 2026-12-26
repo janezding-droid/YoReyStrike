@@ -1,6 +1,7 @@
 /** 跨裝置排行榜與全體數據總覽。上傳失敗的成績留在離線佇列，下次開啟時補傳。 */
 import type { DifficultyId } from '../config/difficulty';
 import { LEGACY_PASSIVES, PASSIVES } from '../config/passives';
+import { LEGENDS } from '../config/legends';
 import { damageRows } from '../sim/progression';
 import type { World } from '../sim/world';
 import { expired, releases } from './version';
@@ -18,6 +19,7 @@ export interface RunUpload {
   /** 本局持有的被動 */ pas: string[];
   /** 武器組合與 DPS（排行榜詳情用） */ ld?: LoadoutItem[]; pl?: { id: string; lv: number }[]; dps?: number; bdps?: number;
   offers: Record<string, number>; picks: Record<string, number>;
+  /** 地方傳奇：[生成次數, 被解除封印次數] */ lg?: Record<string, [number, number]>;
 }
 const OUTBOX = 'yourui-tegong-outbox';
 const PASSIVE_IDS = new Set<string>([...PASSIVES.map((p) => p.id), ...Object.keys(LEGACY_PASSIVES)]);
@@ -38,9 +40,17 @@ export function runUpload(w: World): RunUpload | null {
     pid: me.pid, name: me.name || '無名騎士', diff: w.diff.id, time: Math.round(w.time * 10) / 10, level: w.level, kills: w.stats.kills, bosses: w.stats.bossKills,
     early: w.stats.endedEarly, seed: w.seed, build: __BUILD__, kb: w.stats.endedEarly ? '提早結算' : w.stats.killer, at: Date.now(), dmg, evo, pas: w.passives.filter((p) => !p.temp).map((p) => p.id),
     offers: { ...w.stats.offers }, picks: { ...w.stats.picks },
-    ld, pl: w.passives.filter((p) => !p.temp).map((p) => ({ id: p.id, lv: p.level })), dps: r1(tot / Math.max(1, w.time)), bdps: r1(btot / Math.max(1, w.stats.bossTime)),
+    lg: legendCount(w), ld, pl: w.passives.filter((p) => !p.temp).map((p) => ({ id: p.id, lv: p.level })), dps: r1(tot / Math.max(1, w.time)), bdps: r1(btot / Math.max(1, w.stats.bossTime)),
   };
 }
+// ── 地方傳奇：全體玩家累計的生成與挑戰次數 ──
+export type LegendTally = Record<string, { b: number; o: number }>;
+/** 本局各傳奇的生成次數（玩家走近、身分確定）與解除封印次數；都是 0 的不列 */
+export function legendCount(w: World): Record<string, [number, number]> { const t: Record<string, [number, number]> = {}; LEGENDS.forEach((L, i) => { const o = w.map.sites.filter((s) => s.i === i && s.state !== 0).length, b = Math.max(o, w.born[i] ?? 0); if (b) t[L.id] = [b, o]; }); return t; }
+export function addLegends(cur: LegendTally | null, l: Record<string, [number, number]>): LegendTally { const t: LegendTally = { ...(cur ?? {}) }; for (const [id, [b, o]] of Object.entries(l)) t[id] = { b: (t[id]?.b ?? 0) + b, o: (t[id]?.o ?? 0) + o }; return t; }
+export const fetchLegends = (): Promise<LegendTally | null> => get<LegendTally>('stats/legends');
+/** 合作局不上排行榜，只由帶隊者補記傳奇次數 */
+export async function submitCoopLegends(w: World): Promise<void> { if (isAdmin() || !w.coop?.lead) return; const l = legendCount(w); if (Object.keys(l).length) await transact<LegendTally>('stats/legends', (cur) => addLegends(cur, l)); }
 const blank = (): ItemStat => ({ offer: 0, pick: 0, own: 0, dmg: 0, evo: 0 });
 /** 把一局併入總表（純函式，方便測試） */
 export function mergeStats(cur: DiffStats | null, r: RunUpload): DiffStats {
@@ -71,6 +81,7 @@ async function send(r: RunUpload): Promise<boolean> {
   if (!prev || prev.time <= r.time) await put(`board/${r.diff}/${r.pid}`, { ...me, ts: SERVER_TIME });
   await transact<DiffStats>(`stats/${r.diff}`, (cur) => mergeStats(cur, r));
   if (killerKey(r.kb) && r.build !== EARLY_KB.build) await transact<KillTally>('stats/killers', (cur) => addKill(cur, r.kb));
+  if (r.lg && Object.keys(r.lg).length) await transact<LegendTally>('stats/legends', (cur) => addLegends(cur, r.lg!));
   if (killerKey(r.kb)) await addOwn(r);
   return true;
 }

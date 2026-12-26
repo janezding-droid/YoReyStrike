@@ -6,6 +6,7 @@ import { hurtEnemy, hurtPlayer } from '../src/sim/combat';
 import type { Enemy } from '../src/sim/contracts';
 import { createWorld, step } from '../src/sim/engine';
 import { foeMul } from '../src/sim/enemyAttacks';
+import { addLegends, legendCount } from '../src/net/board';
 import { dying } from '../src/sim/legendAI2';
 import { platePos, plate } from '../src/sim/legends';
 import { dropGem, dropPickup } from '../src/sim/loot';
@@ -43,20 +44,39 @@ describe('空間行者', () => {
     const fx = far.x; dropGem(w, w.player.x + 40, w.player.y, 5); dropPickup(w, 'chest', w.player.x - 40, w.player.y); w.cheats.noSpawn = false; const n = w.enemies.count;
     run(w, 6, { ...still, mx: 1 }); expect(w.player.x).toBeLessThanOrEqual(L.x + L.hw); expect(far.x).toBe(fx); expect(w.enemies.count).toBeLessThanOrEqual(n); expect(blink(w, 1, 0)).toBe(false);
     expect(w.gems.live.length).toBe(1); expect(w.pickups.live.some((p) => p.alive && p.kind === 'chest')).toBe(true);
-    for (let x = L.x - L.hw + 20; x < L.x + L.hw; x += 30) for (let y = L.y - L.hh + 20; y < L.y + L.hh; y += 30) expect(w.map.hitsObstacle(x, y, 4)).toBeNull();
+    for (let x = L.x - L.hw + 20; x < L.x + L.hw; x += 30) for (let y = L.y - L.hh + 20; y < L.y + L.hh; y += 30) expect(w.map.hitsObstacle(x, y, 4)?.kind ?? 'seal').toBe('seal');
     w.wave.nextBoss = w.time + 0.1; run(w, 8); const b = w.enemies.live.find((x) => x.role === 'boss' && !x.bossRt!.lg)!; expect(Math.abs(b.x - L.x)).toBeLessThan(L.hw); expect(Math.abs(b.y - L.y)).toBeLessThan(L.hh);
     const r = loadWorld(saveWorld(w)); expect(r.field.lock).toEqual(w.field.lock); run(r, 2);
     fell(w, e); expect(w.field.lock).toBeNull(); expect(w.field.portals.length).toBe(0); expect(blink(w, 1, 0)).toBe(true);
   });
   it('藍斬 0.5 秒、紅斬 1 秒並內外互換；先站定再離開可以全躲；兩招交替、約 10 秒一次', () => {
     const { w } = wake('walker'); const at: number[] = []; let n = 0, prev = 0; run(w, 34, still, () => { const c = w.telegraphs.live.filter((t) => t.alive && t.shape === 'sector').length; if (c && !prev && w.time - (at[at.length - 1] ?? -9) > 2) { at.push(w.time); n++; expect(w.telegraphs.live.filter((t) => t.blue).length).toBe(1); expect(w.telegraphs.live.filter((t) => t.inv).length).toBe(1); } prev = c; }); expect(n).toBeGreaterThanOrEqual(3); expect(at[1] - at[0]).toBeCloseTo(10, 0);
-    const play = (smart: boolean): number => { const { w: q, e: qe } = wake('walker'); mine(q); step(q, still); qe.bossRt!.lg!.cd = 1e9; q.telegraphs.live.forEach((t) => (t.alive = false)); const hp = q.player.hp; let red = false; for (let i = 0; i < 60 * 6; i++) { const t = q.telegraphs.live.find((x) => x.alive && x.shape === 'sector' && !x.inv && !x.blue), e = q.enemies.live.find((x) => x.bossRt?.lg)!; red = !!t; const away = smart && red && Math.hypot(q.player.x - e.x, q.player.y - e.y) < LEGEND_FX.walker.r + 30, d = Math.hypot(q.player.x - e.x, q.player.y - e.y) || 1; q.evN = 0; step(q, away ? { ...still, mx: (q.player.x - e.x) / d, my: (q.player.y - e.y) / d } : still); } return hp - q.player.hp; };
+    const play = (smart: boolean): number => { const { w: q, e: qe } = wake('walker'); mine(q); step(q, still); q.map.seals = []; qe.bossRt!.lg!.cd = 1e9; q.telegraphs.live.forEach((t) => (t.alive = false)); const hp = q.player.hp; let red = false; for (let i = 0; i < 60 * 6; i++) { const t = q.telegraphs.live.find((x) => x.alive && x.shape === 'sector' && !x.inv && !x.blue), e = q.enemies.live.find((x) => x.bossRt?.lg)!; red = !!t; const away = smart && red && Math.hypot(q.player.x - e.x, q.player.y - e.y) < LEGEND_FX.walker.r + 30, d = Math.hypot(q.player.x - e.x, q.player.y - e.y) || 1; q.evN = 0; step(q, away ? { ...still, mx: (q.player.x - e.x) / d, my: (q.player.y - e.y) / d } : still); } return hp - q.player.hp; };
     expect(play(true)).toBe(0); expect(play(false)).toBeGreaterThan(5);
   });
   it('傳送門：玩家與敵彈會穿過，我方飛行物不會', () => {
     const { w, e } = wake('walker'); run(w, 0.1); const [a, b] = w.field.portals; w.player.x = a.x; w.player.y = a.y; run(w, 0.05); expect(Math.hypot(w.player.x - b.x, w.player.y - b.y)).toBeLessThan(5);
     const s = spawnShot(w, 'orb', a.x - 60, a.y, 0, 300, 1, null)!; let hop = false; run(w, 0.5, still, () => { if (Math.hypot(s.x - b.x, s.y - b.y) < 60) hop = true; }); expect(hop).toBe(true); void e;
   });
+});
+describe('空間禁制', () => {
+  it('結界張開：場內小怪精英消失且不給經驗，場外停下；原有石頭變成禁制並多出十塊，不封路', () => {
+    for (const id of [0, 1, 2]) {
+      const { w } = wake('walker'); w.view.hw = id === 2 ? 330 : 640; w.view.hh = id === 2 ? 640 : 360; w.player.x += id * 700; w.player.px = w.player.x; const p = w.player, L0 = { x: p.x, y: p.y, hw: w.view.hw, hh: w.view.hh }, base = w.map.within(L0).length; const a = spawnEnemy(w, 'serf', p.x + 200, p.y)!, b = spawnEnemy(w, 'archer', p.x + w.view.hw + 200, p.y)!, xp = w.stats.xpGained, k = w.stats.kills; run(w, 0.1);
+      expect(a.alive).toBe(false); expect(b.alive).toBe(true); expect([w.stats.xpGained, w.stats.kills]).toEqual([xp, k]); const l = w.map.seals; expect(l.length).toBeGreaterThanOrEqual(10); expect(l.length).toBeLessThanOrEqual(base + 10); expect(l.every((o) => o.kind === 'seal')).toBe(true);
+      for (const [i, o] of l.entries()) for (const q of l.slice(i + 1)) expect(Math.abs(o.x - q.x) < o.hw + q.hw - 1 && Math.abs(o.y - q.y) < o.hh + q.hh - 1).toBe(false);
+      for (const g of w.field.portals) expect(w.map.hitsObstacle(g.x, g.y, 30)).toBeNull(); expect(loadWorld(saveWorld(w)).map.seals.length).toBe(l.length);
+    }
+  });
+  it('擋住玩家；首領飛彈撞上會朝玩家彈射，角度不對就消失；首領不受阻擋；倒下後禁制全部消失', () => {
+    const { w, e } = wake('walker'); step(w, still); e.bossRt!.lg!.cd = e.bossRt!.lg!.a = 1e9; const p = w.player, x = p.x, y = p.y, S = { hw: 20, hh: 20, kind: 'seal' as const, v: 0 }; w.map.seals = [{ x: x + 150, y, ...S }]; w.telegraphs.live.forEach((t) => (t.alive = false));
+    const s = spawnShot(w, 'orb', x + 60, y - 100, Math.atan2(100, 70), 200, 1, e)!; let back = false; run(w, 2, still, () => { if (s.alive && s.hop === 1 && s.vx < 0) back = true; }); expect(back).toBe(true);
+    const q = spawnShot(w, 'orb', x + 300, y, Math.PI, 200, 1, e)!; run(w, 1); expect(q.alive && q.hop === 0 && q.x < x + 170).toBe(false); expect(q.hop).toBe(0);
+    p.x = p.px = x + 100; run(w, 0.5, { ...still, mx: 1 }); expect(p.x).toBeLessThan(x + 120); w.map.seals = [{ x: e.x, y: e.y, ...S }]; const ex = e.x; p.x = p.px = x - 200; run(w, 0.5); expect(e.x).not.toBe(ex); fell(w, e); expect(w.map.seals.length).toBe(0);
+  });
+  it('斬擊前舉刀 0.5 秒', () => { const { w, e } = wake('walker'); let t = 0; run(w, 5, still, () => { if (e.bossRt!.lg!.gate === 4) t++; }); expect(t / 60).toBeCloseTo(LEGEND_FX.walker.raise, 1); expect(LEGEND_FX.walker.r).toBeCloseTo(215 * 0.9); });
+  it('管理員停止隨時間出王：倒數暫停，恢復後接著算', () => { const w = quiet(); w.cheats.noSpawn = false; w.cheats.noBoss = true; const left = w.wave.nextBoss - w.time; run(w, 100); expect(w.wave.bossOrder).toBe(0); expect(w.wave.nextBoss - w.time).toBeCloseTo(left, 0); w.cheats.noBoss = false; run(w, left + 4); expect(w.wave.bossOrder).toBeGreaterThan(0); });
+  it('傳奇統計：生成與挑戰次數可累加', () => { const w = quiet(), s = w.map.sites[0]; s.i = 2; w.born[2] = 3; s.state = 2; const c = legendCount(w); expect(c[LEGENDS[2].id]).toEqual([3, 1]); expect(addLegends({ [LEGENDS[2].id]: { b: 1, o: 1 } }, c)[LEGENDS[2].id]).toEqual({ b: 4, o: 2 }); });
 });
 describe('空間行者的一般招式與死前鎖血', () => {
   it('兩次斬擊之間會放三種一般招式，斬擊時不重疊', () => {
