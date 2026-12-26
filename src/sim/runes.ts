@@ -6,14 +6,17 @@ import { coinRush } from './pickupsSystem';
 import { F_DOT, F_NOCRIT, F_NOFLASH, hurtEnemy } from './combat';
 import type { Crate, Enemy } from './contracts';
 import { dropGem, dropPickup } from './loot';
-import { TAU } from './math';
+import { calcCooldown, TAU } from './math';
+import { ENEMIES } from '../config/enemies';
+import { foeHp } from './threat';
+import { idle, isGuest, say } from './coop';
 import { refreshStats } from './progression';
 import { spawnEnemy } from './spawn';
 import { emit, popBuf, pushBuf, type World } from './world';
 
 export interface RuneCircle { x: number; y: number; r: number; t: number; tickT: number }
 
-function bounty(w: World, c: Crate): void {
+export function bounty(w: World, c: { x: number; y: number }): void {
   const a0 = w.rng.angle(), n = BOUNTY.minions, g = w.tick + 1;
   for (let i = 0; i <= n; i++) {
     const lead = i === n, a = a0 + (i / n) * TAU, R = lead ? BOUNTY.leadR : BOUNTY.ringR;
@@ -30,7 +33,7 @@ export function breakRune(w: World, c: Crate): void {
   if (k === 'loan') { got = grantLoan(w); if (got) txt = got; else { k = 'range'; txt = RUNES.range.desc; } }
   if (k === 'range') { w.wideT = w.time + SHRINE.dur; refreshStats(w); }
   else if (k === 'circle') { w.circles.length = 0; w.circles.push({ x: w.player.x, y: w.player.y, r: CIRCLE.r * w.player.stats.areaMult, t: 0, tickT: 0 }); }
-  else if (k === 'bounty') bounty(w, c);
+  else if (k === 'bounty') { if (isGuest(w)) say(w, { k: 'bounty', x: c.x, y: c.y }, w.coop!.leadSide); else bounty(w, c); }
   // 同種類只在本局第一次說明功能，之後只報名稱（借武仍要說借到什麼）
   const i = RUNE_KINDS.indexOf(k), first = !(w.field.runes & (1 << i)); w.field.runes |= 1 << i;
   emit(w, 'shrine', c.x, c.y, i, first ? 1 : 0, 0, 0, first ? txt : got ?? RUNES[k].name);
@@ -47,27 +50,25 @@ function touchRunes(w: World): void {
   const p = w.player, C = MAP.chunk, R = SHRINE.hit;
   for (let cy = Math.floor((p.y - R) / C); cy <= Math.floor((p.y + R) / C); cy++) for (let cx = Math.floor((p.x - R) / C); cx <= Math.floor((p.x + R) / C); cx++) {
     const ch = w.map.chunk(cx, cy);
-    for (const k of ch.crates) if (k.kind === 'shrine' && !k.broken && (k.x - p.x) ** 2 + (k.y - p.y) ** 2 < R * R) { w.map.breakCrate(ch, k); breakRune(w, k); return; }
+    for (const k of ch.crates) if (k.kind === 'shrine' && !k.broken && (k.x - p.x) ** 2 + (k.y - p.y) ** 2 < R * R) { w.map.breakCrate(ch, k); if (w.coop) say(w, { k: 'crate', x: ch.cx, y: ch.cy, b: k.bit, s: k.v ?? 0 }); breakRune(w, k); return; }
   }
 }
-/** 法陣每次跳動對每個敵人的傷害：隨等級成長，但整座法陣每秒總傷害不超過目前最高 DPS 武器的 80% */
-export function circleHit(w: World, n: number): number {
-  let best = 0; for (const i of w.weapons) if (!i.temp) best = Math.max(best, i.dmgDone / Math.max(CIRCLE.minAge, w.time - i.gotAt));
-  const lv = (CIRCLE.base + CIRCLE.perLv * w.level) * w.player.stats.dmgMult;
-  return CIRCLE.tick * Math.min(lv, (best * CIRCLE.cap) / Math.max(1, n));
-}
+/** 法陣每次跳動對每個敵人的傷害：當前雜兵（農兵）生命的 35% */
+export const circleHit = (w: World): number => ENEMIES.serf.hp * foeHp(w) * CIRCLE.foeHp;
+/** 法陣跳動間隔：與武器相同，隨攻擊速度縮短 */
+export const circleTick = (w: World): number => calcCooldown(CIRCLE.tick, w.player.stats.haste + w.buffHaste);
 export function updateRunes(w: World, dt: number): void {
   const ep = Math.floor(w.time / RUNE_EVERY);
   if (ep !== w.map.epoch) w.map.refreshRunes(ep);
-  touchRunes(w); updateBoons(w);
+  if (!idle(w)) touchRunes(w); updateBoons(w);
   for (let i = w.circles.length - 1; i >= 0; i--) {
     const c = w.circles[i];
     c.t += dt; c.tickT -= dt; c.x = w.player.x; c.y = w.player.y; c.r = CIRCLE.r * w.player.stats.areaMult;
     if (c.t >= CIRCLE.dur) { w.circles.splice(i, 1); continue; }
-    if (c.tickT > 0) continue;
-    c.tickT += CIRCLE.tick;
+    if (c.tickT > 0 || idle(w)) continue;
+    c.tickT += circleTick(w);
     const buf = pushBuf(w), n = w.grid.query(c.x, c.y, c.r, buf);
-    const hit = circleHit(w, n);
+    const hit = circleHit(w);
     for (let k = 0; k < n; k++) {
       const e = w.enemies.items[buf[k]];
       if (!e.alive) continue;

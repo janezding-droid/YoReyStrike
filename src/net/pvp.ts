@@ -1,7 +1,8 @@
 /** 對戰模式的連線：房間、即時串流（斷線時改輪詢）、名次結算與 Elo 紀錄。資料放在 duels/<代碼>，段位在 stats/pvp/<玩家>。 */
 import { ELO, MODE_NAME, PVP, type PvpMode } from '../config/pvp';
 import { eloDeltas, sidesOf, teamOf, type PvpRoom, type PvpSnap, type PvpUser } from '../sim/pvpRules';
-import { ADMIN, get, profile, put, serverOffset, SERVER_TIME, streamUrl, transact } from './cloud';
+import { Mesh, type RtcNode } from './rtc';
+import { ADMIN, get, profile, put, pvpName, serverOffset, SERVER_TIME, streamUrl, transact } from './cloud';
 
 export interface PvpRecord { name: string; elo: number; g: number; w: number; m?: Record<string, { g: number; w: number }>; last?: string[]; at?: number }
 /** 戰績分類鍵：1v1 沿用舊鍵 2，大亂鬥為人數，2v2 另計 */
@@ -11,7 +12,7 @@ export interface LadderRow extends PvpRecord { pid: string }
 /** 對戰連線的共同介面：真人連線與電腦練習都實作它 */
 export interface PvpLink {
   readonly code: string; readonly side: number; readonly practice: boolean; data: PvpRoom; error: string;
-  now(): number; readonly startAt: number;
+  now(): number; readonly startAt: number; /** 所有對手都已直連：可以更頻繁地送出 */ readonly fast?: boolean;
   send(s: Omit<PvpSnap, 'at'>): void; /** 送出目前裝備 */ gear(code: string): void; /** 賽點加注：先送出的一方算數，回傳是否由我方成立 */ raise(pct: number): Promise<boolean>;
   result(k: number, v: number): void; call(k: number, at: number): void; quit(side: number): void;
   settle(order: number[]): Promise<number[]>; close(): void;
@@ -34,7 +35,7 @@ export class PvpNet implements PvpLink {
     if (typeof EventSource === 'undefined') return;
     try {
       const es = (this.es = new EventSource(streamUrl(`duels/${this.code}`)));
-      const on = (merge: boolean) => (ev: Event): void => { try { const m = JSON.parse((ev as MessageEvent<string>).data) as { path: string; data: unknown }; this.data = applyDelta(this.data as unknown as Record<string, unknown>, m.path, m.data, merge) as unknown as PvpRoom; this.live = Date.now(); this.error = ''; } catch { /* 忽略壞封包 */ } };
+      const on = (merge: boolean) => (ev: Event): void => { try { const m = JSON.parse((ev as MessageEvent<string>).data) as { path: string; data: unknown }; const seat = /^\/s\/(\d)$/.exec(m.path); if (seat && this.mesh?.linked(Number(seat[1]))) return; this.data = applyDelta(this.data as unknown as Record<string, unknown>, m.path, m.data, merge) as unknown as PvpRoom; this.live = Date.now(); this.error = ''; } catch { /* 忽略壞封包 */ } };
       es.addEventListener('put', on(false)); es.addEventListener('patch', on(true)); es.addEventListener('keep-alive', () => (this.live = Date.now()));
     } catch { this.es = null; }
   }
@@ -44,7 +45,18 @@ export class PvpNet implements PvpLink {
     const d = await get<PvpRoom>(`duels/${this.code}`); this.busy = false; if (this.closed) return; if (d) { this.data = d; this.error = ''; } else this.error = '連線中斷，重試中…';
   }
   private sending = false;
-  send(s: Omit<PvpSnap, 'at'>): void { if (this.sending) return; this.sending = true; void put(`duels/${this.code}/s/${this.side}`, { ...s, at: SERVER_TIME }).finally(() => (this.sending = false)); }
+  // ── 直連：決鬥時每秒約 20 次位置與冷卻；連不上就走雲端 ──
+  private mesh: Mesh | null = null; private cloudT = 0;
+  private others(): number[] { return sidesOf(this.data).filter((i) => i !== this.side && !!this.data.u?.[i] && !this.data.q?.[i]); }
+  /** 所有對手都已直連 */
+  get fast(): boolean { const o = this.others(); return !!this.mesh && o.length > 0 && o.every((i) => this.mesh!.linked(i)); }
+  private link(): void {
+    if (this.mesh || this.closed || this.data.state !== 'ready') return;
+    this.mesh = new Mesh(`duels/${this.code}`, this.side, () => this.now(), () => this.data as unknown as RtcNode, { state: (i, d) => { if (typeof d !== 'string') return; try { const s = JSON.parse(d) as PvpSnap; if (s.at > (this.data.s?.[i]?.at ?? 0)) (this.data.s ??= {})[i] = s; this.live = Date.now(); } catch { /* 壞封包 */ } }, event: () => undefined });
+  }
+  send(s: Omit<PvpSnap, 'at'>): void {
+    this.link(); if (this.mesh) { this.mesh.tick(this.others()); const m = JSON.stringify({ ...s, at: this.now() }); for (const i of this.others()) this.mesh.state(i, m); }
+    const t = Date.now(); if (this.sending || t < this.cloudT) return; this.cloudT = t + (this.fast ? PVP.sendSlow : PVP.sendClash - 20); this.sending = true; void put(`duels/${this.code}/s/${this.side}`, { ...s, at: SERVER_TIME }).finally(() => (this.sending = false)); }
   gear(code: string): void { (this.data.l ??= {})[this.side] = code; void put(`duels/${this.code}/l/${this.side}`, code); }
   async raise(pct: number): Promise<boolean> { const r = await transact<{ side: number; pct: number }>(`duels/${this.code}/rb`, (cur) => (cur ? null : { side: this.side, pct })); if (r) this.data.rb = r; return r?.side === this.side; }
   result(k: number, v: number): void { ((this.data.r ??= {})[k] ??= {})[this.side] = v; void this.sure(`duels/${this.code}/r/${k}/${this.side}`, v); }
@@ -70,14 +82,14 @@ export class PvpNet implements PvpLink {
     this.close();
     await transact<PvpRoom>(`duels/${this.code}`, (d) => { if (!d || d.state === 'ready' || d.state === 'gone') return null; if (this.side === 0) return { ...d, state: 'gone' }; const u: Record<string, PvpUser> = { ...d.u }; delete u[this.side]; return { ...d, u }; });
   }
-  close(): void { this.closed = true; this.es?.close(); this.es = null; clearInterval(this.timer); }
+  close(): void { this.closed = true; this.mesh?.close(); this.mesh = null; this.es?.close(); this.es = null; clearInterval(this.timer); }
 }
-export async function myRecord(): Promise<PvpRecord> { const p = profile(); return (await get<PvpRecord>(`stats/pvp/${p.pid}`)) ?? { name: p.name, elo: ELO.start, g: 0, w: 0 }; }
+export async function myRecord(): Promise<PvpRecord> { const p = profile(); return (await get<PvpRecord>(`stats/pvp/${p.pid}`)) ?? { name: pvpName(), elo: ELO.start, g: 0, w: 0 }; }
 export async function fetchLadder(): Promise<LadderRow[] | null> {
   const d = await get<Record<string, PvpRecord>>('stats/pvp'); if (d === null) return null;
   return Object.entries(d).map(([pid, r]) => ({ ...r, pid })).filter((r) => r.g > 0 && r.name !== ADMIN).sort((a, b) => b.elo - a.elo || b.w - a.w);
 }
-async function meUser(starter: string): Promise<PvpUser> { const p = profile(), r = await myRecord(); return { pid: p.pid, name: p.name || '無名騎士', elo: r.elo, g: r.g, starter }; }
+async function meUser(starter: string): Promise<PvpUser> { const p = profile(), r = await myRecord(); return { pid: p.pid, name: pvpName() || '無名騎士', elo: r.elo, g: r.g, starter }; }
 /** 找一個沒人在用的三位數房號：已關閉、已結算或開超過一小時的舊房間可以重複使用 */
 export async function freeCode(): Promise<string | null> {
   for (let i = 0; i < 14; i++) { const code = String(100 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900)), d = await get<{ state?: string; res?: unknown; created?: number }>(`duels/${code}`); if (!d || d.state === 'gone' || d.res || Date.now() - (d.created ?? 0) > 3_600_000) return code; }

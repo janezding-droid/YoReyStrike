@@ -1,16 +1,17 @@
 /** 對戰模式控制器：把房間資料轉成模擬端的動作（進出決鬥、受擊、派兵），並定期送出自己的狀態。 */
 import { PVP, SHOP, type ShopId } from '../config/pvp';
-import { WEAPON_MAP } from '../config/weapons';
 import type { PvpLink } from '../net/pvp';
 import { PvpBots } from '../net/pvpBots';
-import { enterClash, leaveClash, mainSchool, measurePower, receiveCurse, receiveRaid, rivalOf, takeHits } from '../sim/pvp';
-import { clashPoints, finalOrder, loadCode, loadParse, mpRate, pvpState, sidesOf, teamOf, type PvpState } from '../sim/pvpRules';
+import { enterClash, leaveClash, mainSchool, measurePower, receiveCurse, receiveRaid, rivalOf } from '../sim/pvp';
+import { clashPoints, finalOrder, fullCode, mpRate, pvpState, sidesOf, teamOf, type PvpSnap, type PvpState } from '../sim/pvpRules';
 import type { World } from '../sim/world';
 
+/** 面向、螢幕大小與武器冷卻：供本機重現他的攻擊 */
+function pose(o: { f: number; vw: number; vh: number; cds: number[] | null }, s: PvpSnap, lag: number): void { o.f = s.f ?? o.f; o.vw = s.vw ?? o.vw; o.vh = s.vh ?? o.vh; o.cds = s.cd ? s.cd.map((v) => v - lag) : null; }
 export interface PvpHooks { say(t: string, c?: string): void; over(order: number[], st: PvpState): void }
 export class PvpGame {
-  st: PvpState | null = null; target = -1; private raids: number[]; private curses: number[]; private raidSeen: number[]; private curseSeen: number[]; private hits: number[]; private at: number[]; private sent = new Set<number>(); private entered = new Set<number>(); private told = 0; private sendT = 0; private ended = false; private calls = 0; private mpTold = false; private rbTold = false; private gearT = 0; private gearSent = '';
-  constructor(readonly link: PvpLink, private h: PvpHooks) { const z = (): number[] => new Array<number>(link.data.n).fill(0); this.raids = z(); this.curses = z(); this.raidSeen = z(); this.curseSeen = z(); this.hits = z(); this.at = z(); }
+  st: PvpState | null = null; target = -1; private raids: number[]; private curses: number[]; private raidSeen: number[]; private curseSeen: number[]; private at: number[]; private sent = new Set<number>(); private entered = new Set<number>(); private told = 0; private sendT = 0; private ended = false; private calls = 0; private mpTold = false; private rbTold = false; private gearT = 0; private gearSent = '';
+  constructor(readonly link: PvpLink, private h: PvpHooks) { const z = (): number[] => new Array<number>(link.data.n).fill(0); this.raids = z(); this.curses = z(); this.raidSeen = z(); this.curseSeen = z(); this.at = z(); }
   get side(): number { return this.link.side; }
   /** 對手（不含隊友與離線者） */
   foes(): number[] { return this.others().filter((i) => teamOf(this.link.data, i) !== teamOf(this.link.data, this.side)); }
@@ -42,32 +43,33 @@ export class PvpGame {
     if (st.resolved > this.told) { this.settleRound(w, this.told); this.told++; }
     // 進場
     if (st.phase === 'clash' && !P.on && !this.sent.has(k) && !this.entered.has(k) && w.phase !== 'gameover') {
-      this.entered.add(k); this.hits.fill(0); enterClash(w, k, (st.at + PVP.clash - now) / 1000, this.foes().map((i) => ({ side: i, name: d.u[i].name, pw: d.s?.[i]?.pw ?? P.pw, sc: d.s?.[i]?.sc ?? 'free', bl: d.s?.[i]?.bl ?? 0, gear: loadParse(d.l?.[i]).w.map((x) => x.id).filter((x) => x in WEAPON_MAP) })), this.mates().map((i) => ({ side: i, name: d.u[i].name }))); this.sendT = 0;
+      this.entered.add(k); enterClash(w, k, (st.at + PVP.clash - now) / 1000, this.foes().map((i) => ({ side: i, name: d.u[i].name, pw: d.s?.[i]?.pw ?? P.pw, sc: d.s?.[i]?.sc ?? 'free', bl: d.s?.[i]?.bl ?? 0, load: d.l?.[i] ?? '' })), this.mates().map((i) => ({ side: i, name: d.u[i].name, load: d.l?.[i] ?? '' }))); this.sendT = 0;
     }
     if (P.on) { P.left = Math.max(0, (st.times[P.k] + PVP.clash - now) / 1000); this.fight(w, st, now); }
     if (st.mp && !this.mpTold) { this.mpTold = true; this.h.say('賽點 2：2！可以加注，倍速每秒跳動', 'boss-in'); }
     if (d.rb && !this.rbTold) { this.rbTold = true; const mine = teamOf(d, d.rb.side) === teamOf(d, this.side); this.h.say(mine ? `我方加注 ${d.rb.pct}%，對手被迫跟注 ${d.rb.pct / 2}%` : `${d.u[d.rb.side].name} 加注 ${d.rb.pct}%，我方跟注 ${d.rb.pct / 2}%`, mine ? 'good' : 'boss-in'); }
-    if (!P.on && (this.gearT -= raw) <= 0) { this.gearT = 3; const c = loadCode(w.weapons, w.passives); if (c !== this.gearSent) { this.gearSent = c; L.gear(c); } }
+    if ((this.gearT -= raw) <= 0) { this.gearT = P.on ? 0.5 : 3; const c = fullCode(w); if (c !== this.gearSent) { this.gearSent = c; L.gear(c); } }
     // 整輪都沒進場（切到背景）：以倒下計
     for (let i = 0; i <= k; i++) if (!P.on && !this.sent.has(i) && now > st.times[i] + PVP.clash) { this.sent.add(i); L.result(i, 0); }
     if (!P.on && w.phase === 'playing') this.incoming(w);
     for (const i of this.others()) { const s = d.s?.[i]; if (now - (s?.at ?? L.startAt) > PVP.stale) { L.quit(i); this.h.say(`${d.u[i].name} 已離線`, ''); } }
-    if ((this.sendT -= raw * 1000) <= 0) { this.sendT = P.on ? PVP.sendClash : PVP.sendHunt; this.report(w); }
+    if ((this.sendT -= raw * 1000) <= 0) { this.sendT = P.on ? (this.link.fast ? PVP.sendFast : PVP.sendClash) : PVP.sendHunt; this.report(w); }
   }
   private report(w: World): void {
     const P = w.pvp!, p = w.player, r = Math.round, v = (a: number): number => r(a * 10) / 10, sp = w.input, mv = p.stats.moveSpeed * (p.slowT > 0 ? p.slowMul : 1);
-    this.link.send({ x: v(p.x), y: v(p.y), vx: p.moving ? r(sp.mx * mv) : 0, vy: p.moving ? r(sp.my * mv) : 0, hp: v(P.on ? P.hp : (100 * p.hp) / p.stats.maxHp), lv: w.level, k: w.stats.kills, pw: r(measurePower(w)), sc: mainSchool(w), bl: P.blade, inv: p.blinkT > 0, dead: P.deaths, wl: r(P.will), cn: P.on ? P.k : -1, out: P.out.map(r), raid: this.raids.slice(), curse: this.curses.slice() });
+    this.link.send({ x: v(p.x), y: v(p.y), vx: p.moving ? r(sp.mx * mv) : 0, vy: p.moving ? r(sp.my * mv) : 0, hp: v(P.on ? P.hp : (100 * p.hp) / p.stats.maxHp), lv: w.level, k: w.stats.kills, pw: r(measurePower(w)), sc: mainSchool(w), bl: P.blade, inv: p.blinkT > 0, dead: P.deaths, wl: r(P.will), cn: P.on ? P.k : -1, out: P.out.map(r), raid: this.raids.slice(), curse: this.curses.slice(), f: Math.round(Math.atan2(p.fy, p.fx) * 100) / 100, vw: r(w.view.hw), vh: r(w.view.hh), ...(P.on ? { cd: w.weapons.filter((i) => !i.temp).map((i) => Math.round(i.cdT * 100) / 100) } : {}) });
   }
   private fight(w: World, st: PvpState, now: number): void {
     const L = this.link, d = L.data, P = w.pvp!, k = P.k;
     for (const r of P.rivals) {
       const s = d.s?.[r.side]; r.down = d.r?.[k]?.[r.side] != null || !!d.q?.[r.side]; if (!s || s.cn !== k) continue;
-      if (s.at !== this.at[r.side]) { this.at[r.side] = s.at; const lag = Math.min(0.45, Math.max(0, (now - s.at) / 1000)); r.tx = s.x + s.vx * lag; r.ty = s.y + s.vy * lag; r.vx = s.vx; r.vy = s.vy; r.hp = s.hp; r.inv = s.inv; r.bl = s.bl; }
-      const v = s.out?.[this.side] ?? 0; if (v > this.hits[r.side]) { takeHits(w, v - this.hits[r.side], s.bl); this.hits[r.side] = v; }
+      if (s.at !== this.at[r.side]) { this.at[r.side] = s.at; const lag = Math.min(0.45, Math.max(0, (now - s.at) / 1000)); r.tx = s.x + s.vx * lag; r.ty = s.y + s.vy * lag; r.vx = s.vx; r.vy = s.vy; r.hp = s.hp; r.inv = s.inv; r.bl = s.bl; pose(r, s, lag); }
+      r.load = d.l?.[r.side] ?? r.load;
     }
     for (const m of w.mates) {
       const s = d.s?.[m.side]; m.down = d.r?.[k]?.[m.side] != null || !!d.q?.[m.side]; if (!s || s.cn !== k) continue; m.hp = s.hp / 100; m.lv = s.lv; m.inv = s.inv;
-      if (s.at !== this.at[m.side]) { this.at[m.side] = s.at; const lag = Math.min(0.45, Math.max(0, (now - s.at) / 1000)); m.tx = s.x + s.vx * lag; m.ty = s.y + s.vy * lag; m.vx = s.vx; m.vy = s.vy; }
+      if (s.at !== this.at[m.side]) { this.at[m.side] = s.at; const lag = Math.min(0.45, Math.max(0, (now - s.at) / 1000)); m.tx = s.x + s.vx * lag; m.ty = s.y + s.vy * lag; m.vx = s.vx; m.vy = s.vy; pose(m, s, lag); }
+      m.load = d.l?.[m.side] ?? m.load;
     }
     const out = P.hp <= 0, last = P.rivals.every((r) => r.down), time = now >= st.times[k] + PVP.clash;
     if (!out && !last && !time) return;

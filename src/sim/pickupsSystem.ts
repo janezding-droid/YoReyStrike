@@ -1,12 +1,13 @@
 /** 寶石聚堆合併、磁吸加速弧線、道具效果。 */
-import { CAPS, HITSTOP, PLAYER } from '../config/balance';
+import { BLINK, CAPS, HITSTOP, PLAYER } from '../config/balance';
 import { LEGEND_FX } from '../config/legends';
 import { PICKUPS } from '../config/pickups';
 import { PVP } from '../config/pvp';
 import type { Gem } from './contracts';
 import { F_NOCRIT, heal, hurtEnemy } from './combat';
 import { gemTier } from './loot';
-import { addXp } from './progression';
+import { say } from './coop';
+import { addXp, rollChestTier } from './progression';
 import { emit, minutes, popBuf, pushBuf, type World } from './world';
 
 const cellBuf = new Int32Array(64);
@@ -94,7 +95,7 @@ export function updatePickups(w: World, dt: number): void {
     if (w.field.lock && it.kind === 'chest') continue; // 結界內的寶箱由 repel 推開
     if (it.pull && d > 1) { const s = Math.min(d, (PICKUPS.vacSpeed + d) * dt); it.x += (dx / d) * s; it.y += (dy / d) * s; }
     else if (d < (it.kind === 'chest' ? PICKUPS.chestPull : PICKUPS.pull) && d > 1) { const s = Math.min(d, 260 * dt); it.x += (dx / d) * s; it.y += (dy / d) * s; }
-    if (d < PICKUPS.itemRadius + PLAYER.radius) { it.alive = false; collect(w, it.kind, it.value); }
+    if (d < PICKUPS.itemRadius + PLAYER.radius) { it.alive = false; if (it.nid) say(w, { k: 'p-', i: it.nid }); collect(w, it.kind, it.value); }
   }
 }
 /** 空間行者的反吸取：以玩家為圓心把經驗與寶箱推開，結界內拿不到 */
@@ -111,6 +112,13 @@ function repel(w: World, dt: number): void {
   };
   for (const g of w.gems.live) { if (!g.alive) continue; if (g.state !== 0) { g.state = 0; g.vx = g.vy = g.spd = 0; w.gemGrid.insert(g.idx, g.x, g.y, PICKUPS.gem.radius); } if (push(g)) w.gemGrid.update(g.idx, g.x, g.y, PICKUPS.gem.radius); }
   for (const it of w.pickups.live) if (it.alive && it.kind === 'chest') { it.pull = false; push(it); }
+}
+/** 閃現掃過的掉落物：經驗飛過來，道具與寶箱直接拿到 */
+export function sweepPath(w: World, x0: number, y0: number, x1: number, y1: number): void {
+  const dx = x1 - x0, dy = y1 - y0, L2 = dx * dx + dy * dy || 1, R = BLINK.sweep * BLINK.sweep;
+  const near = (o: { x: number; y: number }): boolean => { const k = Math.max(0, Math.min(1, ((o.x - x0) * dx + (o.y - y0) * dy) / L2)); return (o.x - x0 - dx * k) ** 2 + (o.y - y0 - dy * k) ** 2 < R; };
+  for (const g of w.gems.live) if (g.alive && g.state === 0 && near(g)) attract(w, g);
+  for (const it of w.pickups.live) if (it.alive && near(it)) { it.alive = false; if (it.nid) say(w, { k: 'p-', i: it.nid }); collect(w, it.kind, it.value); }
 }
 /** 吸取全場經驗（首領登場前） */
 export function attractAll(w: World): void { for (const g of w.gems.live) if (g.alive && g.state === 0) attract(w, g); }
@@ -131,7 +139,7 @@ export function collect(w: World, kind: string, value: number): void {
     case 'meat': heal(w, p.stats.maxHp * PICKUPS.meatHeal); break;
     case 'coin': coinRush(w); break;
     case 'bomb': holyBomb(w); break;
-    case 'chest': w.chestQueue++; break;
+    case 'chest': if (w.coop) w.coop.tiers.push(rollChestTier(w)); w.chestQueue++; break;
   }
 }
 /** 聖炎炸彈：全螢幕高傷；對首領為百分比且有固定上限 */

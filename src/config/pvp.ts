@@ -1,5 +1,4 @@
 /** 對戰模式：獵場清怪養成，定時全員進決鬥場混戰；五輪定勝負。 */
-import type { SchoolId } from './schools';
 
 export const PVP = {
   /** 一律超地獄 */ diff: 'ultra' as const, xp: 1.3,
@@ -8,15 +7,18 @@ export const PVP = {
   rounds: 5, /** 先得幾分獲勝；大亂鬥為（人數−1）×goal */ goal: 3, /** 大亂鬥人數範圍 */ ffaMin: 3, ffaMax: 6,
   /** 結果最晚等多久；多久沒消息視為離線 */
   settle: 6000, stale: 20_000,
-  sendHunt: 1000, sendClash: 220,
+  sendHunt: 1000, sendClash: 220, /** 直連時：決鬥中每次回報間隔、雲端只留存活訊號的間隔 */ sendFast: 50, sendSlow: 1500,
   /** 決鬥場半徑、起始站位半徑；離原點至少幾個區塊 */
   arenaR: 1290, startR: 600, far: 40,
   /** 決鬥生命以百分比計：起始值＝進場時的生命比例，但不低於 minHp */
   minHp: 50,
   /** 依全場平均的單體火力，持續命中一個對手約幾秒打空；第一次決鬥前以獵場 DPS × duelRatio 估計，之後用上一輪實測；最後幾秒傷害逐漸加倍 */
-  ttk: 17, duelRatio: 2.5, ratioMin: 0.08, ratioMax: 25, rampAt: 12, rampMul: 2.2,
-  /** 流派彈幕：間隔秒數、每次命中的百分比 */
-  shotEvery: 1.7, shotPct: 5.5, powMin: 0.6, powMax: 1.6,
+  /** 防秒殺：武器傷害每秒最多扣多少 %、最多累積多少 % 的額度 */ capRate: 14, capBurst: 24,
+  ttk: 12, duelRatio: 2.5, ratioMin: 0.08, ratioMax: 25, rampAt: 12, rampMul: 2.2,
+  /** 對手武器命中我時，每隔幾秒結算一次（畫面回饋用）；冷卻差多少秒就校正 */
+  flush: 0.15, cdSync: 0.35,
+  /** 對手武器附帶的控場打在我身上時壓縮成的輕緩速 */
+  hitSlow: 0.75, hitSlowT: 0.35,
   /** 獵場倒下：失去這個比例的戰意，原地以 reviveHp 的生命重生 */
   downWill: 0.5, reviveHp: 0.6, reviveIframe: 3,
   /** 賽點（2:2）：倍速每 rateEvery 毫秒在 rateMin～rateMax 之間跳動；加注選項（主動方追加的比例，跟注方為一半） */
@@ -39,12 +41,12 @@ export const SHOP: readonly { id: ShopId; name: string; cost: number; desc: stri
   { id: 'guard', name: '護符', cost: 45, desc: '下一場決鬥受到傷害 −20%（最多 2 層）', target: false },
   { id: 'call', name: '約戰', cost: 90, desc: '8 秒後立刻開始下一場決鬥', target: false },
 ];
+/** 中央瘟疫醫生的攻擊：綠色，與玩家武器、首領紅圈都不同 */
+export const DOC_SIDE = 90, DOC_COLOR = '#9ad05a';
 export const SIDE_COLORS = ['#8fd8ff', '#ffa03c', '#8fe08a', '#d99aff', '#ffe45a', '#4ff0d0'] as const;
-/** 對手的主要流派決定牠朝你放出的彈幕 */
-export const SCHOOL_PATTERN: Record<SchoolId | 'free', 'fan' | 'slam' | 'ring' | 'pool' | 'line' | 'home'> = { throw: 'fan', heavy: 'slam', guard: 'ring', blight: 'pool', amp: 'line', summon: 'home', free: 'fan' };
 
-/** pot：勢均力敵時雙方下注合計；每人下注＝pot × 預期勝率，贏家拿走整個獎池 */
-export const ELO = { start: 1000, pot: 44, floor: 100 };
+/** 積分制：每人下注＝K × 預期勝率（標準 Elo），贏家拿走整個獎池。前 fresh 場用 kNew，杯數達 high 後用 kHigh */
+export const ELO = { start: 1000, floor: 100, k: 32, kNew: 48, kHigh: 24, fresh: 10, high: 1500 };
 export type PvpMode = 'duel' | 'team' | 'ffa';
 export const MODE_NAME: Record<PvpMode, string> = { duel: '1v1', team: '2v2', ffa: '大亂鬥' };
 export const TIERS: readonly { min: number; name: string; color: string }[] = [

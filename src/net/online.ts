@@ -9,7 +9,7 @@ import { get, isAdmin, patch, profile, put, SERVER_TIME } from './cloud';
 
 export const GM = { target: '定逾', every: 10_000, poll: 2000, fresh: 35_000 };
 export interface OnlineRow { name: string; at: number; mode: string; diff: string; t: number; lv: number; hp: number; mhp: number; k: number; g: string; /** 本人已允許互動 */ gm?: boolean; /** 詳細數值（僅允許互動者提供） */ st?: Record<string, string>; /** 被封印的武器 */ off?: string; sp?: number }
-export interface GmCmd { a: 'mob' | 'boss' | 'legend' | 'blink' | 'speed' | 'seal' | 'last' | 'heal' | 'plague'; v: number | string; at: number }
+export interface GmCmd { a: 'mob' | 'boss' | 'legend' | 'blink' | 'speed' | 'seal' | 'last' | 'heal' | 'plague' | 'bosslock'; v: number | string; at: number }
 export const gmTarget = (name = profile().name): boolean => name.includes(GM.target);
 export const modeText = (w: World): string => (w.pvp ? '對戰' : w.coop ? '合作' : '單機');
 const pc = (v: number): string => `${Math.round(v * 100)}%`;

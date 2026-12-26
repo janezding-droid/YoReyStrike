@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ELO, PVP, type PvpMode } from '../src/config/pvp';
+import { DOC_SIDE, PVP, type PvpMode } from '../src/config/pvp';
 import { applyDelta } from '../src/net/pvp';
 import { hurtPlayer } from '../src/sim/combat';
 import { createWorld, step } from '../src/sim/engine';
@@ -32,22 +32,23 @@ describe('對戰規則', () => {
     e.q = { 0: true }; expect(finalOrder(e, s.pts)).toEqual([1, 0]); const f = room(4); f.q = { 1: true, 2: true, 3: true }; expect(pvpState(f, 0, 1).phase).toBe('over');
   });
   it('獎池：預期勝率高的下注多；勝方全拿；大亂鬥依名次分；總和為零', () => {
-    const e = room(2, 'duel', [1000, 1000]); expect(stakesOf(e)).toEqual([22, 22]); expect(eloDeltas(e, [1, 0])).toEqual([-22, 22]);
-    const d = room(2, 'duel', [1016, 984]), [hi, lo] = stakesOf(d); expect(hi).toBe(24); expect(lo).toBe(20); expect(eloDeltas(d, [0, 1])).toEqual([20, -20]); expect(eloDeltas(d, [1, 0])).toEqual([-24, 24]);
+    const e = room(2, 'duel', [1000, 1000]); expect(stakesOf(e)).toEqual([24, 24]); expect(eloDeltas(e, [1, 0])).toEqual([-24, 24]);
+    for (const i of [0, 1]) e.u[i].g = 40; expect(stakesOf(e)).toEqual([16, 16]); for (const i of [0, 1]) e.u[i].elo = 1600; expect(stakesOf(e)).toEqual([12, 12]);
+    const d = room(2, 'duel', [1016, 984]), [hi, lo] = stakesOf(d); expect(hi).toBeGreaterThan(lo); expect(eloDeltas(d, [0, 1])).toEqual([lo, -lo]); expect(eloDeltas(d, [1, 0])).toEqual([-hi, hi]);
     const t = room(4, 'team', [1000, 1100, 1200, 900]), dt = eloDeltas(t, [1, 3, 0, 2]); expect(dt[1]).toBe(dt[3]); expect(dt[0]).toBeLessThan(0); expect(Math.abs(dt.reduce((x, y) => x + y, 0))).toBe(0);
-    for (const n of [3, 4, 5, 6]) { const q = eloDeltas(room(n), Array.from({ length: n }, (_, i) => i)); expect(q.reduce((x, y) => x + y, 0)).toBe(0); for (let i = 1; i < n; i++) expect(q[i]).toBeLessThan(q[i - 1]); expect(q[n - 1]).toBe(-22); }
-    expect(eloDeltas(room(2, 'duel', [110, 110]), [0, 1])[1]).toBe(-10); expect(ELO.pot).toBe(44); expect(tierText(1000)).toBe('侍從 I'); expect(tierText(2000)).toBe('王者');
+    for (const n of [3, 4, 5, 6]) { const q = eloDeltas(room(n), Array.from({ length: n }, (_, i) => i)); expect(q.reduce((x, y) => x + y, 0)).toBe(0); for (let i = 1; i < n; i++) expect(q[i]).toBeLessThan(q[i - 1]); expect(q[n - 1]).toBe(-24); }
+    expect(eloDeltas(room(2, 'duel', [110, 110]), [0, 1])[1]).toBe(-10); expect(tierText(1000)).toBe('侍從'); expect(tierText(2000)).toBe('王者');
   });
   it('賽點 2：2：主動方加注 100%，跟注方只加 50%；倍速各端相同、每秒跳動且不超出範圍', () => {
     const d = room(2, 'duel', [1016, 984]); d.r = { 0: { 0: 1001, 1: 3 }, 1: { 0: 2, 1: 1003 }, 2: { 0: 1001, 1: 3 }, 3: { 0: 2, 1: 1003 } }; const T = clashTimes(d, 0), s = pvpState(d, 0, T[3] + PVP.clash); expect(s.pts).toEqual([2, 2]); expect(s.mp).toBe(true); expect(s.phase).toBe('hunt');
-    d.rb = { side: 1, pct: 100 }; expect(stakesOf(d)).toEqual([36, 40]); expect(eloDeltas(d, [0, 1])).toEqual([40, -40]); d.rb = { side: 0, pct: 50 }; expect(stakesOf(d)).toEqual([36, 25]);
+    d.rb = { side: 1, pct: 100 }; { const r = d.rb; d.rb = undefined; const [a, b] = stakesOf(d); d.rb = r; expect(stakesOf(d)).toEqual([a + Math.round(a / 2), b * 2]); expect(eloDeltas(d, [0, 1])).toEqual([b * 2, -b * 2]); d.rb = { side: 0, pct: 50 }; expect(stakesOf(d)).toEqual([a + Math.round(a / 2), b + Math.round(b / 4)]); }
     const v = new Set<number>(); for (let i = 0; i < 300; i++) { const r = mpRate(5, i * 1000 + 10); expect(mpRate(5, i * 1000 + 990)).toBe(r); expect(r).toBeGreaterThanOrEqual(0.75); expect(r).toBeLessThanOrEqual(1.5); v.add(r); } expect(v.size).toBeGreaterThan(40);
     d.r![4] = { 0: 1001, 1: 3 }; expect(pvpState(d, 0, T[4] + 1e6).phase).toBe('over'); const f = room(3); f.r = d.r; expect(pvpState(f, 0, T[4] + 1e6).mp).toBe(false);
   });
   it('2v2：看全隊；裝備摘要可還原', () => {
     const d = room(4, 'team'); d.r = { 0: { 0: 5, 1: 1050, 2: 1080, 3: 9 } }; expect(clashPoints(d, 0)).toEqual([1, 0, 1, 0]); d.r = { 0: { 0: 5, 1: 1050, 2: 8, 3: 9 } }; expect(clashPoints(d, 0)).toEqual([0, 1, 0, 1]); d.r = { 0: { 0: 5, 1: 7, 2: 8, 3: 6 } }; expect(clashPoints(d, 0)).toEqual([1, 0, 1, 0]);
     d.q = { 0: true, 2: true }; expect(pvpState(d, 0, 1).phase).toBe('over'); expect(finalOrder(d, [3, 0, 3, 0]).slice(0, 2)).toEqual([1, 3]);
-    expect(loadParse(loadCode([{ id: 'war_axe', level: 12, evolved: true }], [{ id: 'x', level: 3 }]))).toEqual({ w: [{ id: 'war_axe', lv: 12, evo: true }], p: [{ id: 'x', lv: 3, evo: false }] });
+    expect(loadParse(loadCode([{ id: 'war_axe', level: 12, evolved: true }], [{ id: 'x', level: 3 }]))).toMatchObject({ w: [{ id: 'war_axe', lv: 12, evo: true }], p: [{ id: 'x', lv: 3, evo: false }] });
   });
   it('決鬥場只看種子：各端相同、站位不卡牆、彼此有距離', () => {
     for (let seed = 1; seed < 12; seed++) { const a = createWorld(seed), b = createWorld(seed); b.map.scan(9000, 9000); for (const k of [0, 4]) { clearArena(a.map, k); clearArena(b.map, k); expect(arenaAt(a.map, k)).toEqual(arenaAt(b.map, k)); const p = [0, 1, 2, 3].map((i) => standAt(a.map, k, i, 4)); for (const q of p) expect(a.map.hitsObstacle(q.x, q.y, 12)).toBeNull(); expect(Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y)).toBeGreaterThan(200); } }
@@ -65,13 +66,25 @@ describe('整場對戰', () => {
   }, 90000);
   it('2v2 練習場：隊友是分身而不是目標；決鬥場清空、醫生施法、符文效果停用；寶箱獎數相同', () => {
     let mates = 0, foes = 0; const p = practice(4, 'throwing_dagger', 9, 'team'); expect(new Set(p.s.order!.slice(0, 2).map((i) => i % 2)).size).toBe(1); void mates; void foes;
-    const w = createWorld(31, 'knight_sword', PVP.diff); w.pvp = newPvp(0, 4, 'team'); w.circles.push({ x: 0, y: 0, r: 100, t: 0, tickT: 0 }); w.wideT = w.time + 20; enterClash(w, 0, 40, [{ side: 1, name: 'a', pw: 40, sc: 'free', bl: 0, gear: ['war_axe', 'moon_glaive'] }, { side: 3, name: 'b', pw: 40, sc: 'free', bl: 0 }], [{ side: 2, name: 'c' }]);
-    mates = w.mates.length; foes = w.enemies.live.filter((e) => e.rival >= 0).length; expect([mates, foes]).toEqual([1, 2]); expect(w.circles.length).toBe(0); expect(w.wideT).toBe(0); let doc = 0, red = 0; const side = new Set<string>();
-    for (let i = 0; i < 60 * 20; i++) { w.pvp.left = 40 - i / 60; w.pvp.hp = 100; w.evN = 0; step(w, still); for (const t of w.telegraphs.live) if (t.side < 0) red++; else side.add(t.gid); for (const s of w.shots.live) if (s.side >= 0) side.add(s.gid); doc = w.pvp.doc; }
-    expect(doc).toBeGreaterThanOrEqual(5); expect(red).toBeGreaterThan(0); expect(side.has('war_axe')).toBe(true); expect(side.has('moon_glaive')).toBe(true); leaveClash(w); expect(w.circles.length).toBe(1); expect(w.wideT).toBeGreaterThan(w.time); expect(w.mates.length).toBe(0);
+    const w = createWorld(31, 'knight_sword', PVP.diff); w.pvp = newPvp(0, 4, 'team'); w.circles.push({ x: 0, y: 0, r: 100, t: 0, tickT: 0 }); w.wideT = w.time + 20; enterClash(w, 0, 40, [{ side: 1, name: 'a', pw: 40, sc: 'free', bl: 0, load: 'ballista_bolt:8:0,moon_glaive:8:0||' }, { side: 3, name: 'b', pw: 40, sc: 'free', bl: 0 }], [{ side: 2, name: 'c' }]);
+    for (const r of w.pvp.rivals) r.vw = r.vh = 3000; mates = w.mates.length; foes = w.enemies.live.filter((e) => e.rival >= 0).length; expect([mates, foes]).toEqual([1, 2]); expect(w.circles.length).toBe(0); expect(w.wideT).toBe(0); let doc = 0, red = 0; const side = new Set<string>();
+    for (let i = 0; i < 60 * 20; i++) { w.pvp.left = 40 - i / 60; w.pvp.hp = 100; w.evN = 0; w.pvp.rivals[0].tx = w.player.x + 200; w.pvp.rivals[0].ty = w.player.y; step(w, still); for (const t of w.telegraphs.live) { red++; expect(t.side).toBe(DOC_SIDE); } for (const G of w.ghosts) for (const q of G.w.projectiles.live) side.add(q.src.id); doc = w.pvp.doc; }
+    expect(doc).toBeGreaterThanOrEqual(5); expect(red).toBeGreaterThan(0); expect(side.has('ballista_bolt')).toBe(true); expect(side.has('moon_glaive')).toBe(true); leaveClash(w); expect(w.circles.length).toBe(1); expect(w.wideT).toBeGreaterThan(w.time); expect(w.mates.length).toBe(0);
     const roll = (luck: number): number[] => { const q = createWorld(77, 'knight_sword', PVP.diff); q.pvp = newPvp(0, 2); q.player.stats.luck = luck; q.rng.next(); return Array.from({ length: 30 }, () => rollChestTier(q)); }; expect(roll(0)).toEqual(roll(80)); expect(new Set(roll(0)).size).toBeGreaterThan(1);
   }, 60000);
   it('練習場可以打完一場', () => { const p = practice(3, 'throwing_dagger', 9); expect(p.s.order!.length).toBe(3); expect(p.secs).toBeGreaterThan(200); expect(p.secs).toBeLessThan(620); }, 60000);
   it('獵場倒下不會結束遊戲，失去戰意並重生', () => { const w = createWorld(4, 'knight_sword', 'normal'); w.pvp = newPvp(0, 2); w.player.hp = 1; w.cheats.noSpawn = true; hurtPlayer(w, 999, 0, 0); expect(w.phase).toBe('playing'); expect(w.pvp.deaths).toBe(1); expect(w.pvp.will).toBe(Math.floor(PVP.will.start * (1 - PVP.downWill))); expect(w.player.hp).toBeGreaterThan(50); expect(hurtPlayer(w, 999, 0, 0)).toBe(false); });
+});
+describe('真實武器互打', () => {
+  const duel = (load: string, d: number, hw = 640): { w: ReturnType<typeof createWorld>; go: (s: number, move?: (i: number) => void) => number } => {
+    const w = createWorld(31, 'knight_sword', PVP.diff); w.pvp = newPvp(0, 2); w.player.stats.dodge = 0; enterClash(w, 0, 40, [{ side: 1, name: 'a', pw: 40, sc: 'free', bl: 0, load }]); const P = w.pvp, r = P.rivals[0]; w.weapons.length = 0; r.vw = hw;
+    return { w, go: (s, move) => { const h = P.hp; for (let i = 0; i < s * 60; i++) { P.left = 30; P.doc = 99; r.tx = P.cx + 300; r.ty = P.cy; r.f = Math.PI; w.player.x = w.player.px = P.cx + 300 - d; w.player.y = w.player.py = P.cy; move?.(i); w.evN = 0; step(w, still); } return h - P.hp; } };
+  };
+  it('近身武器只有走到面前才會中；場上不再有模擬的紅圈與彈幕', () => {
+    const near = duel('knight_sword:8:0||', 70), far = duel('knight_sword:8:0||', 420); expect(near.go(4)).toBeGreaterThan(3); expect(far.go(4)).toBe(0); expect(near.w.telegraphs.count + near.w.shots.count + far.w.telegraphs.count + far.w.shots.count).toBe(0);
+  });
+  it('遠程武器會真的飛過來；在對方螢幕外不會被鎖定；閃現期間不受傷', () => {
+    const a = duel('ballista_bolt:8:0||', 300); expect(a.go(6)).toBeGreaterThan(3); expect(duel('ballista_bolt:8:0||', 300, 200).go(6)).toBe(0); const c = duel('ballista_bolt:8:0||', 300); expect(c.go(6, () => (c.w.player.blinkT = 1))).toBe(0);
+  });
 });
 describe('除錯面板', () => { it('首領清單：傳奇 → 特殊 → 一般', () => { const k = bossList().map((x) => x.kind); expect(k.length).toBe(39); expect(k.slice(0, 7).every((x) => x === 'legend')).toBe(true); expect(k.lastIndexOf('special')).toBeLessThan(k.indexOf('normal')); expect(k.filter((x) => x === 'special').length).toBe(9); }); });

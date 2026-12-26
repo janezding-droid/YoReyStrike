@@ -59,6 +59,7 @@ export class EntityRenderer {
     }
     for (const e of w.enemies.live) if (cam.visible(e.x, e.y, 100)) this.push(e.y + e.r * 0.5, K.Enemy, e);
     for (const m of w.companions) this.push(m.kind === 'falcon' ? m.y + 60 : m.y + 8, K.Companion, m);
+    for (const G of w.ghosts) if (G.on) for (const m of G.w.companions) if (cam.visible(m.x, m.y, 60)) this.push(m.kind === 'falcon' ? m.y + 60 : m.y + 8, K.Companion, m);
     this.push(w.player.y + 8, K.Player, null);
     const L = this.order; L.length = this.n;
     for (let i = 0; i < this.n; i++) L[i] = this.items[i];

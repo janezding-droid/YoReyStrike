@@ -46,7 +46,7 @@ export class WorldMap {
   private runeGone = new Set<number>();
   /** 最近觸發的兩個符文功能 */
   runeHist: number[] = [];
-  private runeTurn = 0;
+  runeTurn = 0;
   /** 已得知的封印地：只增不減，索引固定（傳奇以索引記住自己的封印地） */
   sites: SealSite[] = [];
   links: SealLink[] = [];
@@ -61,12 +61,15 @@ export class WorldMap {
     const n: SealSite = { i: -1, cx, cy, x: (cx + 0.5) * MAP.chunk, y: (cy + 0.5) * MAP.chunk, state: 0, mask: 0, t: 0, a0: 0 };
     this.sites.push(n); return n;
   }
-  /** 玩家換區塊時更新附近的封印地與連線；只看種子與座標，與走法無關 */
-  scan(x: number, y: number): void {
-    const px = Math.floor(x / MAP.chunk), py = Math.floor(y / MAP.chunk), key = px + ',' + py; if (key === this.scanned) return; this.scanned = key;
-    const R = LEGEND.reach, S = LEGEND.scan, all: [number, number][] = []; this.links = [];
+  /** 玩家換區塊時更新附近的封印地與連線；只看種子與座標，與走法無關。more＝其他玩家的位置（合作） */
+  scan(x: number, y: number, more: readonly { x: number; y: number }[] = []): void {
+    const C = MAP.chunk, at = (q: { x: number; y: number }): string => Math.floor(q.x / C) + ',' + Math.floor(q.y / C), keys = [at({ x, y })]; for (const q of more) { const k = at(q); if (!keys.includes(k)) keys.push(k); }
+    const key = keys.join('|'); if (key === this.scanned) return; this.scanned = key; this.links = []; const had = new Set<string>(); for (const k of keys) { const [px, py] = k.split(',').map(Number); this.scanAt(px, py, had); }
+  }
+  private scanAt(px: number, py: number, had: Set<string>): void {
+    const R = LEGEND.reach, S = LEGEND.scan, all: [number, number][] = [];
     const g = LANDMARK.cell; for (let gy = Math.floor((py - R) / g); gy <= Math.floor((py + R) / g); gy++) for (let gx = Math.floor((px - R) / g); gx <= Math.floor((px + R) / g); gx++) { const q = specialAt(gx, gy, this.seed); if (q.site) all.push([q.cx, q.cy]); }
-    const mid = (c: number): number => (c + 0.5) * MAP.chunk, d2 = (a: [number, number], b: [number, number]): number => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2, had = new Set<string>();
+    const mid = (c: number): number => (c + 0.5) * MAP.chunk, d2 = (a: [number, number], b: [number, number]): number => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2;
     for (const a of all) {
       if (Math.abs(a[0] - px) > S || Math.abs(a[1] - py) > S) continue;
       this.siteAt(a[0], a[1]);
@@ -106,6 +109,8 @@ export class WorldMap {
     this.runeHist.push(fn); if (this.runeHist.length > 2) this.runeHist.shift(); this.runeTurn++;
     for (const c of this.chunks.values()) for (const k of c.crates) if (k.kind === 'shrine' && !k.broken && this.runeHist.includes(k.v ?? 0)) k.v = this.runeFn(c.cx, c.cy, k.bit);
   }
+  /** 合作：與帶隊者的觸發順序對齊，全隊看到的符文石功能才會相同 */
+  syncRunes(hist: readonly number[], turn: number): void { if (turn === this.runeTurn) return; this.runeTurn = turn; this.runeHist = [...hist]; for (const c of this.chunks.values()) for (const k of c.crates) if (k.kind === 'shrine' && !k.broken) k.v = this.runeFn(c.cx, c.cy, k.bit); }
   /**
    * 舊存檔：地標改用新規則重算，並讓下一個 tick 立即刷新符文石。
    * keep＝場上傳奇仍在使用的封印地索引；回傳舊索引 → 新索引，不需處理時為 null

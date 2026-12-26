@@ -3,10 +3,11 @@ import { MAP } from '../config/balance';
 import { BIOMES } from '../config/biomes';
 import { bossColorAt } from '../config/bossSigs';
 import { PAL } from '../config/palette';
+import { SIDE_COLORS } from '../config/pvp';
 import type { World } from '../sim/world';
 import { drawBossCompass, drawChestCompass, drawPrismRing } from './bossCompass';
 import { Camera } from './camera';
-import { makeCanvas, rgba, type Ctx } from './draw';
+import { arcLine, makeCanvas, rgba, type Ctx } from './draw';
 import { EntityRenderer } from './entityRenderer';
 import { FxRenderer } from './fxRenderer';
 import { LodManager } from './lodManager';
@@ -60,10 +61,10 @@ export class Renderer {
     this.vig = radial(w, h, 'rgba(6,4,8,0)', 'rgba(6,4,8,0.72)', 0.42); this.red = radial(w, h, 'rgba(150,10,20,0)', 'rgba(190,16,28,0.6)', 0.5);
   }
   reset(): void { this.map.reset(); this.fx.reset(); }
-  consume(w: World): void { for (let i = 0; i < w.evN; i++) this.fx.handle(w.events[i], this.cam); }
+  consume(w: World): void { for (let i = 0; i < w.evN; i++) this.fx.handle(w.events[i], this.cam); for (const G of w.ghosts) { const g = G.w; if (G.on) for (let i = 0; i < g.evN; i++) this.fx.ghost(g.events[i], this.cam, SIDE_COLORS[G.side] ?? '#fff'); g.evN = 0; } }
   draw(w: World, alpha: number, dt: number): void {
     const t0 = performance.now(), c = this.c, cam = this.cam, p = w.player;
-    this.time += dt; this.fx.update(dt);
+    this.time += dt; this.fx.update(dt); this.fx.totem(w.player.x, w.player.y, dt);
     const L = w.field.lock; if (L) cam.follow(L.x, L.y, dt); else cam.follow(p.px + (p.x - p.px) * alpha, p.py + (p.y - p.py) * alpha, dt);
     if (this.checkLost()) { this.renderMs = 0; return; }
     c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; c.setLineDash([]);
@@ -92,6 +93,7 @@ export class Renderer {
     // 我方武器與刀光畫在敵人底下並依密度淡化：敵人、首領與敵方攻擊永遠清楚
     this.ent.drawProjectiles(c, w, cam, alpha, dense);
     this.fx.drawShapes(c, cam, dense);
+    this.ghosts(w, alpha, t);
     drawMates(c, w, cam, this.sprites, t, alpha);
     this.ent.drawUnits(c, w, cam, alpha, t);
     drawSealed(c, w, cam, this.sprites, t); drawDark(c, w, cam, t);
@@ -111,6 +113,16 @@ export class Renderer {
     const low = p.hp / p.stats.maxHp < 0.3 ? 0.25 + 0.12 * Math.sin(t * 5) : 0, hurt = Math.max(low, p.hurtFlash * 2.4);
     if (hurt > 0.01) { c.globalAlpha = Math.min(0.8, hurt); c.drawImage(this.red, 0, 0, W, H); c.globalAlpha = 1; }
     if (this.fx.bombFlash > 0) { c.fillStyle = rgba(PAL.holy, this.fx.bombFlash * 1.6); c.fillRect(0, 0, W, H); }
+  }
+  /** 其他玩家真正的武器：對手的不淡化並墊上座位顏色，隊友的淡一點 */
+  private ghosts(w: World, alpha: number, t: number): void {
+    const c = this.c, cam = this.cam, P = w.pvp;
+    for (const G of w.ghosts) {
+      if (!G.on) continue; const g = G.w, col = SIDE_COLORS[G.side] ?? '#fff', foe = !!P && !w.mates.some((m) => m.side === G.side), k = foe ? 1 : 0.45;
+      this.zones.draw(g, cam, t, () => undefined, 0, k);
+      if (foe) { for (const z of g.zones.live) if (cam.visible(z.x, z.y, z.r)) { c.globalAlpha = 0.55; arcLine(c, z.x, z.y, z.r, 0, Math.PI * 2, col, 2.5); } for (const p of g.projectiles.live) if (cam.visible(p.x, p.y, 60)) { c.globalAlpha = 0.5; blit(c, this.sprites.disc('gh' + G.side, col, 0.9, 0), p.px + (p.x - p.px) * alpha, p.py + (p.y - p.py) * alpha - p.z, Math.min(1.6, Math.max(0.3, (p.r * 3.4) / 128))); } c.globalAlpha = 1; }
+      this.ent.drawProjectiles(c, g, cam, alpha, k);
+    }
   }
   /** 環境粒子（依生態區）與狂暴首領的火星 */
   private ambT = 0;

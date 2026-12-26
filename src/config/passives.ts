@@ -63,7 +63,7 @@ export const PASSIVES: readonly PassiveDef[] = [
   { id: 'dawn_paint', name: '破曉戰紋', color: '#ffd86a', desc: '對生命高於 80% 的敵人傷害 +13%', per: { fresh: 0.13 } },
   { id: 'ward_totem', name: '庇護圖騰', color: '#9ad8c8', desc: '每 10 秒補滿一層護壁，吸收最大生命 3% 的傷害', per: { barrier: 0.03 }, max: CAP_LEVEL },
   { id: 'mirror_plate', name: '鏡面臂甲', color: '#d0dcec', desc: '敵彈攔截額度 +20%、護甲 +4', per: { parry: 0.2, armor: 4 }, max: CAP_LEVEL },
-  { id: 'undying_oath', name: '不滅誓約', color: '#ffe8b0', desc: '最大生命 +5%。升到 5+1 級（圓滿）才具備復活：倒下時以三成生命再起，隨後扣 5 級退回 Lv.1，需重新升滿', per: { undying: 1, hp: 0.05 }, max: OATH_FULL },
+  { id: 'undying_oath', name: '不滅誓約', color: '#ffe8b0', desc: '最大生命 +5%。升到 5+1 級（圓滿）才具備復活：倒下時滿血再起，隨後扣 5 級退回 Lv.1，需重新升滿', per: { undying: 1, hp: 0.05 }, max: OATH_FULL },
   { id: 'venom_vial', name: '劇毒腺囊', color: '#7ae05a', desc: '燃燒、瘟疫、流血傷害 +13%', per: { dot: 0.13 } },
   { id: 'ash_urn', name: '餘燼骨灰罈', color: '#d8804a', desc: '擊殺時有 6% 機率引爆屍體，波及周圍', per: { blast: 0.06 }, max: CAP_LEVEL },
   { id: 'rot_mask', name: '腐疫面具', color: '#8a9a5a', desc: '身上帶有燃燒、瘟疫或流血的敵人，撞擊你的傷害 −6%；持續時間 +4%', per: { weaken: 0.06, dur: 0.04 }, max: CAP_LEVEL },

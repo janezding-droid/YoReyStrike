@@ -7,6 +7,7 @@ export interface PvpSnap {
   /** 所在輪次；對各座位的累計傷害（換輪歸零）、累計派兵與詛咒次數 */
   /** 目前戰意 */ wl: number;
   cn: number; out: number[]; raid: number[]; curse: number[]; at: number;
+  /** 面向角、螢幕半寬半高、各武器冷卻（依 loadCode 的順序）：讓對方重現我的攻擊 */ f?: number; vw?: number; vh?: number; cd?: number[];
 }
 export interface PvpRoom {
   kind: 'pvp'; state: 'pvpwait' | 'pvpopen' | 'ready' | 'gone'; mode: PvpMode; n: number; created: number; seed: number; build: string; readyAt?: number;
@@ -63,11 +64,13 @@ export function finalOrder(d: PvpRoom, pts: readonly number[]): number[] {
   const kills = (i: number): number => d.s?.[i]?.k ?? 0, team = (i: number): number => sidesOf(d).reduce((a, j) => a + (teamOf(d, j) === teamOf(d, i) ? kills(j) : 0), 0);
   return sidesOf(d).sort((a, b) => gone(a) - gone(b) || pts[b] - pts[a] || team(b) - team(a) || teamOf(d, a) - teamOf(d, b) || Number(!!d.q?.[a]) - Number(!!d.q?.[b]) || kills(b) - kills(a) || a - b);
 }
+/** 這一場的 K 值：依每個人的場次與杯數決定後取平均。新人升降快，高段較穩 */
+export const kOf = (d: PvpRoom): number => { const l = sidesOf(d).map((i) => d.u[i]); return l.reduce((a, u) => a + (u.g < ELO.fresh ? ELO.kNew : u.elo >= ELO.high ? ELO.kHigh : ELO.k), 0) / l.length; };
 /** 每人的下注：預期勝率越高下越多；賽點加注時主動方照比例追加、跟注方追加一半 */
 export function stakesOf(d: PvpRoom): number[] {
   const avg = (t: number): number => { const m = sidesOf(d).filter((i) => teamOf(d, i) === t); return m.reduce((a, i) => a + d.u[i].elo, 0) / m.length; }, ts = teamsOf(d), R = new Map(ts.map((t) => [t, avg(t)]));
   return sidesOf(d).map((i) => {
-    const t = teamOf(d, i), foes = ts.filter((x) => x !== t), e = foes.reduce((a, x) => a + 1 / (1 + Math.pow(10, (R.get(x)! - R.get(t)!) / 400)), 0) / Math.max(1, foes.length), base = Math.max(2, Math.round(ELO.pot * e));
+    const t = teamOf(d, i), foes = ts.filter((x) => x !== t), e = foes.reduce((a, x) => a + 1 / (1 + Math.pow(10, (R.get(x)! - R.get(t)!) / 400)), 0) / Math.max(1, foes.length), base = Math.max(2, Math.round(kOf(d) * e));
     return base + (d.rb && d.mode !== 'ffa' ? Math.round((base * d.rb.pct * (teamOf(d, d.rb.side) === t ? 1 : 0.5)) / 100) : 0);
   });
 }
@@ -80,10 +83,13 @@ export function eloDeltas(d: PvpRoom, order: readonly number[]): number[] {
 }
 // ── 裝備摘要：武器 id:等級:進化，被動 id:等級 ──
 export interface GearLine { id: string; lv: number; evo: boolean }
+export type Loadout = { w: GearLine[]; p: GearLine[]; b: GearLine[]; lv: number; fx: string };
+/** 第三段為祝福，第四段為等級與選用的額外效果 */
+export const fullCode = (w: { weapons: Parameters<typeof loadCode>[0]; passives: Parameters<typeof loadCode>[1]; blessings: Map<string, number>; level: number; fxPick: string | null }): string => `${loadCode(w.weapons, w.passives)}|${[...w.blessings].map(([id, n]) => `${id}:${n}`).join()}|${w.level}:${w.fxPick ?? ''}`;
 export const loadCode = (ws: readonly { id: string; level: number; evolved: boolean; temp?: boolean }[], ps: readonly { id: string; level: number; temp?: boolean }[]): string => `${ws.filter((x) => !x.temp).map((x) => `${x.id}:${x.level}:${x.evolved ? 1 : 0}`).join()}|${ps.filter((x) => !x.temp).map((x) => `${x.id}:${x.level}`).join()}`;
-export function loadParse(s: string | undefined): { w: GearLine[]; p: GearLine[] } {
-  const f = (t = ''): GearLine[] => t.split(',').filter(Boolean).map((x) => { const [id, lv, e] = x.split(':'); return { id, lv: Number(lv) || 1, evo: e === '1' }; }); const [a, b] = (s ?? '').split('|'); return { w: f(a), p: f(b) };
+export function loadParse(s: string | undefined): Loadout {
+  const f = (t = ''): GearLine[] => t.split(',').filter(Boolean).map((x) => { const [id, lv, e] = x.split(':'); return { id, lv: Number(lv) || 1, evo: e === '1' }; }); const [a, b, c, d = ''] = (s ?? '').split('|'), [lv, fx = ''] = d.split(':'); return { w: f(a), p: f(b), b: f(c), lv: Number(lv) || 1, fx };
 }
 export const tierOf = (elo: number): (typeof TIERS)[number] => TIERS.filter((t) => elo >= t.min).at(-1) ?? TIERS[0];
-/** 段位內的小階：III、II、I（王者不分） */
-export function tierText(elo: number): string { const i = TIERS.indexOf(tierOf(elo)), next = TIERS[i + 1]; if (!next) return TIERS[i].name; const k = Math.min(2, Math.floor(((elo - TIERS[i].min) / (next.min - TIERS[i].min)) * 3)); return `${TIERS[i].name} ${['III', 'II', 'I'][k]}`; }
+/** 段位名稱（不分小階） */
+export const tierText = (elo: number): string => tierOf(elo).name;

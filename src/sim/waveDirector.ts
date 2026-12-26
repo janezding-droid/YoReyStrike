@@ -6,7 +6,8 @@ import { WAVES } from '../config/waves';
 import type { EnemyRole } from './contracts';
 import { clamp, TAU } from './math';
 import { attractAll, attractChests } from './pickupsSystem';
-import { spawnScale } from './coop';
+import { capOf, spawnScale } from './coop';
+import { gather } from './coopHost';
 import { spawnTwins, twinPartner } from './twins';
 import { foeSpawnRate } from './threat';
 import { spawnBoss, spawnEnemy } from './spawn';
@@ -83,21 +84,21 @@ function spawnOne(w: World, id: EnemyId, role: EnemyRole, boss = -1, ang = -1): 
 export function updateWaves(w: World, dt: number): void {
   if (w.cheats.noSpawn) return;
   const v = w.wave, m = minutes(w), t = w.time, rate = foeSpawnRate(w) * spawnScale(w);
-  const room = (): number => w.diff.cap - w.enemies.count;
+  const cap = capOf(w), room = (): number => cap - w.enemies.count;
   // ── 首領
   const twin = twinPartner(v.bossOrder), need = twin >= 0 ? 2 : 1;
   if (!v.vacT && t >= v.nextBoss - WAVES.vacuum && (v.bossesAlive + need <= WAVES.maxBosses || t + WAVES.vacuum - v.lastBossAt >= WAVES.bossMax)) { v.vacT = t; if (!w.field.lock) attractAll(w); emit(w, 'vacuum', w.player.x, w.player.y); }
   if (v.vacT > 0 && t >= v.nextBoss && t >= v.vacT + WAVES.vacuum) {
+    if (w.coop) gather(w);
     pickSpawnPos(w, 50);
     if (w.field.lock) riftPos(w);
     const k = v.bossOrder, x = spawnPos.x, y = spawnPos.y;
     let ok: boolean;
     if (twin >= 0) { if (w.field.lock) riftPos(w); else pickSpawnPos(w, 50, (Math.atan2(w.player.y - y, w.player.x - x) + TAU) % TAU); ok = spawnTwins(w, k, x, y, spawnPos.x, spawnPos.y); } else ok = !!spawnBoss(w, k, x, y);
     if (ok) {
-      if (w.field.lock) { emit(w, 'rift', x, y); if (twin >= 0) emit(w, 'rift', spawnPos.x, spawnPos.y); } else attractChests(w);
+      if (w.field.lock) { emit(w, 'rift', x, y); if (twin >= 0) emit(w, 'rift', spawnPos.x, spawnPos.y); } else if (!w.coop) attractChests(w);
       v.bossOrder += need; v.lastBossAt = t; v.vacT = 0; for (let i = 0; i < need; i++) w.stats.bossTimes.push(t);
-      // 合作模式不加亂數，並以原定時刻推算下一位，各端才會同時登場
-      v.nextBoss = w.coop ? Math.max(v.nextBoss, t - 90) + w.diff.bossEvery * (twin >= 0 ? TWIN.gapMul : 1) : t + clamp((w.diff.bossEvery + w.rng.range(-WAVES.bossJitter, WAVES.bossJitter)) * (twin >= 0 ? TWIN.gapMul : 1), 60, WAVES.bossMax);
+      v.nextBoss = t + clamp((w.diff.bossEvery + w.rng.range(-WAVES.bossJitter, WAVES.bossJitter)) * (twin >= 0 ? TWIN.gapMul : 1), 60, WAVES.bossMax);
       emit(w, 'bossSpawn', x, y, k, twin >= 0 ? 1 : 0, 0, 0, twin >= 0 ? `${bossName(k)}＆${bossName(twin)}` : bossName(k));
     }
   }
@@ -138,7 +139,7 @@ export function updateWaves(w: World, dt: number): void {
     v.nextExElite = t + E.every;
     if (pool.length) {
       const k = pool[w.rng.int(pool.length)], c = E.min + w.rng.int(E.max - E.min + 1), a = w.rng.angle();
-      for (let i = 0; i < c && w.enemies.count < w.diff.cap + CAPS.eventSlack; i++) if (spawnOne(w, 'heavy', 'exElite', k, (a + i * 0.12) % TAU)) w.stats.exEliteSpawned++;
+      for (let i = 0; i < c && w.enemies.count < cap + CAPS.eventSlack; i++) if (spawnOne(w, 'heavy', 'exElite', k, (a + i * 0.12) % TAU)) w.stats.exEliteSpawned++;
       announce(w, k, false);
     }
   }

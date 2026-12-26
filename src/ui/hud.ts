@@ -3,7 +3,7 @@ import { MAP } from '../config/balance';
 import { BIOMES } from '../config/biomes';
 import { bossDefAt, bossName } from '../config/bosses';
 import { bySchool } from '../config/schools';
-import { gearPinned, LEGEND_BASE, LEGEND_FX, LEGENDS } from '../config/legends';
+import { LEGEND, gearPinned, LEGEND_BASE, LEGEND_FX, LEGENDS } from '../config/legends';
 import { PASSIVE_MAX, passiveCap } from '../config/passives';
 import { WEAPON_MAX } from '../config/weapons';
 import { SCHOOLS, SET, type SchoolId } from '../config/schools';
@@ -17,6 +17,11 @@ import { btn, clock, el, iconEl } from './dom';
 /** 達到這個等級後，不再提示舊首領淪為精英或雜兵 */
 const EX_NOTICE_LV = 50;
 interface BossBar { root: HTMLElement; name: HTMLElement; fill: HTMLElement; tag: HTMLElement }
+/** 合作模式的戰報 */
+function coopText(k: number, s: string): string {
+  if (k === 4) { const [who, n] = s.split('|'); return `${who === '你' ? '你' : who + '玩家'}召喚${n}，五秒內傳送以支援`; }
+  return k === 0 ? '你倒下了：等隊友靠近 5 秒救援' : k === 1 ? `被${s || '隊友'}救起` : k === 2 ? `救起 ${s}，分給他一半生命` : `首領登場：全隊集合到${s === '你' ? '你' : ` ${s} `}身邊`;
+}
 export class Hud {
   readonly root: HTMLElement;
   private xp = el('i'); private lv = el('b', 'lv'); private time = el('div', 'time'); private diff = el('div', 'diff'); private kills = el('div', 'kills'); private streak = el('div', 'streak'); private next = el('div', 'nextboss');
@@ -86,9 +91,9 @@ export class Hud {
       if (!e) break;
       below = e.boss;
       const b = this.bar(n);
-      const k = `b${n}`, rage = e.bossRt?.phase === 2, grey = e.bossRt?.grey ?? 0, lg = !!e.bossRt?.lg;
-      this.set(k + 'n', b.name, bossName(e.boss)); this.set(k + 't', b.tag, `${lg ? '地方傳奇｜' : ''}${bossDefAt(e.boss).title}${grey > 0 ? `｜灰血 ${Math.ceil(grey)} 秒` : rage ? '｜狂暴' : ''}`); this.style(k + 'f', b.fill, `scaleX(${(e.hp / e.maxHp).toFixed(3)})`);
-      const c = grey > 0 ? 'boss grey' : (rage ? 'boss rage' : 'boss') + (lg ? ' lg' : ''); if (b.root.className !== c) b.root.className = c;
+      const k = `b${n}`, rage = e.bossRt?.phase === 2, grey = e.bossRt?.grey ?? 0, lock = e.bossRt?.lg?.lockT ?? 0, lg = !!e.bossRt?.lg;
+      this.set(k + 'n', b.name, bossName(e.boss)); this.set(k + 't', b.tag, `${lg ? '地方傳奇｜' : ''}${bossDefAt(e.boss).title}${lock > 0 ? `｜鎖血 ${Math.ceil(lock)} 秒` : grey > 0 ? `｜灰血 ${Math.ceil(grey)} 秒` : rage ? '｜狂暴' : ''}`); this.style(k + 'f', b.fill, `scaleX(${(lock > 0 ? lock / LEGEND.deathLock : e.hp / e.maxHp).toFixed(3)})`);
+      const c = lock > 0 ? 'boss lock lg' : grey > 0 ? 'boss grey' : (rage ? 'boss rage' : 'boss') + (lg ? ' lg' : ''); if (b.root.className !== c) b.root.className = c;
       if (b.root.hidden) b.root.hidden = false; n++;
     }
     for (const t of w.twins) {
@@ -145,7 +150,8 @@ export class Hud {
       else if (e.type === 'evolve') this.banner(`超武覺醒：${e.s}`, 'good');
       else if (e.type === 'revive') this.banner('不滅誓約：再起！誓約退回 Lv.1', 'good');
       else if (e.type === 'shrine') this.banner(e.s, 'good', !e.b, e.b ? 0 : 1.4);
-      else if (e.type === 'coop') this.banner(e.a === 0 ? '你倒下了：等隊友靠近 5 秒救援' : e.a === 1 ? '被隊友救起，生命 30%' : `救起 ${e.s}，雙方生命變為 30%`, e.a ? 'good' : 'boss-in');
+      else if (e.type === 'coop') this.banner(coopText(e.a, e.s), e.a === 1 || e.a === 2 ? 'good' : 'boss-in');
+      else if (e.type === 'deathLock') this.banner(`${e.s} 鎖血 ${e.b} 秒！`, 'boss-in');
       else if (e.type === 'rift') this.banner('空間裂隙：首領闖進結界', 'boss-in');
       else if (e.type === 'blinkLost') this.banner('閃現碰到藍色攻擊：次數全部進入冷卻', 'boss-in');
       else if (e.type === 'toast') this.banner(e.s, 'boss-in');

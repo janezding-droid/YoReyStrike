@@ -16,6 +16,7 @@ import * as pickups from '../config/pickups';
 import * as waves from '../config/waves';
 import * as weapons from '../config/weapons';
 import { WorldMap } from './mapGen';
+import { newCoop } from './coop';
 import { Pool } from './pool';
 import { SeededRng } from './rng';
 import { refreshStats } from './progression';
@@ -45,7 +46,7 @@ const TYPED: Record<string, new (b: ArrayBuffer) => ArrayBufferView> = {
 const b64 = (u: Uint8Array): string => { let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(s); };
 const unb64 = (s: string): Uint8Array => { const t = atob(s), u = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) u[i] = t.charCodeAt(i); return u; };
 /** 每個 tick 重建的暫存區，不存 */
-const SKIP = new Set(['events', 'evN', 'scratch', 'depth']);
+const SKIP = new Set(['events', 'evN', 'scratch', 'depth', 'ghosts']);
 
 export function saveWorld(w: World): string {
   registry();
@@ -129,13 +130,13 @@ export function loadWorld(text: string): World {
   w.evN = 0; w.depth = 0;
   // 舊存檔沒有首領傷害欄位：補上預設值
   w.stats.bossTime ??= 0; w.stats.shotHits ??= 0; w.stats.parried ??= 0; w.player.shotT ??= 0;
-  for (const e of w.enemies.live) { e.stunCd ??= 0; e.kbFat ??= 0; e.bounty ??= 0; e.group ??= 0; e.phantom ??= false; e.tide ??= false; e.rival ??= -1; if (e.bossRt) { e.bossRt.volT ??= 2; e.bossRt.grey ??= 0; e.bossRt.foe ??= 0; e.bossRt.lg ??= null; e.bossRt.by ??= {}; } }
-  for (const t of w.telegraphs.live) { t.blue ??= false; t.inv ??= false; t.side ??= -1; t.gid ??= ''; }
-  for (const h of w.hazards.live) { h.blue ??= false; h.cut = Infinity; h.arm ??= 0; h.vx ??= 0; h.vy ??= 0; h.touch ??= false; }
+  for (const e of w.enemies.live) { e.stunCd ??= 0; e.kbFat ??= 0; e.bounty ??= 0; e.group ??= 0; e.phantom ??= false; e.tide ??= false; e.rival ??= -1; e.tgt ??= -1; e.tgtT ??= 0; e.net ??= null; if (e.bossRt) { e.bossRt.volT ??= 2; e.bossRt.grey ??= 0; e.bossRt.foe ??= 0; e.bossRt.lg ??= null; e.bossRt.by ??= {}; } }
+  for (const t of w.telegraphs.live) { t.blue ??= false; t.inv ??= false; t.side ??= -1; t.sent ??= true; }
+  for (const h of w.hazards.live) { h.blue ??= false; h.cut = Infinity; h.arm ??= 0; h.vx ??= 0; h.vy ??= 0; h.touch ??= false; h.sent ??= true; }
   for (const p of w.projectiles.live) p.inWall ??= true;
-  for (const p of w.pickups.live) p.pull ??= false;
+  for (const p of w.pickups.live) { p.pull ??= false; p.nid ??= 0; }
   { const p = w.player; p.blueT ??= 0; p.gasT ??= 0; p.blinkN ??= BLINK.max; p.blinkCd ??= 0; p.blinkT ??= 0; w.input.blink = false; }
-  for (const s of w.shots.live) { s.by ??= ''; s.inWall ??= false; s.fuse ??= false; s.port ??= 0; s.side ??= -1; s.gid ??= ''; }
+  for (const s of w.shots.live) { s.by ??= ''; s.inWall ??= false; s.fuse ??= false; s.port ??= 0; s.side ??= -1; s.sent ??= true; s.tgt ??= -1; }
   w.stats.killer ??= ''; w.player.plagueT ??= 0; w.wave.legendsAlive ??= 0; w.field ??= newField(); w.loan ??= null; w.wideT ??= 0; w.offT ??= 0; w.lastTop ??= ''; w.born ??= LEGENDS.map(() => 0); while (w.born.length < LEGENDS.length) w.born.push(0); w.field.lock ??= null; w.field.portals ??= []; w.field.portT ??= 0; w.field.splats ??= []; w.map.voids ??= []; w.field.met ??= 0; w.field.runes ??= 0;
   const st = w.player.stats as unknown as Record<string, number>, def = baseStats() as unknown as Record<string, number>, raw = w.raw as unknown as Record<string, number>, raw0 = emptyRaw() as unknown as Record<string, number>;
   for (const k in def) st[k] ??= def[k];
@@ -149,7 +150,7 @@ export function loadWorld(text: string): World {
   for (const b of w.banished) if (b === 'lode_charm' || b === 'thorn_mail') w.banished.delete(b);
   const seals = w.enemies.live.flatMap((e) => (e.alive && e.bossRt?.lg ? [e.bossRt.lg] : [])), to = w.map.migrate(new Set(seals.map((l) => l.site)));
   if (to) { for (const l of seals) l.site = to.get(l.site) ?? 0; w.circles = []; }
-  w.pvp ??= null; w.coinT ??= 0; w.twins ??= []; w.mates ??= []; w.coop ??= null; w.lastBoss ??= null; w.cheats.noXp ??= false; w.cheats.last ??= false; w.circles ??= []; w.wave.vacT ??= 0;
+  w.pvp ??= null; w.coinT ??= 0; w.twins ??= []; w.mates ??= []; w.coop ??= null; if (w.coop) w.coop = { ...newCoop(w.coop.side), down: w.coop.down, downs: w.coop.downs, tiers: w.coop.tiers ?? [], lead: false, term: 0 }; w.lastBoss ??= null; w.cheats.noXp ??= false; w.cheats.last ??= false; w.cheats.bossLock ??= false; w.cheats.blink ??= false; w.circles ??= []; w.wave.vacT ??= 0;
   // 重算屬性：config 與流派加成可能已隨版本更新
   const hp = w.player.hp; refreshStats(w); w.player.hp = Math.min(hp, w.player.stats.maxHp);
   return w;

@@ -82,7 +82,7 @@ export class GuideCard extends Modal {
   }
   offer(yes: () => void, no: () => void): void { this.card('第一次玩？', [el('p', 'msg', '花兩分鐘走一遍新手導引，學會走位、躲招和進化。之後也能從標題畫面再看。')], ['開始導引', yes], ['直接開戰', no]); }
   end(done: boolean, play: () => void, home: () => void): void {
-    const l = el('ul', 'gtips'); for (const [a, b] of [['難度', '先從「正常」開始。'], ['組合', '同一流派的武器湊越多，額外效果越強。'], ['符文石', '踩上去就會觸發，四種顏色效果不同。'], ['地方傳奇', '踩滿封印地的六塊壓力板才會放他出來，很強，準備好再踩。'], ['看不懂時', '按「暫停」可以查圖鑑與名詞說明。']]) { const q = el('li'); q.append(el('b', '', a), el('span', '', b)); l.append(q); }
+    const l = el('ul', 'gtips'); for (const [a, b] of [['難度', '先從「正常」開始。'], ['組合', '同一流派的武器湊越多，額外效果越強。'], ['符文石', '踩上去就會觸發，四種顏色效果不同。'], ['地方傳奇', '踩滿封印地的六塊壓力板才會放他出來，很強，準備好再踩。'], ['合作', '2～4 人同一片戰場。誰擊殺誰拿經驗，首領獎勵人人有份；隊友倒下就靠近 5 秒救他。'], ['對戰', '先清怪養成，時間到全員進決鬥場。對方的劍氣和箭都是真的，靠走位和閃現躲。'], ['看不懂時', '按「暫停」可以查圖鑑與名詞說明。']]) { const q = el('li'); q.append(el('b', '', a), el('span', '', b)); l.append(q); }
     this.card(done ? '導引完成！' : '已跳過導引', [el('p', 'msg', done ? '你已經會基本功了。正式開打前記住這幾點：' : '正式開打前記住這幾點：'), l], ['開始正式遊戲', play], ['回到標題', home]);
   }
   key(code: string): boolean { if (!this.open) return false; if (code === 'Enter' || code === 'NumpadEnter') this.main?.(); return true; }

@@ -21,6 +21,8 @@ import type { World } from '../src/sim/world';
 import { addKill, type KillTally } from '../src/net/board';
 import { expired, GRACE_MS, newest } from '../src/net/version';
 
+/** 跳過死前鎖血直接擊倒 */
+const fell = (w: World, e: Enemy): boolean => { e.bossRt!.lg!.lockT = 0; return hurtEnemy(w, e, 1e12, null, 0, 0, 0, 4); };
 const still = { mx: 0, my: 0, aim: false, ax: 1, ay: 0 }, walk = { ...still, mx: 1 };
 const quiet = (): World => { const w = createWorld(7, 'knight_sword', 'normal'); w.cheats.noSpawn = true; w.cheats.god = true; w.weapons.length = 0; return w; };
 const run = (w: World, s: number, inp = still, each?: () => void): void => { for (let i = 0; i < s * 60; i++) { w.evN = 0; step(w, inp); each?.(); w.phase = 'playing'; w.pendingLevels = 0; w.chestQueue = 0; } };
@@ -39,7 +41,7 @@ describe('封印與解封', () => {
   it('靠近時才決定身分，優先這份存檔內出現最少的；同一位只介紹一次', () => {
     const w = quiet(), s = w.map.sites[0]; w.born = [2, 1, 1, 0, 3, 1, 1, 1, 1]; w.player.x = s.x - w.view.hw - LEGEND.reveal - 50; w.player.y = s.y; run(w, 0.05); expect(s.i).toBe(-1); w.player.x += 80; run(w, 0.05); expect(s.i).toBe(3);
     const seen = new Set<number>(); for (let k = 1; k < 200; k++) { const v = quiet(); v.born = [1, 0, 0, 5, 0, 1, 1, 2, 3]; seen.add(chooseLegend(v, { ...s, cx: k })); } expect([...seen].sort()).toEqual([1, 2, 4]);
-    const intro: number[] = []; for (const k of [0, 1]) { const q = w.map.sites[k]; q.i = 3; q.state = 3; q.t = 0.01; run(w, 0.05, still, () => { for (let n = 0; n < w.evN; n++) if (w.events[n].type === 'bossSpawn') intro.push(w.events[n].c); }); for (const e of w.enemies.live) if (e.alive) hurtEnemy(w, e, 1e12, null, 0, 0, 0, 4); } expect(intro).toEqual([1, 0]); expect(w.born[3]).toBe(1);
+    const intro: number[] = []; for (const k of [0, 1]) { const q = w.map.sites[k]; q.i = 3; q.state = 3; q.t = 0.01; run(w, 0.05, still, () => { for (let n = 0; n < w.evN; n++) if (w.events[n].type === 'bossSpawn') intro.push(w.events[n].c); }); for (const e of w.enemies.live) if (e.alive) fell(w, e); } expect(intro).toEqual([1, 0]); expect(w.born[3]).toBe(1);
   });
   it('踩滿六塊才解封，且不延後常規首領', () => {
     const w = quiet(), s = w.map.sites[0]; w.wave.nextBoss = 500;
@@ -49,7 +51,7 @@ describe('封印與解封', () => {
   it('生命為一般首領 3.6 倍（一階首領另有 1.2 倍）、傷害相同；擊敗給三個寶箱並在原地化為符文石陣，可存讀', () => {
     const w = quiet(); w.wave.bossOrder = 1; const ref = spawnBoss(w, 0, 900, 0)!; let e = wake('doctor', w).e; expect(e.maxHp / (ref.maxHp / BOSSES[0].hpMul)).toBeCloseTo(3, 5); expect(e.dmg / (ref.dmg / BOSSES[0].dmg)).toBeCloseTo(1, 5);
     const r = loadWorld(saveWorld(w)); expect(r.enemies.live.find((x) => x.bossRt?.lg)!.bossRt!.def).toBe(LEGENDS[1]); run(r, 3);
-    hurtEnemy(w, e, 1e12, null, 0, 0, 0, 4); expect(w.pickups.live.filter((p) => p.kind === 'chest').length).toBe(3); expect(w.wave.legendsAlive).toBe(0);
+    fell(w, e); expect(w.pickups.live.filter((p) => p.kind === 'chest').length).toBe(3); expect(w.wave.legendsAlive).toBe(0);
     const s = w.map.sites.find((x) => x.state === 2)!; expect(s.i).toBe(1); expect(w.map.chunk(s.cx, s.cy).crates.filter((c) => c.kind === 'shrine').map((c) => [c.x, c.y])).toEqual([[s.x, s.y]]); expect(w.map.chunk(s.cx, s.cy).obstacles.length).toBeGreaterThan(5);
     const q = quiet(); q.wave.bossOrder = BOSSES.length + 1; const b2 = spawnBoss(q, BOSSES.length, 900, 0)!; e = wake('editor', q).e; expect(e.maxHp / (b2.maxHp / BOSSES[0].hpMul)).toBeCloseTo(3.6, 5);
   });
@@ -84,7 +86,7 @@ describe('專屬機制', () => {
     const off = (i: { offUntil?: number }): boolean => (i.offUntil ?? 0) > w.time, hits: string[][] = [], base = w.player.stats.maxHp, dmg = w.player.stats.dmgMult; let was = 0, lowered = false;
     run(w, 41, still, () => { e.hp = e.maxHp; const k = Math.max(...w.weapons.map((i) => i.offUntil ?? 0), ...w.passives.map((i) => i.offUntil ?? 0)); if (k !== was) { if (was) { const t = [...sum].filter(([id]) => (cd.get(id) ?? 0) <= w.time + 0.01).sort((x, y) => y[1] - x[1])[0]?.[0] ?? ''; aim.push(t); cd.set(t, w.time + 29.9); } sum.clear(); was = k; hits.push([...w.weapons, ...w.passives].filter((i) => (i.offUntil ?? 0) === k).map((i) => i.id)); expect(w.weapons.some((i) => !off(i))).toBe(true); } if (w.passives.some((p) => p.id === 'might_crest' && off(p))) lowered ||= w.player.stats.dmgMult < dmg; add(a, 50); add(b, 9); add(c, 1); });
     expect(hits.length).toBe(5); expect(hits[0]).toContain('moon_glaive'); aim.forEach((t, k) => { if (t) expect(hits[k + 1]).toContain(t); }); expect(aim.filter(Boolean).length).toBeGreaterThan(1); for (const h of hits) { expect(h.length).toBeGreaterThanOrEqual(1); expect(h.length).toBeLessThanOrEqual(3); for (const id of P.slice(3)) expect(h).not.toContain(id); } expect(w.player.stats.maxHp).toBe(base);
-    e.armor = 0; hurtEnemy(w, e, 1e12, null, 0, 0, 0, 4); expect([...w.weapons, ...w.passives].some(off)).toBe(false); expect(w.player.stats.dmgMult).toBeCloseTo(dmg, 6); void lowered;
+    e.armor = 0; fell(w, e); expect([...w.weapons, ...w.passives].some(off)).toBe(false); expect(w.player.stats.dmgMult).toBeCloseTo(dmg, 6); void lowered;
   });
   it('只剩生存類被動時不多封；總數不足五不隨機封', () => {
     const w = quiet(), a = grantWeapon(w, 'fire_pot'); for (const p of ['steel_cuirass', 'vital_chalice', 'herb_poultice', 'stoic_seal', 'phantom_cloak', 'ward_totem'] as const) grantPassive(w, p); sealGear(w, null); expect(a.offUntil ?? 0).toBe(0); expect(w.passives.some((p) => (p.offUntil ?? 0) > 0)).toBe(false);
@@ -101,14 +103,14 @@ describe('專屬機制', () => {
     run(w, 40, still, () => { e.hp = e.maxHp; const f = w.field; real += 1 / 60 / (last || 1); if (f.speed !== last) { n++; last = f.speed; seen.add(last); expect(last * 4).toBe(Math.round(last * 4)); expect(last).toBeGreaterThanOrEqual(0.5); expect(last).toBeLessThanOrEqual(3); } for (const p of w.projectiles.live) if (p.alive && p.src === a && p.age > LEGEND_FX.sand.flight + 0.05) { expect(p.x).toBe(p.px); expect(p.y).toBe(p.py); } });
     expect(seen.size).toBe(11); expect(real / n).toBeGreaterThan(0.45); expect(real / n).toBeLessThan(0.6); expect(a.dmgDone).toBe(0); expect(g.dmgDone).toBeGreaterThan(0); void b;
     const pins = w.projectiles.live.filter((p) => p.alive && p.src === a).length; expect(pins).toBeGreaterThan(20); expect(pins).toBeLessThanOrEqual(LEGEND_FX.sand.maxPins + 10);
-    e.armor = 0; e.bossRt!.guardT = 0; hurtEnemy(w, e, 1e12, null, 0, 0, 0, 4); expect(w.field.speed).toBe(0); expect(w.field.stop).toBe(0); w.weapons.length = 0; run(w, 2.5); expect(w.projectiles.live.filter((p) => p.alive && p.src === a).length).toBe(0);
+    e.armor = 0; e.bossRt!.guardT = 0; fell(w, e); expect(w.field.speed).toBe(0); expect(w.field.stop).toBe(0); w.weapons.length = 0; run(w, 2.5); expect(w.projectiles.live.filter((p) => p.alive && p.src === a).length).toBe(0);
   });
   it('黑潮燈塔：吞噬召喚武器、其他首領倒下化為不死的黑潮型態，燈塔倒下後全部解除', () => {
     const { w, e } = wake('lighthouse'); grantWeapon(w, 'frost_wolves'); grantWeapon(w, 'scout_falcon'); const k = grantWeapon(w, 'fire_pot'); w.cheats.god = true;
     run(w, 6, still, () => { e.hp = e.maxHp; }); expect(w.weapons.filter((i) => (i.offUntil ?? 0) > w.time).map((i) => i.id).sort()).toEqual(['frost_wolves', 'scout_falcon']); expect(k.offUntil ?? 0).toBe(0); expect(w.companions.length).toBe(0);
     const b = spawnBoss(w, 0, e.x + 200, e.y)!, bk = w.stats.bossKills; hurtEnemy(w, b, 1e12, null, 0, 0, 0, 4); expect(w.stats.bossKills).toBe(bk + 1); expect(w.wave.bossesAlive).toBe(0); const t = w.enemies.live.find((x) => x.alive && x.tide)!; expect(t.boss).toBe(0); expect(hurtEnemy(w, t, 1e12, null, 0, 0, 0, 4)).toBe(false); expect(t.hp).toBe(t.maxHp);
     const r = loadWorld(saveWorld(w)); expect(r.field.tide).toBe(true); expect(r.enemies.live.some((x) => x.tide)).toBe(true);
-    hurtEnemy(w, e, 1e12, null, 0, 0, 0, 4); expect(w.enemies.live.some((x) => x.alive && x.tide)).toBe(false); expect(w.weapons.every((i) => !((i.offUntil ?? 0) > w.time))).toBe(true); expect(w.stats.bossKills).toBe(bk + 2);
+    fell(w, e); expect(w.enemies.live.some((x) => x.alive && x.tide)).toBe(false); expect(w.weapons.every((i) => !((i.offUntil ?? 0) > w.time))).toBe(true); expect(w.stats.bossKills).toBe(bk + 2);
   });
   it('黑潮與雙生：倒數照算，復活時收回黑潮型態；只有召喚武器時留一把', () => {
     const { w, e } = wake('lighthouse'); grantWeapon(w, 'frost_wolves'); grantWeapon(w, 'scout_falcon'); const i = BOSSES.findIndex((b) => b.id === TWIN_PAIRS[0][0]); spawnTwins(w, i, e.x + 200, e.y, e.x + 200, e.y + 150);

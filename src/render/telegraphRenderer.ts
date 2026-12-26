@@ -1,6 +1,6 @@
 /** 敵方警示層：紅圈／紅線／扇形／甜甜圈 + 敵彈 + 危險區。永遠繪製於我方特效之上。 */
 import { bossColorAt } from '../config/bossSigs';
-import { SIDE_COLORS } from '../config/pvp';
+import { DOC_COLOR } from '../config/pvp';
 import { PAL } from '../config/palette';
 import type { Hazard, Telegraph } from '../sim/contracts';
 import type { World } from '../sim/world';
@@ -40,7 +40,7 @@ export class TelegraphRenderer {
     for (const t of w.telegraphs.live) {
       if (!seen(cam, t)) continue;
       const k = Math.min(1, t.t / t.dur), hot = t.dmg > 0 || t.arrow;
-      if (t.side >= 0) { const col = SIDE_COLORS[t.side]; path(c, t, 1); c.fillStyle = rgba(col, 0.13); c.fill(); path(c, t, k); c.fillStyle = rgba(col, 0.2); c.fill(); continue; }
+      if (t.side >= 0) { const col = DOC_COLOR; path(c, t, 1); c.fillStyle = rgba(col, 0.15); c.fill(); path(c, t, k); c.fillStyle = rgba(col, 0.2); c.fill(); continue; }
       path(c, t, 1); c.fillStyle = rgba(t.blue ? BLUE : hot ? PAL.danger : PAL.fire, t.blue ? 0.2 : hot ? 0.17 : 0.08); c.fill();
       path(c, t, k); c.fillStyle = rgba(t.blue ? BLUE : hot ? PAL.dangerFill : PAL.fire, hot ? 0.3 : 0.1); c.fill();
     }
@@ -56,7 +56,7 @@ export class TelegraphRenderer {
     for (const t of w.telegraphs.live) {
       if (!seen(cam, t)) continue;
       const k = Math.min(1, t.t / t.dur), hot = t.dmg > 0 || t.arrow, flash = k > 0.78 && Math.floor(t.t * 24) % 2 === 0;
-      if (t.side >= 0) { this.rival(c, w, t, k, flash, sprites); continue; }
+      if (t.side >= 0) { path(c, t, 1); c.strokeStyle = 'rgba(8,8,14,0.75)'; c.lineWidth = 6; c.stroke(); c.strokeStyle = flash ? '#ffffff' : DOC_COLOR; c.lineWidth = 3; c.stroke(); continue; }
       path(c, t, 1);
       if (hot) { c.strokeStyle = t.blue ? BLUE_INK : 'rgba(20,0,0,0.75)'; c.lineWidth = 6; c.stroke(); }
       c.strokeStyle = t.blue ? (flash ? BLUE_HI : BLUE) : flash ? PAL.dangerEdge : hot ? PAL.danger : rgba(PAL.fire, 0.7); c.lineWidth = hot ? 3 : 1.8; c.stroke();
@@ -78,18 +78,12 @@ export class TelegraphRenderer {
     for (const s of w.shots.live) {
       const x = s.px + (s.x - s.px) * alpha, y = s.py + (s.y - s.py) * alpha;
       if (!cam.visible(x, y, 30)) continue;
-      // 對手的攻擊：以他的武器外觀與座位顏色呈現
-      if (s.side >= 0) { const col = SIDE_COLORS[s.side]; c.globalAlpha = 0.45; blit(c, sprites.disc('rv' + s.side, col, 0.9, 0), x, y, (s.r * 6) / 128); c.globalAlpha = 1; blitRot(c, sprites.glyph(s.gid, col), x, y, 0.62, Math.atan2(s.vy, s.vx)); continue; }
+      // 中央瘟疫醫生的彈：綠色光暈
+      if (s.side >= 0) { c.globalAlpha = 0.5; blit(c, sprites.disc('docshot', DOC_COLOR, 0.9, 0), x, y, (s.r * 6) / 128); c.globalAlpha = 1; }
       blitRot(c, sprites.enemyShot(s.vis, s.r), x, y, 1, s.orbitR > 0 ? s.orbitA : Math.atan2(s.vy, s.vx));
       // 首領重彈加上警示外框，和雜兵箭矢區分
       if (s.heavy) { const th = themeOf(w, s.owner, s.ownerUid) ?? PAL.dangerEdge; if (s.orbitR <= 0) { const v = Math.hypot(s.vx, s.vy) || 1, L = s.r * 2.6; c.globalAlpha = 0.5; c.strokeStyle = th; c.lineWidth = s.r; c.lineCap = 'round'; c.beginPath(); c.moveTo(x - (s.vx / v) * s.r, y - (s.vy / v) * s.r); c.lineTo(x - (s.vx / v) * L, y - (s.vy / v) * L); c.stroke(); c.globalAlpha = 1; blitRot(c, sprites.enemyShot(s.vis, s.r), x, y, 1, Math.atan2(s.vy, s.vx)); } c.strokeStyle = th; c.lineWidth = 2; c.beginPath(); c.arc(x, y, s.r + 3, 0, Math.PI * 2); c.stroke(); }
     }
-  }
-  /** 對手的範圍攻擊：座位顏色的外框、武器圖案與名字，不使用首領的紅圈 */
-  private rival(c: Ctx, w: World, t: Telegraph, k: number, flash: boolean, sp: SpriteCache): void {
-    const col = SIDE_COLORS[t.side]; path(c, t, 1); c.strokeStyle = 'rgba(8,8,14,0.75)'; c.lineWidth = 6; c.stroke(); c.strokeStyle = flash ? '#ffffff' : col; c.lineWidth = 3; c.stroke();
-    const line = t.shape === 'line', x = line ? t.x + Math.cos(t.ang) * t.r * k : t.x, y = line ? t.y + Math.sin(t.ang) * t.r * k : t.y; c.globalAlpha = 0.95; blitRot(c, sp.glyph(t.gid, col), x, y - (line ? 0 : (1 - k) * 60), line ? 0.9 : 0.8 + 0.5 * k, line ? t.ang : 0);
-    const nm = w.pvp?.rivals.find((r) => r.side === t.side)?.name; if (nm && !line) { c.font = '700 13px "Noto Sans TC", "PingFang TC", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.strokeStyle = '#0c0a0c'; c.lineWidth = 4; c.strokeText(nm, t.x, t.y + 34); c.fillStyle = col; c.fillText(nm, t.x, t.y + 34); } c.globalAlpha = 1;
   }
   /** 移動長條與擴散環：蓄勢時半透明，啟動後變實 */
   private blueBody(c: Ctx, h: Hazard): void {

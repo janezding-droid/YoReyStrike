@@ -193,7 +193,7 @@ function net(w: World, z: Zone): void {
   const buf = pushBuf(w), n = w.grid.query(z.x, z.y, z.r, buf);
   for (let k = 0; k < n; k++) {
     const e = w.enemies.items[buf[k]];
-    if (!e.alive || e.role === 'boss') continue;
+    if (!e.alive || e.role === 'boss' || w.ghost) continue;
     const dx = z.x - e.x, dy = z.y - e.y, d = Math.hypot(dx, dy) || 1, f = (i.p.pull * 2.2) / Math.sqrt(e.mass);
     e.kbx += (dx / d) * f; e.kby += (dy / d) * f;
   }

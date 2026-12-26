@@ -60,7 +60,7 @@ export async function serverOffset(path: string): Promise<number> {
 
 // ── 玩家身分（暱稱、隨機 id，無需登入） ─────────────────────
 const PROFILE = 'yourui-tegong-profile';
-export interface Profile { pid: string; name: string }
+export interface Profile { pid: string; name: string; /** 對戰模式的暱稱，與單機分開；沒設定過就先沿用單機暱稱 */ pvp?: string }
 export function randomId(n: number, abc = 'abcdefghijkmnpqrstuvwxyz23456789'): string {
   const a = new Uint32Array(n); crypto.getRandomValues(a);
   let s = ''; for (const x of a) s += abc[x % abc.length]; return s;
@@ -79,8 +79,16 @@ export const setRunning = (f: () => boolean): void => { running = f; };
 export const nameLocked = (): boolean => isAdmin() && running();
 export function setName(name: string): Profile {
   if (nameLocked()) return profile();
-  const p = { ...profile(), name: cleanName(name) }; try { localStorage.setItem(PROFILE, JSON.stringify(p)); } catch { /* 無 */ }
+  const old = profile(), p = { ...old, name: cleanName(name) }; if (old.pvp === undefined && old.name) p.pvp = old.name; // 之前用過的名字留給對戰
+  try { localStorage.setItem(PROFILE, JSON.stringify(p)); } catch { /* 無 */ }
   return p;
+}
+/** 對戰暱稱：獨立儲存；改名時同步段位排行上的名字 */
+export const pvpName = (): string => { const p = profile(); return p.pvp ?? p.name; };
+export function setPvpName(name: string): string {
+  const was = pvpName(), n = cleanName(name), p = { ...profile(), pvp: n }; try { localStorage.setItem(PROFILE, JSON.stringify(p)); } catch { /* 無 */ }
+  if (n && n !== was) void get<{ name: string }>(`stats/pvp/${p.pid}`).then((r) => { if (r && pvpName() === n) void put(`stats/pvp/${p.pid}/name`, n); });
+  return n;
 }
 export const cleanName = (s: string): string => s.replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 16);
 

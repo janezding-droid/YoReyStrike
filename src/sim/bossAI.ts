@@ -3,6 +3,7 @@ import { CAPS } from '../config/balance';
 import { BOSS, BOSSES, type SkillSpec } from '../config/bosses';
 import type { BossRuntime, Enemy } from './contracts';
 import { EState } from './contracts';
+import { capOf } from './coop';
 import { updateLegend } from './legendAI';
 import { TAU } from './math';
 import { BOSS_SIGS } from '../config/bossSigs';
@@ -19,6 +20,7 @@ interface Vec { x: number; y: number }
 export function updateBoss(w: World, e: Enemy, nx: number, ny: number, d: number, dt: number, want: Vec): void {
   const rt = e.bossRt as BossRuntime;
   if (rt.guardT > 0) rt.guardT -= dt;
+  if (rt.lg?.lockT) rt.lg.lockT = Math.max(0, rt.lg.lockT - dt);
   if (rt.grey > 0 && (rt.grey -= dt) <= 0) { rt.grey = 0; e.maxHp = Math.max(1, e.hp); emit(w, 'greyEnd', e.x, e.y, e.boss, 0, 0, 0, rt.def.name); }
   // 狂暴不打斷出招：等手上的招式（含藍技能）放完才轉階段，已亮出的預警照常結算
   if (rt.phase === 1 && e.hp <= e.maxHp * BOSS.enrageAt && !rt.skill && !(rt.lg && rt.lg.blueT > 0)) {
@@ -286,7 +288,7 @@ function runSkill(w: World, e: Enemy, rt: BossRuntime, s: SkillSpec, nx: number,
       if (enter === 0) { tgC(w, 'circle', e.x, e.y, 0, e.r + 60, 0, tele, 0, e); fire(1); }
       else if (enter === 1 && rt.stepT >= tele) {
         const pool = w.wave.defeated;
-        for (let i = 0; i < n && w.enemies.count < w.diff.cap + CAPS.eventSlack; i++) {
+        for (let i = 0; i < n && w.enemies.count < capOf(w) + CAPS.eventSlack; i++) {
           const a = ang + Math.PI / 2 + (i / n) * TAU, x = e.x + Math.cos(a) * 90, y = e.y + Math.sin(a) * 90;
           if (s.who === 'exBoss') spawnEnemy(w, 'heavy', x, y, 'exElite', 0, (pool.length ? pool[w.rng.int(pool.length)] : w.rng.int(Math.max(1, rt.order))) % BOSSES.length);
           else spawnEnemy(w, s.who ?? 'shield', x, y, 'normal', 0);

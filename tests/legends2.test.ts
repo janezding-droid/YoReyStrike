@@ -15,6 +15,8 @@ import { loadWorld, saveWorld } from '../src/sim/saveState';
 import { spawnBoss, spawnEnemy, spawnHazard, spawnLegend, spawnShot, spawnTelegraph } from '../src/sim/spawn';
 import type { World } from '../src/sim/world';
 
+/** 跳過死前鎖血直接擊倒 */
+const fell = (w: World, e: Enemy): boolean => { e.bossRt!.lg!.lockT = 0; return hurtEnemy(w, e, 1e12, null, 0, 0, 0, 4); };
 const still = { mx: 0, my: 0, aim: false, ax: 1, ay: 0 };
 const quiet = (): World => { const w = createWorld(7, 'knight_sword', 'normal'); w.cheats.noSpawn = true; w.cheats.god = true; w.weapons.length = 0; return w; };
 const run = (w: World, s: number, inp = still, each?: () => void): void => { for (let i = 0; i < s * 60; i++) { w.evN = 0; step(w, inp); each?.(); w.phase = 'playing'; w.pendingLevels = 0; w.chestQueue = 0; } };
@@ -30,7 +32,7 @@ describe('廚餘飛鳥', () => {
     e.hp = e.maxHp * 0.4; let dash = 0; shots = 0; run(w, 14, still, () => { if (e.bossRt!.skill?.type === 'charge') dash++; }); expect(e.bossRt!.phase).toBe(2); expect(dash).toBeGreaterThan(100); expect(w.shots.live.some((x) => x.alive && x.fuse)).toBe(false);
   });
   it('倒下後撲到頭上、2 秒自爆固定 1 滴；期間打不到；留下三個寶箱且毒霧散去', () => {
-    const { w, e } = wake('bird'); run(w, 6); e.x = w.player.x + 500; hurtEnemy(w, e, 1e12, null, 0, 0, 0, 4); expect(e.alive).toBe(true); expect(dying(e)).toBe(true); expect(hurtEnemy(w, e, 1e12, null, 0, 0, 0, 4)).toBe(false);
+    const { w, e } = wake('bird'); run(w, 6); e.x = w.player.x + 500; fell(w, e); expect(e.alive).toBe(true); expect(dying(e)).toBe(true); expect(fell(w, e)).toBe(false);
     mine(w); const hp = w.stats.damageTaken; for (const h of w.hazards.live) h.alive = false; let t = 0; run(w, 4, { ...still, mx: 1 }, () => { if (e.alive) t++; for (const h of w.hazards.live) h.alive = false; });
     expect(e.alive).toBe(false); expect(t / 60).toBeGreaterThan(2); expect(t / 60).toBeLessThan(2.9); expect(w.stats.damageTaken - hp).toBeCloseTo(1, 5); expect(w.field.splats.length).toBe(1); expect(w.pickups.live.filter((p) => p.kind === 'chest').length + w.stats.chests).toBeGreaterThanOrEqual(3);
   });
@@ -44,16 +46,27 @@ describe('空間行者', () => {
     for (let x = L.x - L.hw + 20; x < L.x + L.hw; x += 30) for (let y = L.y - L.hh + 20; y < L.y + L.hh; y += 30) expect(w.map.hitsObstacle(x, y, 4)).toBeNull();
     w.wave.nextBoss = w.time + 0.1; run(w, 8); const b = w.enemies.live.find((x) => x.role === 'boss' && !x.bossRt!.lg)!; expect(Math.abs(b.x - L.x)).toBeLessThan(L.hw); expect(Math.abs(b.y - L.y)).toBeLessThan(L.hh);
     const r = loadWorld(saveWorld(w)); expect(r.field.lock).toEqual(w.field.lock); run(r, 2);
-    hurtEnemy(w, e, 1e12, null, 0, 0, 0, 4); expect(w.field.lock).toBeNull(); expect(w.field.portals.length).toBe(0); expect(blink(w, 1, 0)).toBe(true);
+    fell(w, e); expect(w.field.lock).toBeNull(); expect(w.field.portals.length).toBe(0); expect(blink(w, 1, 0)).toBe(true);
   });
   it('藍斬 0.5 秒、紅斬 1 秒並內外互換；先站定再離開可以全躲；兩招交替、約 10 秒一次', () => {
     const { w } = wake('walker'); const at: number[] = []; let n = 0, prev = 0; run(w, 34, still, () => { const c = w.telegraphs.live.filter((t) => t.alive && t.shape === 'sector').length; if (c && !prev && w.time - (at[at.length - 1] ?? -9) > 2) { at.push(w.time); n++; expect(w.telegraphs.live.filter((t) => t.blue).length).toBe(1); expect(w.telegraphs.live.filter((t) => t.inv).length).toBe(1); } prev = c; }); expect(n).toBeGreaterThanOrEqual(3); expect(at[1] - at[0]).toBeCloseTo(10, 0);
-    const play = (smart: boolean): number => { const { w: q } = wake('walker'); mine(q); const hp = q.player.hp; let red = false; for (let i = 0; i < 60 * 6; i++) { const t = q.telegraphs.live.find((x) => x.alive && x.shape === 'sector' && !x.inv && !x.blue), e = q.enemies.live.find((x) => x.bossRt?.lg)!; red = !!t; const away = smart && red && Math.hypot(q.player.x - e.x, q.player.y - e.y) < LEGEND_FX.walker.r + 30, d = Math.hypot(q.player.x - e.x, q.player.y - e.y) || 1; q.evN = 0; step(q, away ? { ...still, mx: (q.player.x - e.x) / d, my: (q.player.y - e.y) / d } : still); } return hp - q.player.hp; };
+    const play = (smart: boolean): number => { const { w: q, e: qe } = wake('walker'); mine(q); step(q, still); qe.bossRt!.lg!.cd = 1e9; q.telegraphs.live.forEach((t) => (t.alive = false)); const hp = q.player.hp; let red = false; for (let i = 0; i < 60 * 6; i++) { const t = q.telegraphs.live.find((x) => x.alive && x.shape === 'sector' && !x.inv && !x.blue), e = q.enemies.live.find((x) => x.bossRt?.lg)!; red = !!t; const away = smart && red && Math.hypot(q.player.x - e.x, q.player.y - e.y) < LEGEND_FX.walker.r + 30, d = Math.hypot(q.player.x - e.x, q.player.y - e.y) || 1; q.evN = 0; step(q, away ? { ...still, mx: (q.player.x - e.x) / d, my: (q.player.y - e.y) / d } : still); } return hp - q.player.hp; };
     expect(play(true)).toBe(0); expect(play(false)).toBeGreaterThan(5);
   });
   it('傳送門：玩家與敵彈會穿過，我方飛行物不會', () => {
     const { w, e } = wake('walker'); run(w, 0.1); const [a, b] = w.field.portals; w.player.x = a.x; w.player.y = a.y; run(w, 0.05); expect(Math.hypot(w.player.x - b.x, w.player.y - b.y)).toBeLessThan(5);
     const s = spawnShot(w, 'orb', a.x - 60, a.y, 0, 300, 1, null)!; let hop = false; run(w, 0.5, still, () => { if (Math.hypot(s.x - b.x, s.y - b.y) < 60) hop = true; }); expect(hop).toBe(true); void e;
+  });
+});
+describe('空間行者的一般招式與死前鎖血', () => {
+  it('兩次斬擊之間會放三種一般招式，斬擊時不重疊', () => {
+    const { w, e } = wake('walker'); w.cheats.god = true; const kinds = new Set<string>(); let clash = 0;
+    run(w, 24, still, () => { const l = w.telegraphs.live.filter((t) => t.alive), sl = l.some((t) => t.shape === 'sector'); for (const t of l) kinds.add(t.shape); if (w.shots.live.some((s) => s.alive && s.ownerUid === e.uid)) { kinds.add('shot'); if (sl) clash++; } if (sl && l.some((t) => t.shape !== 'sector' && !t.blue)) clash++; });
+    expect([...kinds].sort()).toEqual(['circle', 'line', 'sector', 'shot']); expect(clash).toBe(0);
+  });
+  it('生命歸零後鎖血 10 秒，期間打不動，之後才倒下', () => {
+    const { w, e } = wake('archer'); w.cheats.god = true; e.bossRt!.grey = 0; hurtEnemy(w, e, 1e12, null, 0, 0, 0, 4); expect(e.alive).toBe(true); expect(e.bossRt!.lg!.lockT).toBe(LEGEND.deathLock);
+    run(w, 5); hurtEnemy(w, e, 1e12, null, 0, 0, 0, 4); expect(e.alive).toBe(true); run(w, 5.2); hurtEnemy(w, e, 1e12, null, 0, 0, 0, 4); expect(e.alive).toBe(false);
   });
 });
 describe('調整', () => {

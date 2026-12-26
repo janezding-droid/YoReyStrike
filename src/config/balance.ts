@@ -128,7 +128,7 @@ export const EX_RULE = {
   /** 屍爆與殘魂的傷害倍率、半徑、最短間隔 */
   blastDmg: 1.1, blastR: 72, soulDmg: 1.4, icd: 0.12,
   /** 不滅誓約：再起生命比例、無敵秒數 */
-  reviveHp: 0.3, reviveIframe: 1.6,
+  reviveHp: 1, reviveIframe: 3,
 };
 /** 收藏加成：武器或被動超過 from 種後，每多一種的加成 */
 export const COLLECT = { from: 6, dmg: 0.025, hp: 0.02 };
@@ -179,7 +179,7 @@ export const STREAK = { window: 2.2 };
 /** 地形攔截我方飛行物：判定半徑上限（大型劍氣以中心為準，不會擦邊就消失）；多近才噴火花 */
 export const TERRAIN = { shotR: 14, sparkD: 700 };
 /** 閃現：冷卻、儲存次數、距離（再乘上目前移速相對基礎移速的倍率）、無敵秒數、震開半徑與力道、讓雜兵停頓的秒數 */
-export const BLINK = { cd: 10, max: 3, dist: 285, iframe: 0.45, pushR: 150, push: 620, stun: 0.35 };
+export const BLINK = { cd: 10, max: 3, dist: 285, iframe: 0.45, /** 吸取路徑兩側多遠以內的掉落物 */ sweep: 70, pushR: 150, push: 620, stun: 0.35 };
 export const MAP = {
   chunk: 512, slots: 4, safeRadius: 240,
   obstacleChance: 0.2, crateChance: 0.12, slotMargin: 30, crateHp: 18,

@@ -32,7 +32,10 @@
 - 地形攔截：我方飛行物是否被擋由 `projectileSystem.ts` 的 `flies()` 決定；新增投射物若離手後不回來，要把外觀代號加進 `config/legends.ts` 的 `PINNED`（枯竭沙漏會釘住），整把武器都靠它輸出就再加進 `PINNED_GEAR`。
 - 會瞄準的程式（含保留目標）一律先過 `targeting.ts` 的 `hidden()`。
 - 地標生成規則一改就要調高 `WorldMap.gen` 並在 `migrate` 對應更新。
-- 對戰模式：數值在 `config/pvp.ts`，規則純函式在 `sim/pvpRules.ts`，模擬端 `sim/pvp.ts`，連線 `net/pvp.ts`（練習用電腦 `net/pvpBots.ts`），控制器與介面 `ui/pvp*.ts`。改完跑 `npx vitest run tests/pvp.test.ts` 與 `npx tsx scripts/pvp-bench.ts 2 5`、`4 3`。RTDB 會把連號鍵回傳成陣列、缺項為 null，判斷有無一律用 `!= null`。
-- 合作模式：數值 `config/coop.ts`、模擬 `sim/coop.ts`、連線 `net/coop.ts`、控制器 `ui/coopGame.ts`、介面 `ui/coopUi.ts`。改完跑 `npx vitest run tests/coop.test.ts`。
+- 對戰模式：數值在 `config/pvp.ts`，規則純函式在 `sim/pvpRules.ts`，模擬端 `sim/pvp.ts`，真實武器互打 `sim/pvpDuel.ts`＋`sim/ghost.ts`，連線 `net/pvp.ts`（練習用電腦 `net/pvpBots.ts`），控制器與介面 `ui/pvp*.ts`。改完跑 `npx vitest run tests/pvp.test.ts` 與 `npx tsx scripts/pvp-bench.ts 2 5`、`4 3`。RTDB 會把連號鍵回傳成陣列、缺項為 null，判斷有無一律用 `!= null`。不可再加回模擬的對手攻擊。
+- 合作模式（共用戰場）：數值 `config/coop.ts`、共用 `sim/coop.ts`、帶隊端 `sim/coopHost.ts`、跟隨端 `sim/coopGuest.ts`、快照 `sim/coopWire.ts`、連線 `net/coop.ts`、控制器 `ui/coopGame.ts`、介面 `ui/coopUi.ts`／`ui/coopChat.ts`。改完跑 `npx vitest run tests/coop.test.ts` 與 `npx tsx scripts/coop-bench.ts 2 10 normal`（第四個參數 `cloud` 測雲端備援）。
+- 敵人 AI 執行期間 `w.player` 可能是隊友的替身：新增會影響玩家本人的效果（扣血、位移、封印）要比照 `legendAI2.ts`，替身時改用 `say()` 通知那位隊友；全隊要看到的演出事件加進 `coopHost.ts` 的 `SHOW`。會改動敵人狀態的武器程式要先看 `w.ghost`／`muted()`。
+- `sim` 內互相引用的檔案不可在模組頂層使用對方的常數（循環引用，執行時會是未初始化）。
+- 直連 `net/rtc.ts`，參數 `config/net.ts`；失敗時自動走雲端，新功能兩條路都要能用。
 - 首領招式傷害倍率集中在 `enemyAttacks.ts` 的 `foeMul`。`stats/gm` 互動必須由對方本人開啟才生效，不可移除這個條件。
 - 除錯面板只在暱稱為「管理員」時出現於暫停選單（`ui/debugPanel.ts`）。

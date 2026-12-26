@@ -340,3 +340,12 @@ body[data-layout=portrait]:not([data-pvp]) .bosses{top:calc(var(--st) + 164px)}b
 body[data-guide] .bosses{top:calc(var(--st) + 218px)}body[data-guide] .banners{top:auto;bottom:18%}body[data-layout=portrait] .guide{top:calc(var(--st) + 128px)}body[data-guide][data-layout=portrait] .bosses{top:calc(var(--st) + 322px)}
 @media (max-height:480px){.guide{left:calc(var(--sl) + 12px);top:calc(var(--st) + 90px);transform:none;width:min(330px,37vw);padding:7px 10px}.guide p{font-size:13px}.guide b{font-size:16px}body[data-guide] .bosses{top:auto;bottom:calc(var(--sb) + 12px)}}
 .gtips{list-style:none;margin:0;padding:0;display:grid;gap:8px;text-align:left}.gtips li{display:grid;grid-template-columns:76px 1fr;gap:8px}.gtips b{color:var(--gold)}
+/* 被禁用（封印、吞噬、結界）：灰色加紅叉，武器、被動、閃現一致 */
+.slot.off::after,.blinkbtn.ban::after{content:"";position:absolute;inset:2px;z-index:1;pointer-events:none;background:linear-gradient(45deg,transparent 46.5%,#ff2a3a 46.5%,#ff2a3a 53.5%,transparent 53.5%),linear-gradient(-45deg,transparent 46.5%,#ff2a3a 46.5%,#ff2a3a 53.5%,transparent 53.5%)}
+.blinkbtn.ban::after{inset:18px}.blinkbtn.ban{background:#4a4850}.blinkbtn.ban svg,.blinkbtn.ban span,.blinkbtn.ban b{filter:grayscale(1) brightness(.7)}
+.boss.lock .bossbar i{background:#a050ff}.boss.lock .bt{color:#c89aff}.boss.lock .bossbar{box-shadow:0 0 0 1px #a050ff,0 0 10px #7a30d0}
+/* 合作通訊 */
+.cchatbar{display:flex;gap:5px;pointer-events:auto}.cbtn{pointer-events:auto;font:700 12px/1 var(--sans);padding:8px 9px;border:1px solid #4a4654;background:rgba(16,14,20,.86);color:#e8e0d4}.cbtn.on{border-color:#5ac86a;color:#b8f0c0}
+.cchatlog{position:absolute;left:calc(var(--sl,0px) + 12px);bottom:calc(var(--sb,0px) + 14px);display:grid;gap:4px;max-width:min(46vw,340px);pointer-events:none;z-index:1}.cmsg{background:rgba(10,9,13,.8);padding:5px 9px;font:500 14px/1.35 var(--sans);color:#f0e8dc;overflow-wrap:anywhere}
+.cchatbox{position:absolute;left:50%;bottom:calc(var(--sb,0px) + 16px);transform:translateX(-50%);display:grid;gap:7px;padding:10px;background:rgba(14,12,18,.95);border:1px solid #4a4654;width:min(94vw,440px);z-index:4;pointer-events:auto}.cchatbox[hidden]{display:none}.cquick{display:flex;flex-wrap:wrap;gap:6px}.crow{display:flex;gap:6px}.crow input{flex:1;min-width:0}
+body[data-layout=portrait] .cchatlog{bottom:calc(var(--sb,0px) + 190px);max-width:62vw}

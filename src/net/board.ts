@@ -86,14 +86,14 @@ export function addKill(cur: KillTally | null, kb: string | undefined): KillTall
 export async function fetchKills(): Promise<[string, number][] | null> {
   const [now, runs] = await Promise.all([get<KillTally>('stats/killers'), get<Record<string, RunUpload>>('runs', `?orderBy=%22ts%22&startAt=${EARLY_KB.from}&endAt=${EARLY_KB.from + EARLY_KB.days * 86_400_000}`)]);
   if (now === null && runs === null) return null;
-  let t: KillTally = {}; for (const [k, n] of Object.entries(now ?? {})) { const q = killerKey(k); if (q) t[q] = (t[q] ?? 0) + n; } for (const r of Object.values(runs ?? {})) if (r?.build === EARLY_KB.build) t = addKill(t, r.kb);
+  let t: KillTally = {}; for (const [k, n] of Object.entries(now ?? {})) { const q = killerKey(k); if (q) t[q] = (t[q] ?? 0) + n; } for (const r of Object.values(runs ?? {})) if (r?.build === EARLY_KB.build && r.name !== ADMIN) t = addKill(t, r.kb);
   return Object.entries(t).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'zh-Hant'));
 }
 /** 本人被各敵人擊殺的次數。第一次由逐局明細補算（只取能計入總榜的局），之後每局累加 */
 interface OwnTally { t: KillTally; at: number }
 async function scanOwn(pid: string): Promise<KillTally | null> {
   const [runs, list] = await Promise.all([get<Record<string, RunUpload & { ts?: number }>>('runs', `?orderBy=%22ts%22&startAt=${EARLY_KB.from}`), releases()]); if (!runs) return null;
-  let t: KillTally = {}; for (const r of Object.values(runs)) if (r?.pid === pid && !expired(r.build, r.ts ?? 0, list)) t = addKill(t, r.kb);
+  let t: KillTally = {}; for (const r of Object.values(runs)) if (r?.pid === pid && r.name !== ADMIN && !expired(r.build, r.ts ?? 0, list)) t = addKill(t, r.kb);
   return t;
 }
 /** 上傳一局之後呼叫：這局的明細已寫入，所以首次補算已包含它 */

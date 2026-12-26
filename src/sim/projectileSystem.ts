@@ -50,7 +50,7 @@ function onHit(w: World, p: Projectile, e: Enemy): void {
     case 'venom_serpent': poisonHit(w, e, i); break;
     case 'star_orb': orbHit(e, i, p.x, p.y); break;
     case 'blood_page': if (i.p.bleedDur) bleed(w, e, i.s.dmg * i.p.bleed, i.p.bleedDur, i); break;
-    case 'bastion_wave': e.shoveT = 0.45; e.shoveDmg = p.dmg * i.p.wall; e.shoveSrc = i; break;
+    case 'bastion_wave': if (!w.ghost) { e.shoveT = 0.45; e.shoveDmg = p.dmg * i.p.wall; e.shoveSrc = i; } break;
   }
 }
 /** 裂星：命中後分裂成追蹤碎星；b 為剩餘可分裂代數，只在首次命中時分裂 */

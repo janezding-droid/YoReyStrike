@@ -394,11 +394,11 @@ export function skipLevelUp(w: World): boolean {
 // ── 寶箱 ──────────────────────────────────────────────────
 export function rollChestTier(w: World): 1 | 3 | 5 {
   // 對戰：獎數只看種子與第幾個寶箱（不看幸運），所有人相同
-  const P = w.pvp, c = chestWeights(P ? 0 : w.player.stats.luck), r = (P ? ((Math.imul(w.seed ^ (++P.chests * 0x5bd1e995), 0x9e3779b1) >>> 8) % 10007) / 10007 : w.rng.next()) * (c.one + c.three + c.five);
+  const P = w.pvp, c = chestWeights(P ? 0 : Math.max(w.player.stats.luck, w.coop?.luck ?? 0)), r = (P ? ((Math.imul(w.seed ^ (++P.chests * 0x5bd1e995), 0x9e3779b1) >>> 8) % 10007) / 10007 : w.rng.next()) * (c.one + c.three + c.five);
   return r < c.five ? 5 : r < c.five + c.three ? 3 : 1;
 }
 export function openChest(w: World, force?: 1 | 3 | 5): void {
-  const tier = force ?? rollChestTier(w), prizes: { choice: Choice }[] = [];
+  const tier = force ?? w.coop?.tiers.shift() ?? rollChestTier(w), prizes: { choice: Choice }[] = [];
   for (let k = 0; k < tier; k++) {
     const ready = w.weapons.find((i) => canEvolve(w, i));
     let c: Choice | null;

@@ -1,7 +1,7 @@
 /** 第二批武器（二）：災厄、增幅、召喚。 */
 import type { Companion, Enemy, WeaponInst, Zone } from '../contracts';
 import { Motion } from '../contracts';
-import { F_NOFLASH, hurtEnemy, mark, poison, slow, strikeCircle, vulnerable } from '../combat';
+import { F_NOFLASH, hurtEnemy, mark, muted, poison, slow, strikeCircle, vulnerable } from '../combat';
 import { TAU } from '../math';
 import { spawnProjectile, spawnZone } from '../spawn';
 import { hidden, densestSpot, nearestEnemy, randomEnemy, spot, valuableEnemy } from '../targeting';
@@ -95,7 +95,7 @@ const star_orb: WeaponBehavior = {
 };
 /** 法球每次命中：標記並往球心拉 */
 export function orbHit(e: Enemy, i: WeaponInst, x: number, y: number): void {
-  mark(e, i.p.mark, 1.2); if (e.role === 'boss') return;
+  mark(e, i.p.mark, 1.2); if (e.role === 'boss' || muted()) return;
   const dx = x - e.x, dy = y - e.y, d = Math.hypot(dx, dy) || 1, f = Math.min(d * 6, (i.p.pull * 2.2 * (1 - e.kbResist * 0.8)) / Math.sqrt(e.mass)); e.kbx += (dx / d) * f; e.kby += (dy / d) * f;
 }
 export const poisonHit = (w: World, e: Enemy, i: WeaponInst): void => poison(w, e, i.s.dmg * i.p.stack, i.p.stackMax, i.p.stackDur, i);

@@ -13,6 +13,7 @@ import { isAdmin, setRunning } from './net/cloud';
 import { gmTarget, Presence } from './net/online';
 import { resumeCoop, type CoopNet } from './net/coop';
 import { newCoop } from './sim/coop';
+import { mateFx } from './sim/coopGhost';
 import { CoopGame } from './ui/coopGame';
 import { CoopHud, CoopLobby } from './ui/coopUi';
 import { applyGm } from './ui/gm';
@@ -77,11 +78,11 @@ function syncSpeed(): void {
   const sand = engine?.world.field.speed ?? 0; if (sand > 0) { gameSpeed = sand; hud.setSpeed(sand, sand, true); return; }
   // 對戰賽點：倍速每秒跳動，所有人相同
   if (pvp) { gameSpeed = pvp.rate; hud.setSpeed(gameSpeed, gameSpeed, true); return; }
-  if (engine?.world.coop) { gameSpeed = 1; hud.setSpeed(1, 1, true); return; }
+  if (engine?.world.coop) { gameSpeed = engine.world.coop.speed; hud.setSpeed(gameSpeed); return; }
   if (gmSpeed > 0) { gameSpeed = gmSpeed; hud.setSpeed(gmSpeed, gmSpeed); return; }
   gameSpeed = speed.speed; hud.setSpeed(gameSpeed, speed.wish);
 }
-function cycleSpeed(): void { if (engine && engine.world.field.speed > 0) return; speed.set(gameSpeed >= 3 ? 1 : gameSpeed + 1); syncSpeed(); }
+function cycleSpeed(): void { if (engine && engine.world.field.speed > 0) return; if (coop && engine) { coop.vote(engine.world); return; } speed.set(gameSpeed >= 3 ? 1 : gameSpeed + 1); syncSpeed(); }
 /** 每幀檢查是否要自動降速或恢復，切換時提示一次 */
 function autoSpeed(w: World, dt: number): void {
   const was = speed.reason, wasSp = gameSpeed;
@@ -139,8 +140,8 @@ const coopHud = new CoopHud(ui, (t) => hud.banner(t, '', true));
 const coopLobby = new CoopLobby(ui, () => store.diff, () => (store.starter && WEAPON_MAP[store.starter as WeaponId] ? (store.starter as WeaponId) : starter), (n) => startCoop(n, null), resumeCoopSave, () => { if (!engine) title.present(); });
 function startCoop(net: CoopNet, saved: World | null): void {
   leaveDuel(); const d = net.data, me = d.u[net.side], world = saved ?? createWorld(d.seed, (WEAPON_MAP[me.starter as WeaponId] ? me.starter : 'knight_sword') as WeaponId, d.diff);
-  world.coop ??= newCoop(net.side); world.mates = []; world.stats.tainted = true; // 不計入排行榜
-  const g = new CoopGame(net, { say: (t, c) => hud.banner(t, c, false, c === 'ex' ? 5 : 0), over: () => { /* 由戰報流程接手 */ } }); start(world); slot = 'coop'; coop = g; coopHud.start(g); syncSpeed(); autosave();
+  world.coop ??= newCoop(net.side); world.mates = []; world.ghosts = []; if (saved) { world.coop.lead = false; world.coop.term = 0; } world.stats.tainted = true; // 不計入排行榜
+  const g = new CoopGame(net, { say: (t, c) => hud.banner(t, c, false, c === 'ex' ? 5 : 0), over: () => { /* 由戰報流程接手 */ }, chat: (i, n, t) => coopHud.chat.push(i, n, t) }); start(world); slot = 'coop'; coop = g; coopHud.start(g); syncSpeed(); autosave();
 }
 async function resumeCoopSave(): Promise<string> {
   const m = runMeta('coop'), w = m && loadRun('coop'); if (!m?.cid || !w) return '找不到合作存檔。'; const n = await resumeCoop(m.cid, m.side ?? 0);
@@ -162,7 +163,7 @@ function begin(w: WeaponId, seed = (Math.random() * 0xffffffff) >>> 0): void {
 }
 /** 讓某個世界開始跑（新局或讀檔） */
 function start(world: World): void {
-  gmSpeed = 0; world.cheats.noXp = isAdmin(); if (isAdmin()) world.stats.tainted = true;
+  gmSpeed = 0; const solo = !world.pvp && !world.duel && !world.coop; world.cheats.noXp = world.cheats.blink = solo && isAdmin(); if (isAdmin()) world.stats.tainted = true;
   debug.reset(); speed.reset(); autoTold = world.level >= LEVELUP.autoLevel; bindWorld(world);
   audio.unlock(); over.hide(); title.hide(); pauseUi.hide(); levelUp.hide(); roulette.hide();
   world.view.hw = renderer.cam.hw; world.view.hh = renderer.cam.hh; saveT = 0;
@@ -212,6 +213,7 @@ function skipChest(w: World): void {
   hud.loot(c.tier, c.prizes.map((p) => ({ id: p.choice.id, name: p.choice.name, tag: p.choice.tag, evo: p.choice.kind === 'evolve' || !!w.weapons.find((x) => x.id === p.choice.id)?.evolved })));
   audio.jackpot(c.tier); closeChest(w); openPhase(); // 不清除輸入：按住的方向鍵與搖桿要延續，角色才不會停住
 }
+const IDLE = { mx: 0, my: 0, aim: false, ax: 1, ay: 0 };
 function frame(now: number): void {
   requestAnimationFrame(frame);
   const raw = Math.max(0, (now - last) / 1000), dt = Math.min(MAX_FRAME_DT, raw); last = now;
@@ -222,31 +224,32 @@ function frame(now: number): void {
   if (coop) { coop.update(w, raw, paused || w.phase === 'levelup' || w.phase === 'chest'); coopHud.update(w, raw); }
   const allow = !!settings.gm && gmTarget(); presence.update(guide.on ? null : w, allow, gameSpeed, (c) => applyGm(w, c, (v) => { gmSpeed = v; syncSpeed(); }));
   const waiting = pvp !== null && pvp.waitMs() > 0;
-  if (!paused && !waiting) {
+  // 合作：暫停時戰場照常進行，只有自己不動、不出手也不會被攻擊
+  if ((!paused || coop) && !waiting) {
     if (raw < 0.25 && w.phase === 'playing') renderer.lod.push(raw * 1000);
     if (debug.auto || debug.scale !== 1) w.stats.tainted = true;
     saveT += raw; if (saveT > 30 && w.phase === 'playing') { saveT = 0; autosave(); }
     if (settings.auto.on && w.level >= LEVELUP.autoLevel - 1) seedPlan(w, settings.auto);
     if (!autoTold && autoActive(w)) { autoTold = true; hud.banner(`Lv.${LEVELUP.autoLevel}：改為依志願自動升級（暫停 → 志願 可調整）`, 'good'); }
     const t0 = performance.now(); w.evN = 0;
-    engine.advance(dt, debug.auto ? bot.think(w) : input.read(renderer.cam, w.player.x, w.player.y), debug.scale * gameSpeed); engine.simMs = performance.now() - t0;
-    if (w.phase === 'playing') autoSpeed(w, raw);
+    engine.advance(dt, paused ? IDLE : debug.auto ? bot.think(w) : input.read(renderer.cam, w.player.x, w.player.y), debug.scale * gameSpeed); engine.simMs = performance.now() - t0;
+    if (w.phase === 'playing' || coop) autoSpeed(w, raw); if (coop) mateFx.on = engine.simMs < (mateFx.on ? 14 : 7);
     renderer.consume(w); audio.consume(w); hud.consume(w); w.evN = 0;
-    openPhase(); roulette.update(dt);
+    if (!paused) openPhase(); roulette.update(dt);
     if (w.phase === 'gameover' && !over.open) {
       if (overT === 0) { audio.gameOver(); clearRun(slot); }
       overT += dt;
-      if (overT > 1.1) { input.enabled = false; const s = w.stats; over.present(w, w.coop ? { best: null, isBest: false } : store.record({ time: w.time, level: w.level, kills: s.kills, bosses: s.bossKills, score: s.score, seed: w.seed, diff: w.diff.id })); if (coop) { coop = null; coopHud.stop(); } void submitRun(runUpload(w)); lookForUpdate(true); }
+      if (overT > 1.1) { input.enabled = false; const s = w.stats; over.present(w, w.coop || isAdmin() ? { best: null, isBest: false } : store.record({ time: w.time, level: w.level, kills: s.kills, bosses: s.bossKills, score: s.score, seed: w.seed, diff: w.diff.id })); if (coop) { coop = null; coopHud.stop(); } void submitRun(runUpload(w)); lookForUpdate(true); }
     }
     hud.update(w, dt); guide.update(w, dt);
     if (!engine) return; // 導引剛結束，已回到標題
   }
-  renderer.draw(w, engine.alpha, paused ? 0 : dt); debug.update(raw); diag.update(raw); blinkBtn.update(paused || waiting ? null : w);
+  renderer.draw(w, engine.alpha, paused && !coop ? 0 : dt); debug.update(raw); diag.update(raw); blinkBtn.update(paused || waiting ? null : w);
 }
 function doResize(): void { resizeQueued = false; renderer.resize(innerWidth, innerHeight, devicePixelRatio || 1); if (engine) { engine.world.view.hw = renderer.cam.hw; engine.world.view.hh = renderer.cam.hh; } layout(); }
 addEventListener('resize', () => (resizeQueued = true)); addEventListener('orientationchange', () => (resizeQueued = true));
 addEventListener('pagehide', () => autosave());
-document.addEventListener('visibilitychange', () => { if (document.hidden) { autosave(); pause(); if (coop && engine) coop.update(engine.world, 9, true); audio.freeze(true); } else { last = performance.now(); if (!paused || levelUp.open || roulette.open) { paused = false; audio.freeze(false); } } });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { autosave(); pause(); if (coop && engine) coop.away(engine.world); audio.freeze(true); } else { last = performance.now(); if (!paused || levelUp.open || roulette.open) { paused = false; audio.freeze(false); } } });
 addEventListener('pointerdown', () => { if (!paused) audio.unlock(); }, { capture: true });
 addEventListener('keydown', (e) => {
   if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;

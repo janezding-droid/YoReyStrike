@@ -3,6 +3,7 @@ import type { ExKey, PassiveId } from '../config/passives';
 import type { WeaponId, WeaponDef } from '../config/weapons';
 import type { BossDef, SkillSpec } from '../config/bosses';
 import type { EnemyDef } from '../config/enemies';
+import type { NetEnemy } from './coop';
 
 // ── 物件池 ────────────────────────────────────────────────
 export interface Poolable {
@@ -92,6 +93,7 @@ export interface Enemy extends Poolable {
   group: number;
   /** 錯位棱鏡的虛影 */
   /** 對戰模式的對手座位，-1＝不是 */ rival: number; phantom: boolean;
+  /** 合作：目前追誰（座位）與多久後重新挑選；net＝這是帶隊者送來的副本 */ tgt: number; tgtT: number; net: NetEnemy | null;
   /** 黑潮型態：不死、傷害減半，燈塔倒下才消散 */
   tide: boolean;
 }
@@ -119,7 +121,7 @@ export interface BossRuntime {
 }
 
 /** i：傳奇索引；site：封印地索引；seq：出招計數；blueT：藍技能剩餘秒數；cd/a/b 為專屬機制暫存；hx/hy：固定位置 */
-export interface LegendRt { i: number; site: number; born: number; fight: boolean; seq: number; blueT: number; cd: number; a: number; b: number; split: number; hx: number; hy: number; gate: number }
+export interface LegendRt { i: number; site: number; born: number; fight: boolean; seq: number; blueT: number; cd: number; a: number; b: number; split: number; hx: number; hy: number; gate: number; /** 死前鎖血剩餘秒數；沒有＝還沒觸發，0＝已結束 */ lockT?: number; /** 空間行者一般招式的輪替序 */ n?: number }
 
 // ── 投射物 ────────────────────────────────────────────────
 export const enum Motion {
@@ -199,8 +201,8 @@ export interface Telegraph extends Poolable {
   volley: number;
   /** 藍技能：站著不動就不受傷 */
   blue: boolean;
-  /** 對戰對手的座位（−1＝不是玩家發出的）與所用武器：決定顏色與外觀 */
-  side: number; gid: string;
+  /** −1＝一般；其他＝決鬥場中央的瘟疫醫生（綠色） */
+  side: number; /** 合作：已送給隊友 */ sent: boolean;
   /** 反轉範圍：形狀以外的整個空間結界都是危險區 */
   inv: boolean;
 }
@@ -217,8 +219,7 @@ export interface EnemyShot extends Poolable {
   by: string; inWall: boolean;
   /** 首領重彈：攔截耗較多額度、不吃接觸無敵 */
   heavy: boolean;
-  /** 對戰對手的座位（−1＝不是玩家發出的）與所用武器 */
-  side: number; gid: string;
+  side: number; /** 合作：已送給隊友；追蹤哪個座位（−1＝自己） */ sent: boolean; tgt: number;
 }
 /** 敵方持續危險區／旋轉光束 */
 export interface Hazard extends Poolable {
@@ -229,7 +230,7 @@ export interface Hazard extends Poolable {
   /** touch：藍色攻擊正碰著玩家（只在剛碰到的瞬間判定一次） */
   blue: boolean; arm: number; vx: number; vy: number; touch: boolean;
   x: number; y: number; r: number; ang: number; spin: number; len: number;
-  dmg: number; t: number; dur: number; owner: number; ownerUid: number;
+  dmg: number; t: number; dur: number; owner: number; ownerUid: number; /** 合作：已送給隊友 */ sent: boolean;
   /** 站在範圍內持續緩速（0＝無） */
   slow: number;
 }
@@ -243,7 +244,7 @@ export interface Gem extends Poolable {
 }
 export type PickupKind = 'meat' | 'bomb' | 'coin' | 'chest';
 export interface Pickup extends Poolable {
-  kind: PickupKind; x: number; y: number; t: number; value: number; /** 首領登場時被吸向玩家 */ pull: boolean;
+  kind: PickupKind; x: number; y: number; t: number; value: number; /** 合作：全隊共用的編號（0＝單機） */ nid: number; /** 首領登場時被吸向玩家 */ pull: boolean;
 }
 
 // ── 武器執行期 ────────────────────────────────────────────
@@ -290,7 +291,7 @@ export interface Chunk { cx: number; cy: number; key: number; biome: number; see
 export type SimEventType =
   | 'dmg' | 'kill' | 'bossKill' | 'playerHurt' | 'playerCC' | 'heal' | 'gem' | 'levelup' | 'pickup' | 'shot'
   | 'arc' | 'line' | 'burst' | 'ring' | 'chain' | 'crate' | 'bomb' | 'bossSpawn' | 'bossRage'
-  | 'exBoss' | 'slam' | 'evolve' | 'gameover' | 'block' | 'execute' | 'chestOpen' | 'toast' | 'dash' | 'dodge' | 'autoUp' | 'ult' | 'revive' | 'shrine' | 'plate' | 'legendWake' | 'shotBlock' | 'timeStop' | 'devour' | 'tideRise' | 'tideEnd' | 'blueHint' | 'ban' | 'plague' | 'prismHit' | 'prismSplit' | 'blink' | 'blinkLost' | 'warp' | 'rift' | 'splat' | 'coop' | 'pvp' | 'greyBlood' | 'greyEnd' | 'vacuum' | 'twinFall' | 'twinRise' | 'sig';
+  | 'exBoss' | 'slam' | 'evolve' | 'gameover' | 'block' | 'execute' | 'chestOpen' | 'toast' | 'dash' | 'dodge' | 'autoUp' | 'ult' | 'revive' | 'shrine' | 'plate' | 'legendWake' | 'shotBlock' | 'timeStop' | 'devour' | 'tideRise' | 'tideEnd' | 'blueHint' | 'ban' | 'plague' | 'prismHit' | 'prismSplit' | 'blink' | 'blinkLost' | 'warp' | 'rift' | 'splat' | 'deathLock' | 'coop' | 'pvp' | 'greyBlood' | 'greyEnd' | 'vacuum' | 'twinFall' | 'twinRise' | 'sig';
 export interface SimEvent {
   type: SimEventType; x: number; y: number;
   a: number; b: number; c: number; d: number; s: string;

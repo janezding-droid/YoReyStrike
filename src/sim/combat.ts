@@ -1,11 +1,14 @@
 /** 傷害結算：命中、爆擊、盾弧、破甲、吸血、異常狀態、範圍打擊、玩家受傷。 */
 import { BOSS_SHOT, CAPS, ENEMY, EX_RULE, FATIGUE, HITSTOP, KNOCKBACK, MAP, PARRY, PLAYER_CC, SUSTAIN, TRAITS } from '../config/balance';
 import { refreshStats } from './progression';
-import { coopDown } from './coop';
+import { coopDown, idle, isGuest, rtOf, say } from './coop';
+import { claimKill } from './coopGuest';
+import { actAs, unact } from './coopHost';
 import { dying, startDive } from './legendAI2';
 import { pvpDown, pvpHurt } from './pvp';
 import { OATH_COST, OATH_FULL } from '../config/passives';
 import { BOSS, GREY } from '../config/bosses';
+import { LEGEND } from '../config/legends';
 import type { Enemy, WeaponInst } from './contracts';
 import { EState } from './contracts';
 import { crateBroken, onEnemyKilled } from './loot';
@@ -22,10 +25,13 @@ export const isBig = (e: Enemy): boolean => e.role === 'boss' || e.role === 'exE
  * 回傳是否擊殺。
  */
 /** 不經傷害計算直接擊倒 */
-export function killEnemy(w: World, e: Enemy, src: WeaponInst | null): void { e.hp = 0; e.alive = false; flushDamageText(w, e); onEnemyKilled(w, e, src); }
+export function killEnemy(w: World, e: Enemy, src: WeaponInst | null): void { const cur = w.coop?.me ? w.coop.cur : -1; if (cur >= 0) unact(w); e.hp = 0; e.alive = false; flushDamageText(w, e); onEnemyKilled(w, e, src); if (cur >= 0) actAs(w, cur); }
 export function hurtEnemy(w: World, e: Enemy, raw: number, src: WeaponInst | null, kb: number, dx: number, dy: number, flags: number): boolean {
+  if (w.ghost === 2) return false; // 只有畫面：傷害由那位玩家自己結算
   if (e.tide || dying(e)) return false; // 黑潮型態不死；廚餘飛鳥自爆前也打不到
   if (!e.alive || !(raw > 0)) return false;
+  // 地方傳奇死前鎖血：期間完全打不動
+  if ((e.bossRt?.lg?.lockT ?? 0) > 0) { if (!(flags & F_DOT) && w.rng.next() < 0.06) emit(w, 'block', e.x, e.y - e.r * 0.6); return false; }
   const st = w.player.stats;
   let dmg = raw, tier = 0, critHit = false;
   if (!(flags & F_NOCRIT)) {
@@ -61,8 +67,8 @@ export function hurtEnemy(w: World, e: Enemy, raw: number, src: WeaponInst | nul
   if (e.phantom) { e.dmgAcc += dmg; if (tier > e.dmgTier) e.dmgTier = tier; if (e.dmgT <= 0) e.dmgT = ENEMY.dmgTextWindow; if (e.flash <= -ENEMY.flashGap && !(flags & (F_NOFLASH | F_DOT))) e.flash = ENEMY.flash; return false; }
   // 對戰模式的對手：只累計傷害，由對方那端結算
   if (e.rival >= 0 && w.pvp) { if (!w.pvp.rivals.some((r) => r.side === e.rival && r.inv)) { w.pvp.out[e.rival] += dmg; e.dmgAcc += dmg; if (tier > e.dmgTier) e.dmgTier = tier; if (e.dmgT <= 0) e.dmgT = ENEMY.dmgTextWindow; if (e.flash <= -ENEMY.flashGap && !(flags & F_DOT)) e.flash = ENEMY.flash; } return false; }
-  const dealt = Math.min(dmg, e.hp);
-  e.hp -= dmg;
+  const dealt = Math.min(dmg, e.hp), guest = isGuest(w);
+  e.hp -= dmg; if (guest) { const D = rtOf(w).dmg; D.set(e.uid, (D.get(e.uid) ?? 0) + dmg); }
   if (src) { src.dmgDone += dealt; if (e.role === 'boss') { addBossDmg(w, src, dealt); const B = e.bossRt?.by; if (B) B[src.id] = (B[src.id] ?? 0) + dealt; if (e.bossRt?.lg) src.lgDmg = (src.lgDmg ?? 0) + dealt; } }
   e.dmgAcc += dmg;
   if (tier > e.dmgTier) e.dmgTier = tier;
@@ -80,16 +86,11 @@ export function hurtEnemy(w: World, e: Enemy, raw: number, src: WeaponInst | nul
     }
     leech(w, st.leech + (src?.p.leech ?? 0));
   }
-  // 灰血：打完第一管後改削生命上限
-  if (e.hp <= 0 && e.bossRt?.grey === -1) {
-    e.bossRt.grey = GREY.time; if (e.boss < GREY.early) e.maxHp *= GREY.earlySize; e.hp = e.maxHp; flushDamageText(w, e);
-    emit(w, 'greyBlood', e.x, e.y, e.boss, GREY.time, 0, 0, e.bossRt.def.name);
-    return false;
-  }
-  // 廚餘飛鳥：倒下前先撲向玩家自爆，之後才結算
-  if (e.hp <= 0 && e.bossRt?.lg && e.bossRt.def.id === 'bird' && startDive(w, e)) return false;
+  // 合作跟隨端：首領的生死由帶隊者決定
+  if (guest && e.role === 'boss') { if (e.hp < 1) e.hp = 1; if (src && !(flags & (F_DOT | F_PROC))) onWeaponHit(w, e, src, dmg, critHit); return false; }
+  if (e.hp <= 0 && saved(w, e)) return false;
   if (e.hp <= 0) {
-    e.hp = 0; e.alive = false;
+    e.hp = 0; e.alive = false; if (w.coop && e.role !== 'boss') { if (guest) claimKill(w, e); else rtOf(w).kills.push(e.uid, w.coop.side); }
     flushDamageText(w, e);
     if (src) src.kills++;
     onEnemyKilled(w, e, src);
@@ -98,6 +99,20 @@ export function hurtEnemy(w: World, e: Enemy, raw: number, src: WeaponInst | nul
     return true;
   }
   if (src && !(flags & (F_DOT | F_PROC))) onWeaponHit(w, e, src, dmg, critHit);
+  return false;
+}
+/** 生命歸零時是否還有後手（灰血、死前鎖血、撲擊自爆）；true＝還沒倒下 */
+export function saved(w: World, e: Enemy): boolean {
+  // 灰血：打完第一管後改削生命上限
+  if (e.bossRt?.grey === -1) {
+    e.bossRt.grey = GREY.time; if (e.boss < GREY.early) e.maxHp *= GREY.earlySize; e.hp = e.maxHp; flushDamageText(w, e);
+    emit(w, 'greyBlood', e.x, e.y, e.boss, GREY.time, 0, 0, e.bossRt.def.name);
+    return true;
+  }
+  if (e.role === 'boss' && w.cheats.bossLock) { e.hp = 1; return true; }
+  if (e.bossRt?.lg && e.bossRt.lg.lockT === undefined) { e.bossRt.lg.lockT = LEGEND.deathLock; e.hp = 1; flushDamageText(w, e); emit(w, 'deathLock', e.x, e.y, e.boss, LEGEND.deathLock, 0, 0, e.bossRt.def.name); return true; }
+  // 廚餘飛鳥：倒下前先撲向玩家自爆，之後才結算
+  if (e.bossRt?.lg && e.bossRt.def.id === 'bird' && startDive(w, e)) return true;
   return false;
 }
 /** 記錄對首領傷害（含最近 60 秒分格） */
@@ -133,7 +148,12 @@ export function heal(w: World, v: number, quiet = false): void {
 }
 
 // ── 異常狀態 ──────────────────────────────────────────────
+/** 重現隊友的武器時不碰敵人的狀態 */
+let mute = false;
+export const setMute = (v: boolean): void => { mute = v; };
+export const muted = (): boolean => mute;
 export function stun(e: Enemy, t: number, freeze = false): void {
+  if (mute) return;
   const m = e.role === 'boss' ? ENEMY.bossStunMul : isBig(e) ? ENEMY.eliteStunMul : 1;
   // 首領施放中不可被打斷，保證預警與實際傷害一致
   if (e.role === 'boss' && e.state !== EState.Chase) return;
@@ -144,25 +164,30 @@ export function stun(e: Enemy, t: number, freeze = false): void {
   if (freeze) e.frozen = true;
 }
 export function slow(e: Enemy, mul: number, t: number): void {
+  if (mute) return;
   const m = 1 - (1 - mul) * (e.role === 'boss' ? ENEMY.bossSlowMul : 1) * (1 - e.ten);
   if (e.slowT <= 0 || m <= e.slowMul) { e.slowMul = m; e.slowT = Math.max(e.slowT, t); }
 }
-export function vulnerable(e: Enemy, v: number, t: number): void { if (e.vulnT <= 0 || v >= e.vuln) { e.vuln = v; e.vulnT = t; } }
-export function mark(e: Enemy, v: number, t: number): void { if (e.markT <= 0 || v >= e.mark) { e.mark = v; e.markT = t; } }
+export function vulnerable(e: Enemy, v: number, t: number): void { if (mute) return; if (e.vulnT <= 0 || v >= e.vuln) { e.vuln = v; e.vulnT = t; } }
+export function mark(e: Enemy, v: number, t: number): void { if (mute) return; if (e.markT <= 0 || v >= e.mark) { e.mark = v; e.markT = t; } }
 export function shred(w: World, e: Enemy, v: number, max: number, t: number): void {
+  if (mute) return;
   e.shred = e.shredT > 0 ? Math.max(e.shred, Math.min(max, e.shred + v)) : Math.min(max, v);
   e.shredT = t * w.player.stats.durMult;
 }
 export function burn(w: World, e: Enemy, dps: number, t: number, src: WeaponInst): void {
+  if (mute) return;
   if (e.burnT <= 0 || dps >= e.burnDps) { e.burnDps = dps; e.burnSrc = src; }
   e.burnT = Math.max(e.burnT, t * w.player.stats.durMult);
 }
 export function poison(w: World, e: Enemy, dps: number, max: number, t: number, src: WeaponInst): void {
+  if (mute) return;
   if (e.poisonT <= 0) e.poisonN = 0;
   e.poisonN = Math.min(max, e.poisonN + 1);
   e.poisonDps = dps; e.poisonSrc = src; e.poisonT = t * w.player.stats.durMult;
 }
 export function bleed(w: World, e: Enemy, dps: number, t: number, src: WeaponInst): void {
+  if (mute) return;
   if (e.bleedT <= 0) e.bleedN = 0;
   e.bleedN = Math.min(6, e.bleedN + 1);
   e.bleedDps = dps; e.bleedSrc = src; e.bleedT = t * w.player.stats.durMult;
@@ -253,6 +278,7 @@ export function strikeLine(w: World, x: number, y: number, ang: number, len: num
   return hits;
 }
 export function hitCrates(w: World, x: number, y: number, r: number, dmg: number): void {
+  if (w.ghost) return;
   const C = MAP.chunk;
   const x0 = Math.floor((x - r - 16) / C), x1 = Math.floor((x + r + 16) / C), y0 = Math.floor((y - r - 16) / C), y1 = Math.floor((y + r + 16) / C);
   for (let cy = y0; cy <= y1; cy++) for (let cx = x0; cx <= x1; cx++) {
@@ -262,7 +288,7 @@ export function hitCrates(w: World, x: number, y: number, r: number, dmg: number
       // 符文石改為碰觸觸發，武器打不破
       if (k.broken || k.kind === 'shrine' || (k.x - x) ** 2 + (k.y - y) ** 2 > (r + k.r) ** 2) continue;
       k.hp -= dmg; k.flash = 0.08;
-      if (k.hp <= 0) { w.map.breakCrate(ch, k); crateBroken(w, k); }
+      if (k.hp <= 0) { w.map.breakCrate(ch, k); if (w.coop) say(w, { k: 'crate', x: ch.cx, y: ch.cy, b: k.bit, s: -1 }); crateBroken(w, k); }
     }
   }
 }
@@ -289,6 +315,7 @@ export function clearShots(w: World, x: number, y: number, r: number, canHeavy: 
 /** blue：地方傳奇的藍色攻擊，閃避被動無效，也不吃其他攻擊（含閃避）留下的無敵時間 */
 export function hurtPlayer(w: World, raw: number, fromX: number, fromY: number, heavy = false, by = '', blue = false): boolean {
   const p = w.player;
+  if (w.coop && (w.coop.me || idle(w))) return false; // 隊友的命中由他自己的裝置判定；暫停、選牌、倒下時無敵
   if (w.pvp?.on) return pvpHurt(w, raw, blue);
   if ((blue ? p.blueT : heavy ? p.shotT : p.iframe) > 0 || (p.blinkT > 0 && !blue) || w.cheats.god || w.phase !== 'playing' || !(raw > 0)) return false;
   // 閃現時碰上藍色攻擊：無敵無效，所有閃現次數一起進入冷卻
@@ -303,7 +330,7 @@ export function hurtPlayer(w: World, raw: number, fromX: number, fromY: number, 
   if (oath) {
     // 不滅誓約：圓滿才會觸發；再起後扣 5 級，須重新升滿
     oath.level = Math.max(1, oath.level - OATH_COST); p.hp = 1; refreshStats(w);
-    p.hp = p.stats.maxHp * EX_RULE.reviveHp; p.iframe = p.shotT = p.blueT = EX_RULE.reviveIframe;
+    p.hp = p.stats.maxHp * EX_RULE.reviveHp; p.plagueT = p.gasT = p.stunT = p.slowT = 0; p.iframe = p.shotT = p.blueT = EX_RULE.reviveIframe;
     emit(w, 'revive', p.x, p.y);
     return true;
   }
@@ -320,7 +347,7 @@ export function hurtPlayer(w: World, raw: number, fromX: number, fromY: number, 
 /** 敵方控場命中玩家：暈眩後有免疫期，緩速取較強者；皆有上限，避免被控到死 */
 export function ccPlayer(w: World, stunT: number, slowMul: number, slowT: number): void {
   const p = w.player;
-  if (w.cheats.god || p.blinkT > 0 || w.phase !== 'playing') return;
+  if (w.cheats.god || p.blinkT > 0 || w.phase !== 'playing' || (w.coop && (w.coop.me || idle(w)))) return;
   stunT *= 1 - p.stats.ccRes; slowT *= 1 - p.stats.ccRes;
   if (stunT > 0 && p.ccImmuneT <= 0 && p.stunT <= 0) {
     p.stunT = Math.min(PLAYER_CC.stunMax, stunT); p.ccImmuneT = p.stunT + PLAYER_CC.immune;

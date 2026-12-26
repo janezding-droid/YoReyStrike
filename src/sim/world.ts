@@ -5,6 +5,7 @@ import { EX_KEYS, type ExKey, type RawBonus } from '../config/passives';
 import { SCHOOLS, type SchoolId } from '../config/schools';
 import type { PvpSim } from './pvp';
 import type { CoopSim } from './coop';
+import type { Ghost } from './ghost';
 import type { Mate } from './mates';
 import type { RuneCircle } from './runes';
 import type { TwinPair } from './twins';
@@ -97,7 +98,7 @@ export interface World {
   view: { hw: number; hh: number };
   events: SimEvent[]; evN: number; evDropped: number;
   hitStop: number; executeStopT: number; uid: number;
-  cheats: { god: boolean; noSpawn: boolean; /** 不掉也不吸經驗（管理員） */ noXp: boolean; /** 生命最低鎖在 1 */ last: boolean };
+  cheats: { god: boolean; noSpawn: boolean; /** 不掉也不吸經驗（管理員） */ noXp: boolean; /** 生命最低鎖在 1 */ last: boolean; /** 首領打不死（管理員互動） */ bossLock: boolean; /** 無限閃現（管理員） */ blink: boolean };
   /** 查詢緩衝堆疊：巢狀查詢各用一層 */
   scratch: Int32Array[]; depth: number;
   dt: number;
@@ -107,6 +108,8 @@ export interface World {
   pvp: PvpSim | null;
   /** 金幣的加速到何時 */
   coinT: number;
+  /** 其他玩家的武器在本機重現的小世界；ghost：這個世界本身就是重現用（1＝對戰，會打到本機玩家；2＝合作，只有畫面） */
+  ghosts: Ghost[]; ghost: 0 | 1 | 2;
 }
 
 const base = { idx: 0, livePos: -1, alive: false };
@@ -117,7 +120,7 @@ const newEnemy = (): Enemy => ({
   slowT: 0, slowMul: 1, stunT: 0, frozen: false, ten: 0, stunCd: 0, kbFat: 0, vulnT: 0, vuln: 0, markT: 0, mark: 0, shredT: 0, shred: 0, silenceT: 0,
   burnT: 0, burnDps: 0, burnSrc: null, poisonT: 0, poisonN: 0, poisonDps: 0, poisonSrc: null,
   bleedT: 0, bleedN: 0, bleedDps: 0, bleedSrc: null, statusT: 0, shoveT: 0, shoveDmg: 0, shoveSrc: null,
-  flash: 0, dmgAcc: 0, dmgTier: 0, dmgT: 0, bossRt: null, bounty: 0, group: 0, phantom: false, tide: false, rival: -1,
+  flash: 0, dmgAcc: 0, dmgTier: 0, dmgT: 0, bossRt: null, bounty: 0, group: 0, phantom: false, tide: false, rival: -1, tgt: -1, tgtT: 0, net: null,
 });
 const NO_SRC = null as unknown as WeaponInst;
 const newProjectile = (): Projectile => ({
@@ -146,8 +149,9 @@ export function baseStats(): PlayerStats {
   };
 }
 
-export function createWorldState(seed: number, diff: DifficultyDef = DIFFICULTY_MAP.ultra): World {
-  const s = seed >>> 0;
+/** lite：重現其他玩家武器用的小世界，物件池縮到最小 */
+export function createWorldState(seed: number, diff: DifficultyDef = DIFFICULTY_MAP.ultra, lite = false): World {
+  const s = seed >>> 0, N = lite ? { ...POOL, enemies: 12, projectiles: 420, zones: 160, shots: 1, telegraphs: 1, hazards: 1, gems: 1, pickups: 1, events: 200 } : POOL, B = lite ? 128 : GRID.buckets;
   return {
     seed: s, diff, rng: new SeededRng(s ^ 0xa5a5a5a5), map: new WorldMap(s), tick: 0, time: 0, phase: 'playing',
     player: {
@@ -159,24 +163,24 @@ export function createWorldState(seed: number, diff: DifficultyDef = DIFFICULTY_
     raw: emptyRaw(), buffHaste: 0, buffCrit: 0, sets: newSets(), setCd: perSchool(() => 0), ultAt: perSchool(() => 0), blastAt: 0, soulAt: 0, healFat: 0, healFatT: 0, wideT: 0, offT: 0, lastTop: '', born: LEGENDS.map(() => 0), loan: null, field: newField(), twins: [], circles: [], mates: [], coop: null, lastBoss: null, fxPick: null, ward: 0, wardAt: 0, parry: PARRY.cap, kbScale: 1, auto: null, level: 1, xp: 0, xpNext: 1, pendingLevels: 0,
     choices: [], rerolls: LEVELUP.rerolls, banishes: LEVELUP.banishes,
     chestQueue: 0, chest: null,
-    enemies: new Pool(POOL.enemies, newEnemy), projectiles: new Pool(POOL.projectiles, newProjectile), zones: new Pool(POOL.zones, newZone),
-    shots: new Pool<EnemyShot>(POOL.shots, () => ({ ...base, vis: 'orb', x: 0, y: 0, px: 0, py: 0, vx: 0, vy: 0, r: 0, dmg: 0, life: 0, age: 0, turn: 0, homing: 0, owner: -1, ownerUid: 0, orbitR: 0, orbitA: 0, slow: 0, heavy: false, by: '', inWall: false, fuse: false, port: 0, side: -1, gid: '' })),
-    telegraphs: new Pool<Telegraph>(POOL.telegraphs, () => ({ ...base, shape: 'circle', x: 0, y: 0, ang: 0, r: 0, w: 0, t: 0, dur: 1, dmg: 0, owner: -1, ownerUid: 0, arrow: false, burstN: 0, burstSpd: 0, hazard: 0, pull: 0, stun: 0, slow: 0, slowT: 0, volley: 0, blue: false, inv: false, side: -1, gid: '' })),
-    hazards: new Pool<Hazard>(POOL.hazards, () => ({ ...base, kind: 'pool', x: 0, y: 0, r: 0, ang: 0, spin: 0, len: 0, dmg: 0, t: 0, dur: 0, owner: -1, ownerUid: 0, slow: 0, cut: Infinity, blue: false, arm: 0, vx: 0, vy: 0, touch: false })),
-    gems: new Pool<Gem>(POOL.gems, () => ({ ...base, x: 0, y: 0, px: 0, py: 0, value: 0, tier: 0, state: 0, t: 0, vx: 0, vy: 0, spd: 0 })),
-    pickups: new Pool<Pickup>(POOL.pickups, () => ({ ...base, kind: 'meat', x: 0, y: 0, t: 0, value: 0, pull: false })),
+    enemies: new Pool(N.enemies, newEnemy), projectiles: new Pool(N.projectiles, newProjectile), zones: new Pool(N.zones, newZone),
+    shots: new Pool<EnemyShot>(N.shots, () => ({ ...base, vis: 'orb', x: 0, y: 0, px: 0, py: 0, vx: 0, vy: 0, r: 0, dmg: 0, life: 0, age: 0, turn: 0, homing: 0, owner: -1, ownerUid: 0, orbitR: 0, orbitA: 0, slow: 0, heavy: false, by: '', inWall: false, fuse: false, port: 0, side: -1, sent: false, tgt: -1 })),
+    telegraphs: new Pool<Telegraph>(N.telegraphs, () => ({ ...base, shape: 'circle', x: 0, y: 0, ang: 0, r: 0, w: 0, t: 0, dur: 1, dmg: 0, owner: -1, ownerUid: 0, arrow: false, burstN: 0, burstSpd: 0, hazard: 0, pull: 0, stun: 0, slow: 0, slowT: 0, volley: 0, blue: false, inv: false, side: -1, sent: false })),
+    hazards: new Pool<Hazard>(N.hazards, () => ({ ...base, kind: 'pool', x: 0, y: 0, r: 0, ang: 0, spin: 0, len: 0, dmg: 0, t: 0, dur: 0, owner: -1, ownerUid: 0, slow: 0, cut: Infinity, blue: false, arm: 0, vx: 0, vy: 0, touch: false, sent: false })),
+    gems: new Pool<Gem>(N.gems, () => ({ ...base, x: 0, y: 0, px: 0, py: 0, value: 0, tier: 0, state: 0, t: 0, vx: 0, vy: 0, spd: 0 })),
+    pickups: new Pool<Pickup>(N.pickups, () => ({ ...base, kind: 'meat', x: 0, y: 0, t: 0, value: 0, pull: false, nid: 0 })),
     companions: [],
-    grid: new SpatialGrid(GRID.enemyCell, POOL.enemies, GRID.buckets), gemGrid: new SpatialGrid(GRID.gemCell, POOL.gems, GRID.buckets),
-    shotGrid: new SpatialGrid(GRID.shotCell, POOL.shots, 1024),
+    grid: new SpatialGrid(GRID.enemyCell, N.enemies, B), gemGrid: new SpatialGrid(GRID.gemCell, N.gems, B),
+    shotGrid: new SpatialGrid(GRID.shotCell, N.shots, lite ? 128 : 1024),
     wave: { budget: 0, overflow: 0, density: 0, nextBoss: 0, bossOrder: 0, nextHeavy: 0, nextSurge: 0, nextExElite: 0, defeated: [], announced: new Set(), archers: 0, cavalry: 0, bossesAlive: 0, legendsAlive: 0, lastBossAt: 0, nextChest: 0, vacT: 0 },
     stats: {
       kills: 0, streak: 0, streakT: 0, bestStreak: 0, bossKills: 0, defeated: [], topEx: -1, score: 0, damageTaken: 0, healed: 0,
       gemMerges: 0, xpGained: 0, chests: 0, bossTimes: [], peakBosses: 0, bossLifeSum: 0, tainted: false, bossTime: 0, shotHits: 0, parried: 0, offers: {}, picks: {}, exEliteSpawned: 0, exGruntSpawned: 0, evolutions: 0, endedEarly: false, killer: '',
     },
     view: { hw: 640, hh: 360 },
-    events: Array.from({ length: POOL.events }, () => ({ type: 'dmg' as SimEventType, x: 0, y: 0, a: 0, b: 0, c: 0, d: 0, s: '' })), evN: 0, evDropped: 0,
-    hitStop: 0, executeStopT: 0, uid: 1, cheats: { god: false, noSpawn: false, noXp: false, last: false },
-    scratch: Array.from({ length: 6 }, () => new Int32Array(POOL.enemies)), depth: 0, dt: 1 / 60, duel: null, pvp: null, coinT: 0,
+    events: Array.from({ length: N.events }, () => ({ type: 'dmg' as SimEventType, x: 0, y: 0, a: 0, b: 0, c: 0, d: 0, s: '' })), evN: 0, evDropped: 0,
+    hitStop: 0, executeStopT: 0, uid: 1, cheats: { god: false, noSpawn: false, noXp: false, last: false, bossLock: false, blink: false },
+    scratch: Array.from({ length: 6 }, () => new Int32Array(N.enemies)), depth: 0, dt: 1 / 60, duel: null, pvp: null, coinT: 0, ghosts: [], ghost: 0,
   };
 }
 export const DEFAULT_START: WeaponId = STARTERS[0];

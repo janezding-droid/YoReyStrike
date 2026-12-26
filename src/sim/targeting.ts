@@ -3,8 +3,8 @@ import { dying } from './legendAI2';
 import type { Enemy } from './contracts';
 import { popBuf, pushBuf, type World } from './world';
 
-/** 黑夜射手的黑暗：範圍內的敵人無法被索敵，已經鎖定的也會跟丟；打不死的黑潮型態也不浪費火力去鎖定 */
-export const hidden = (w: World, e: Enemy): boolean => { if (e.tide || dying(e)) return true; const k = w.field.dark; return k !== null && (e.x - k.x) ** 2 + (e.y - k.y) ** 2 < k.r * k.r; };
+/** 黑夜射手的黑暗：範圍內的敵人無法被索敵，已經鎖定的也會跟丟；打不死的黑潮型態也不浪費火力去鎖定。對戰的對手要在出手者的螢幕範圍內才會被鎖定 */
+export const hidden = (w: World, e: Enemy): boolean => { if (e.tide || dying(e)) return true; if (e.rival >= 0 && (Math.abs(e.x - w.player.x) > w.view.hw || Math.abs(e.y - w.player.y) > w.view.hh)) return true; const k = w.field.dark; return k !== null && (e.x - k.x) ** 2 + (e.y - k.y) ** 2 < k.r * k.r; };
 const RINGS = [140, 280, 460, 720];
 export function nearestEnemy(w: World, x: number, y: number, range: number, skipUid = 0): Enemy | null {
   const buf = pushBuf(w);

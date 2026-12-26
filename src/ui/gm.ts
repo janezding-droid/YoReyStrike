@@ -20,7 +20,7 @@ export function applyGm(w: World, c: GmCmd, setSpeed: (v: number) => void): void
   else if (c.a === 'blink') { const a = Math.random() * TAU; p.blinkN++; if (!blink(w, Math.cos(a), Math.sin(a))) p.blinkN--; }
   else if (c.a === 'speed') setSpeed(Math.max(0, Math.min(5, Math.round(v * 4) / 4)));
   else if (c.a === 'seal') { const i = w.weapons.find((q) => q.id === c.v); if (i) i.offUntil = (i.offUntil ?? 0) >= SEALED ? 0 : SEALED; }
-  else if (c.a === 'last') w.cheats.last = v > 0; else if (c.a === 'heal') heal(w, p.stats.maxHp * 0.3); else if (c.a === 'plague') p.plagueT = Math.max(p.plagueT, 10);
+  else if (c.a === 'last') w.cheats.last = v > 0; else if (c.a === 'bosslock') w.cheats.bossLock = v > 0; else if (c.a === 'heal') heal(w, p.stats.maxHp * 0.3); else if (c.a === 'plague') p.plagueT = Math.max(p.plagueT, 10);
   for (let i = n0; i < w.evN; i++) if (['bossSpawn', 'plague', 'toast', 'legendWake'].includes(w.events[i].type)) w.events[i].type = 'dash';
 }
 let sel = '';
@@ -38,7 +38,7 @@ export function onlinePanel(): HTMLElement {
       const pick = el('select', 'namein'); pick.setAttribute('aria-label', '首領'); for (const b of bossList()) { const o = el('option', '', `${b.kind === 'legend' ? '傳奇　' : ''}${b.name}`); o.value = b.key; pick.append(o); }
       const sp = el('select', 'namein'); sp.setAttribute('aria-label', '倍速'); for (let i = 0; i <= 12; i++) { const o = el('option', '', i ? `${i / 4}×` : '恢復正常'); o.value = String(i / 4); if (r.sp === i / 4) o.selected = true; sp.append(o); }
       const st = el('dl', 'stats'); for (const [a, b] of Object.entries(r.st ?? {})) { const q = el('div'); q.append(el('dt', '', a), el('dd', '', b)); st.append(q); }
-      c.append(st, row(go('+100 怪', 'mob', 100), go('+500 怪', 'mob', 500), go('隨機閃現', 'blink', 1), go('治療 30%', 'heal', 1), go('瘟疫 10 秒', 'plague', 1), go('鎖血 1 滴', 'last', 1), go('解除鎖血', 'last', 0)), row(pick, btn('生成首領', 'btn small', () => void sendGm(r, bossList().find((b) => b.key === pick.value)?.kind === 'legend' ? 'legend' : 'boss', pick.value)), sp, btn('套用倍速', 'btn small', () => void sendGm(r, 'speed', sp.value))), el('p', 'hint', `點武器圖示可暫時封印或解除（${g.w.map((x) => WEAPON_MAP[x.id as WeaponId]?.name).filter(Boolean).join('、')}）。約 2 秒後生效。`)); return c;
+      c.append(st, row(go('+100 怪', 'mob', 100), go('+500 怪', 'mob', 500), go('隨機閃現', 'blink', 1), go('治療 30%', 'heal', 1), go('瘟疫 10 秒', 'plague', 1), go('鎖血 1 滴', 'last', 1), go('解除鎖血', 'last', 0), go('Boss 鎖血', 'bosslock', 1), go('解除 Boss 鎖血', 'bosslock', 0)), row(pick, btn('生成首領', 'btn small', () => void sendGm(r, bossList().find((b) => b.key === pick.value)?.kind === 'legend' ? 'legend' : 'boss', pick.value)), sp, btn('套用倍速', 'btn small', () => void sendGm(r, 'speed', sp.value))), el('p', 'hint', `點武器圖示可暫時封印或解除（${g.w.map((x) => WEAPON_MAP[x.id as WeaponId]?.name).filter(Boolean).join('、')}）。約 2 秒後生效。`)); return c;
     }));
   };
   const load = (): void => { void fetchOnline().then((r) => { if (document.activeElement instanceof HTMLSelectElement && box.contains(document.activeElement)) return; draw(r); }); };

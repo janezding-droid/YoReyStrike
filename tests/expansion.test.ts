@@ -43,7 +43,7 @@ describe('第二批被動', () => {
     const w = quiet(); for (let k = 0; k < 5; k++) grantPassive(w, 'undying_oath'); expect(passiveChoice(w, 'undying_oath').tag).toBe('5+1 圓滿');
     const low = quiet(); for (let k = 0; k < 5; k++) grantPassive(low, 'undying_oath'); low.player.hp = 1; hurtPlayer(low, 50, 0, 0); expect(low.phase).toBe('gameover');
     grantPassive(w, 'undying_oath'); expect(candidates(w, true).some((c) => c.c.id === 'undying_oath')).toBe(false);
-    w.player.hp = 1; hurtPlayer(w, 50, 0, 0); expect(w.phase).toBe('playing'); expect(w.passives[0].level).toBe(1); expect(w.player.hp).toBeCloseTo(w.player.stats.maxHp * 0.3, 4);
+    w.player.hp = 1; hurtPlayer(w, 50, 0, 0); expect(w.phase).toBe('playing'); expect(w.passives[0].level).toBe(1); expect(w.player.hp).toBeCloseTo(w.player.stats.maxHp, 4);
     expect(candidates(w, true).some((c) => c.c.id === 'undying_oath')).toBe(true); w.player.iframe = 0; w.player.hp = 1; hurtPlayer(w, 50, 0, 0); expect(w.phase).toBe('gameover');
   });
   it('庇護圖騰的護壁、收藏加成、召喚數量', () => {

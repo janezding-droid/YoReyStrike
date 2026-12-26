@@ -126,7 +126,7 @@ export function vortexTick(w: World, z: Zone): void {
     const e = w.enemies.items[buf[k]];
     if (!e.alive) continue;
     const dx = z.x - e.x, dy = z.y - e.y, d = Math.hypot(dx, dy) || 1;
-    if (e.role !== 'boss') { const f = Math.min(d * 7, (i.p.pull * 2.2 * (1 - e.kbResist * 0.8)) / Math.sqrt(e.mass)); e.kbx += (dx / d) * f; e.kby += (dy / d) * f; }
+    if (e.role !== 'boss' && !w.ghost) { const f = Math.min(d * 7, (i.p.pull * 2.2 * (1 - e.kbResist * 0.8)) / Math.sqrt(e.mass)); e.kbx += (dx / d) * f; e.kby += (dy / d) * f; }
     hurtEnemy(w, e, z.dmg, i, 0, 0, 0, F_NOFLASH);
   }
   popBuf(w);

@@ -18,6 +18,7 @@ const TIER_COL = [PAL.text.normal, PAL.text.crit, PAL.text.super, PAL.text.ultra
 const CH = '0123456789.KMBTE+-';
 const CW = 26, CHH = 38;
 const R = Math.random;
+const GHOST_FX = new Set<SimEvent['type']>(['arc', 'line', 'burst', 'ring', 'chain']);
 
 export class FxRenderer {
   private ps: Particle[] = []; private pi = 0;
@@ -36,7 +37,7 @@ export class FxRenderer {
   }
   /** 丟棄字型圖集，下次使用時重建 */
   purge(): void { this.atlas = null; }
-  reset(): void { for (const p of this.ps) p.t = p.dur; for (const s of this.shapes) s.t = s.dur; for (const t of this.texts) t.t = t.dur; this.bombFlash = 0; this.words = []; }
+  reset(): void { for (const p of this.ps) p.t = p.dur; for (const s of this.shapes) s.t = s.dur; for (const t of this.texts) t.t = t.dur; this.bombFlash = 0; this.totemT = 0; this.words = []; }
   get liveParticles(): number { let n = 0; for (const p of this.ps) if (p.t < p.dur) n++; return n; }
 
   particle(x: number, y: number, vx: number, vy: number, dur: number, s: number, col: string, g = 0, drag = 2.5): void {
@@ -49,7 +50,18 @@ export class FxRenderer {
   }
   private shape(kind: Shape['kind'], x: number, y: number, a: number, b: number, c: number, d: number, dur: number, col: string): void {
     const s = this.shapes[this.si]; this.si = (this.si + 1) % this.shapes.length;
-    s.kind = kind; s.x = x; s.y = y; s.a = a; s.b = b; s.c = c; s.d = d; s.t = 0; s.dur = dur; s.col = col; s.seed = R() * 99;
+    s.kind = kind; s.x = x; s.y = y; s.a = a; s.b = b; s.c = c; s.d = d; s.t = 0; s.dur = dur; s.col = this.tint ?? col; s.seed = R() * 99;
+  }
+  /** 傳送軌跡：紫色粒子沿路徑停留 2 秒 */
+  private trail(x0: number, y0: number, x1: number, y1: number): void {
+    const dx = x1 - x0, dy = y1 - y0, n = Math.min(60, Math.ceil(Math.hypot(dx, dy) / 9));
+    for (let i = 0; i <= n; i++) for (let k = 0; k < 4; k++) { const q = (i + R()) / (n + 1), j = (R() - 0.5) * 22; this.particle(x0 + dx * q + j, y0 + dy * q + (R() - 0.5) * 22 - 6, (R() - 0.5) * 16, -6 - R() * 14, 1.7 + R() * 0.3, 4 + R() * 4.5, k ? (k > 1 ? '#7a3ae0' : '#b07aff') : '#ecdcff', 0, 0.6); }
+  }
+  /** 不滅誓約再起：黃綠粒子從身上噴發 3 秒 */
+  totemT = 0;
+  totem(x: number, y: number, dt: number): void {
+    if (this.totemT <= 0) return; this.totemT -= dt; const n = Math.min(6, Math.ceil(170 * dt));
+    for (let i = 0; i < n; i++) { const a = R() * TAU, v = 90 + R() * 240; this.particle(x, y - 14, Math.cos(a) * v, Math.sin(a) * v * 0.8 - 150, 0.8 + R() * 0.7, 3.5 + R() * 4, ['#ffe24a', '#5ae04a', '#fff6b0', '#a8f05a'][Math.floor(R() * 4)], 420, 1.4); }
   }
   text(x: number, y: number, v: number, tier: number, uid: number): void {
     if (tier !== 4 && (this.textMode === 'off' || (tier === 0 && (this.textMode === 'crit' || this.liveTexts > 45)))) return;
@@ -61,6 +73,9 @@ export class FxRenderer {
     const t = this.texts[this.ti]; this.ti = (this.ti + 1) % this.texts.length;
     t.x = x + (R() - 0.5) * 14; t.y = y; t.vx = (R() - 0.5) * 50; t.vy = -95 - R() * 30; t.t = 0; t.dur = tier ? 0.72 : 0.55; t.v = v; t.tier = tier; t.uid = uid; t.pop = 1;
   }
+  /** 其他玩家的武器特效一律染成他的座位顏色 */
+  private tint: string | null = null;
+  ghost(e: SimEvent, cam: Camera, col: string): void { if (!GHOST_FX.has(e.type)) return; this.tint = col; this.handle(e, cam); this.tint = null; }
   handle(e: SimEvent, cam: Camera): void {
     if (!cam.visible(e.x, e.y, 420) && e.type !== 'bomb') return;
     switch (e.type) {
@@ -93,7 +108,8 @@ export class FxRenderer {
       case 'blink': { const n = 9; for (let i = 0; i <= n; i++) { const q = i / n; this.spray(e.x + (e.a - e.x) * q, e.y + (e.b - e.y) * q - 8, 3, 60, i & 1 ? '#8fd8ff' : '#ffffff', 5, 0.4, 0); } this.shape('ring', e.x, e.y, e.c, 0, 0, 0, 0.32, '#8fd8ff'); this.shape('ring', e.a, e.b, e.c, 0, 0, 0, 0.36, '#d8f4ff'); cam.addShake(2.5); break; }
       case 'pvp': if (e.a === 3 || e.a === 4) { cam.addShake(5); this.shape('sigil', e.x, e.y, 170, 0, 0, 0, 1, '#ff6a4a'); break; } cam.addShake(6); for (let i = 0; i < 3; i++) this.shape('ring', e.x, e.y, 140 + i * 120, 0, 0, 0, 0.5 + i * 0.12, '#c8bcff'); this.shape('pillar', e.x, e.y, 46, 0, 0, 0, 0.9, '#c8bcff'); break;
       case 'blinkLost': this.shape('burst', e.x, e.y, 60, 0, 0, 0, 0.35, '#3a9cff'); cam.addShake(5); break;
-      case 'warp': this.shape('ring', e.x, e.y, 60, 0, 0, 0, 0.4, '#b07aff'); this.shape('ring', e.a, e.b, 60, 0, 0, 0, 0.45, '#e0c8ff'); this.spray(e.a, e.b, 16, 200, '#b07aff', 4, 0.5); break;
+      case 'warp': this.shape('ring', e.x, e.y, 60, 0, 0, 0, 0.4, '#b07aff'); this.shape('ring', e.a, e.b, 60, 0, 0, 0, 0.45, '#e0c8ff'); this.spray(e.a, e.b, 16, 200, '#b07aff', 4, 0.5); this.trail(e.x, e.y, e.a, e.b); break;
+      case 'deathLock': cam.addShake(7); this.shape('sigil', e.x, e.y, 170, 0, 0, 0, 1.3, '#a050ff'); this.shape('ring', e.x, e.y, 220, 0, 0, 0, 0.6, '#c890ff'); this.spray(e.x, e.y, 50, 300, '#a050ff', 5, 1); break;
       case 'rift': this.shape('sigil', e.x, e.y, 130, 0, 0, 0, 1.2, '#b07aff'); this.shape('pillar', e.x, e.y, 34, 0, 0, 0, 1, '#d8b8ff'); break;
       case 'splat': this.spray(e.x, e.y, 46, 330, '#f4f2ea', 6, 0.7, 260); this.shape('ring', e.x, e.y, 90, 0, 0, 0, 0.4, '#8ad04a'); cam.addShake(4); break;
       case 'dash': cam.addShake(2.5); break;
@@ -105,7 +121,7 @@ export class FxRenderer {
       case 'bossRage': cam.addShake(8); { const k = bossColorAt(e.a); this.shape('sigil', e.x, e.y, 170, 0, 0, 0, 1.2, k); this.shape('pillar', e.x, e.y, 44, 0, 0, 0, 0.9, k); for (let i = 1; i < 4; i++) this.shape('ring', e.x, e.y, 130 * i, 0, 0, 0, 0.4 + i * 0.13, k); } this.shape('ring', e.x, e.y, 260, 0, 0, 0, 0.6, PAL.danger); this.spray(e.x, e.y - 20, 40, 320, PAL.danger, 5, 0.7); break;
       case 'ult': { const k = SCHOOLS[e.a]?.color ?? '#fff'; cam.addShake(5); this.shape('pillar', e.x, e.y, 34, 0, 0, 0, 0.6, k); for (let i = 0; i < 3; i++) this.shape('ring', e.x, e.y, 130 + i * 90, 0, 0, 0, 0.45 + i * 0.12, k); this.spray(e.x, e.y, 34, 380, k, 5, 0.7); this.shape('sigil', e.x, e.y, 95, 0, 0, 0, 0.75, k); this.word(e.x, e.y - 70, e.s, k); break; }
       case 'sig': cam.addShake(6); this.shape('sigil', e.x, e.y, 120, 0, 0, 0, 1.1, `#${(e.c >>> 0).toString(16).padStart(6, '0')}`); this.shape('ring', e.x, e.y, 210, 0, 0, 0, 0.6, `#${(e.c >>> 0).toString(16).padStart(6, '0')}`); this.word(e.x, e.y - 92, e.s, `#${(e.c >>> 0).toString(16).padStart(6, '0')}`, 1.7); break;
-      case 'revive': cam.addShake(9); this.bombFlash = 0.25; this.shape('pillar', e.x, e.y, 60, 0, 0, 0, 1.2, '#ffe8b0'); for (let i = 0; i < 3; i++) this.shape('ring', e.x, e.y, 160 + i * 120, 0, 0, 0, 0.6 + i * 0.15, '#ffe8b0'); this.spray(e.x, e.y, 60, 420, '#ffe8b0', 5, 1); break;
+      case 'revive': this.totemT = 3; cam.addShake(9); this.bombFlash = 0.25; this.shape('pillar', e.x, e.y, 60, 0, 0, 0, 1.2, '#ffe8b0'); for (let i = 0; i < 3; i++) this.shape('ring', e.x, e.y, 160 + i * 120, 0, 0, 0, 0.6 + i * 0.15, '#ffe8b0'); this.spray(e.x, e.y, 60, 420, '#ffe8b0', 5, 1); break;
       case 'shrine': { const k = RUNES[runeKindOf(e.a)].color; this.shape('pillar', e.x, e.y, 36, 0, 0, 0, 0.9, k); this.shape('sigil', e.x, e.y, 90, 0, 0, 0, 0.9, k); this.spray(e.x, e.y, 40, 300, k, 5, 0.8, -60); break; }
       case 'plate': cam.addShake(2); this.shape('ring', e.x, e.y, 80, 0, 0, 0, 0.45, '#e8e0ff'); this.spray(e.x, e.y, 16, 170, '#e8e0ff', 4, 0.5, -60); break;
       case 'legendWake': cam.addShake(9); { const k = LEGENDS[e.a].color; for (let i = 0; i < 4; i++) this.shape('ring', e.x, e.y, 150 + i * 110, 0, 0, 0, 0.6 + i * 0.2, k); this.shape('pillar', e.x, e.y, 90, 0, 0, 0, 1.8, k); this.spray(e.x, e.y - 40, 60, 320, '#8a8698', 6, 1.2, 260); } break;

@@ -8,25 +8,26 @@ import { createCoop, joinCoop, seats, type CoopNet } from '../net/coop';
 import { coopWarp, mateOf } from '../sim/coop';
 import type { World } from '../sim/world';
 import type { CoopGame } from './coopGame';
+import { CoopChat } from './coopChat';
 import { btn, clock, el, Modal } from './dom';
 import { runMeta } from './runSave';
 
 export class CoopHud {
-  readonly root = el('div', 'coophud'); private note = el('div', 'coopdown'); private game: CoopGame | null = null; private w: World | null = null; private t = 0; private rows = new Map<number, { b: HTMLButtonElement; arr: HTMLElement; d: HTMLElement; hp: HTMLElement; s: HTMLElement }>();
-  constructor(host: HTMLElement, private say: (t: string) => void) { this.root.hidden = this.note.hidden = true; host.append(this.root, this.note); }
-  start(g: CoopGame): void { this.game = g; this.t = 1; this.rows.clear(); this.root.replaceChildren(); this.root.hidden = false; document.body.dataset.coop = '1'; }
-  stop(): void { this.game = null; this.w = null; this.root.hidden = this.note.hidden = true; delete document.body.dataset.coop; }
+  readonly root = el('div', 'coophud'); private note = el('div', 'coopdown'); readonly chat: CoopChat; private game: CoopGame | null = null; private w: World | null = null; private t = 0; private rows = new Map<number, { b: HTMLButtonElement; arr: HTMLElement; d: HTMLElement; hp: HTMLElement; s: HTMLElement }>();
+  constructor(host: HTMLElement, private say: (t: string) => void) { this.root.hidden = this.note.hidden = true; this.chat = new CoopChat(host, say); host.append(this.root, this.note); }
+  start(g: CoopGame): void { this.game = g; this.t = 1; this.rows.clear(); this.root.replaceChildren(this.chat.bar); this.root.hidden = false; this.chat.start(g); document.body.dataset.coop = '1'; }
+  stop(): void { this.chat.stop(); this.game = null; this.w = null; this.root.hidden = this.note.hidden = true; delete document.body.dataset.coop; }
   update(w: World, dt: number): void {
-    const g = this.game, c = w.coop; if (!g || !c) return; this.w = w; if ((this.t += dt) < 0.12) return; this.t = 0; const d = g.net.data;
+    const g = this.game, c = w.coop; if (!g || !c) return; this.w = w; this.chat.update(w); if ((this.t += dt) < 0.12) return; this.t = 0; const d = g.net.data;
     for (const i of seats(d)) {
       if (i === c.side) continue; let r = this.rows.get(i);
-      if (!r) { const b = btn('', 'coopchip', () => { const why = this.w ? coopWarp(this.w, i) : ''; if (why) this.say(why); }), arr = el('i', 'arr', '➤'), t = el('span'), hp = el('u'), bar = el('div', 'cb'), s = el('small'); b.style.setProperty('--pc', SIDE_COLORS[i]); b.title = '點一下傳送到他身旁'; bar.append(hp); t.append(el('b', '', d.u[i].name), s); b.append(arr, t, bar); this.root.append(b); r = { b, arr, d: t, hp, s }; this.rows.set(i, r); }
-      const m = mateOf(w, i), on = !!m; r.b.classList.toggle('off', !on || !!m?.down);
+      if (!r) { const b = btn('', 'coopchip', () => { const why = this.w ? coopWarp(this.w, i) : ''; if (why) this.say(why); }), arr = el('i', 'arr', '➤'), t = el('span'), hp = el('u'), bar = el('div', 'cb'), s = el('small'); b.style.setProperty('--pc', SIDE_COLORS[i]); b.title = '點一下傳送到他身旁'; bar.append(hp); t.append(el('b', '', d.u[i].name), s); b.append(arr, t, bar); this.root.insertBefore(b, this.chat.bar); r = { b, arr, d: t, hp, s }; this.rows.set(i, r); }
+      const m = mateOf(w, i), on = !!m; r.b.classList.toggle('off', !on || !!m?.down || !!m?.hold);
       if (!m) { r.s.textContent = d.q?.[i] ? '已退出' : '離線'; r.arr.style.visibility = 'hidden'; r.hp.style.width = '0%'; continue; }
       const dx = m.x - w.player.x, dy = m.y - w.player.y; r.arr.style.visibility = ''; r.arr.style.transform = `rotate(${Math.atan2(dy, dx).toFixed(2)}rad)`; r.hp.style.width = `${Math.max(0, Math.min(100, m.hp * 100))}%`;
       r.s.textContent = `Lv.${m.lv}　${m.down ? '倒下' : m.hold ? '暫停' : `${Math.round(Math.hypot(dx, dy) / 10)} 步`}`;
     }
-    this.note.hidden = !c.down; if (c.down) this.note.textContent = '你倒下了。武器與被動都會保留，等隊友靠近 5 秒救起你。';
+    this.note.hidden = !c.down; if (c.down) this.note.textContent = '你倒下了。武器與被動都會保留，等隊友靠近 5 秒救起你，他會分一半生命給你。';
   }
 }
 let diff: DifficultyId = 'normal';
@@ -54,7 +55,7 @@ export class CoopLobby extends Modal {
     const r1 = el('div', 'bar'), r2 = el('div', 'bar'); r1.append(btn('建立房間', 'btn primary', () => run('建立中…', () => createCoop(diff, this.starter())))); r2.append(code, join);
     const back = m ? [btn(`繼續合作　${DIFFICULTY_MAP[m.diff].name}　${clock(m.time)}　Lv.${m.level}${m.who ? `　隊友：${m.who}` : ''}`, 'btn resume', () => { note.textContent = '連線中…'; lock(); void this.resume().then((t) => { if (t) { this.msg = t; this.render(); } }); })] : [];
     b.replaceChildren(...back, dr, el('p', 'note', `${COOP.min}～${COOP.max} 人。起始武器：${WEAPON_MAP[this.starter()].name}（在標題畫面更換）。${warn}`), r1, r2, note,
-      el('p', 'hint', `各自清怪升級，首領的血量合計，隊友在附近會幫忙打你的敵人。暫停與選牌時不會受傷；倒下不掉裝備，隊友靠近 ${COOP.reviveSec} 秒可救起，雙方生命變為 ${COOP.reviveHp * 100}%。成績不計入排行榜。`));
+      el('p', 'hint', `全隊在同一片戰場。擊殺小怪的人拿到經驗；首領與地方傳奇的經驗、寶箱每個人都有完整一份，獎數相同。首領登場時全隊會傳送到一起。暫停與選牌時不會被攻擊，但也不能出手。隊友倒下時靠近 ${COOP.reviveSec} 秒可救起，會分出一半生命。成績不計入排行榜。`));
   }
   private tick(): void {
     const r = this.room; if (!r) return;

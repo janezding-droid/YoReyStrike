@@ -4,6 +4,7 @@ import { BOSS, BOSSES, bossTune, TIER1 } from '../config/bosses';
 import type { Enemy, EnemyShot, Hazard, Telegraph } from './contracts';
 import { ccPlayer, hurtPlayer } from './combat';
 import { LEGEND, LEGEND_BASE, LEGEND_FX } from '../config/legends';
+import { isGuest, rtOf, seatPos } from './coop';
 import { angDiff } from './math';
 import { foeDmg } from './threat';
 import { foeName, shotRing, spawnHazard, spawnShot } from './spawn';
@@ -94,7 +95,7 @@ export function updateShots(w: World, dt: number): void {
       s.x = o.x + Math.cos(s.orbitA) * s.orbitR * grow; s.y = o.y + Math.sin(s.orbitA) * s.orbitR * grow;
     } else {
       if (s.homing > 0 && s.age < (s.homing <= BOSS_SHOT.homing ? BOSS_SHOT.homingT : 2.6)) {
-        const want = Math.atan2(p.y - s.y, p.x - s.x), cur = Math.atan2(s.vy, s.vx), sp = Math.hypot(s.vx, s.vy);
+        const q = w.coop ? seatPos(w, s.tgt) : p, want = Math.atan2(q.y - s.y, q.x - s.x), cur = Math.atan2(s.vy, s.vx), sp = Math.hypot(s.vx, s.vy);
         const d = angDiff(want, cur), na = cur + Math.max(-s.homing * dt, Math.min(s.homing * dt, d));
         s.vx = Math.cos(na) * sp; s.vy = Math.sin(na) * sp;
       }
@@ -106,8 +107,8 @@ export function updateShots(w: World, dt: number): void {
     }
     const dx = p.x - s.x, dy = p.y - s.y, d2 = dx * dx + dy * dy;
     // 綠色炸彈：碰到玩家，或飛行方向與相對位置垂直（最接近的一刻）就引爆
-    if (s.fuse) { if (d2 < (s.r + HURT_R) ** 2 || dx * s.vx + dy * s.vy <= 0) { burst(w, s); s.alive = false; } continue; }
-    if (d2 > 1500 * 1500) { s.alive = false; continue; }
+    if (s.fuse) { const q = w.coop ? seatPos(w, s.tgt) : p; if (d2 < (s.r + HURT_R) ** 2 || (q.x - s.x) * s.vx + (q.y - s.y) * s.vy <= 0) { burst(w, s); s.alive = false; } continue; }
+    if (d2 > 1500 * 1500) { if (w.coop && w.mates.some((m) => (m.x - s.x) ** 2 + (m.y - s.y) ** 2 < 1500 * 1500)) { w.shotGrid.update(s.idx, s.x, s.y, s.r); continue; } s.alive = false; continue; }
     if (d2 < (s.r + HURT_R) ** 2) {
       const hit = hurtPlayer(w, s.dmg * weak(w, s), s.x, s.y, s.heavy, s.by);
       if (hit && s.heavy) w.stats.shotHits++;
@@ -123,7 +124,7 @@ function burst(w: World, s: EnemyShot): void {
   const F = LEGEND_FX.bird, p = w.player, o = ownerAlive(w, s.owner, s.ownerUid);
   emit(w, 'slam', s.x, s.y, F.blastR, 0, 0, 0);
   if (d2p(s, p) < (F.blastR + HURT_R) ** 2) hurtPlayer(w, s.dmg * weak(w, s), s.x, s.y, true, s.by);
-  if (o) spawnHazard(w, 'gas', s.x, s.y, F.blastR, F.gasDur, 0, o);
+  if (o && !isGuest(w)) spawnHazard(w, 'gas', s.x, s.y, F.blastR, F.gasDur, 0, o);
 }
 /** 敵彈穿過傳送門：方向不變，從另一座出來 */
 function warpShot(w: World, s: EnemyShot): void {
@@ -171,4 +172,4 @@ export function updateHazards(w: World, dt: number): void {
   // 毒霧：重疊多片也只算一份，按比例流失
   if (gas && !w.cheats.god && p.blinkT <= 0) { const v = Math.min(p.hp - 1, p.stats.maxHp * LEGEND_FX.bird.gasPct * dt); if (v > 0) { p.hp -= v; w.stats.damageTaken += v; } p.gasT = 0.15; }
 }
-export function cancelTelegraphs(w: World, uid: number): void { for (const t of w.telegraphs.live) if (t.ownerUid === uid) t.alive = false; }
+export function cancelTelegraphs(w: World, uid: number): void { for (const t of w.telegraphs.live) if (t.ownerUid === uid) t.alive = false; if (w.coop?.lead) rtOf(w).wipe.push([uid, 0]); }

@@ -3,7 +3,9 @@ import { HITSTOP, STREAK } from '../config/balance';
 import { PICKUPS, GEM_VALUES } from '../config/pickups';
 import { bossName } from '../config/bosses';
 import type { Crate, Enemy, Pickup, PickupKind, WeaponInst } from './contracts';
-import { coopSlain } from './coop';
+import { rtOf, say } from './coop';
+import { coopReward } from './coopHost';
+import { addXp } from './progression';
 import { legendDown } from './legends';
 import { mergeCell, dropIntoExisting } from './pickupsSystem';
 import { PVP } from '../config/pvp';
@@ -24,6 +26,7 @@ export function gemTier(v: number): number {
 }
 export function dropGem(w: World, x: number, y: number, value: number): void {
   if (!(value > 0) || w.cheats.noXp) return; // 管理員：不掉經驗
+  if (w.coop) { addXp(w, value * w.player.stats.xpMult); return; } // 合作：擊殺者立即吸取
   const g = w.gems.acquire();
   if (!g) { dropIntoExisting(w, x, y, value); return; }
   g.x = g.px = x; g.y = g.py = y; g.value = value; g.tier = gemTier(value);
@@ -31,11 +34,14 @@ export function dropGem(w: World, x: number, y: number, value: number): void {
   w.gemGrid.insert(g.idx, x, y, PICKUPS.gem.radius);
   mergeCell(w, g);
 }
-export function dropPickup(w: World, kind: PickupKind, x: number, y: number, value = 0): void {
+/** nid：合作時別人掉的（已有全隊編號） */
+export function dropPickup(w: World, kind: PickupKind, x: number, y: number, value = 0, nid = 0): void {
   // 場上道具滿了：汰換離玩家最遠的一般道具，確保寶箱與新掉落一定看得到
   const p = w.pickups.acquire() ?? recyclePickup(w);
   if (!p) { if (kind === 'chest') w.chestQueue++; return; }
-  p.alive = true; p.kind = kind; p.x = x; p.y = y; p.t = 0; p.value = value; p.pull = false;
+  p.alive = true; p.kind = kind; p.x = x; p.y = y; p.t = 0; p.value = value; p.pull = false; p.nid = nid;
+  if (w.coop && !nid) { p.nid = (w.coop.side + 1) * 1e7 + (++rtOf(w).pid); say(w, { k: 'p+', i: p.nid, t: kind, x: Math.round(x), y: Math.round(y) }); }
+  if (nid && kind === 'chest') w.wave.nextChest = Math.max(w.wave.nextChest, w.time + PICKUPS.chestGap);
 }
 
 function recyclePickup(w: World): Pickup | null {
@@ -54,9 +60,10 @@ function clearOwned(w: World, e: Enemy): void {
   for (const s of w.shots.live) if (s.ownerUid === e.uid) s.alive = false;
 }
 /** 首領真正被擊敗：計入戰績並掉落經驗與寶箱 */
-function bossDown(w: World, k: number, x: number, y: number, value: number): void {
+function bossDown(w: World, k: number, x: number, y: number, value: number, uid = 0): void {
   const st = w.stats;
-  coopSlain(w, k); st.bossKills++; st.bossLifeSum += w.time - (st.bossTimes[k] ?? w.time); st.defeated.push(bossName(k)); w.wave.defeated.push(k);
+  st.bossKills++; st.bossLifeSum += w.time - (st.bossTimes[k] ?? w.time); st.defeated.push(bossName(k)); w.wave.defeated.push(k);
+  if (w.coop) { coopReward(w, { uid, x, y }, k, -1, value, 1, bossName(k)); return; }
   for (let i = 0; i < 12; i++) { const a = (i / 12) * TAU; dropGem(w, x + Math.cos(a) * 46, y + Math.sin(a) * 46, value / 12); }
   dropPickup(w, 'chest', x, y);
   w.hitStop = Math.max(w.hitStop, HITSTOP.bossKill);
@@ -84,7 +91,7 @@ export function onEnemyKilled(w: World, e: Enemy, src: WeaponInst | null): void 
     const k = e.bossRt?.order ?? 0;
     w.wave.bossesAlive--;
     // 雙生首領：先倒下的只化為殘魂，兩位都倒下才一起結算
-    if (!twinFell(w, e, value)) { bossDown(w, k, e.x, e.y, value); const s = twinSettle(w, k); if (s) bossDown(w, s.order, s.x, s.y, s.xp); }
+    if (!twinFell(w, e, value)) { bossDown(w, k, e.x, e.y, value, e.uid); const s = twinSettle(w, k); if (s) bossDown(w, s.order, s.x, s.y, s.xp); }
     clearOwned(w, e);
     // 黑潮燈塔存在時：獎勵照給、雙生倒數照算，但倒下的首領化為不死的黑潮型態
     if (w.field.tide && spawnTide(w, k, e.x, e.y)) emit(w, 'tideRise', e.x, e.y, k, 0, 0, 0, bossName(k));

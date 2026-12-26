@@ -5,6 +5,7 @@ import { PICKUPS } from '../config/pickups';
 import type { SimInput } from './contracts';
 import { circleHitsBox, type Box, type WorldMap } from './mapGen';
 import { blinkThroughBlue } from './enemyAttacks';
+import { sweepPath } from './pickupsSystem';
 import { emit, popBuf, pushBuf, type World } from './world';
 
 /** 模組級輸出暫存（避免每幀配置物件） */
@@ -74,16 +75,16 @@ export function updatePlayer(w: World, input: SimInput, dt: number): void {
 }
 /** 閃現：往移動方向（沒有移動就往面向）瞬移，途中可越過障礙；起點與落點震開附近敵人，期間無敵 */
 export function blink(w: World, mx: number, my: number): boolean {
-  const p = w.player; if (p.blinkN <= 0 || w.field.lock) return false; // 空間行者的結界內禁用
+  const p = w.player; if ((p.blinkN <= 0 && !w.cheats.blink) || w.field.lock) return false; // 空間行者的結界內禁用
   const reach = BLINK.dist * Math.max(0.5, moveSpeed(w) / PLAYER.speed);
   const l = Math.hypot(mx, my), ux = l > 0.05 ? mx / l : p.fx, uy = l > 0.05 ? my / l : p.fy, x0 = p.x, y0 = p.y;
   // 由遠到近找一個站得下的位置；都不行就留在原地（仍有震開與無敵）
   for (let d = reach; d > 0; d -= 19) if (!w.map.hitsObstacle(x0 + ux * d, y0 + uy * d, PLAYER.radius + 1)) { p.x = x0 + ux * d; p.y = y0 + uy * d; break; }
   if (p.blinkN === BLINK.max) p.blinkCd = 0;
-  p.blinkN--; p.blinkT = BLINK.iframe; p.px = p.x; p.py = p.y; p.stunT = 0;
+  if (!w.cheats.blink) p.blinkN--; p.blinkT = BLINK.iframe; p.px = p.x; p.py = p.y; p.stunT = 0;
   shove(w, x0, y0); shove(w, p.x, p.y);
   emit(w, 'blink', x0, y0, p.x, p.y, BLINK.pushR);
-  blinkThroughBlue(w, x0, y0);
+  blinkThroughBlue(w, x0, y0); sweepPath(w, x0, y0, p.x, p.y);
   return true;
 }
 function shove(w: World, x: number, y: number): void {

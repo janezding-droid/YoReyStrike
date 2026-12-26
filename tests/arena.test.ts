@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BLINK, LEVELUP, MAP } from '../src/config/balance';
-import { CIRCLE, RUNE_KINDS } from '../src/config/biomes';
+import { RUNE_KINDS } from '../src/config/biomes';
 import { BOSS, BOSSES } from '../src/config/bosses';
 import { LEGEND, LEGEND_FX } from '../src/config/legends';
 import { Motion } from '../src/sim/contracts';
@@ -9,7 +9,7 @@ import { createWorld, step } from '../src/sim/engine';
 import { segHitsBox, WorldMap } from '../src/sim/mapGen';
 import { blink } from '../src/sim/movement';
 import { addXp, candidates, grantPassive, grantWeapon, itemLevel, ratioGoal, ratioItems, settlePhase } from '../src/sim/progression';
-import { breakRune, circleHit } from '../src/sim/runes';
+import { breakRune, circleHit, circleTick } from '../src/sim/runes';
 import { spawnBoss, spawnEnemy, spawnHazard, spawnProjectile, spawnShot, spawnTelegraph } from '../src/sim/spawn';
 import { dropPickup } from '../src/sim/loot';
 import type { World } from '../src/sim/world';
@@ -63,9 +63,9 @@ describe('瘟疫、符文、寶箱', () => {
     for (let k = 0; k < 2; k++) { w.evN = 0; breakRune(w, c); got.push(w.events.slice(0, w.evN).find((e) => e.type === 'shrine')!.s); }
     expect(got[0]).toContain('30 秒'); expect(got[1]).toBe('紫色符文石');
   });
-  it('法陣傷害隨等級成長，總和不超過最高 DPS 武器的八成', () => {
-    const w = quiet(), i = grantWeapon(w, 'fire_pot'); w.time = 100; i.gotAt = 0; i.dmgDone = 1e9; const a = circleHit(w, 1); w.level = 60; expect(circleHit(w, 1)).toBeGreaterThan(a * 3);
-    i.dmgDone = 100 * 200; for (const n of [1, 10, 80]) expect((circleHit(w, n) * n) / CIRCLE.tick).toBeLessThanOrEqual(200 * 0.8 + 1e-6);
+  it('法陣每次跳動打掉雜兵 35% 生命，攻擊速度越快跳得越快', () => {
+    const w = quiet(), e = spawnEnemy(w, 'serf', w.player.x + 60, w.player.y)!; e.armor = 0; expect(circleHit(w) / e.maxHp).toBeCloseTo(0.35, 1);
+    const a = circleTick(w); w.player.stats.haste += 1; expect(circleTick(w)).toBeLessThan(a * 0.75);
   });
   it('首領登場當下吸取全圖寶箱，早 3 秒的吸經驗不會動到', () => {
     const w = quiet(); w.cheats.noSpawn = false; w.time = 40; w.wave.nextBoss = 45; dropPickup(w, 'chest', 2500, 1800); const c = w.pickups.live[0]; let at = -1; w.cheats.god = true;

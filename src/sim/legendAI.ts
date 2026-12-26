@@ -9,7 +9,9 @@ import { schoolOf } from '../config/schools';
 import type { BossRuntime, Enemy, Hazard, LegendRt, PassiveInst, WeaponInst } from './contracts';
 import { EState } from './contracts';
 import { cancelTelegraphs } from './enemyAttacks';
-import { birdAct, walkerAct } from './legendAI2';
+import { isGuest, rtOf } from './coop';
+import { actAs, unact } from './coopHost';
+import { birdAct, portals, walkerAct } from './legendAI2';
 import { clearPhantoms, EATEN, eaten } from './legends';
 import { TAU } from './math';
 import { spawnHazard, spawnPhantom, spawnShot, spawnTelegraph } from './spawn';
@@ -29,7 +31,7 @@ export function updateLegend(w: World, e: Enemy, rt: BossRuntime, nx: number, ny
   e.face = Math.atan2(ny, nx);
   if (D.id === 'walker') { walkerAct(w, e, rt, L, nx, ny, d, dt, want, slamOf(w, rt)); return; }
   if (D.id === 'bird' && birdAct(w, e, rt, L, nx, ny, d, dt, want, BOSS.shotDmg * rt.foe * 1.6)) return;
-  SPECIAL[D.id]?.(w, e, rt, L, dt);
+  if (w.coop && PERSONAL.has(D.id)) { const was = w.coop.cur; unact(w); SPECIAL[D.id]?.(w, e, rt, L, dt); actAs(w, was); } else SPECIAL[D.id]?.(w, e, rt, L, dt);
   if (L.blueT > 0) { L.blueT -= dt; e.state = EState.Cast; if (L.blueT <= 0) { e.state = EState.Chase; rt.gapT = LEGEND.gapRage; } return; }
   if (rt.skill) {
     rt.skillT += dt; rt.stepT += dt;
@@ -56,7 +58,7 @@ function engaged(w: World, e: Enemy, rt: BossRuntime, L: LegendRt): boolean {
   const dx = Math.abs(w.player.x - e.x), dy = Math.abs(w.player.y - e.y), v = w.view, k = 2 * LEGEND.leave;
   if (L.fight && (dx > v.hw * k || dy > v.hh * k)) {
     L.fight = false; w.wave.legendsAlive--; rt.skill = null; L.blueT = 0; e.state = EState.Chase;
-    cancelTelegraphs(w, e.uid); for (const h of w.hazards.live) if (h.ownerUid === e.uid) h.alive = false;
+    cancelTelegraphs(w, e.uid); for (const h of w.hazards.live) if (h.ownerUid === e.uid) h.alive = false; if (w.coop) rtOf(w).wipe.push([e.uid, 2]);
   } else if (!L.fight && dx < v.hw && dy < v.hh) { L.fight = true; w.wave.legendsAlive++; rt.gapT = 1; L.a = 0; }
   return L.fight;
 }
@@ -66,6 +68,7 @@ function castBlue(w: World, e: Enemy, rt: BossRuntime, s: BlueSpec): number {
   // 殘留的紅色飛彈與地面傷害一併散去，站定才安全
   for (const h of w.hazards.live) if (h.ownerUid === e.uid && !h.blue) h.alive = false;
   for (const s2 of w.shots.live) if (s2.ownerUid === e.uid) s2.alive = false;
+  if (w.coop) rtOf(w).wipe.push([e.uid, 1]);
   let dur = 0;
   if (!w.field.told) { w.field.told = true; emit(w, 'blueHint', e.x, e.y); }
   const haz = (kind: Hazard['kind'], x: number, y: number, r: number, t: number, delay = 0): Hazard | null => { const h = spawnHazard(w, kind, x, y, r, t, dmg, e); if (h) { h.blue = true; h.arm = arm + delay; } dur = Math.max(dur, t); return h; };
@@ -142,7 +145,7 @@ const SPECIAL: Partial<Record<LegendId, (w: World, e: Enemy, rt: BossRuntime, L:
   /** 倍速每半「現實」秒亂跳（以目前倍速換算）；存在期間離手的投擲物一律釘在原地（見 projectileSystem） */
   hourglass(w, e, _rt, L, dt) {
     const F = LEGEND_FX.sand, f = w.field;
-    if ((L.a -= dt / (f.speed || 1)) <= 0) { L.a = F.every; const n = Math.round((F.max - F.min) / F.step) + 1, k = Math.round((f.speed - F.min) / F.step); f.speed = F.min + F.step * (f.speed > 0 ? (k + 1 + w.rng.int(n - 1)) % n : w.rng.int(n)); }
+    if (!isGuest(w) && (L.a -= dt / (f.speed || 1)) <= 0) { L.a = F.every; const n = Math.round((F.max - F.min) / F.step) + 1, k = Math.round((f.speed - F.min) / F.step); f.speed = F.min + F.step * (f.speed > 0 ? (k + 1 + w.rng.int(n - 1)) % n : w.rng.int(n)); }
     if (f.stop < EATEN) { f.stop = EATEN; emit(w, 'timeStop', e.x, e.y); }
   },
   /** 存在期間倒下的首領化為黑潮型態（見 loot.ts）；逐一吞噬召喚武器 */
@@ -158,6 +161,9 @@ const SPECIAL: Partial<Record<LegendId, (w: World, e: Enemy, rt: BossRuntime, L:
     pick.offUntil = EATEN; clearWeapon(w, pick); emit(w, 'devour', e.x, e.y, w.player.x, w.player.y, 0, 0, weaponName(pick));
   },
 };
+/** 合作跟隨端：會影響自己裝備與畫面的專屬機制由自己的裝置處理 */
+const PERSONAL = new Set<LegendId>(['editor', 'archer', 'hourglass', 'lighthouse']);
+export function legendPersonal(w: World, e: Enemy, rt: BossRuntime, L: LegendRt, dt: number): void { const id = LEGENDS[L.i].id; if (id === 'walker') { portals(w, dt); return; } if (L.fight && PERSONAL.has(id)) SPECIAL[id]?.(w, e, rt, L, dt); }
 /** 瘟疫：每秒流失最大生命的比例，但不會直接致死 */
 export function tickPlague(w: World, dt: number): void {
   const p = w.player; if (p.plagueT <= 0 || w.cheats.god) return;

@@ -37,7 +37,7 @@ export class PvpHud {
     this.head.textContent = !st ? '準備開戰' : st.phase === 'clash' ? `${st.mp ? '賽點' : `第 ${st.k + 1}／${PVP.rounds} 輪`}決鬥　${mmss(st.at + PVP.clash - now)}${st.mp ? `　${g.rate.toFixed(2)}×` : ''}` : `獵場　${st.mp ? '賽點' : `第 ${st.k + 1} 輪`}決鬥 ${mmss(st.at - now)} 後開始${st.mp ? `　${g.rate.toFixed(2)}×` : ''}`;
     // 賽點加注：先按的一方成為主動方
     const pot = stakesOf(d).reduce((a, b) => a + b, 0), can = !!st?.mp && st.phase === 'hunt' && !d.rb && st.at - now > PVP.raiseClose && !g.link.practice; this.raise.hidden = !st?.mp; for (const x of this.raise.querySelectorAll('button')) { (x as HTMLButtonElement).hidden = !can; (x as HTMLButtonElement).disabled = this.raising; }
-    this.raiseT.textContent = `獎池 ${pot} 分${can ? '　對手只跟一半' : ''}`;
+    this.raiseT.textContent = `獎池 ${pot} 杯${can ? '　對手只跟一半' : ''}`;
     // 開戰前自動亮出對手裝備；平時可手動開關
     const show = !P.on && !!st && st.phase === 'hunt' && (this.pin || st.at - now < PVP.preview); this.gearBtn.hidden = P.on || !st || st.phase !== 'hunt'; this.gearBtn.textContent = this.pin ? '收起裝備' : '看對手裝備'; this.gear.hidden = !show;
     if (show) { const l = g.foes(), sg = l.map((i) => d.l?.[i] ?? '').join('/') + l.join() + l.map((i) => d.s?.[i]?.lv ?? 1).join(); if (sg !== this.gearSig) { this.gearSig = sg; this.gear.replaceChildren(...l.map((i) => gearView(d, i))); } }
@@ -64,10 +64,10 @@ export class PvpResult extends Modal {
     p.append(el('h2', '', d.mode === 'ffa' ? (won ? '第一名！' : `第 ${order.indexOf(g.side) + 1} 名`) : won ? '勝利！' : '落敗'));
     (duel ? order.slice(0, 1) : order).forEach((i, k) => {
       const u = us[i], e = u.elo + ds[i], r = el('div', 'pvprow' + (i === g.side ? ' me' : '')); r.style.setProperty('--pc', SIDE_COLORS[i]);
-      const el2 = el('span', 'elo', prac ? '練習' : `${e}（${sign(ds[i])}）`), t = el('span', 'tier', prac ? '' : tierText(e)); t.style.color = tierOf(e).color;
+      const el2 = el('span', 'elo', prac ? '練習' : `${e}杯（${sign(ds[i])}）`), t = el('span', 'tier', prac ? '' : tierText(e)); t.style.color = tierOf(e).color;
       r.append(el('b', 'no', d.mode === 'ffa' ? String(k + 1) : teamOf(d, i) === T ? '勝' : '敗'), el('span', 'nm', i === g.side ? `${u.name}（你）` : u.name), el('span', '', d.q?.[i] ? '離線' : `${pts[i]} 分`), el('span', '', `擊殺 ${(d.s?.[i]?.k ?? 0).toLocaleString()}`), t, el2); list.append(r);
     });
     const bar = el('div', 'bar'); bar.append(btn('再來一場', 'btn primary', () => this.again()), btn('回到標題', 'btn', () => this.home()));
-    p.append(list, el('p', 'hint', prac ? '練習場不影響 Elo 與勝率。' : `獎池 ${pot} 分，你下注 ${st[g.side]} 分${d.rb ? `（含賽點加注）` : ''}，結果 ${sign(ds[g.side])}。${d.mode === 'ffa' ? '獎池依名次分配，最後一名拿不到。' : '勝方拿走整個獎池。'}`), bar); this.root.replaceChildren(p); this.show();
+    p.append(list, el('p', 'hint', prac ? '練習場不影響杯數與勝敗。' : `獎池 ${pot} 杯，你下注 ${st[g.side]} 杯${d.rb ? `（含賽點加注）` : ''}，結果 ${sign(ds[g.side])}。${d.mode === 'ffa' ? '獎池依名次分配，最後一名拿不到。' : '勝方拿走整個獎池。'}`), bar); this.root.replaceChildren(p); this.show();
   }
 }

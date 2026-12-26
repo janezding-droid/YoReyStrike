@@ -44,7 +44,7 @@ export class CloudModal extends Modal {
     this.gen++;
     const p = el('div', 'panel wide'), tabs = el('div', 'tabs');
     for (const [k, n] of [['board', '排行榜'], ['stats', '數據總覽']] as const) tabs.append(btn(n, 'tab' + (k === this.tab ? ' on' : ''), () => { this.tab = k; if (k === 'stats' && this.view === 'kills') this.view = this.getDiff(); this.render(); }));
-    const who = el('div', 'who'), name = el('input', 'namein'); name.maxLength = 16; name.placeholder = '輸入暱稱（排行榜與對戰顯示）'; name.value = profile().name;
+    const who = el('div', 'who'), name = el('input', 'namein'); name.maxLength = 16; name.placeholder = '輸入單機暱稱（排行榜顯示）'; name.value = profile().name;
     name.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') name.blur(); });
     name.addEventListener('change', () => { name.value = setName(name.value).name; }); if (nameLocked()) { name.disabled = true; name.title = '本局結束後才能改名'; }
     who.append(el('span', '', '暱稱'), name, btn('關閉', 'btn small', () => this.close()));
@@ -107,7 +107,7 @@ export class CloudModal extends Modal {
   /** 對戰模式積分與勝敗場數 */
   private async ladder(): Promise<void> {
     const g = this.loading(), rows = await fetchLadder(); if (g !== this.gen) return; if (!rows) return this.fail(); if (!rows.length) { this.body.replaceChildren(el('p', 'note', '目前還沒有對戰紀錄。')); return; }
-    this.body.replaceChildren(ladderList(rows), el('p', 'hint', '依對戰積分排序；勝敗場數包含 1v1、2v2 與大亂鬥，大亂鬥第一名才算勝。'));
+    this.body.replaceChildren(ladderList(rows), el('p', 'hint', '依杯數排序；勝敗場數包含 1v1、2v2 與大亂鬥，大亂鬥第一名才算勝。'));
   }
   key(code: string): boolean { if (!this.open) return false; if (code === 'Escape') this.close(); return true; }
 }

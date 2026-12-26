@@ -1,53 +1,74 @@
 import { describe, expect, it } from 'vitest';
 import { COOP } from '../src/config/coop';
-import type { CoopNet, CoopRoom, CoopSnap } from '../src/net/coop';
+import { LEGEND, LEGENDS } from '../src/config/legends';
 import { Bot } from '../src/sim/bot';
-import { hurtEnemy, hurtPlayer } from '../src/sim/combat';
+import { hurtEnemy, hurtPlayer, slow } from '../src/sim/combat';
 import { bossScale, coopWarp, newCoop } from '../src/sim/coop';
 import type { Enemy } from '../src/sim/contracts';
-import { createWorld, step } from '../src/sim/engine';
-import { dropGem } from '../src/sim/loot';
+import { actAs, gather, unact } from '../src/sim/coopHost';
+import { createWorld } from '../src/sim/engine';
+import { plate, platePos } from '../src/sim/legends';
+import { dropGem, dropPickup } from '../src/sim/loot';
 import { addXp, grantWeapon } from '../src/sim/progression';
 import { loadWorld, saveWorld } from '../src/sim/saveState';
-import { spawnBoss } from '../src/sim/spawn';
-import type { World } from '../src/sim/world';
-import { CoopGame } from '../src/ui/coopGame';
+import { spawnBoss, spawnEnemy, spawnLegend } from '../src/sim/spawn';
+import { party, type P } from './coopHarness';
 import { applyGm } from '../src/ui/gm';
 import { newSlot } from '../src/ui/runSave';
 import { moveSpeed } from '../src/sim/movement';
 
-const still = { mx: 0, my: 0, aim: false, ax: 1, ay: 0 };
-interface P { w: World; g: CoopGame; say: string[]; hold: boolean; net: { byeCalled: boolean } }
-/** 以共享的房間資料模擬多台裝置 */
-function party(n: number, quiet = true): { ps: P[]; d: CoopRoom; run(s: number, each?: () => void, bot?: Bot): void } {
-  let t = 1e6; const d: CoopRoom = { kind: 'coop', state: 'coop', cid: 'x', code: '123', seed: 5, diff: 'normal', build: '', created: 0, n, u: {}, s: {}, q: {} };
-  const ps = Array.from({ length: n }, (_, i): P => {
-    d.u[i] = { pid: 'p' + i, name: '玩家' + i, starter: 'knight_sword' }; const w = createWorld(5, 'knight_sword', 'normal'); w.coop = newCoop(i); w.stats.tainted = true; if (quiet) w.cheats.noSpawn = true; const say: string[] = [], net = { byeCalled: false };
-    const link = { cid: 'x', side: i, data: d, now: () => t, send: (s: Omit<CoopSnap, 'at'>) => { d.s![i] = { ...(JSON.parse(JSON.stringify(s)) as CoopSnap), at: t }; }, over: async () => { d.state = 'over'; }, bye: (b: object) => { d.q![i] = { ...b, at: t } as never; net.byeCalled = true; }, close: () => undefined } as unknown as CoopNet;
-    return { w, g: new CoopGame(link, { say: (x) => say.push(x), over: () => undefined }), say, hold: false, net };
+const foe = (p: P, dx: number, dy = 0, id: 'serf' | 'heavy' = 'serf'): Enemy => { const e = spawnEnemy(p.w, id, p.w.player.x + dx, p.w.player.y + dy)!; e.armor = 0; e.speed = 0; return e; };
+const twin = (p: P, uid: number): Enemy | undefined => p.w.enemies.live.find((e) => e.alive && e.uid === uid);
+describe('合作模式：共用戰場', () => {
+  it('隊友看到同一群敵人；擊殺者拿經驗、另一人拿不到；場上沒有經驗球', () => {
+    const { ps: [a, b], run } = party(2); run(1); for (const p of [a, b]) p.w.weapons.length = 0; const e = foe(a, 200), f = foe(a, 260); run(0.6); expect(twin(b, e.uid)!.x).toBeCloseTo(e.x, -1); expect(b.w.coop!.lead).toBe(false);
+    const x0 = [a.w.stats.xpGained, b.w.stats.xpGained]; hurtEnemy(b.w, twin(b, e.uid)!, 1e6, null, 0, 0, 0, 4); expect(b.w.stats.xpGained).toBeGreaterThan(x0[1]); run(0.5); expect(e.alive).toBe(false); expect(a.w.stats.xpGained).toBe(x0[0]); expect(a.w.stats.kills).toBe(0); expect(b.w.stats.kills).toBe(1);
+    hurtEnemy(a.w, f, 1e6, null, 0, 0, 0, 4); run(0.5); expect(twin(b, f.uid)).toBeUndefined(); expect(b.w.stats.kills).toBe(1); expect(a.w.gems.live.length + b.w.gems.live.length).toBe(0);
   });
-  return { ps, d, run(s, each, bot) { for (let k = 0; k < s * 60; k++) { t += 1000 / 60; for (const p of ps) { p.w.evN = 0; p.g.update(p.w, 1 / 60, p.hold); if (p.w.phase !== 'playing' && p.w.phase !== 'gameover') { if (bot) bot.resolve(p.w); else { p.w.phase = 'playing'; p.w.pendingLevels = 0; } } if (!p.hold) step(p.w, bot ? bot.think(p.w) : still); } each?.(); } } };
-}
-describe('合作模式', () => {
-  it('隊友可見、位置同步；倒下不結束、不掉裝備，靠近 5 秒救起後雙方 30%', () => {
-    const { ps: [a, b], run } = party(2); a.w.player.x = 300; run(2); expect(b.w.mates.length).toBe(1); expect(b.w.mates[0].x).toBeCloseTo(300, 0); grantWeapon(b.w, 'war_axe'); const n = b.w.weapons.length;
-    hurtPlayer(b.w, 1e6, 0, 0); expect(b.w.coop!.down).toBe(true); expect(b.w.phase).toBe('playing'); run(3); expect(a.w.mates[0].down).toBe(true); expect(b.w.coop!.down).toBe(true); expect(b.w.weapons.length).toBe(n);
-    a.w.player.x = b.w.player.x + 20; a.w.player.y = b.w.player.y; run(COOP.reviveSec - 0.5); expect(b.w.coop!.down).toBe(true); run(1.5); expect(b.w.coop!.down).toBe(false); expect(b.w.player.hp / b.w.player.stats.maxHp).toBeCloseTo(0.3, 1); expect(a.w.player.hp / a.w.player.stats.maxHp).toBeCloseTo(0.3, 1);
-    b.w.player.iframe = 0; hurtPlayer(b.w, 1e6, 0, 0); run(8); expect(b.w.coop!.down).toBe(false); // 第二次倒下也能救
+  it('兩人的傷害加在同一隻身上；控場與擊退會傳給帶隊者', () => {
+    const { ps: [a, b], run } = party(2); run(1); for (const p of [a, b]) p.w.weapons.length = 0; const e = foe(a, 300, 0, 'heavy'); e.hp = e.maxHp = 1000; run(0.6); hurtEnemy(a.w, e, 300, null, 0, 0, 0, 4); hurtEnemy(b.w, twin(b, e.uid)!, 300, null, 0, 0, 0, 4); run(0.5); expect(e.hp).toBeCloseTo(400, -1); expect(twin(b, e.uid)!.hp).toBeCloseTo(400, -1);
+    slow(twin(b, e.uid)!, 0.5, 3); run(0.4); expect(e.slowT).toBeGreaterThan(1);
   });
-  it('首領血量合計；一人擊倒則全隊倒下並各自拿到獎勵；人數越多首領越硬', () => {
-    const { ps: [a, b, c], run } = party(3); run(1); expect(bossScale(a.w)).toBeCloseTo(1 + 2 * COOP.bossHp); const es = [a, b, c].map((p) => { const e = spawnBoss(p.w, 0, p.w.player.x + 700, 0)!; e.speed = 0; e.armor = 0; p.w.wave.bossOrder = 1; return e; }), hit = (p: P, e: Enemy, k: number): void => { hurtEnemy(p.w, e, e.maxHp * k, p.w.weapons[0], 0, 0, 0, 4); };
-    hit(a, es[0], 0.3); hit(b, es[1], 0.3); run(1.5); for (const e of es) expect(e.hp / e.maxHp).toBeLessThan(0.45); hit(c, es[2], 50); run(1.5); expect([a, b, c].map((p) => p.w.stats.bossKills)).toEqual([1, 1, 1]); expect(a.w.gems.live.length + a.w.stats.xpGained).toBeGreaterThan(0);
+  it('首領由全隊一起打：倒下後每人拿到等量經驗與相同獎數的寶箱；人越多越硬', () => {
+    const { ps: [a, b, c], run } = party(3); run(1); for (const p of [a, b, c]) { p.w.weapons.length = 0; p.w.cheats.god = true; } expect(bossScale(a.w)).toBeCloseTo(1 + 2 * COOP.bossHp); const e = spawnBoss(a.w, 0, 500, 0)!; e.bossRt!.grey = 0; a.w.wave.bossOrder = 1; run(0.6); const q = twin(c, e.uid)!; expect(q.bossRt!.def.id).toBe(e.bossRt!.def.id);
+    const tiers: number[][] = [[], [], []], x0 = [a, b, c].map((p) => p.w.stats.xpGained); hurtEnemy(c.w, q, e.maxHp * 3, null, 0, 0, 0, 4); expect(q.alive).toBe(true); run(0.6, () => [a, b, c].forEach((p, i) => { if (p.w.chest) tiers[i].push(p.w.chest.tier); })); expect([a, b, c].map((p) => p.w.stats.bossKills)).toEqual([1, 1, 1]); expect(e.alive).toBe(false); expect(twin(b, e.uid)).toBeUndefined();
+    const g = [a, b, c].map((p, i) => p.w.stats.xpGained - x0[i]); expect(g[0]).toBeGreaterThan(50); expect(g[1]).toBeCloseTo(g[0], 5); expect(g[2]).toBeCloseTo(g[0], 5); expect(tiers[0].length).toBeGreaterThan(0); expect(tiers[1][0]).toBe(tiers[0][0]); expect(tiers[2][0]).toBe(tiers[0][0]);
   });
-  it('暫停的人不受傷且時間會跟上；點名字傳送；退出送戰報；全倒才結束', () => {
-    const { ps: [a, b], run, d } = party(2); run(1); b.hold = true; run(20); expect(b.w.time).toBeLessThan(3); expect(a.w.mates[0].hold).toBe(true); b.hold = false; run(1); expect(Math.abs(a.w.time - b.w.time)).toBeLessThan(COOP.lag + 0.1);
-    a.w.player.x = 2000; run(1.5); expect(coopWarp(b.w, 0)).toBe(''); expect(Math.hypot(b.w.player.x - 2000, b.w.player.y - a.w.player.y)).toBeLessThan(90); expect(coopWarp(b.w, 0)).not.toBe('');
-    const r = loadWorld(saveWorld(b.w)); expect(r.coop!.side).toBe(1); for (const p of [a, b]) { p.w.player.iframe = p.w.player.shotT = 0; hurtPlayer(p.w, 1e6, 0, 0); } run(2); expect(a.w.phase).toBe('gameover'); expect(b.w.phase).toBe('gameover'); expect(d.state).toBe('over');
-    const q = party(2); q.run(1); q.ps[1].g.quit(q.ps[1].w); q.run(0.5); expect(q.ps[0].say.some((x) => x.includes('退出了遊戲'))).toBe(true); expect(q.ps[0].w.mates.length).toBe(0); expect(bossScale(q.ps[0].w)).toBe(1);
+  it('掉落物只有一份：一人撿走，另一人的畫面也消失', () => {
+    const { ps: [a, b], run } = party(2); run(1); dropPickup(a.w, 'meat', a.w.player.x + 400, 0); run(0.3); expect(b.w.pickups.live.filter((p) => p.alive).length).toBe(1); b.w.player.x = a.w.player.x + 400; b.w.player.y = 0; run(0.5); expect(a.w.pickups.live.filter((p) => p.alive).length).toBe(0);
   });
-  it('兩個機器人同玩 4 分鐘：首領同時登場且同步倒下', () => {
-    const { ps: [a, b], run } = party(2, false); for (const p of [a, b]) p.w.cheats.god = true; run(240, undefined, new Bot(4)); expect(a.w.wave.bossOrder).toBe(b.w.wave.bossOrder); expect(a.w.wave.bossOrder).toBeGreaterThan(1); expect(Math.abs(a.w.stats.bossKills - b.w.stats.bossKills)).toBeLessThanOrEqual(1);
-  }, 90000);
+  it('倒下不結束、不掉裝備；靠近 5 秒救起，施救者分出一半生命', () => {
+    const { ps: [a, b], run } = party(2); run(1); grantWeapon(b.w, 'war_axe'); const n = b.w.weapons.length; b.w.player.iframe = 0; hurtPlayer(b.w, 1e6, 0, 0); expect(b.w.coop!.down).toBe(true); expect(b.w.phase).toBe('playing'); a.w.player.x = b.w.player.x + 400; run(3); expect(a.w.mates[0].down).toBe(true); expect(coopWarp(a.w, 1)).toContain('倒下'); expect(b.w.weapons.length).toBe(n);
+    a.w.player.x = b.w.player.x + 20; a.w.player.y = b.w.player.y; a.w.player.stats.regenFlat = a.w.player.stats.regenPct = 0; a.w.player.hp = 80; run(COOP.reviveSec - 0.5); expect(b.w.coop!.down).toBe(true); run(0.8); expect(b.w.coop!.down).toBe(false); expect(a.w.player.hp).toBeCloseTo(40, -1); expect(b.w.player.hp).toBeCloseTo(40, -1);
+  });
+  it('暫停或選牌：敵人不追、不受傷、不能被傳送，戰場照常；全員暫停才凍結', () => {
+    const { ps: [a, b], run } = party(2); run(1); for (const p of [a, b]) p.w.weapons.length = 0; b.w.player.x = 600; run(0.3); b.hold = true; run(0.5); const e = foe(a, 560); e.speed = 200; e.tgtT = 0; const hp = b.w.player.hp; run(2); expect(e.tgt).toBe(0); expect(b.w.player.hp).toBe(hp); expect(b.w.time).toBeCloseTo(a.w.time, 0); expect(coopWarp(a.w, 1)).toContain('暫停');
+    a.hold = true; run(0.5); const t = a.w.time; run(2); expect(a.w.time).toBeCloseTo(t, 1); expect(b.w.coop!.frozen).toBe(true); a.hold = b.hold = false; run(1); expect(a.w.time).toBeGreaterThan(t + 0.5);
+  });
+  it('共識倍速：兩人 5 秒內都按才切換；有人生命低於一半立即回到 1 倍', () => {
+    const { ps: [a, b], run } = party(2); run(1); a.g.vote(a.w); run(6); expect(a.w.coop!.speed).toBe(1); a.g.vote(a.w); run(1); b.g.vote(b.w); run(0.5); expect([a.w.coop!.speed, b.w.coop!.speed]).toEqual([2, 2]); b.g.vote(b.w); run(0.2); a.g.vote(a.w); run(0.5); expect(b.w.coop!.speed).toBe(3); b.w.player.stats.regenFlat = 0; b.w.player.hp = 30; run(0.5); expect([a.w.coop!.speed, b.w.coop!.speed]).toEqual([1, 1]);
+  });
+  it('首領登場前全隊集合；螢幕裡有符文石或傳奇的人優先', () => {
+    const { ps: [a, b], run } = party(2); run(1); for (const p of [a, b]) { p.w.cheats.god = true; p.w.weapons.length = 0; } const s = a.w.map.sites[0]; b.w.player.x = s.x + 150; b.w.player.y = s.y + 330; a.w.player.x = -6000; a.w.player.y = 5000; run(0.5); actAs(a.w, 0); gather(a.w); unact(a.w); run(0.4); expect(Math.hypot(a.w.player.x - b.w.player.x, a.w.player.y - b.w.player.y)).toBeLessThan(200); expect(Math.hypot(b.w.player.x - s.x, b.w.player.y - s.y)).toBeLessThan(420);
+  });
+  it('地方傳奇：任何人踩滿即登場並全體戰報；出場 5 秒後不能傳送；倒下後專屬效果全部解除', () => {
+    const { ps: [a, b], run } = party(2); run(1); for (const p of [a, b]) p.w.cheats.god = true; const s = a.w.map.sites[0]; s.i = 0; b.w.player.x = s.x; b.w.player.y = s.y; run(2.5); b.w.weapons[0].dmgDone = 100; s.mask = (1 << LEGEND.plates) - 2; s.i = LEGENDS.findIndex((l) => l.id === 'editor'); const ev: string[] = []; platePos(s, 0); b.w.player.x = plate.x; b.w.player.y = plate.y;
+    run(LEGEND.wake + 1, () => { for (const p of [a, b]) for (let i = 0; i < p.w.evN; i++) if (p.w.events[i].type === 'coop' && p.w.events[i].a === 4) ev.push(p.w.events[i].s); }); expect(ev.some((x) => x.startsWith('你|'))).toBe(true); expect(ev.some((x) => x.startsWith('玩家1|'))).toBe(true); const e = a.w.enemies.live.find((x) => x.bossRt?.lg)!, q = b.w.enemies.live.find((x) => x.bossRt?.lg)!; expect(q.bossRt!.def.id).toBe('editor');
+    expect(coopWarp(a.w, 1)).toBe(''); run(6); expect(coopWarp(a.w, 1)).toContain('不能傳送'); expect(b.w.weapons.some((i) => (i.offUntil ?? 0) > b.w.time)).toBe(true); e.bossRt!.lg!.lockT = 0; hurtEnemy(a.w, e, 1e12, null, 0, 0, 0, 4); run(0.5); expect(b.w.weapons.some((i) => (i.offUntil ?? 0) > b.w.time)).toBe(false); expect([a, b].map((p) => p.w.stats.bossKills)).toEqual([1, 1]); expect(b.w.map.sites.find((x) => x.cx === s.cx && x.cy === s.cy)!.state).toBe(2);
+  });
+  it('空間行者：全隊關進同一個結界，敵方攻擊兩邊都看得到', () => {
+    const { ps: [a, b], run } = party(2); run(1); for (const p of [a, b]) p.w.cheats.god = true; b.w.player.x = 900; run(0.4); a.w.wave.bossOrder = 1; const s = a.w.map.sites[0]; s.state = 1; s.i = 8; spawnLegend(a.w, LEGENDS.findIndex((l) => l.id === 'walker'), 0, 300, 0); let tele = 0; run(5, () => { tele = Math.max(tele, b.w.telegraphs.live.filter((t) => t.alive).length); }); expect(a.w.field.lock).not.toBeNull(); expect(b.w.field.lock).not.toBeNull(); const K = b.w.field.lock!; for (const p of [a, b]) expect(Math.abs(p.w.player.x - K.x)).toBeLessThanOrEqual(K.hw); expect(tele).toBeGreaterThan(0);
+  });
+  it('帶隊者離開：由下一位接手，敵人繼續行動；回來後不會有兩個帶隊者', () => {
+    const { ps: [a, b, c], run } = party(3, { quiet: false }); for (const p of [a, b, c]) p.w.cheats.god = true; run(12); a.off = true; run(4); expect(b.w.coop!.lead).toBe(true); expect(c.w.coop!.leadSide).toBe(1); const n = b.w.enemies.count; expect(n).toBeGreaterThan(3); run(5); expect(b.w.time).toBeGreaterThan(18); a.off = false; run(2); expect([a, b, c].map((p) => p.w.coop!.lead)).toEqual([false, true, false]); expect(Math.abs(a.w.time - b.w.time)).toBeLessThan(1);
+  });
+  it('退出送戰報；全倒才結束；存檔可讀回', () => {
+    const { ps: [a, b], run, d } = party(2); run(1); const r = loadWorld(saveWorld(b.w)); expect(r.coop!.side).toBe(1); for (const p of [a, b]) { p.w.player.iframe = p.w.player.shotT = 0; hurtPlayer(p.w, 1e6, 0, 0); } run(2); expect(a.w.phase).toBe('gameover'); expect(b.w.phase).toBe('gameover'); expect(d.state).toBe('over');
+    const q = party(2); q.run(1); q.ps[1].g.quit(q.ps[1].w); q.ps[1].off = true; q.run(0.5); expect(q.ps[0].say.some((x) => x.includes('退出了遊戲'))).toBe(true); expect(q.ps[0].w.mates.length).toBe(0); expect(bossScale(q.ps[0].w)).toBe(1);
+  });
+  it('兩個機器人同玩 4 分鐘：時間、首領進度與敵人一致，流量合理；雲端備援也能玩', () => {
+    for (const p2p of [true, false]) { const { ps: [a, b], run } = party(2, { quiet: false, p2p }); for (const p of [a, b]) p.w.cheats.god = true; const bot = new Bot(4); run(240, undefined, bot); expect(a.w.wave.bossOrder).toBe(b.w.wave.bossOrder); expect(a.w.wave.bossOrder).toBeGreaterThan(1); expect(Math.abs(a.w.stats.bossKills - b.w.stats.bossKills)).toBeLessThanOrEqual(1); expect(Math.abs(a.w.time - b.w.time)).toBeLessThan(1); expect(b.w.level).toBeGreaterThan(4); expect(a.bytes / 240).toBeLessThan(120_000); }
+  }, 120000);
 });
 describe('存檔格與管理員', () => {
   const m = (slot: 'a' | 'b', time: number): { slot: 'a' | 'b'; m: { time: number } } => ({ slot, m: { time } });

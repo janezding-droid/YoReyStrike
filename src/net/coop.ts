@@ -3,14 +3,29 @@ import type { DifficultyId } from '../config/difficulty';
 import { COOP } from '../config/coop';
 import { get, profile, put, randomId, serverOffset, SERVER_TIME, streamUrl, transact } from './cloud';
 import { applyDelta, freeCode } from './pvp';
+import { Mesh, type MeshHooks, type RtcNode } from './rtc';
 
 export interface CoopUser { pid: string; name: string; starter: string }
-export interface CoopSnap { x: number; y: number; vx: number; vy: number; hp: number; lv: number; k: number; t: number; bk: number; pw: number; dn: number; down: boolean; hold: boolean; res: number[]; b: Record<string, number>; at: number }
+/** 雲端上的存活訊號：低頻，供離線判斷、大廳與直連不通時使用 */
+export interface CoopSnap { x: number; y: number; hp: number; lv: number; k: number; t: number; bk: number; dn: number; down: boolean; hold: boolean; at: number }
 /** 退出時的戰報 */
 export interface CoopBye { t: number; lv: number; k: number; bk: number; dps: number; at: number }
 export interface CoopRoom { kind: 'coop'; state: 'coopwait' | 'coop' | 'over' | 'gone'; cid: string; code: string; seed: number; diff: DifficultyId; build: string; created: number; n?: number; u: Record<string, CoopUser>; s?: Record<string, CoopSnap>; q?: Record<string, CoopBye> }
 export const seats = (d: CoopRoom): number[] => Array.from({ length: COOP.max }, (_, i) => i).filter((i) => !!d.u?.[i]);
-export class CoopNet {
+/** 控制器需要的連線能力；測試以假連線代替 */
+export interface CoopLink {
+  readonly cid: string; readonly side: number; data: CoopRoom; now(): number; send(s: Omit<CoopSnap, 'at'>): void; over(): Promise<void>; bye(b: Omit<CoopBye, 'at'>): void; close(): void;
+  tick(others: readonly number[]): void; linked(i: number): boolean; state(to: number, d: ArrayBuffer | string): void; relay(d: string): boolean; event(d: unknown, to: number): void; talk(on: boolean): Promise<string>; readonly talking: boolean; hooks: MeshHooks | null;
+}
+export class CoopNet implements CoopLink {
+  hooks: MeshHooks | null = null; private mesh: Mesh | null = null;
+  tick(others: readonly number[]): void { if (this.closed) return; this.mesh ??= new Mesh(this.path, this.side, () => this.now(), () => this.data as unknown as RtcNode, { state: (i, d) => this.hooks?.state(i, d), event: (i, d) => this.hooks?.event(i, d), link: (i, on) => this.hooks?.link?.(i, on) }); this.mesh.tick(others); }
+  linked(i: number): boolean { return !!this.mesh?.linked(i); }
+  state(to: number, d: ArrayBuffer | string): void { this.mesh?.state(to, d); }
+  relay(d: string): boolean { return this.mesh?.relay(d) ?? false; }
+  event(d: unknown, to: number): void { this.mesh?.event(d, [to], to); }
+  talk(on: boolean): Promise<string> { return this.mesh?.talk(on) ?? Promise.resolve('尚未連上隊友'); }
+  get talking(): boolean { return !!this.mesh?.talking; }
   error = ''; offset = 0; private es: EventSource | null = null; private live = 0; private timer = 0; private closed = false; private busy = false; private sending = false;
   constructor(readonly cid: string, readonly side: number, public data: CoopRoom) {}
   private get path(): string { return `duels/c${this.cid}`; }
@@ -33,7 +48,7 @@ export class CoopNet {
   /** 退出（保留進度，之後可以繼續） */
   bye(b: Omit<CoopBye, 'at'>): void { void put(`${this.path}/q/${this.side}`, { ...b, at: SERVER_TIME }); this.close(); }
   async leaveLobby(): Promise<void> { this.close(); await transact<CoopRoom>(this.path, (d) => { if (!d || d.state !== 'coopwait') return null; if (this.side === 0) return { ...d, state: 'gone' }; const u = { ...d.u }; delete u[this.side]; return { ...d, u }; }); }
-  close(): void { this.closed = true; this.es?.close(); this.es = null; clearInterval(this.timer); }
+  close(): void { this.closed = true; this.mesh?.close(); this.mesh = null; this.es?.close(); this.es = null; clearInterval(this.timer); }
 }
 const me = (starter: string): CoopUser => { const p = profile(); return { pid: p.pid, name: p.name || '無名騎士', starter }; };
 export async function createCoop(diff: DifficultyId, starter: string): Promise<CoopNet | string> {

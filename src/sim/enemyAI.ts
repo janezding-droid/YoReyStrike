@@ -14,13 +14,14 @@ import { pickSpawnPos, spawnPos } from './waveDirector';
 import { aggro, react } from './threat';
 import { dying } from './legendAI2';
 import { curseSpeed } from './pvp';
+import { actAs, pickTarget, unact } from './coopHost';
 import { emit, popBuf, pushBuf, type World } from './world';
 
 /** AI 意圖輸出（目標速度） */
 const want = { x: 0, y: 0 };
 
 export function updateEnemies(w: World, dt: number): void {
-  const p = w.player, decay = kbDecay(dt), steer = 1 - Math.exp(-ENEMY.steer * dt), curse = curseSpeed(w), K = w.field.lock;
+  const C = w.coop, me = w.player, decay = kbDecay(dt), steer = 1 - Math.exp(-ENEMY.steer * dt), curse = curseSpeed(w), K = w.field.lock;
   const far = Math.hypot(w.view.hw, w.view.hh) * 2 * ENEMY.recycleDist, count = w.enemies.live.length;
   w.wave.archers = 0; w.wave.cavalry = 0;
   for (let i = 0; i < count; i++) {
@@ -33,7 +34,9 @@ export function updateEnemies(w: World, dt: number): void {
     tickStatus(w, e, dt);
     if (!e.alive) continue;
     if (e.def.ai === 'archer') w.wave.archers++; else if (e.def.ai === 'cavalry') w.wave.cavalry++;
-    let dx = p.x - e.x, dy = p.y - e.y, d = Math.hypot(dx, dy) || 1;
+    // 合作：以這隻敵人的目標當作「玩家」來思考，想完就換回自己
+    if (C) { const s = pickTarget(w, e, dt); actAs(w, s < 0 ? C.side : s); }
+    const p = w.player; let dx = p.x - e.x, dy = p.y - e.y, d = Math.hypot(dx, dy) || 1;
     if (!e.phantom && !(e.bossRt?.lg && (e.bossRt.lg.split > 0 || e.mass > 1e5)) && d > (e.role === 'boss' ? BOSS.retreatDist : far) && e.state !== EState.Dash) {
       // 落後太遠：回收到視野外圈，避免玩家甩開後形同消失
       pickSpawnPos(w, e.r);
@@ -48,6 +51,7 @@ export function updateEnemies(w: World, dt: number): void {
     } else if (e.phantom) e.vx = e.vy = 0;
     else if (e.role === 'boss') updateBoss(w, e, dx / d, dy / d, d, dt, want);
     else think(w, e, dx / d, dy / d, d, dt);
+    if (C) { unact(w); if (!e.alive) continue; }
 
     const dashing = e.state === EState.Dash && e.stunT <= 0;
     if (dashing) { e.vx = e.dashX * e.dashSpd; e.vy = e.dashY * e.dashSpd; }
@@ -85,9 +89,9 @@ export function updateEnemies(w: World, dt: number): void {
     w.grid.update(e.idx, e.x, e.y, e.r);
     if (e.touchCd <= 0 && !dying(e) && e.stunT <= 0 && e.shoveT <= 0) {
       const rr = e.r + PLAYER.radius - 3;
-      if ((p.x - e.x) ** 2 + (p.y - e.y) ** 2 < rr * rr) {
+      if ((me.x - e.x) ** 2 + (me.y - e.y) ** 2 < rr * rr) {
         e.touchCd = ENEMY.hitIframeTouch;
-        hurtPlayer(w, e.dmg * (dashing ? 1.5 * foeMul(e) : 1) * (e.burnT > 0 || e.poisonT > 0 || e.bleedT > 0 ? 1 - p.stats.ex.weaken : 1), e.x, e.y, false, foeName(e));
+        hurtPlayer(w, e.dmg * (dashing ? 1.5 * foeMul(e) : 1) * (e.burnT > 0 || e.poisonT > 0 || e.bleedT > 0 ? 1 - me.stats.ex.weaken : 1), e.x, e.y, false, foeName(e));
       }
     }
   }
