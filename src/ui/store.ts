@@ -2,15 +2,16 @@
 import { DEFAULT_DIFFICULTY, DIFFICULTY_MAP, type DifficultyId } from '../config/difficulty';
 import type { Settings } from './pauseCodexModal';
 export interface RunRecord { time: number; level: number; kills: number; bosses: number; score: number; seed: number; diff?: DifficultyId }
-interface Data { bests: Partial<Record<DifficultyId, RunRecord>>; diff?: DifficultyId; starter?: string; history: RunRecord[]; settings: Partial<Settings>; slain?: number[] }
+interface Data { bests: Partial<Record<DifficultyId, RunRecord>>; diff?: DifficultyId; starter?: string; history: RunRecord[]; settings: Partial<Settings>; slain?: number[]; /** 已看過或略過新手導引 */ guided?: boolean }
 const KEY = 'yourui-tegong-v1';
 export class Store {
   private d: Data = { bests: {}, history: [], settings: {} };
-  constructor() { try { const s = localStorage.getItem(KEY); if (s) { const p = JSON.parse(s) as Partial<Data> & { best?: RunRecord }; this.d = { bests: p.bests ?? (p.best ? { ultra: p.best } : {}), diff: p.diff, starter: p.starter, history: Array.isArray(p.history) ? p.history : [], settings: p.settings ?? {}, slain: p.slain }; } } catch { /* 無儲存權限 */ } }
+  constructor() { try { const s = localStorage.getItem(KEY); if (s) { const p = JSON.parse(s) as Partial<Data> & { best?: RunRecord }; this.d = { bests: p.bests ?? (p.best ? { ultra: p.best } : {}), diff: p.diff, starter: p.starter, guided: p.guided, history: Array.isArray(p.history) ? p.history : [], settings: p.settings ?? {}, slain: p.slain }; } } catch { /* 無儲存權限 */ } }
   private save(): void { try { localStorage.setItem(KEY, JSON.stringify(this.d)); } catch { /* 同上 */ } }
   /** 舊版紀錄沒有難度欄位，視為超地獄 */
   best(d: DifficultyId): RunRecord | null { return this.d.bests[d] ?? null; }
   get diff(): DifficultyId { return this.d.diff && DIFFICULTY_MAP[this.d.diff] ? this.d.diff : DEFAULT_DIFFICULTY; } set diff(d: DifficultyId) { this.d.diff = d; this.save(); }
+  get guided(): boolean { return !!this.d.guided; } set guided(v: boolean) { this.d.guided = v; this.save(); }
   get starter(): string | undefined { return this.d.starter; } set starter(id: string | undefined) { this.d.starter = id; this.save(); }
   /** 各地方傳奇的累計擊敗次數：決定下次封印的是哪一位 */
   slain(n: number): number[] { const a = this.d.slain ?? []; return Array.from({ length: n }, (_, i) => a[i] ?? 0); }

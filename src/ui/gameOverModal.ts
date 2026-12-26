@@ -39,7 +39,7 @@ export class GameOverModal extends Modal {
 }
 export class TitleModal extends Modal {
   private pick: WeaponId = STARTERS[0]; private picked = false;
-  constructor(host: HTMLElement, private store: Store, private diag: () => void, private start: (w: WeaponId, seed: string, d: DifficultyId) => void, private resume: (s: Slot) => void, private cloud: (t: 'board' | 'stats') => void, private feedback: () => void, private pvp: () => void, private coop: () => void) { super(host, 'title'); }
+  constructor(host: HTMLElement, private store: Store, private diag: () => void, private start: (w: WeaponId, seed: string, d: DifficultyId) => void, private resume: (s: Slot) => void, private cloud: (t: 'board' | 'stats') => void, private feedback: () => void, private pvp: () => void, private coop: () => void, private guide: () => void) { super(host, 'title'); }
   present(keepSeed = ''): void {
     if (!this.picked) { this.picked = true; const s = this.store.starter as WeaponId | undefined; if (s && WEAPON_MAP[s]) this.pick = s; }
     const diff = this.store.diff, p = el('div', 'titlebox'), h = el('h1'); h.append(el('span', '', '右鋭'), el('span', '', '特攻'));
@@ -62,7 +62,7 @@ export class TitleModal extends Modal {
     // 有進行中的一局：放在暱稱正下方
     const back = soloRuns().map(({ slot, m }) => btn(`繼續上一局　${DIFFICULTY_MAP[m.diff].name}　${clock(m.time)}　Lv.${m.level}`, 'btn resume', () => this.resume(slot)));
     p.append(h, promo, who, ...back, pn, el('p', 'desc', WEAPON_MAP[this.pick].desc), cards, el('p', 'desc dd', DIFFICULTY_MAP[diff].desc), launch);
-    const net = el('div', 'netrow'); net.append(btn('排行榜', 'btn small', () => this.cloud('board')), btn('數據總覽', 'btn small', () => this.cloud('stats')), btn('意見反饋', 'btn small', () => this.feedback()));
+    const net = el('div', 'netrow'); net.append(btn('新手導引', 'btn small', () => this.guide()), btn('排行榜', 'btn small', () => this.cloud('board')), btn('數據總覽', 'btn small', () => this.cloud('stats')), btn('意見反饋', 'btn small', () => this.feedback()));
     const tm = el('details', 'hist'); tm.append(el('summary', '', '名詞說明：進化、超限、地方傳奇…'), glossary());
     p.append(net, best, tm, seed);
     const ver = el('div', 'ver'); ver.append(el('span', '', `版本 ${__BUILD__}`), btn('觸控診斷', 'linkbtn', () => this.diag())); p.append(ver);
