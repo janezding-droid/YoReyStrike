@@ -1,6 +1,7 @@
 /** 武器排程器：冷卻推進與行為器分派。 */
 import type { WeaponId } from '../config/weapons';
 import { EX_RULE } from '../config/balance';
+import { LEGEND_FX } from '../config/legends';
 import type { World } from './world';
 import { ARCANE } from './weapons/arcane';
 import { MELEE } from './weapons/melee';
@@ -15,7 +16,8 @@ export const BEHAVIORS: Record<WeaponId, WeaponBehavior> = { ...MELEE, ...RANGED
 const RETRY = 0.12, ECHO = 0.35;
 
 export function updateWeapons(w: World, dt: number): void {
-  const list = w.weapons, X = w.player.stats.ex, hasteDt = dt * (1 + w.buffHaste + X.combo * Math.min(1, w.stats.streak / EX_RULE.comboFull));
+  const K = w.field.dark, slow = K && (w.player.x - K.x) ** 2 + (w.player.y - K.y) ** 2 < K.r * K.r ? LEGEND_FX.night.haste : 1; // 站在黑夜射手的黑暗裡出手變慢
+  const list = w.weapons, X = w.player.stats.ex, hasteDt = dt * slow * (1 + w.buffHaste + X.combo * Math.min(1, w.stats.streak / EX_RULE.comboFull));
   for (let k = 0; k < list.length; k++) {
     const i = list[k], b = BEHAVIORS[i.id];
     if (i.offUntil && w.time < i.offUntil) continue;

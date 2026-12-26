@@ -8,7 +8,7 @@ export const PICKUPS = {
   late: { lv: 100, meatMul: 0.7 },
   meatHeal: 0.3,
   /** 金幣：移動速度倍率與秒數（重複撿到重新計時）；對戰模式改給戰意 */
-  coin: { move: 1.5, dur: 30 },
+  coin: { move: 1.2, dur: 30 },
   bomb: { dmgBase: 160, perMin: 110, bossPct: 0.08, bossCapMul: 6, r: 900 },
   /** 一般敵人掉落機率 */
   enemyDrop: { meat: 0.003, bomb: 0.0006 },

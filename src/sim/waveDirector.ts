@@ -6,6 +6,7 @@ import { WAVES } from '../config/waves';
 import type { EnemyRole } from './contracts';
 import { clamp, TAU } from './math';
 import { attractAll, attractChests } from './pickupsSystem';
+import { spawnScale } from './coop';
 import { spawnTwins, twinPartner } from './twins';
 import { foeSpawnRate } from './threat';
 import { spawnBoss, spawnEnemy } from './spawn';
@@ -28,6 +29,12 @@ export function pickSpawnPos(w: World, r: number, forcedAng = -1): void {
     if (!w.map.hitsObstacle(spawnPos.x, spawnPos.y, r + 2)) { spawnPos.ok = true; return; }
   }
   spawnPos.ok = false;
+}
+/** 結界內的裂隙位置：離玩家遠一點 */
+function riftPos(w: World): void {
+  const L = w.field.lock!, p = w.player; let far = -1;
+  for (let i = 0; i < 6; i++) { const x = L.x + w.rng.range(-0.75, 0.75) * L.hw, y = L.y + w.rng.range(-0.7, 0.7) * L.hh, d = (x - p.x) ** 2 + (y - p.y) ** 2; if (d > far) { far = d; spawnPos.x = x; spawnPos.y = y; } }
+  spawnPos.ok = true;
 }
 export function initWaves(w: World): void {
   const v = w.wave;
@@ -75,23 +82,27 @@ function spawnOne(w: World, id: EnemyId, role: EnemyRole, boss = -1, ang = -1): 
 }
 export function updateWaves(w: World, dt: number): void {
   if (w.cheats.noSpawn) return;
-  const v = w.wave, m = minutes(w), t = w.time, rate = foeSpawnRate(w);
+  const v = w.wave, m = minutes(w), t = w.time, rate = foeSpawnRate(w) * spawnScale(w);
   const room = (): number => w.diff.cap - w.enemies.count;
   // ── 首領
   const twin = twinPartner(v.bossOrder), need = twin >= 0 ? 2 : 1;
-  if (!v.vacT && t >= v.nextBoss - WAVES.vacuum && (v.bossesAlive + need <= WAVES.maxBosses || t + WAVES.vacuum - v.lastBossAt >= WAVES.bossMax)) { v.vacT = t; attractAll(w); emit(w, 'vacuum', w.player.x, w.player.y); }
+  if (!v.vacT && t >= v.nextBoss - WAVES.vacuum && (v.bossesAlive + need <= WAVES.maxBosses || t + WAVES.vacuum - v.lastBossAt >= WAVES.bossMax)) { v.vacT = t; if (!w.field.lock) attractAll(w); emit(w, 'vacuum', w.player.x, w.player.y); }
   if (v.vacT > 0 && t >= v.nextBoss && t >= v.vacT + WAVES.vacuum) {
     pickSpawnPos(w, 50);
+    if (w.field.lock) riftPos(w);
     const k = v.bossOrder, x = spawnPos.x, y = spawnPos.y;
     let ok: boolean;
-    if (twin >= 0) { pickSpawnPos(w, 50, (Math.atan2(w.player.y - y, w.player.x - x) + TAU) % TAU); ok = spawnTwins(w, k, x, y, spawnPos.x, spawnPos.y); } else ok = !!spawnBoss(w, k, x, y);
+    if (twin >= 0) { if (w.field.lock) riftPos(w); else pickSpawnPos(w, 50, (Math.atan2(w.player.y - y, w.player.x - x) + TAU) % TAU); ok = spawnTwins(w, k, x, y, spawnPos.x, spawnPos.y); } else ok = !!spawnBoss(w, k, x, y);
     if (ok) {
-      attractChests(w);
+      if (w.field.lock) { emit(w, 'rift', x, y); if (twin >= 0) emit(w, 'rift', spawnPos.x, spawnPos.y); } else attractChests(w);
       v.bossOrder += need; v.lastBossAt = t; v.vacT = 0; for (let i = 0; i < need; i++) w.stats.bossTimes.push(t);
-      v.nextBoss = t + clamp((w.diff.bossEvery + w.rng.range(-WAVES.bossJitter, WAVES.bossJitter)) * (twin >= 0 ? TWIN.gapMul : 1), 60, WAVES.bossMax);
+      // 合作模式不加亂數，並以原定時刻推算下一位，各端才會同時登場
+      v.nextBoss = w.coop ? Math.max(v.nextBoss, t - 90) + w.diff.bossEvery * (twin >= 0 ? TWIN.gapMul : 1) : t + clamp((w.diff.bossEvery + w.rng.range(-WAVES.bossJitter, WAVES.bossJitter)) * (twin >= 0 ? TWIN.gapMul : 1), 60, WAVES.bossMax);
       emit(w, 'bossSpawn', x, y, k, twin >= 0 ? 1 : 0, 0, 0, twin >= 0 ? `${bossName(k)}＆${bossName(twin)}` : bossName(k));
     }
   }
+  // 空間行者的結界：外面不再產怪，只有首領會從裂隙進來
+  if (w.field.lock) return;
   // ── 常規預算
   if (room() > 0) v.budget += rate * dt; else v.overflow += rate * dt;
   v.budget = Math.min(v.budget, 60);

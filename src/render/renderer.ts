@@ -11,8 +11,8 @@ import { EntityRenderer } from './entityRenderer';
 import { FxRenderer } from './fxRenderer';
 import { LodManager } from './lodManager';
 import { MapRenderer } from './mapRenderer';
-import { drawArena, drawCircles, drawSouls } from './eventRenderer';
-import { drawDark, drawSealed, drawSealHint, drawSites } from './legendRenderer';
+import { drawArena, drawMates, drawCircles, drawSouls } from './eventRenderer';
+import { drawDark, drawSealed, drawSites } from './legendRenderer';
 import { blit, SpriteCache, type SpriteProvider } from './spriteCache';
 import { TelegraphRenderer } from './telegraphRenderer';
 import { ZoneRenderer } from './zoneRenderer';
@@ -64,7 +64,7 @@ export class Renderer {
   draw(w: World, alpha: number, dt: number): void {
     const t0 = performance.now(), c = this.c, cam = this.cam, p = w.player;
     this.time += dt; this.fx.update(dt);
-    cam.follow(p.px + (p.x - p.px) * alpha, p.py + (p.y - p.py) * alpha, dt);
+    const L = w.field.lock; if (L) cam.follow(L.x, L.y, dt); else cam.follow(p.px + (p.x - p.px) * alpha, p.py + (p.y - p.py) * alpha, dt);
     if (this.checkLost()) { this.renderMs = 0; return; }
     c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; c.setLineDash([]);
     cam.apply(c);
@@ -85,13 +85,14 @@ export class Renderer {
     if (this.lod.glow) { c.globalCompositeOperation = 'lighter'; blit(c, this.sprites.disc('torch', '#6a5236', 0.34, 0), cam.x, cam.y, 4.6); c.globalCompositeOperation = 'source-over'; }
     this.zones.draw(w, cam, t, (x, y, col) => this.fx.particle(x, y, 0, -40 - Math.random() * 40, 0.6, 4, col, -30, 1), this.lod.particleRate, dense);
     drawCircles(c, w, cam, this.sprites, t, alpha);
-    drawArena(c, w, t);
+    drawArena(c, w, cam, this.sprites, t);
     drawSites(c, w, cam, this.sprites, t);
-    this.tele.drawFill(c, w, cam);
+    this.tele.drawFill(c, w, cam, this.sprites);
     this.ent.drawLoot(c, w, cam, alpha, t);
     // 我方武器與刀光畫在敵人底下並依密度淡化：敵人、首領與敵方攻擊永遠清楚
     this.ent.drawProjectiles(c, w, cam, alpha, dense);
     this.fx.drawShapes(c, cam, dense);
+    drawMates(c, w, cam, this.sprites, t, alpha);
     this.ent.drawUnits(c, w, cam, alpha, t);
     drawSealed(c, w, cam, this.sprites, t); drawDark(c, w, cam, t);
     drawSouls(c, w, cam, this.sprites, t);
@@ -100,7 +101,6 @@ export class Renderer {
     this.ambient(w);
     this.tele.drawEdge(c, w, cam, this.sprites, alpha);
     this.ent.playerMarker(c, w, alpha, t);
-    drawSealHint(c, w, cam, this.sprites, 92 / cam.scale);
     drawChestCompass(c, w, cam, this.sprites, 92 / cam.scale);
     drawPrismRing(c, w, p.px + (p.x - p.px) * alpha, p.py + (p.y - p.py) * alpha);
     drawBossCompass(c, w, cam, this.sprites, 92 / cam.scale);

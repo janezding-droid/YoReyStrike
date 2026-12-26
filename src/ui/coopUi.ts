@@ -1,0 +1,71 @@
+/** 合作模式的介面：局內隊友列（方位、距離、點名字傳送）與大廳（開房、加入、繼續）。 */
+import { COOP } from '../config/coop';
+import { DIFFICULTIES, DIFFICULTY_MAP, type DifficultyId } from '../config/difficulty';
+import { SIDE_COLORS } from '../config/pvp';
+import { WEAPON_MAP, type WeaponId } from '../config/weapons';
+import { cleanName, nameLocked, profile, setName } from '../net/cloud';
+import { createCoop, joinCoop, seats, type CoopNet } from '../net/coop';
+import { coopWarp, mateOf } from '../sim/coop';
+import type { World } from '../sim/world';
+import type { CoopGame } from './coopGame';
+import { btn, clock, el, Modal } from './dom';
+import { runMeta } from './runSave';
+
+export class CoopHud {
+  readonly root = el('div', 'coophud'); private note = el('div', 'coopdown'); private game: CoopGame | null = null; private w: World | null = null; private t = 0; private rows = new Map<number, { b: HTMLButtonElement; arr: HTMLElement; d: HTMLElement; hp: HTMLElement; s: HTMLElement }>();
+  constructor(host: HTMLElement, private say: (t: string) => void) { this.root.hidden = this.note.hidden = true; host.append(this.root, this.note); }
+  start(g: CoopGame): void { this.game = g; this.t = 1; this.rows.clear(); this.root.replaceChildren(); this.root.hidden = false; document.body.dataset.coop = '1'; }
+  stop(): void { this.game = null; this.w = null; this.root.hidden = this.note.hidden = true; delete document.body.dataset.coop; }
+  update(w: World, dt: number): void {
+    const g = this.game, c = w.coop; if (!g || !c) return; this.w = w; if ((this.t += dt) < 0.12) return; this.t = 0; const d = g.net.data;
+    for (const i of seats(d)) {
+      if (i === c.side) continue; let r = this.rows.get(i);
+      if (!r) { const b = btn('', 'coopchip', () => { const why = this.w ? coopWarp(this.w, i) : ''; if (why) this.say(why); }), arr = el('i', 'arr', '➤'), t = el('span'), hp = el('u'), bar = el('div', 'cb'), s = el('small'); b.style.setProperty('--pc', SIDE_COLORS[i]); b.title = '點一下傳送到他身旁'; bar.append(hp); t.append(el('b', '', d.u[i].name), s); b.append(arr, t, bar); this.root.append(b); r = { b, arr, d: t, hp, s }; this.rows.set(i, r); }
+      const m = mateOf(w, i), on = !!m; r.b.classList.toggle('off', !on || !!m?.down);
+      if (!m) { r.s.textContent = d.q?.[i] ? '已退出' : '離線'; r.arr.style.visibility = 'hidden'; r.hp.style.width = '0%'; continue; }
+      const dx = m.x - w.player.x, dy = m.y - w.player.y; r.arr.style.visibility = ''; r.arr.style.transform = `rotate(${Math.atan2(dy, dx).toFixed(2)}rad)`; r.hp.style.width = `${Math.max(0, Math.min(100, m.hp * 100))}%`;
+      r.s.textContent = `Lv.${m.lv}　${m.down ? '倒下' : m.hold ? '暫停' : `${Math.round(Math.hypot(dx, dy) / 10)} 步`}`;
+    }
+    this.note.hidden = !c.down; if (c.down) this.note.textContent = '你倒下了。武器與被動都會保留，等隊友靠近 5 秒救起你。';
+  }
+}
+let diff: DifficultyId = 'normal';
+export class CoopLobby extends Modal {
+  private body = el('div', 'body'); private room: CoopNet | null = null; private timer = 0; private gen = 0; private msg = ''; private sig = '';
+  constructor(host: HTMLElement, private getDiff: () => DifficultyId, private starter: () => WeaponId, private go: (n: CoopNet) => void, private resume: () => Promise<string>, private onClose: () => void) { super(host, 'cloud'); }
+  present(msg = ''): void { this.msg = msg; diff = this.getDiff(); this.render(); this.show(); }
+  close(): void { this.drop(); this.hide(); this.onClose(); }
+  key(code: string): boolean { if (!this.open) return false; if (code === 'Escape') this.close(); return true; }
+  private drop(): void { clearInterval(this.timer); const r = this.room; this.room = null; if (r) void r.leaveLobby(); }
+  private render(): void {
+    this.gen++; const p = el('div', 'panel wide'), who = el('div', 'who'), name = el('input', 'namein'); name.maxLength = 16; name.placeholder = '輸入暱稱（隊友看得到）'; name.value = profile().name; name.setAttribute('aria-label', '暱稱'); name.disabled = nameLocked() || !!this.room;
+    name.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') name.blur(); }); name.addEventListener('change', () => { name.value = setName(name.value).name; }); who.append(el('span', '', '暱稱'), name, btn('關閉', 'btn small', () => this.close()));
+    this.body = el('div', 'body'); p.append(el('h2', '', '合作模式'), who, this.body); this.root.replaceChildren(p); this.sig = ''; if (this.room) this.waiting(); else this.menu();
+  }
+  private menu(): void {
+    const b = this.body, m = runMeta('coop'), note = el('p', 'note warn', this.msg), lock = (): void => { for (const x of b.querySelectorAll('button')) (x as HTMLButtonElement).disabled = true; };
+    const run = (t: string, f: () => Promise<CoopNet | string>): void => {
+      if (!cleanName(profile().name)) { note.textContent = '請先在上方輸入暱稱。'; return; } note.textContent = t; lock(); const gen = this.gen;
+      void f().then((x) => { if (gen !== this.gen || !this.open) { if (typeof x !== 'string') void x.leaveLobby(); return; } if (typeof x === 'string') { this.msg = x; this.render(); return; } this.msg = ''; this.room = x; this.render(); this.timer = window.setInterval(() => this.tick(), 300); });
+    };
+    const warn = m ? '開新的合作局會覆蓋目前的合作存檔。' : '';
+    const dr = el('div', 'diffs'); for (const x of DIFFICULTIES) { const q = btn(x.name, 'dbtn' + (x.id === diff ? ' on' : ''), () => { diff = x.id; this.render(); }); q.style.setProperty('--dc', x.color); dr.append(q); }
+    const code = el('input', 'namein'); code.placeholder = '三位數房號'; code.maxLength = 3; code.inputMode = 'numeric'; code.setAttribute('aria-label', '房號'); const join = btn('加入', 'btn', () => run('加入中…', () => joinCoop(code.value, this.starter()))); code.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') join.click(); });
+    const r1 = el('div', 'bar'), r2 = el('div', 'bar'); r1.append(btn('建立房間', 'btn primary', () => run('建立中…', () => createCoop(diff, this.starter())))); r2.append(code, join);
+    const back = m ? [btn(`繼續合作　${DIFFICULTY_MAP[m.diff].name}　${clock(m.time)}　Lv.${m.level}${m.who ? `　隊友：${m.who}` : ''}`, 'btn resume', () => { note.textContent = '連線中…'; lock(); void this.resume().then((t) => { if (t) { this.msg = t; this.render(); } }); })] : [];
+    b.replaceChildren(...back, dr, el('p', 'note', `${COOP.min}～${COOP.max} 人。起始武器：${WEAPON_MAP[this.starter()].name}（在標題畫面更換）。${warn}`), r1, r2, note,
+      el('p', 'hint', `各自清怪升級，首領的血量合計，隊友在附近會幫忙打你的敵人。暫停與選牌時不會受傷；倒下不掉裝備，隊友靠近 ${COOP.reviveSec} 秒可救起，雙方生命變為 ${COOP.reviveHp * 100}%。成績不計入排行榜。`));
+  }
+  private tick(): void {
+    const r = this.room; if (!r) return;
+    if (r.data.state === 'coop') { clearInterval(this.timer); this.room = null; this.hide(); this.go(r); return; }
+    if (r.data.state === 'gone') { clearInterval(this.timer); r.close(); this.room = null; this.msg = '房主已離開，房間關閉。'; this.render(); return; }
+    this.waiting();
+  }
+  private waiting(): void {
+    const r = this.room!, d = r.data, sig = JSON.stringify(d.u) + r.error; if (sig === this.sig) return; this.sig = sig; const st = el('div', 'lobby'), l = el('div', 'pvprank'), on = seats(d);
+    st.append(el('p', 'note', `${DIFFICULTY_MAP[d.diff].name}　把房號告訴朋友：`), el('div', 'code', d.code));
+    for (const i of on) { const q = el('div', 'pvprow wait'); q.style.setProperty('--pc', SIDE_COLORS[i]); q.append(el('b', 'no', String(i + 1)), el('span', 'nm', d.u[i].name + (i === r.side ? '（你）' : '')), el('span', '', WEAPON_MAP[d.u[i].starter as WeaponId]?.name ?? '')); l.append(q); } st.append(l); if (r.error) st.append(el('p', 'note warn', r.error));
+    const bar = el('div', 'bar'); if (r.side === 0) { const go = btn(on.length < COOP.min ? '等待隊友加入…' : `開始（${on.length} 人）`, 'btn primary', () => { go.disabled = true; void r.begin(); }); go.disabled = on.length < COOP.min; bar.append(go); } else st.append(el('p', 'note', '等房主開始…')); bar.append(btn('離開房間', 'btn', () => { this.drop(); this.render(); })); st.append(bar); this.body.replaceChildren(st);
+  }
+}

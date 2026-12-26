@@ -4,7 +4,7 @@ export const MAX_FRAME_DT = 0.05;
 
 
 export const POOL = {
-  enemies: 640, projectiles: 1300, zones: 420, shots: 700, telegraphs: 160, hazards: 48,
+  enemies: 640, projectiles: 1300, zones: 420, shots: 700, telegraphs: 160, hazards: 420,
   gems: 420, pickups: 64, events: 1024,
   particles: 900, texts: 160,
 };
@@ -178,8 +178,8 @@ export const STREAK = { window: 2.2 };
 
 /** 地形攔截我方飛行物：判定半徑上限（大型劍氣以中心為準，不會擦邊就消失）；多近才噴火花 */
 export const TERRAIN = { shotR: 14, sparkD: 700 };
-/** 閃現：冷卻、儲存次數、距離、無敵秒數、震開半徑與力道、讓雜兵停頓的秒數 */
-export const BLINK = { cd: 10, max: 2, dist: 190, iframe: 0.45, pushR: 150, push: 620, stun: 0.35 };
+/** 閃現：冷卻、儲存次數、距離（再乘上目前移速相對基礎移速的倍率）、無敵秒數、震開半徑與力道、讓雜兵停頓的秒數 */
+export const BLINK = { cd: 10, max: 3, dist: 285, iframe: 0.45, pushR: 150, push: 620, stun: 0.35 };
 export const MAP = {
   chunk: 512, slots: 4, safeRadius: 240,
   obstacleChance: 0.2, crateChance: 0.12, slotMargin: 30, crateHp: 18,

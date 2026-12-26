@@ -1,21 +1,25 @@
 /** 對戰模式控制器：把房間資料轉成模擬端的動作（進出決鬥、受擊、派兵），並定期送出自己的狀態。 */
 import { PVP, SHOP, type ShopId } from '../config/pvp';
+import { WEAPON_MAP } from '../config/weapons';
 import type { PvpLink } from '../net/pvp';
 import { PvpBots } from '../net/pvpBots';
-import { dropPickup } from '../sim/loot';
-import { openChest } from '../sim/progression';
 import { enterClash, leaveClash, mainSchool, measurePower, receiveCurse, receiveRaid, rivalOf, takeHits } from '../sim/pvp';
-import { clashPoints, finalOrder, pvpState, sidesOf, type PvpState } from '../sim/pvpRules';
+import { clashPoints, finalOrder, loadCode, loadParse, mpRate, pvpState, sidesOf, teamOf, type PvpState } from '../sim/pvpRules';
 import type { World } from '../sim/world';
 
 export interface PvpHooks { say(t: string, c?: string): void; over(order: number[], st: PvpState): void }
 export class PvpGame {
-  st: PvpState | null = null; target = -1; private raids: number[]; private curses: number[]; private raidSeen: number[]; private curseSeen: number[]; private hits: number[]; private at: number[]; private sent = new Set<number>(); private entered = new Set<number>(); private told = 0; private sendT = 0; private ended = false; private calls = 0;
+  st: PvpState | null = null; target = -1; private raids: number[]; private curses: number[]; private raidSeen: number[]; private curseSeen: number[]; private hits: number[]; private at: number[]; private sent = new Set<number>(); private entered = new Set<number>(); private told = 0; private sendT = 0; private ended = false; private calls = 0; private mpTold = false; private rbTold = false; private gearT = 0; private gearSent = '';
   constructor(readonly link: PvpLink, private h: PvpHooks) { const z = (): number[] => new Array<number>(link.data.n).fill(0); this.raids = z(); this.curses = z(); this.raidSeen = z(); this.curseSeen = z(); this.hits = z(); this.at = z(); }
   get side(): number { return this.link.side; }
+  /** 對手（不含隊友與離線者） */
+  foes(): number[] { return this.others().filter((i) => teamOf(this.link.data, i) !== teamOf(this.link.data, this.side)); }
+  mates(): number[] { return this.others().filter((i) => teamOf(this.link.data, i) === teamOf(this.link.data, this.side)); }
+  /** 目前倍速：只有賽點期間會跳動 */
+  get rate(): number { return this.st?.mp ? mpRate(this.link.data.seed, this.link.now()) : 1; }
   others(): number[] { return sidesOf(this.link.data).filter((i) => i !== this.side && !this.link.data.q?.[i]); }
   /** 目前鎖定的對象：玩家指定，否則是分數最高的對手 */
-  aim(): number { const o = this.others(); if (o.includes(this.target)) return this.target; const p = this.st?.pts ?? []; return [...o].sort((a, b) => (p[b] ?? 0) - (p[a] ?? 0))[0] ?? -1; }
+  aim(): number { const o = this.foes(); if (o.includes(this.target)) return this.target; const p = this.st?.pts ?? []; return [...o].sort((a, b) => (p[b] ?? 0) - (p[a] ?? 0))[0] ?? -1; }
   waitMs(): number { return this.link.startAt - this.link.now(); }
   /** 商店項目目前能不能買；回傳空字串代表可以 */
   blocked(w: World, id: ShopId): string {
@@ -38,9 +42,12 @@ export class PvpGame {
     if (st.resolved > this.told) { this.settleRound(w, this.told); this.told++; }
     // 進場
     if (st.phase === 'clash' && !P.on && !this.sent.has(k) && !this.entered.has(k) && w.phase !== 'gameover') {
-      this.entered.add(k); this.hits.fill(0); enterClash(w, k, (st.at + PVP.clash - now) / 1000, this.others().map((i) => ({ side: i, name: d.u[i].name, pw: d.s?.[i]?.pw ?? P.pw, sc: d.s?.[i]?.sc ?? 'free', bl: d.s?.[i]?.bl ?? 0 }))); this.sendT = 0;
+      this.entered.add(k); this.hits.fill(0); enterClash(w, k, (st.at + PVP.clash - now) / 1000, this.foes().map((i) => ({ side: i, name: d.u[i].name, pw: d.s?.[i]?.pw ?? P.pw, sc: d.s?.[i]?.sc ?? 'free', bl: d.s?.[i]?.bl ?? 0, gear: loadParse(d.l?.[i]).w.map((x) => x.id).filter((x) => x in WEAPON_MAP) })), this.mates().map((i) => ({ side: i, name: d.u[i].name }))); this.sendT = 0;
     }
-    if (P.on) this.fight(w, st, now);
+    if (P.on) { P.left = Math.max(0, (st.times[P.k] + PVP.clash - now) / 1000); this.fight(w, st, now); }
+    if (st.mp && !this.mpTold) { this.mpTold = true; this.h.say('賽點 2：2！可以加注，倍速每秒跳動', 'boss-in'); }
+    if (d.rb && !this.rbTold) { this.rbTold = true; const mine = teamOf(d, d.rb.side) === teamOf(d, this.side); this.h.say(mine ? `我方加注 ${d.rb.pct}%，對手被迫跟注 ${d.rb.pct / 2}%` : `${d.u[d.rb.side].name} 加注 ${d.rb.pct}%，我方跟注 ${d.rb.pct / 2}%`, mine ? 'good' : 'boss-in'); }
+    if (!P.on && (this.gearT -= raw) <= 0) { this.gearT = 3; const c = loadCode(w.weapons, w.passives); if (c !== this.gearSent) { this.gearSent = c; L.gear(c); } }
     // 整輪都沒進場（切到背景）：以倒下計
     for (let i = 0; i <= k; i++) if (!P.on && !this.sent.has(i) && now > st.times[i] + PVP.clash) { this.sent.add(i); L.result(i, 0); }
     if (!P.on && w.phase === 'playing') this.incoming(w);
@@ -58,6 +65,10 @@ export class PvpGame {
       if (s.at !== this.at[r.side]) { this.at[r.side] = s.at; const lag = Math.min(0.45, Math.max(0, (now - s.at) / 1000)); r.tx = s.x + s.vx * lag; r.ty = s.y + s.vy * lag; r.vx = s.vx; r.vy = s.vy; r.hp = s.hp; r.inv = s.inv; r.bl = s.bl; }
       const v = s.out?.[this.side] ?? 0; if (v > this.hits[r.side]) { takeHits(w, v - this.hits[r.side], s.bl); this.hits[r.side] = v; }
     }
+    for (const m of w.mates) {
+      const s = d.s?.[m.side]; m.down = d.r?.[k]?.[m.side] != null || !!d.q?.[m.side]; if (!s || s.cn !== k) continue; m.hp = s.hp / 100; m.lv = s.lv; m.inv = s.inv;
+      if (s.at !== this.at[m.side]) { this.at[m.side] = s.at; const lag = Math.min(0.45, Math.max(0, (now - s.at) / 1000)); m.tx = s.x + s.vx * lag; m.ty = s.y + s.vy * lag; m.vx = s.vx; m.vy = s.vy; }
+    }
     const out = P.hp <= 0, last = P.rivals.every((r) => r.down), time = now >= st.times[k] + PVP.clash;
     if (!out && !last && !time) return;
     this.report(w); this.sent.add(k); L.result(k, out ? Math.min(999, Math.round((now - st.times[k]) / 100) / 10) : 1000 + Math.round(P.hp * 100) / 100);
@@ -72,12 +83,14 @@ export class PvpGame {
     }
   }
   private settleRound(w: World, k: number): void {
-    const d = this.link.data, pt = clashPoints(d, k), top = Math.max(...pt), low = Math.min(...pt), mine = pt[this.side], P = w.pvp!, solo = pt.filter((x) => x === top).length === 1, W = PVP.will.steal;
-    if (solo && top > 0) {
-      if (mine === top) { let g = 0; for (const i of this.others()) g += Math.floor((d.s?.[i]?.wl ?? 0) * W); P.will += g; this.h.say(`第 ${k + 1} 輪奪魁！＋${mine} 分，奪得 ${g} 戰意`, 'good'); }
-      else { P.will = Math.floor(P.will * (1 - W)); this.h.say(`第 ${k + 1} 輪由 ${d.u[pt.indexOf(top)].name} 奪魁，你得 ${mine} 分`, ''); }
-    } else this.h.say(`第 ${k + 1} 輪平手，你得 ${mine} 分`, '');
-    if (mine === low && low < top) { if (w.phase === 'playing' && !P.on) openChest(w, PVP.comeback); else dropPickup(w, 'chest', P.bx, P.by); }
+    const d = this.link.data, pt = clashPoints(d, k), top = Math.max(...pt), low = Math.min(...pt), mine = pt[this.side], P = w.pvp!, W = PVP.will.steal, ffa = d.mode === 'ffa';
+    const best = new Set(sidesOf(d).filter((i) => pt[i] === top).map((i) => teamOf(d, i)));
+    if (best.size === 1 && top > 0) {
+      const t = [...best][0], win = teamOf(d, this.side) === t, who = d.mode === 'team' ? '對方' : d.u[pt.indexOf(top)].name;
+      if (win) { let g = 0; for (const i of this.foes()) g += Math.floor((d.s?.[i]?.wl ?? 0) * W); g = Math.floor(g / sidesOf(d).filter((i) => teamOf(d, i) === t).length); P.will += g; this.h.say(`第 ${k + 1} 輪獲勝！＋${mine} 分，奪得 ${g} 戰意`, 'good'); }
+      else { P.will = Math.floor(P.will * (1 - W)); this.h.say(`第 ${k + 1} 輪由 ${who} 獲勝${ffa ? `，你得 ${mine} 分` : ''}`, ''); }
+    } else this.h.say(`第 ${k + 1} 輪平手`, '');
+    if (mine === low && low < top) P.will += PVP.comeback;
   }
   private finish(w: World, st: PvpState): void { this.ended = true; if (w.pvp!.on) leaveClash(w); this.h.over(finalOrder(this.link.data, st.pts), st); }
   /** 中途離開：視同放棄 */

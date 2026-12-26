@@ -7,7 +7,9 @@ import { gearPinned, LEGEND_BASE, LEGEND_FX, LEGENDS } from '../config/legends';
 import { PASSIVE_MAX, passiveCap } from '../config/passives';
 import { WEAPON_MAX } from '../config/weapons';
 import { SCHOOLS, SET, type SchoolId } from '../config/schools';
+import { WAVES } from '../config/waves';
 import { activeFx } from '../sim/schools';
+import { twinPartner } from '../sim/twins';
 import type { Enemy } from '../sim/contracts';
 import type { World } from '../sim/world';
 import { btn, clock, el, iconEl } from './dom';
@@ -17,7 +19,7 @@ const EX_NOTICE_LV = 50;
 interface BossBar { root: HTMLElement; name: HTMLElement; fill: HTMLElement; tag: HTMLElement }
 export class Hud {
   readonly root: HTMLElement;
-  private xp = el('i'); private lv = el('b', 'lv'); private time = el('div', 'time'); private diff = el('div', 'diff'); private kills = el('div', 'kills'); private streak = el('div', 'streak');
+  private xp = el('i'); private lv = el('b', 'lv'); private time = el('div', 'time'); private diff = el('div', 'diff'); private kills = el('div', 'kills'); private streak = el('div', 'streak'); private next = el('div', 'nextboss');
   private rush = el('div', 'rush'); private hp = el('i'); private hpT = el('span'); private ws = el('div', 'slots'); private ps = el('div', 'slots p'); private sch = el('div', 'schbar'); private tiers: Record<string, number> = {}; private bosses = el('div', 'bosses'); private banners = el('div', 'banners');
   private bars: BossBar[] = []; private memo: Record<string, string> = {}; private sig = ''; private busy = 0; private hold = 0;
   private lootEl = el('div', 'lootwrap'); private lootT = 0; private autoEl = el('div', 'autowrap'); private autoN: { t: number; e: HTMLElement }[] = [];
@@ -28,7 +30,7 @@ export class Hud {
     const xp = el('div', 'xpbar'); xp.append(this.xp);
     const hp = el('div', 'hpbar'); hp.append(this.hp, this.hpT);
     const left = el('div', 'hud-l'); const row = el('div', 'hud-row'); row.append(this.lv, hp); left.append(row, this.rush, this.ws, this.ps, this.sch);
-    const right = el('div', 'hud-r'); const tr = el('div', 'hud-btns'); tr.append(this.speed, btn('暫停', 'pausebtn', onPause)); right.append(tr, this.diff, this.kills, this.streak);
+    const right = el('div', 'hud-r'); const tr = el('div', 'hud-btns'); tr.append(this.speed, btn('暫停', 'pausebtn', onPause)); right.append(tr, this.diff, this.kills, this.streak, this.next);
     this.root.append(xp, left, this.time, right, this.bosses, this.banners, this.lootEl, this.autoEl); host.append(this.root);
   }
   private set(k: string, e: HTMLElement, v: string): void { if (this.memo[k] !== v) { this.memo[k] = v; e.textContent = v; } }
@@ -39,6 +41,7 @@ export class Hud {
     this.style('xp', this.xp, `scaleX(${Math.min(1, w.xp / w.xpNext).toFixed(3)})`); this.set('lv', this.lv, `Lv.${w.level}`);
     this.set('d', this.diff, `${w.diff.name}・${BIOMES[w.map.chunk(Math.floor(w.player.x / MAP.chunk), Math.floor(w.player.y / MAP.chunk)).biome % BIOMES.length].name}`); this.set('t', this.time, clock(w.time)); this.set('k', this.kills, `擊殺 ${s.kills.toLocaleString()}`);
     this.set('s', this.streak, s.streak >= 15 ? `${s.streak} 連殺` : '');
+    { const v = w.wave, k = v.bossOrder, t = twinPartner(k), left = Math.ceil(Math.max(v.nextBoss, v.vacT ? v.vacT + WAVES.vacuum : 0) - w.time); this.set('nb', this.next, w.pvp?.on || w.cheats.noSpawn ? '' : `${bossName(k)}${t >= 0 ? `＆${bossName(t)}` : ''}　${left > 0 ? clock(left) : '即將登場'}`); }
     const big = s.streak >= 100 ? 'streak hot' : 'streak'; if (this.memo.sc !== big) { this.memo.sc = big; this.streak.className = big; }
     this.style('hp', this.hp, `scaleX(${Math.max(0, p.hp / p.stats.maxHp).toFixed(3)})`); { const pl = p.plagueT > 0 ? 'hpbar plague' : 'hpbar'; if (this.memo.pl !== pl) { this.memo.pl = pl; this.hp.parentElement!.className = pl; } } this.set('hpt', this.hpT, p.plagueT > 0 ? `瘟疫 ${Math.ceil(p.plagueT)}` : `${Math.min(Math.ceil(p.hp), Math.round(p.stats.maxHp))} / ${Math.round(p.stats.maxHp)}${w.ward >= 1 ? `　護壁 ${Math.ceil(w.ward)}` : ''}`);
     { const left = Math.ceil(w.coinT - w.time), a = left > 0 ? `疾行 ${left} 秒` : ''; this.set('rush', this.rush, a); }
@@ -142,7 +145,11 @@ export class Hud {
       else if (e.type === 'evolve') this.banner(`超武覺醒：${e.s}`, 'good');
       else if (e.type === 'revive') this.banner('不滅誓約：再起！誓約退回 Lv.1', 'good');
       else if (e.type === 'shrine') this.banner(e.s, 'good', !e.b, e.b ? 0 : 1.4);
-      else if (e.type === 'pvp') { if (e.a === 2) this.banner('倒下！扣 1 分，原地重生', 'boss-in'); else if (e.a === 5) this.banner(`${e.s} 倒下了`, 'good', true); }
+      else if (e.type === 'coop') this.banner(e.a === 0 ? '你倒下了：等隊友靠近 5 秒救援' : e.a === 1 ? '被隊友救起，生命 30%' : `救起 ${e.s}，雙方生命變為 30%`, e.a ? 'good' : 'boss-in');
+      else if (e.type === 'rift') this.banner('空間裂隙：首領闖進結界', 'boss-in');
+      else if (e.type === 'blinkLost') this.banner('閃現碰到藍色攻擊：次數全部進入冷卻', 'boss-in');
+      else if (e.type === 'toast') this.banner(e.s, 'boss-in');
+      else if (e.type === 'pvp') { if (e.a === 2) this.banner('倒下！失去一半戰意，原地重生', 'boss-in'); else if (e.a === 5) this.banner(`${e.s} 倒下了`, 'good', true); }
       else if (e.type === 'autoUp') { const [id, name, tag] = e.s.split('|'); this.autoNote(id, name, tag); }
     }
   }

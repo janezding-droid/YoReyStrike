@@ -1,0 +1,75 @@
+import { describe, expect, it } from 'vitest';
+import { BLINK } from '../src/config/balance';
+import { BOSSES } from '../src/config/bosses';
+import { LEGEND, LEGEND_FX, LEGENDS } from '../src/config/legends';
+import { hurtEnemy, hurtPlayer } from '../src/sim/combat';
+import type { Enemy } from '../src/sim/contracts';
+import { createWorld, step } from '../src/sim/engine';
+import { foeMul } from '../src/sim/enemyAttacks';
+import { dying } from '../src/sim/legendAI2';
+import { platePos, plate } from '../src/sim/legends';
+import { dropGem, dropPickup } from '../src/sim/loot';
+import { blink } from '../src/sim/movement';
+import { grantWeapon } from '../src/sim/progression';
+import { loadWorld, saveWorld } from '../src/sim/saveState';
+import { spawnBoss, spawnEnemy, spawnHazard, spawnLegend, spawnShot, spawnTelegraph } from '../src/sim/spawn';
+import type { World } from '../src/sim/world';
+
+const still = { mx: 0, my: 0, aim: false, ax: 1, ay: 0 };
+const quiet = (): World => { const w = createWorld(7, 'knight_sword', 'normal'); w.cheats.noSpawn = true; w.cheats.god = true; w.weapons.length = 0; return w; };
+const run = (w: World, s: number, inp = still, each?: () => void): void => { for (let i = 0; i < s * 60; i++) { w.evN = 0; step(w, inp); each?.(); w.phase = 'playing'; w.pendingLevels = 0; w.chestQueue = 0; } };
+const wake = (id: string): { w: World; e: Enemy } => { const w = quiet(), i = LEGENDS.findIndex((x) => x.id === id), j = w.map.sites.findIndex((x) => x.state === 0), s = w.map.sites[j]; s.i = i; s.state = 1; w.player.x = w.player.px = s.x + 150; w.player.y = w.player.py = s.y; return { w, e: spawnLegend(w, i, j, s.x, s.y)! }; };
+const mine = (w: World): World => { w.cheats.god = false; w.player.iframe = w.player.blueT = w.player.shotT = 0; return w; };
+
+describe('廚餘飛鳥', () => {
+  it('每 5 秒三顆炸彈，掠過最近點引爆並留下毒霧；毒霧每秒扣 5%、20 秒消失；狂暴後只衝刺', () => {
+    const { w, e } = wake('bird'); let shots = 0, gas = 0; const seen = new Set<number>(); run(w, 15.2, still, () => { for (const s of w.shots.live) if (s.fuse && !seen.has(s.vx * 1e3 + s.vy)) { seen.add(s.vx * 1e3 + s.vy); shots++; } gas = Math.max(gas, w.hazards.live.filter((h) => h.kind === 'gas').length); expect(e.bossRt!.skill).toBeNull(); });
+    expect(shots).toBeGreaterThanOrEqual(6); expect(shots).toBeLessThanOrEqual(12); expect(gas).toBeGreaterThan(10);
+    const q = quiet(); const b = spawnEnemy(q, 'serf', 900, 0)!; b.speed = 0; const s = spawnShot(q, 'bomb', -200, 80, 0, 330, 5, b)!; s.fuse = true; run(q, 1.2); const g = q.hazards.live.find((h) => h.kind === 'gas')!; expect(Math.abs(g.x)).toBeLessThan(12);
+    g.x = q.player.x; g.y = q.player.y; mine(q); const hp = q.player.hp; run(q, 1); expect((hp - q.player.hp) / q.player.stats.maxHp).toBeCloseTo(0.05, 2); q.player.x = 600; run(q, 20); expect(q.hazards.live.some((h) => h.alive && h.kind === 'gas')).toBe(false);
+    e.hp = e.maxHp * 0.4; let dash = 0; shots = 0; run(w, 14, still, () => { if (e.bossRt!.skill?.type === 'charge') dash++; }); expect(e.bossRt!.phase).toBe(2); expect(dash).toBeGreaterThan(100); expect(w.shots.live.some((x) => x.alive && x.fuse)).toBe(false);
+  });
+  it('倒下後撲到頭上、2 秒自爆固定 1 滴；期間打不到；留下三個寶箱且毒霧散去', () => {
+    const { w, e } = wake('bird'); run(w, 6); e.x = w.player.x + 500; hurtEnemy(w, e, 1e12, null, 0, 0, 0, 4); expect(e.alive).toBe(true); expect(dying(e)).toBe(true); expect(hurtEnemy(w, e, 1e12, null, 0, 0, 0, 4)).toBe(false);
+    mine(w); const hp = w.stats.damageTaken; for (const h of w.hazards.live) h.alive = false; let t = 0; run(w, 4, { ...still, mx: 1 }, () => { if (e.alive) t++; for (const h of w.hazards.live) h.alive = false; });
+    expect(e.alive).toBe(false); expect(t / 60).toBeGreaterThan(2); expect(t / 60).toBeLessThan(2.9); expect(w.stats.damageTaken - hp).toBeCloseTo(1, 5); expect(w.field.splats.length).toBe(1); expect(w.pickups.live.filter((p) => p.kind === 'chest').length + w.stats.chests).toBeGreaterThanOrEqual(3);
+  });
+});
+describe('空間行者', () => {
+  it('鎖住畫面、清空障礙、外圍時停不產怪、反吸取、禁用閃現；倒下後全部解除', () => {
+    const { w, e } = wake('walker'); const far = spawnEnemy(w, 'serf', w.player.x + w.view.hw + 300, w.player.y)!; w.player.blinkN = 3; run(w, 0.1); const L = w.field.lock!; expect(L).not.toBeNull();
+    const fx = far.x; dropGem(w, w.player.x + 40, w.player.y, 5); dropPickup(w, 'chest', w.player.x - 40, w.player.y); w.cheats.noSpawn = false; const n = w.enemies.count;
+    run(w, 6, { ...still, mx: 1 }); expect(w.player.x).toBeLessThanOrEqual(L.x + L.hw); expect(far.x).toBe(fx); expect(w.enemies.count).toBeLessThanOrEqual(n); expect(blink(w, 1, 0)).toBe(false);
+    expect(w.gems.live.length).toBe(1); expect(w.pickups.live.some((p) => p.alive && p.kind === 'chest')).toBe(true);
+    for (let x = L.x - L.hw + 20; x < L.x + L.hw; x += 30) for (let y = L.y - L.hh + 20; y < L.y + L.hh; y += 30) expect(w.map.hitsObstacle(x, y, 4)).toBeNull();
+    w.wave.nextBoss = w.time + 0.1; run(w, 8); const b = w.enemies.live.find((x) => x.role === 'boss' && !x.bossRt!.lg)!; expect(Math.abs(b.x - L.x)).toBeLessThan(L.hw); expect(Math.abs(b.y - L.y)).toBeLessThan(L.hh);
+    const r = loadWorld(saveWorld(w)); expect(r.field.lock).toEqual(w.field.lock); run(r, 2);
+    hurtEnemy(w, e, 1e12, null, 0, 0, 0, 4); expect(w.field.lock).toBeNull(); expect(w.field.portals.length).toBe(0); expect(blink(w, 1, 0)).toBe(true);
+  });
+  it('藍斬 0.5 秒、紅斬 1 秒並內外互換；先站定再離開可以全躲；兩招交替、約 10 秒一次', () => {
+    const { w } = wake('walker'); const at: number[] = []; let n = 0, prev = 0; run(w, 34, still, () => { const c = w.telegraphs.live.filter((t) => t.alive && t.shape === 'sector').length; if (c && !prev && w.time - (at[at.length - 1] ?? -9) > 2) { at.push(w.time); n++; expect(w.telegraphs.live.filter((t) => t.blue).length).toBe(1); expect(w.telegraphs.live.filter((t) => t.inv).length).toBe(1); } prev = c; }); expect(n).toBeGreaterThanOrEqual(3); expect(at[1] - at[0]).toBeCloseTo(10, 0);
+    const play = (smart: boolean): number => { const { w: q } = wake('walker'); mine(q); const hp = q.player.hp; let red = false; for (let i = 0; i < 60 * 6; i++) { const t = q.telegraphs.live.find((x) => x.alive && x.shape === 'sector' && !x.inv && !x.blue), e = q.enemies.live.find((x) => x.bossRt?.lg)!; red = !!t; const away = smart && red && Math.hypot(q.player.x - e.x, q.player.y - e.y) < LEGEND_FX.walker.r + 30, d = Math.hypot(q.player.x - e.x, q.player.y - e.y) || 1; q.evN = 0; step(q, away ? { ...still, mx: (q.player.x - e.x) / d, my: (q.player.y - e.y) / d } : still); } return hp - q.player.hp; };
+    expect(play(true)).toBe(0); expect(play(false)).toBeGreaterThan(5);
+  });
+  it('傳送門：玩家與敵彈會穿過，我方飛行物不會', () => {
+    const { w, e } = wake('walker'); run(w, 0.1); const [a, b] = w.field.portals; w.player.x = a.x; w.player.y = a.y; run(w, 0.05); expect(Math.hypot(w.player.x - b.x, w.player.y - b.y)).toBeLessThan(5);
+    const s = spawnShot(w, 'orb', a.x - 60, a.y, 0, 300, 1, null)!; let hop = false; run(w, 0.5, still, () => { if (Math.hypot(s.x - b.x, s.y - b.y) < 60) hop = true; }); expect(hop).toBe(true); void e;
+  });
+});
+describe('調整', () => {
+  it('射手的黑暗讓攻擊變慢 40%；壓力板為底邊水平的正六邊形', () => {
+    const fires = (dark: boolean): number => { const w = quiet(); const g = grantWeapon(w, 'throwing_dagger'); if (dark) w.field.dark = { x: 0, y: 0, r: 500, uid: 0 } as never; const e = spawnEnemy(w, 'serf', 120, 0)!; e.speed = 0; e.hp = e.maxHp = 1e9; g.cdT = 100; run(w, 1); return 100 - g.cdT; };
+    expect(fires(true) / fires(false)).toBeCloseTo(LEGEND_FX.night.haste, 1);
+    const s = { x: 0, y: 0 } as never, ys: number[] = []; for (let k = 0; k < LEGEND.plates; k++) { platePos(s, k); ys.push(Math.round(plate.y)); } const low = Math.max(...ys); expect(ys.filter((y) => y === low).length).toBe(2);
+  });
+  it('一階首領傷害 -15%（炳漢再 -10%）、二階不變；傳奇藍技能 +50%', () => {
+    const w = quiet(), of = (k: number): number => foeMul(spawnBoss(w, k, 900, 0)!); const b = BOSSES.findIndex((x) => x.id === 'binghan'); expect(of(b === 0 ? 1 : 0)).toBeCloseTo(0.85); expect(of(b)).toBeCloseTo(0.765); expect(of(BOSSES.length + 1)).toBe(1);
+    const e = wake('doctor').e; expect(foeMul(e, true)).toBe(1.5); expect(foeMul(e, false)).toBe(1);
+  });
+  it('閃現穿過藍色攻擊：每道都吃滿且次數歸零；紅色照常無敵；移速越快閃越遠', () => {
+    const go = (n: number, blue: boolean): { lost: number; left: number } => { const w = mine(quiet()); w.map.clearBox({ x: 0, y: 0, hw: 900, hh: 900 }); w.player.blinkN = 3; for (let i = 0; i < n; i++) { const h = spawnHazard(w, 'bar', 80 + i * 50, 0, 10, 9, 8, null)!; h.ang = Math.PI / 2; h.len = 400; h.blue = blue; h.arm = 0; } const hp = w.player.hp; blink(w, 1, 0); return { lost: hp - w.player.hp, left: w.player.blinkN }; };
+    const one = go(1, true), three = go(3, true); expect(one.lost).toBeGreaterThan(0); expect(three.lost / one.lost).toBeCloseTo(3, 3); expect(three.left).toBe(0); expect(go(3, false)).toEqual({ lost: 0, left: 2 });
+    const w = mine(quiet()); w.player.blinkN = 3; w.map.clearBox({ x: 0, y: 0, hw: 900, hh: 900 }); const x0 = w.player.x; blink(w, 1, 0); const d = w.player.x - x0; expect(d).toBeCloseTo(BLINK.dist, -1); const t = spawnTelegraph(w, 'circle', w.player.x, 0, 0, 300, 0, 0.1, 8, null)!; t.blue = true; expect(hurtPlayer(w, 5, 0, 0)).toBe(false); run(w, 0.2); expect(w.player.blinkN).toBe(0);
+    w.player.blinkN = 3; w.player.stats.moveSpeed *= 1.5; w.player.x = 0; blink(w, 1, 0); expect(w.player.x / d).toBeCloseTo(1.5, 1);
+  });
+});

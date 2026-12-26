@@ -92,6 +92,10 @@ export class FxRenderer {
       case 'dodge': this.shape('ring', e.x, e.y, 34, 0, 0, 0, 0.3, '#a8b4ff'); this.spray(e.x, e.y - 12, 10, 160, '#a8b4ff', 3, 0.35); break;
       case 'blink': { const n = 9; for (let i = 0; i <= n; i++) { const q = i / n; this.spray(e.x + (e.a - e.x) * q, e.y + (e.b - e.y) * q - 8, 3, 60, i & 1 ? '#8fd8ff' : '#ffffff', 5, 0.4, 0); } this.shape('ring', e.x, e.y, e.c, 0, 0, 0, 0.32, '#8fd8ff'); this.shape('ring', e.a, e.b, e.c, 0, 0, 0, 0.36, '#d8f4ff'); cam.addShake(2.5); break; }
       case 'pvp': if (e.a === 3 || e.a === 4) { cam.addShake(5); this.shape('sigil', e.x, e.y, 170, 0, 0, 0, 1, '#ff6a4a'); break; } cam.addShake(6); for (let i = 0; i < 3; i++) this.shape('ring', e.x, e.y, 140 + i * 120, 0, 0, 0, 0.5 + i * 0.12, '#c8bcff'); this.shape('pillar', e.x, e.y, 46, 0, 0, 0, 0.9, '#c8bcff'); break;
+      case 'blinkLost': this.shape('burst', e.x, e.y, 60, 0, 0, 0, 0.35, '#3a9cff'); cam.addShake(5); break;
+      case 'warp': this.shape('ring', e.x, e.y, 60, 0, 0, 0, 0.4, '#b07aff'); this.shape('ring', e.a, e.b, 60, 0, 0, 0, 0.45, '#e0c8ff'); this.spray(e.a, e.b, 16, 200, '#b07aff', 4, 0.5); break;
+      case 'rift': this.shape('sigil', e.x, e.y, 130, 0, 0, 0, 1.2, '#b07aff'); this.shape('pillar', e.x, e.y, 34, 0, 0, 0, 1, '#d8b8ff'); break;
+      case 'splat': this.spray(e.x, e.y, 46, 330, '#f4f2ea', 6, 0.7, 260); this.shape('ring', e.x, e.y, 90, 0, 0, 0, 0.4, '#8ad04a'); cam.addShake(4); break;
       case 'dash': cam.addShake(2.5); break;
       case 'block': this.spray(e.x, e.y, 3, 150, e.a ? '#ffe9a8' : '#cfd8e6', 2.6, 0.22); break;
       case 'execute': this.shape('burst', e.x, e.y, 46, 0, 0, 0, 0.25, '#ff2e4a'); this.spray(e.x, e.y, 14, 260, '#ff2e4a', 4, 0.4); break;

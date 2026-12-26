@@ -1,5 +1,6 @@
 /** 寶石聚堆合併、磁吸加速弧線、道具效果。 */
 import { CAPS, HITSTOP, PLAYER } from '../config/balance';
+import { LEGEND_FX } from '../config/legends';
 import { PICKUPS } from '../config/pickups';
 import { PVP } from '../config/pvp';
 import type { Gem } from './contracts';
@@ -58,10 +59,12 @@ export function mergeOverflow(w: World): void {
 export function updatePickups(w: World, dt: number): void {
   const p = w.player, G = PICKUPS.gem, R = p.stats.pickupRadius;
   if (w.gems.count > CAPS.gemsSoft) mergeOverflow(w);
-  const buf = pushBuf(w);
-  const n = w.gemGrid.query(p.x, p.y, R, buf);
-  for (let i = 0; i < n; i++) { const g = w.gems.items[buf[i]]; if (g.alive && g.state === 0) attract(w, g); }
-  popBuf(w);
+  if (w.field.lock) repel(w, dt);
+  else {
+    const buf = pushBuf(w), n = w.gemGrid.query(p.x, p.y, R, buf);
+    for (let i = 0; i < n; i++) { const g = w.gems.items[buf[i]]; if (g.alive && g.state === 0) attract(w, g); }
+    popBuf(w);
+  }
   for (const g of w.gems.live) {
     if (!g.alive) continue;
     g.px = g.x; g.py = g.y;
@@ -88,10 +91,26 @@ export function updatePickups(w: World, dt: number): void {
     if (!it.alive) continue;
     it.t += dt;
     const dx = p.x - it.x, dy = p.y - it.y, d = Math.hypot(dx, dy);
+    if (w.field.lock && it.kind === 'chest') continue; // 結界內的寶箱由 repel 推開
     if (it.pull && d > 1) { const s = Math.min(d, (PICKUPS.vacSpeed + d) * dt); it.x += (dx / d) * s; it.y += (dy / d) * s; }
     else if (d < (it.kind === 'chest' ? PICKUPS.chestPull : PICKUPS.pull) && d > 1) { const s = Math.min(d, 260 * dt); it.x += (dx / d) * s; it.y += (dy / d) * s; }
     if (d < PICKUPS.itemRadius + PLAYER.radius) { it.alive = false; collect(w, it.kind, it.value); }
   }
+}
+/** 空間行者的反吸取：以玩家為圓心把經驗與寶箱推開，結界內拿不到 */
+function repel(w: World, dt: number): void {
+  const p = w.player, F = LEGEND_FX.walker, L = w.field.lock!;
+  const push = (o: { x: number; y: number }): boolean => {
+    const dx = o.x - p.x, dy = o.y - p.y, d = Math.hypot(dx, dy); if (d >= F.pushR) return false;
+    const a = d > 0.5 ? Math.atan2(dy, dx) : w.rng.angle(), s = F.push * dt * (1.6 - d / F.pushR);
+    o.x += Math.cos(a) * s; o.y += Math.sin(a) * s;
+    // 被逼到牆邊時沿牆滑開，不會卡進角落
+    if (Math.abs(o.x - L.x) > L.hw - 16) { o.x = L.x + Math.sign(o.x - L.x) * (L.hw - 16); o.y += Math.sign(dy || 1) * s; }
+    if (Math.abs(o.y - L.y) > L.hh - 16) { o.y = L.y + Math.sign(o.y - L.y) * (L.hh - 16); o.x += Math.sign(dx || 1) * s; }
+    return true;
+  };
+  for (const g of w.gems.live) { if (!g.alive) continue; if (g.state !== 0) { g.state = 0; g.vx = g.vy = g.spd = 0; w.gemGrid.insert(g.idx, g.x, g.y, PICKUPS.gem.radius); } if (push(g)) w.gemGrid.update(g.idx, g.x, g.y, PICKUPS.gem.radius); }
+  for (const it of w.pickups.live) if (it.alive && it.kind === 'chest') { it.pull = false; push(it); }
 }
 /** 吸取全場經驗（首領登場前） */
 export function attractAll(w: World): void { for (const g of w.gems.live) if (g.alive && g.state === 0) attract(w, g); }

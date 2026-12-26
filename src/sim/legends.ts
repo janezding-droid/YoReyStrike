@@ -13,12 +13,12 @@ import { emit, type World } from './world';
 
 /** 第 k 塊壓力板的位置；結果寫入 plate */
 export const plate = { x: 0, y: 0 };
-export function platePos(s: SealSite, k: number): void { const a = s.a0 + (k / LEGEND.plates) * TAU; plate.x = s.x + Math.cos(a) * LEGEND.plateR; plate.y = s.y + Math.sin(a) * LEGEND.plateR; }
+export function platePos(s: SealSite, k: number): void { const a = (k / LEGEND.plates) * TAU; plate.x = s.x + Math.cos(a) * LEGEND.plateR; plate.y = s.y + Math.sin(a) * LEGEND.plateR; }
 export const platesDone = (s: SealSite): number => { let n = 0; for (let k = 0; k < LEGEND.plates; k++) if (s.mask & (1 << k)) n++; return n; };
 
-/** 決定封印的是哪一位：玩家擊敗次數最少者優先，相同時隨機；正在場上的盡量不重複 */
+/** 決定封印的是哪一位：這份存檔內出現次數最少者優先，相同時隨機；正在場上的盡量不重複 */
 export function chooseLegend(w: World, s: SealSite): number {
-  const min = Math.min(...w.slain), tie = w.slain.flatMap((n, i) => (n === min ? [i] : [])), free = tie.filter((i) => !w.map.sites.some((q) => q.i === i && (q.state === 1 || q.state === 3))), l = free.length ? free : tie;
+  const min = Math.min(...w.born), tie = w.born.flatMap((n, i) => (n === min ? [i] : [])), free = tie.filter((i) => !w.map.sites.some((q) => q.i === i && (q.state === 1 || q.state === 3))), l = free.length ? free : tie;
   return l[(hash2(s.cx, s.cy, w.map.seed ^ 0x2545) >>> 0) % l.length];
 }
 export function updateLegends(w: World, dt: number): void {
@@ -26,7 +26,7 @@ export function updateLegends(w: World, dt: number): void {
   for (let j = 0; j < w.map.sites.length; j++) {
     const s = w.map.sites[j];
     if (s.state === 0) {
-      if (s.i < 0) { if (Math.abs(p.x - s.x) > w.view.hw + LEGEND.reveal || Math.abs(p.y - s.y) > w.view.hh + LEGEND.reveal) continue; s.i = chooseLegend(w, s); }
+      if (s.i < 0) { if (Math.abs(p.x - s.x) > w.view.hw + LEGEND.reveal || Math.abs(p.y - s.y) > w.view.hh + LEGEND.reveal) continue; s.i = chooseLegend(w, s); w.born[s.i]++; }
       if (Math.abs(p.x - s.x) > LEGEND.plateR + 60 || Math.abs(p.y - s.y) > LEGEND.plateR + 60) continue;
       for (let k = 0; k < LEGEND.plates; k++) {
         if (s.mask & (1 << k)) continue;
@@ -55,7 +55,7 @@ export function summonLegend(w: World, i: number): boolean {
     const cx = px + dx, cy = py + dy; if (m.sites.some((q) => q.cx === cx && q.cy === cy) || m.chunk(cx, cy).crates.some((k) => k.kind === 'shrine')) continue;
     const s: SealSite = { i, cx, cy, x: (cx + 0.5) * C, y: (cy + 0.5) * C, state: 1, mask: (1 << LEGEND.plates) - 1, t: 0, a0: 0 };
     if (!spawnLegend(w, i, m.sites.length, s.x, s.y)) return false;
-    m.sites.push(s); m.dropChunk(cx, cy); emit(w, 'bossSpawn', s.x, s.y, LEGEND_BASE + i, 2, 1, 0, LEGENDS[i].name); return true;
+    w.born[i]++; m.sites.push(s); m.dropChunk(cx, cy); emit(w, 'bossSpawn', s.x, s.y, LEGEND_BASE + i, 2, 1, 0, LEGENDS[i].name); return true;
   }
   return false;
 }
@@ -73,6 +73,7 @@ export function legendDown(w: World, e: Enemy, value: number): void {
   if (id === 'archer') f.dark = null;
   else if (id === 'hourglass') f.speed = f.stop = 0;
   else if (id === 'editor') { for (const i of w.weapons) if (!eaten(i)) i.offUntil = 0; for (const q of w.passives) q.offUntil = 0; w.offT = 0; refreshStats(w); }
+  else if (id === 'walker') { f.lock = null; f.portals = []; f.portT = 0; }
   else if (id === 'lighthouse') {
     f.tide = false; for (const i of w.weapons) if (eaten(i)) i.offUntil = 0;
     for (const q of w.enemies.live) if (q.tide && q.alive) { q.alive = false; cancelTelegraphs(w, q.uid); emit(w, 'tideEnd', q.x, q.y); }
@@ -80,7 +81,6 @@ export function legendDown(w: World, e: Enemy, value: number): void {
   st.bossKills++; st.bossLifeSum += w.time - L.born; st.defeated.push(name);
   for (let i = 0; i < 16; i++) { const a = (i / 16) * TAU; dropGem(w, e.x + Math.cos(a) * 60, e.y + Math.sin(a) * 60, value / 16); }
   for (let i = 0; i < LEGEND.chests; i++) { const a = -TAU / 4 + (i / LEGEND.chests) * TAU; dropPickup(w, 'chest', e.x + Math.cos(a) * 54, e.y + Math.sin(a) * 54); }
-  w.slain[L.i]++;
   // 原封印處化為符文石陣
   s.state = 2; w.map.dropChunk(s.cx, s.cy);
   w.hitStop = Math.max(w.hitStop, HITSTOP.bossKill);

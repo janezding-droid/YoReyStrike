@@ -1,18 +1,18 @@
 /** 除錯面板：暱稱為「管理員」時，由暫停選單開啟。所有操作都會讓本局不列入紀錄。 */
 import { RUNE_KINDS, RUNES } from '../config/biomes';
 import { BOSSES, GREY, TWIN_PAIRS } from '../config/bosses';
-import type { EnemyId } from '../config/enemies';
 import { LEGENDS } from '../config/legends';
 import { PASSIVES, PASSIVE_MAP, passiveCap, type PassiveId } from '../config/passives';
 import { WEAPONS, WEAPON_MAP, WEAPON_MAX, type WeaponId } from '../config/weapons';
 import { summonLegend } from '../sim/legends';
 import { addXp, findPassive, findWeapon, grantPassive, grantWeapon, openChest, weaponName } from '../sim/progression';
 import { breakRune } from '../sim/runes';
-import { spawnBoss, spawnEnemy } from '../sim/spawn';
+import { spawnBoss } from '../sim/spawn';
 import { spawnTwins } from '../sim/twins';
 import { jumpToMinute, pickSpawnPos, spawnPos } from '../sim/waveDirector';
 import type { World } from '../sim/world';
 import { btn, el, iconEl } from './dom';
+import { mob, onlinePanel } from './gm';
 import { schoolGroups } from './schoolUi';
 
 export interface DebugState { scale: number; auto: boolean; perf: boolean; lod: number }
@@ -25,7 +25,7 @@ export function bossList(): { key: string; name: string; tag: string; kind: 'leg
   const b = BOSSES.map((x, i) => { const tag = [TWINS.has(x.id) ? '雙生' : '', GREY.ids.includes(x.id) ? '灰血' : ''].filter(Boolean).join('・'); return { key: x.id, name: x.name, tag, kind: tag ? ('special' as const) : ('normal' as const), i }; });
   return [...LEGENDS.map((x, i) => ({ key: x.id as string, name: x.name, tag: '地方傳奇', kind: 'legend' as const, i })), ...b.filter((x) => x.kind === 'special'), ...b.filter((x) => x.kind === 'normal')];
 }
-function summon(w: World, x: ReturnType<typeof bossList>[number]): string {
+export function summon(w: World, x: ReturnType<typeof bossList>[number]): string {
   if (x.kind === 'legend') return summonLegend(w, x.i) ? `${x.name} 已解封` : `${x.name} 已經在場上，或附近沒有空位`;
   const n = BOSSES.length, base = Math.floor(w.wave.bossOrder / n) * n, pair = TWIN_PAIRS.find((p) => p.includes(x.key));
   pickSpawnPos(w, 50); const px = spawnPos.x, py = spawnPos.y;
@@ -47,8 +47,9 @@ export function debugPanel(w: World, h: DebugHooks): HTMLElement {
   const sec = (t: string, ...x: HTMLElement[]): void => { box.append(el('h3', '', t), ...x); };
   const row = (...x: HTMLElement[]): HTMLElement => { const r = el('div', 'dbgrow'); r.append(...x); return r; };
   const seg = <T>(cur: T, opts: [T, string][], set: (v: T) => void): HTMLElement => { const g = el('div', 'seg'); for (const [v, n] of opts) g.append(btn(n, v === cur ? 'on' : '', act(() => set(v)))); return g; };
-  box.append(el('p', 'note', note || '使用任何功能後，本局不會列入排行榜與統計。'));
+  box.append(el('p', 'note', note || '管理員的成績不列入排行榜；不掉經驗，請用下方的按鈕升級。'));
 
+  sec('線上玩家', onlinePanel());
   sec('遊戲速度與狀態', seg(S.scale, [[0.25, '0.25×'], [1, '1×'], [2, '2×'], [5, '5×'], [10, '10×']], (v) => { S.scale = v; }),
     row(btn('無敵', 'btn small' + (w.cheats.god ? ' on' : ''), act(() => { w.cheats.god = !w.cheats.god; })), btn('停止產怪', 'btn small' + (w.cheats.noSpawn ? ' on' : ''), act(() => { w.cheats.noSpawn = !w.cheats.noSpawn; })), btn('自動遊玩', 'btn small' + (S.auto ? ' on' : ''), act(() => { S.auto = !S.auto; })), btn('效能資訊', 'btn small' + (S.perf ? ' on' : ''), () => { S.perf = !S.perf; redraw(); })));
 
@@ -73,7 +74,7 @@ export function debugPanel(w: World, h: DebugHooks): HTMLElement {
   sec('生成首領', el('p', 'hint', '地方傳奇'), group('legend'), el('p', 'hint', '有特殊機制的首領（雙生會兩位一起登場）'), group('special'), el('p', 'hint', '一般首領'), group('normal'),
     row(btn('場上首領剩半血', 'btn small', act(() => { for (const x of w.enemies.live) if (x.role === 'boss' && !x.phantom) x.hp = Math.min(x.hp, x.maxHp * 0.51); return '場上首領已降到半血'; }))));
 
-  const mob = (n: number): string => { const ids: EnemyId[] = ['serf', 'goblin', 'shield', 'cavalry', 'archer', 'heavy']; for (let i = 0; i < n; i++) { pickSpawnPos(w, 20); const k = w.rng.range(0.45, 1); spawnEnemy(w, ids[w.rng.int(w.rng.chance(0.1) ? 6 : 5)], w.player.x + (spawnPos.x - w.player.x) * k, w.player.y + (spawnPos.y - w.player.y) * k); } return `已生成 ${n} 隻`; };
-  sec('壓測', row(btn('+100 怪', 'btn small', act(() => mob(100))), btn('+500 怪', 'btn small', act(() => mob(500)))), seg(S.lod, [[-1, '畫質自動'], [0, '0'], [1, '1'], [2, '2'], [3, '3']], (v) => { S.lod = v; }));
+  const mobs = (n: number): string => { mob(w, n); return `已生成 ${n} 隻`; };
+  sec('壓測', row(btn('+100 怪', 'btn small', act(() => mobs(100))), btn('+500 怪', 'btn small', act(() => mobs(500)))), seg(S.lod, [[-1, '畫質自動'], [0, '0'], [1, '1'], [2, '2'], [3, '3']], (v) => { S.lod = v; }));
   return box;
 }

@@ -1,0 +1,48 @@
+/**
+ * 線上玩家狀態與管理員互動。
+ * 狀態放在 stats/online/<pid>（遊戲中每 10 秒更新一次），指令放在 stats/gm/<pid>。
+ * 指令只對名字含「定逾」、而且本人在設定裡開啟「允許管理員互動」的玩家有效：由對方的遊戲自行判斷，不開就不會讀取。
+ */
+import type { World } from '../sim/world';
+import { loadCode } from '../sim/pvpRules';
+import { get, isAdmin, patch, profile, put, SERVER_TIME } from './cloud';
+
+export const GM = { target: '定逾', every: 10_000, poll: 2000, fresh: 35_000 };
+export interface OnlineRow { name: string; at: number; mode: string; diff: string; t: number; lv: number; hp: number; mhp: number; k: number; g: string; /** 本人已允許互動 */ gm?: boolean; /** 詳細數值（僅允許互動者提供） */ st?: Record<string, string>; /** 被封印的武器 */ off?: string; sp?: number }
+export interface GmCmd { a: 'mob' | 'boss' | 'legend' | 'blink' | 'speed' | 'seal' | 'last' | 'heal' | 'plague'; v: number | string; at: number }
+export const gmTarget = (name = profile().name): boolean => name.includes(GM.target);
+export const modeText = (w: World): string => (w.pvp ? '對戰' : w.coop ? '合作' : '單機');
+const pc = (v: number): string => `${Math.round(v * 100)}%`;
+export function onlineRow(w: World, gm: boolean, speed: number): Omit<OnlineRow, 'at'> {
+  const p = w.player, s = p.stats, r: Omit<OnlineRow, 'at'> = { name: profile().name || '無名騎士', mode: modeText(w), diff: w.diff.name, t: Math.round(w.time), lv: w.level, hp: Math.max(0, Math.ceil(p.hp)), mhp: Math.round(s.maxHp), k: w.stats.kills, g: loadCode(w.weapons, w.passives) };
+  if (gm) { r.gm = true; r.sp = speed; r.off = w.weapons.filter((i) => (i.offUntil ?? 0) >= SEALED).map((i) => i.id).join(); r.st = { 傷害: pc(s.dmgMult), 暴擊率: pc(s.critRate), 攻速: `+${pc(s.haste)}`, 範圍: pc(s.areaMult), 護甲: s.armor.toFixed(0), 減傷: pc(s.cut), 閃避: pc(s.dodge), 移速: s.moveSpeed.toFixed(0), 幸運: s.luck.toFixed(0), 每秒回復: (s.regenFlat + s.regenPct * s.maxHp).toFixed(1), 擊破首領: String(w.stats.bossKills), 場上敵人: String(w.enemies.count) }; }
+  return r;
+}
+/** 封印武器用的時限：大到不會自然到期，又與燈塔吞噬（1e9）區隔 */
+export const SEALED = 5e8;
+export class Presence {
+  private t = 0; private pt = 0; private busy = false; private seen = 0; private primed = false; private on = false;
+  /** 每幀呼叫：w＝null 代表不在局內 */
+  update(w: World | null, gm: boolean, speed: number, run: (c: GmCmd) => void): void {
+    const now = Date.now();
+    if (!w || w.phase === 'gameover') { if (this.on) { this.on = false; this.t = 0; void put(`stats/online/${profile().pid}`, { name: profile().name || '無名騎士', at: 0 }); } this.primed = false; return; }
+    this.on = true; if (now - this.t > (gm ? 2500 : GM.every)) { this.t = now; void put(`stats/online/${profile().pid}`, { ...onlineRow(w, gm, speed), at: SERVER_TIME }); }
+    if (!gm || this.busy || now - this.pt < GM.poll) return; this.pt = now; this.busy = true;
+    void get<Record<string, GmCmd>>(`stats/gm/${profile().pid}`).then((d) => {
+      this.busy = false; const l = Object.values(d ?? {}).filter((c) => c && typeof c.at === 'number').sort((a, b) => a.at - b.at), top = l.at(-1)?.at ?? 0;
+      // 進場前留下的舊指令不執行
+      if (!this.primed) { this.primed = true; this.seen = Math.max(this.seen, top); return; }
+      for (const c of l) if (c.at > this.seen) run(c); this.seen = Math.max(this.seen, top);
+    });
+  }
+}
+/** 目前在線上的玩家（管理員用） */
+export async function fetchOnline(): Promise<(OnlineRow & { pid: string })[] | null> {
+  const d = await get<Record<string, OnlineRow>>('stats/online'); if (d === null) return null; const now = Date.now();
+  return Object.entries(d).map(([pid, r]) => ({ ...r, pid })).filter((r) => r.at && Math.abs(now - r.at) < GM.fresh + 60_000 && r.pid !== profile().pid).sort((a, b) => Number(!!b.gm) - Number(!!a.gm) || b.t - a.t);
+}
+let slot = 0;
+/** 送出指令；最多保留 12 筆，循環覆寫 */
+export async function sendGm(r: { pid: string; name: string; gm?: boolean }, a: GmCmd['a'], v: number | string): Promise<boolean> {
+  if (!isAdmin() || !gmTarget(r.name) || !r.gm) return false; slot = (slot + 1) % 12; return patch(`stats/gm/${r.pid}`, { [`c${slot}`]: { a, v, at: SERVER_TIME } });
+}

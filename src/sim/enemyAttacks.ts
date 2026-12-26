@@ -1,17 +1,38 @@
 /** 敵方預警、敵彈、持續危險區。所有傷害都在預警讀條完成後才結算。 */
 import { BOSS_SHOT, PARRY, PLAYER } from '../config/balance';
-import { BOSS, bossTune } from '../config/bosses';
-import type { Enemy, Hazard, Telegraph } from './contracts';
+import { BOSS, BOSSES, bossTune, TIER1 } from '../config/bosses';
+import type { Enemy, EnemyShot, Hazard, Telegraph } from './contracts';
 import { ccPlayer, hurtPlayer } from './combat';
-import { LEGEND_FX } from '../config/legends';
+import { LEGEND, LEGEND_BASE, LEGEND_FX } from '../config/legends';
 import { angDiff } from './math';
 import { foeDmg } from './threat';
 import { foeName, shotRing, spawnHazard, spawnShot } from './spawn';
 import { emit, type World } from './world';
 
 const HURT_R = PLAYER.radius - 3;
-/** 黑潮型態首領的招式傷害減半 */
-const weak = (w: World, o: { owner: number; ownerUid: number }): number => { const e = o.owner >= 0 ? w.enemies.items[o.owner] : null; return e && e.uid === o.ownerUid && e.tide ? LEGEND_FX.tide.dmg : 1; };
+/** 招式傷害倍率：黑潮型態減半、一階首領的紅技能較低、地方傳奇的藍技能較高 */
+export function foeMul(e: Enemy, blue = false): number {
+  let k = e.tide ? LEGEND_FX.tide.dmg : 1;
+  if (e.role === 'boss' && e.boss >= LEGEND_BASE) { if (blue) k *= LEGEND.blueDmg; }
+  else if (e.role === 'boss' && e.boss < BOSSES.length && e.bossRt) k *= TIER1.dmg * (TIER1.extra[e.bossRt.def.id] ?? 1);
+  return k;
+}
+const weak = (w: World, o: { owner: number; ownerUid: number; blue?: boolean }): number => { const e = o.owner >= 0 ? w.enemies.items[o.owner] : null; return e && e.uid === o.ownerUid ? foeMul(e, o.blue) : 1; };
+/** 閃現路徑穿過的所有藍色攻擊：每一道都吃滿，不受無敵與命中間隔保護 */
+export function blinkThroughBlue(w: World, x0: number, y0: number): void {
+  const p = w.player, n = Math.max(1, Math.ceil(Math.hypot(p.x - x0, p.y - y0) / 12));
+  for (const h of w.hazards.live) {
+    if (!h.alive || !h.blue || h.t < h.arm || h.touch) continue;
+    for (let i = 0; i <= n; i++) if (sweptBy(w, h, x0 + ((p.x - x0) * i) / n, y0 + ((p.y - y0) * i) / n)) { const o = ownerAlive(w, h.owner, h.ownerUid); h.touch = true; p.blueT = 0; hurtPlayer(w, h.dmg * weak(w, h), h.x, h.y, false, o ? foeName(o) : '', true); break; }
+  }
+}
+/** 掃過型危險區是否碰到某一點 */
+function sweptBy(_w: World, h: Hazard, x: number, y: number): boolean {
+  const dx = x - h.x, dy = y - h.y, pad = h.r + HURT_R * 0.6;
+  if (h.kind === 'wave') return Math.abs(Math.hypot(dx, dy) - h.len) < pad;
+  const c = Math.cos(h.ang), s = Math.sin(h.ang), along = dx * c + dy * s, side = Math.abs(-dx * s + dy * c);
+  return h.kind === 'bar' ? Math.abs(along) < h.len / 2 && side < pad : h.kind === 'beam' && along > 0 && along < h.cut && side < pad;
+}
 const d2p = (a: { x: number; y: number }, b: { x: number; y: number }): number => (a.x - b.x) ** 2 + (a.y - b.y) ** 2;
 export function ownerAlive(w: World, idx: number, uid: number): Enemy | null {
   if (idx < 0) return null;
@@ -19,6 +40,8 @@ export function ownerAlive(w: World, idx: number, uid: number): Enemy | null {
   return e.alive && e.uid === uid ? e : null;
 }
 export function inTelegraph(t: Telegraph, x: number, y: number, pad: number): boolean {
+  // 反轉範圍：留給安全區一點寬容，邊界上算安全
+  if (t.inv) { t.inv = false; const inside = inTelegraph(t, x, y, 0); t.inv = true; return !inside; }
   const dx = x - t.x, dy = y - t.y, d = Math.hypot(dx, dy);
   switch (t.shape) {
     case 'circle': return d < t.r + pad;
@@ -47,7 +70,7 @@ export function updateTelegraphs(w: World, dt: number): void {
     if (t.dmg <= 0) continue;
     emit(w, 'slam', t.x, t.y, t.r, t.shape === 'circle' ? 0 : t.shape === 'line' ? 1 : t.shape === 'sector' ? 2 : 3, t.ang, t.w);
     // 藍技能：命中的這一瞬間站著不動就不受傷；閃避被動無效
-    if (!(t.blue && !p.moving) && inTelegraph(t, p.x, p.y, HURT_R) && hurtPlayer(w, t.dmg * weak(w, t), t.x, t.y, false, own ? foeName(own) : '', t.blue)) {
+    if (!(t.blue && !p.moving && p.blinkT <= 0) && inTelegraph(t, p.x, p.y, HURT_R) && hurtPlayer(w, t.dmg * weak(w, t), t.x, t.y, false, own ? foeName(own) : '', t.blue)) {
       if (t.pull !== 0) { const dx = t.x - p.x, dy = t.y - p.y, d = Math.hypot(dx, dy) || 1; p.pushX += (dx / d) * t.pull; p.pushY += (dy / d) * t.pull; }
       if (t.stun > 0 || t.slow > 0) ccPlayer(w, t.stun, t.slow, t.slowT);
     }
@@ -61,7 +84,8 @@ export function updateShots(w: World, dt: number): void {
   for (const s of w.shots.live) {
     if (!s.alive) continue;
     s.px = s.x; s.py = s.y; s.age += dt;
-    if (s.age >= s.life) { s.alive = false; continue; }
+    if (s.age >= s.life) { if (s.fuse) burst(w, s); s.alive = false; continue; }
+    if (w.field.portals.length === 2 && s.orbitR <= 0 && s.age >= s.port) warpShot(w, s);
     if (s.orbitR > 0) {
       const o = ownerAlive(w, s.owner, s.ownerUid);
       if (!o) { s.alive = false; continue; }
@@ -77,10 +101,12 @@ export function updateShots(w: World, dt: number): void {
       s.x += s.vx * dt; s.y += s.vy * dt;
       // 石頭與樹擋下所有遠程飛彈（含首領）；生成時就在障礙裡的先放行
       const wall = w.map.hitsObstacle(s.x, s.y, s.r * 0.5) !== null;
-      if (wall && !s.inWall) { s.alive = false; if (d2p(s, p) < 700 * 700) emit(w, 'shotBlock', s.x, s.y, s.r); continue; }
+      if (wall && !s.inWall) { s.alive = false; if (d2p(s, p) < 700 * 700) emit(w, 'shotBlock', s.x, s.y, s.r); if (s.fuse) burst(w, s); continue; }
       if (!wall) s.inWall = false;
     }
     const dx = p.x - s.x, dy = p.y - s.y, d2 = dx * dx + dy * dy;
+    // 綠色炸彈：碰到玩家，或飛行方向與相對位置垂直（最接近的一刻）就引爆
+    if (s.fuse) { if (d2 < (s.r + HURT_R) ** 2 || dx * s.vx + dy * s.vy <= 0) { burst(w, s); s.alive = false; } continue; }
     if (d2 > 1500 * 1500) { s.alive = false; continue; }
     if (d2 < (s.r + HURT_R) ** 2) {
       const hit = hurtPlayer(w, s.dmg * weak(w, s), s.x, s.y, s.heavy, s.by);
@@ -92,23 +118,36 @@ export function updateShots(w: World, dt: number): void {
     w.shotGrid.update(s.idx, s.x, s.y, s.r);
   }
 }
+/** 綠色炸彈爆炸：波及半徑內受傷，並留下毒霧 */
+function burst(w: World, s: EnemyShot): void {
+  const F = LEGEND_FX.bird, p = w.player, o = ownerAlive(w, s.owner, s.ownerUid);
+  emit(w, 'slam', s.x, s.y, F.blastR, 0, 0, 0);
+  if (d2p(s, p) < (F.blastR + HURT_R) ** 2) hurtPlayer(w, s.dmg * weak(w, s), s.x, s.y, true, s.by);
+  if (o) spawnHazard(w, 'gas', s.x, s.y, F.blastR, F.gasDur, 0, o);
+}
+/** 敵彈穿過傳送門：方向不變，從另一座出來 */
+function warpShot(w: World, s: EnemyShot): void {
+  const P = w.field.portals, R = LEGEND_FX.walker.portalR;
+  for (let k = 0; k < 2; k++) if (d2p(s, P[k]) < R * R) { const q = P[1 - k]; s.x = s.px = q.x + (s.x - P[k].x); s.y = s.py = q.y + (s.y - P[k].y); s.port = s.age + 0.6; return; }
+}
 /**
  * 掃過型危險區。紅色：碰著就持續判定。藍色：只在「碰到的那一瞬間」判定有沒有在移動，
  * 當下站定就整段安全通過，離開後再碰到才重新判定。
  */
 function sweepHit(w: World, h: Hazard, o: Enemy | null, touch: boolean): boolean {
   if (!touch) { h.touch = false; return false; }
-  if (h.blue) { if (h.touch) return false; h.touch = true; if (!w.player.moving) return false; }
+  if (h.blue) { if (h.touch) return false; h.touch = true; if (!w.player.moving && w.player.blinkT <= 0) return false; }
   hurtPlayer(w, h.dmg * weak(w, h), h.x, h.y, false, o ? foeName(o) : '', h.blue);
   return true;
 }
 export function updateHazards(w: World, dt: number): void {
-  const p = w.player;
+  const p = w.player; let gas = false;
   for (const h of w.hazards.live) {
     if (!h.alive) continue;
     h.t += dt;
     const o = ownerAlive(w, h.owner, h.ownerUid);
     if (h.t >= h.dur || (h.owner >= 0 && !o)) { h.alive = false; continue; }
+    if (h.kind === 'gas') { if (!gas && d2p(h, p) < (h.r + 4) ** 2) gas = true; continue; }
     const on = h.t >= h.arm;
     if (h.kind === 'bar') {
       if (on) { h.x += h.vx * dt; h.y += h.vy * dt; }
@@ -129,5 +168,7 @@ export function updateHazards(w: World, dt: number): void {
       if ((p.x - h.x) ** 2 + (p.y - h.y) ** 2 < (h.r + 2) ** 2) { hurtPlayer(w, h.dmg * weak(w, h), h.x, h.y, false, o ? foeName(o) : ''); if (h.slow > 0) ccPlayer(w, 0, h.slow, 0.4); }
     }
   }
+  // 毒霧：重疊多片也只算一份，按比例流失
+  if (gas && !w.cheats.god && p.blinkT <= 0) { const v = Math.min(p.hp - 1, p.stats.maxHp * LEGEND_FX.bird.gasPct * dt); if (v > 0) { p.hp -= v; w.stats.damageTaken += v; } p.gasT = 0.15; }
 }
 export function cancelTelegraphs(w: World, uid: number): void { for (const t of w.telegraphs.live) if (t.ownerUid === uid) t.alive = false; }

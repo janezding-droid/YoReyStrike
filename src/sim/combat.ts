@@ -1,6 +1,8 @@
 /** 傷害結算：命中、爆擊、盾弧、破甲、吸血、異常狀態、範圍打擊、玩家受傷。 */
 import { BOSS_SHOT, CAPS, ENEMY, EX_RULE, FATIGUE, HITSTOP, KNOCKBACK, MAP, PARRY, PLAYER_CC, SUSTAIN, TRAITS } from '../config/balance';
 import { refreshStats } from './progression';
+import { coopDown } from './coop';
+import { dying, startDive } from './legendAI2';
 import { pvpDown, pvpHurt } from './pvp';
 import { OATH_COST, OATH_FULL } from '../config/passives';
 import { BOSS, GREY } from '../config/bosses';
@@ -19,8 +21,10 @@ export const isBig = (e: Enemy): boolean => e.role === 'boss' || e.role === 'exE
  * 對敵人造成傷害。(dx,dy) 為受力方向單位向量（攻擊來源 → 敵人）。
  * 回傳是否擊殺。
  */
+/** 不經傷害計算直接擊倒 */
+export function killEnemy(w: World, e: Enemy, src: WeaponInst | null): void { e.hp = 0; e.alive = false; flushDamageText(w, e); onEnemyKilled(w, e, src); }
 export function hurtEnemy(w: World, e: Enemy, raw: number, src: WeaponInst | null, kb: number, dx: number, dy: number, flags: number): boolean {
-  if (e.tide) return false; // 黑潮型態不死
+  if (e.tide || dying(e)) return false; // 黑潮型態不死；廚餘飛鳥自爆前也打不到
   if (!e.alive || !(raw > 0)) return false;
   const st = w.player.stats;
   let dmg = raw, tier = 0, critHit = false;
@@ -82,6 +86,8 @@ export function hurtEnemy(w: World, e: Enemy, raw: number, src: WeaponInst | nul
     emit(w, 'greyBlood', e.x, e.y, e.boss, GREY.time, 0, 0, e.bossRt.def.name);
     return false;
   }
+  // 廚餘飛鳥：倒下前先撲向玩家自爆，之後才結算
+  if (e.hp <= 0 && e.bossRt?.lg && e.bossRt.def.id === 'bird' && startDive(w, e)) return false;
   if (e.hp <= 0) {
     e.hp = 0; e.alive = false;
     flushDamageText(w, e);
@@ -283,13 +289,16 @@ export function clearShots(w: World, x: number, y: number, r: number, canHeavy: 
 /** blue：地方傳奇的藍色攻擊，閃避被動無效，也不吃其他攻擊（含閃避）留下的無敵時間 */
 export function hurtPlayer(w: World, raw: number, fromX: number, fromY: number, heavy = false, by = '', blue = false): boolean {
   const p = w.player;
-  if (w.pvp?.on) return pvpHurt(w, raw);
-  if ((blue ? p.blueT : heavy ? p.shotT : p.iframe) > 0 || p.blinkT > 0 || w.cheats.god || w.phase !== 'playing' || !(raw > 0)) return false;
+  if (w.pvp?.on) return pvpHurt(w, raw, blue);
+  if ((blue ? p.blueT : heavy ? p.shotT : p.iframe) > 0 || (p.blinkT > 0 && !blue) || w.cheats.god || w.phase !== 'playing' || !(raw > 0)) return false;
+  // 閃現時碰上藍色攻擊：無敵無效，所有閃現次數一起進入冷卻
+  if (blue && p.blinkT > 0) { p.blinkN = 0; p.blinkCd = 0; emit(w, 'blinkLost', p.x, p.y); }
   if (!blue && p.stats.dodge > 0 && w.rng.next() < p.stats.dodge) { if (heavy) p.shotT = TRAITS.dodgeIframe; else p.iframe = TRAITS.dodgeIframe; emit(w, 'dodge', p.x, p.y); return false; }
   const d = absorb(w, mitigate(raw, p.stats.armor) * (1 - p.stats.cut));
   p.hp -= d; if (heavy) p.shotT = BOSS_SHOT.icd; else p.iframe = p.stats.iframe; if (blue) p.blueT = p.stats.iframe; p.hurtFlash = 0.25;
   w.stats.damageTaken += d;
   if (d > 0) emit(w, 'playerHurt', p.x, p.y, d, fromX, fromY); else emit(w, 'block', p.x, p.y, 1);
+  if (p.hp <= 1 && w.cheats.last) p.hp = 1;
   const oath = p.hp <= 0 ? w.passives.find((x) => x.id === 'undying_oath' && x.level >= OATH_FULL) : undefined;
   if (oath) {
     // 不滅誓約：圓滿才會觸發；再起後扣 5 級，須重新升滿
@@ -298,7 +307,8 @@ export function hurtPlayer(w: World, raw: number, fromX: number, fromY: number, 
     emit(w, 'revive', p.x, p.y);
     return true;
   }
-  if (p.hp <= 0 && w.pvp) pvpDown(w);
+  if (p.hp <= 0 && w.coop) { w.stats.killer = by || '雜兵'; coopDown(w); }
+  else if (p.hp <= 0 && w.pvp) pvpDown(w);
   else if (p.hp <= 0) { p.hp = 0; w.stats.killer = by || '雜兵'; w.phase = 'gameover'; emit(w, 'gameover', p.x, p.y); }
   else {
     onPlayerHurt(w);

@@ -1,8 +1,10 @@
 /** 圓 vs AABB 分離與滑動、玩家移動。 */
 import { BLINK, KNOCKBACK, PLAYER } from '../config/balance';
+import { LEGEND_FX } from '../config/legends';
 import { PICKUPS } from '../config/pickups';
 import type { SimInput } from './contracts';
 import { circleHitsBox, type Box, type WorldMap } from './mapGen';
+import { blinkThroughBlue } from './enemyAttacks';
 import { emit, popBuf, pushBuf, type World } from './world';
 
 /** 模組級輸出暫存（避免每幀配置物件） */
@@ -41,6 +43,13 @@ export function resolveMap(map: WorldMap, x: number, y: number, r: number): bool
   return hit;
 }
 
+/** 目前移動速度（含金幣，不含緩速） */
+export const moveSpeed = (w: World): number => w.player.stats.moveSpeed * (w.time < w.coinT ? PICKUPS.coin.move : 1);
+/** 空間行者的結界：不能離開鎖定的畫面 */
+export function confine(w: World): void {
+  const L = w.field.lock, p = w.player, m = LEGEND_FX.walker.pad; if (!L) return;
+  p.x = Math.max(L.x - L.hw + m, Math.min(L.x + L.hw - m, p.x)); p.y = Math.max(L.y - L.hh + m, Math.min(L.y + L.hh - m, p.y));
+}
 export function updatePlayer(w: World, input: SimInput, dt: number): void {
   const p = w.player;
   p.px = p.x; p.py = p.y;
@@ -51,12 +60,12 @@ export function updatePlayer(w: World, input: SimInput, dt: number): void {
   p.moving = len > 0.05;
   if (p.moving && !input.aim) { const l = Math.hypot(mx, my); p.fx = mx / l; p.fy = my / l; }
   else if (input.aim) { const l = Math.hypot(input.ax, input.ay); if (l > 0.01) { p.fx = input.ax / l; p.fy = input.ay / l; } }
-  const slow = p.slowT > 0 ? p.slowMul : 1;
-  const sp = p.stats.moveSpeed * slow * (w.time < w.coinT ? PICKUPS.coin.move : 1);
+  const sp = moveSpeed(w) * (p.slowT > 0 ? p.slowMul : 1);
   const decay = Math.exp(-PLAYER.pushDecay * dt);
   p.x += (mx * sp + p.pushX) * dt; p.y += (my * sp + p.pushY) * dt;
   p.pushX *= decay; p.pushY *= decay;
   if (resolveMap(w.map, p.x, p.y, PLAYER.radius)) { p.x = sep.x; p.y = sep.y; }
+  confine(w);
   if (p.blinkN < BLINK.max && (p.blinkCd += dt) >= BLINK.cd) { p.blinkCd = 0; p.blinkN++; }
   p.blinkT = Math.max(0, p.blinkT - dt); p.blueT = Math.max(0, p.blueT - dt);
   if (input.blink) { input.blink = false; blink(w, mx, my); }
@@ -65,14 +74,16 @@ export function updatePlayer(w: World, input: SimInput, dt: number): void {
 }
 /** 閃現：往移動方向（沒有移動就往面向）瞬移，途中可越過障礙；起點與落點震開附近敵人，期間無敵 */
 export function blink(w: World, mx: number, my: number): boolean {
-  const p = w.player; if (p.blinkN <= 0) return false;
+  const p = w.player; if (p.blinkN <= 0 || w.field.lock) return false; // 空間行者的結界內禁用
+  const reach = BLINK.dist * Math.max(0.5, moveSpeed(w) / PLAYER.speed);
   const l = Math.hypot(mx, my), ux = l > 0.05 ? mx / l : p.fx, uy = l > 0.05 ? my / l : p.fy, x0 = p.x, y0 = p.y;
   // 由遠到近找一個站得下的位置；都不行就留在原地（仍有震開與無敵）
-  for (let d = BLINK.dist; d > 0; d -= 19) if (!w.map.hitsObstacle(x0 + ux * d, y0 + uy * d, PLAYER.radius + 1)) { p.x = x0 + ux * d; p.y = y0 + uy * d; break; }
+  for (let d = reach; d > 0; d -= 19) if (!w.map.hitsObstacle(x0 + ux * d, y0 + uy * d, PLAYER.radius + 1)) { p.x = x0 + ux * d; p.y = y0 + uy * d; break; }
   if (p.blinkN === BLINK.max) p.blinkCd = 0;
   p.blinkN--; p.blinkT = BLINK.iframe; p.px = p.x; p.py = p.y; p.stunT = 0;
   shove(w, x0, y0); shove(w, p.x, p.y);
   emit(w, 'blink', x0, y0, p.x, p.y, BLINK.pushR);
+  blinkThroughBlue(w, x0, y0);
   return true;
 }
 function shove(w: World, x: number, y: number): void {

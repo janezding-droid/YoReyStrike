@@ -17,7 +17,7 @@ export class BlinkButton {
   }
   update(w: World | null): void {
     const on = !!w && w.phase === 'playing'; if (this.root.hidden === on) this.root.hidden = !on; if (!w || !on) return;
-    const p = w.player, k = p.blinkN >= BLINK.max ? 1 : p.blinkCd / BLINK.cd, sig = `${p.blinkN}|${Math.floor(k * 60)}`; if (sig === this.sig) return; this.sig = sig;
-    this.n.textContent = String(p.blinkN); this.root.classList.toggle('empty', p.blinkN === 0); this.root.style.setProperty('--k', `${(k * 360).toFixed(0)}deg`);
+    const p = w.player, k = p.blinkN >= BLINK.max ? 1 : p.blinkCd / BLINK.cd, off = w.field.lock !== null, sig = `${off}|${p.blinkN}|${Math.floor(k * 60)}`; if (sig === this.sig) return; this.sig = sig;
+    this.n.textContent = String(p.blinkN); this.root.classList.toggle('empty', p.blinkN === 0 || off); this.root.style.setProperty('--k', `${(k * 360).toFixed(0)}deg`);
   }
 }

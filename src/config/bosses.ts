@@ -35,6 +35,8 @@ const L = (body: string, trim: string, cape: string, weapon: WeaponLook, helm: H
 /** 個別首領的傷害微調（乘在共用傷害上）：勁樺比調整前低 10%，其他首領因共用傷害提高而多 10% */
 const TUNE: Record<string, number> = { jinhua: 0.9 / 1.1 };
 export const bossTune = (id: string | undefined): number => (id ? TUNE[id] ?? 1 : 1);
+/** 一階（第一輪）普通首領：生命與紅技能傷害倍率；extra＝個別再乘的傷害倍率 */
+export const TIER1: { hp: number; dmg: number; extra: Record<string, number> } = { hp: 1.2, dmg: 0.85, extra: { binghan: 0.9 } };
 const D = (id: string, name: string, title: string, look: BossLook, hpMul: number, speed: number, dmg: number, mini: BossDef['mini'], p1: SkillSpec[], p2: SkillSpec[]): BossDef =>
   ({ id, name, title, look, hpMul, speed, dmg: dmg * bossTune(id), r: Math.round(38 * look.bulk), mini, p1, p2 });
 

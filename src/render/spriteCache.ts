@@ -85,6 +85,7 @@ export class SpriteCache {
     return this.get(`eshot:${vis}:${r}`, r * 6, r * 4, 0.5, 0.5, (c) => {
       if (vis === 'bolt') { line(c, [-r * 2.3, 0, r * 2, 0], '#000', r * 1.5); line(c, [-r * 2.2, 0, r, 0], PAL.danger, r * 0.75); poly(c, [r * 0.5, -r, r * 2.5, 0, r * 0.5, r], PAL.danger, '#000', 3); line(c, [-r, 0, r * 1.7, 0], '#ffe0d8', r * 0.3); return; }
       if (vis === 'crow') { circ(c, 0, 0, r * 1.5, 'rgba(154,208,90,0.3)', null); poly(c, [r * 1.9, 0, r * 0.4, -r * 0.6, -r * 1.2, -r * 1.7, -r * 0.7, -r * 0.3, -r * 2.2, 0, -r * 0.7, r * 0.3, -r * 1.2, r * 1.7, r * 0.4, r * 0.6], '#17141f', PAL.danger, 2.5); circ(c, r * 0.8, -r * 0.2, r * 0.22, '#d8ff7a', null); return; }
+      if (vis === 'bomb') { circ(c, 0, 0, r * 1.6, 'rgba(120,230,60,0.35)', null); circ(c, 0, 0, r, '#4a8a2a', '#0a1406', 3.5); circ(c, -r * 0.3, -r * 0.3, r * 0.35, '#d8ff9a', null); line(c, [r * 0.6, -r * 0.6, r * 1.1, -r * 1.3], '#ffd24a', 3); return; }
       circ(c, 0, 0, r * 1.45, 'rgba(255,40,30,0.28)', null);
       circ(c, 0, 0, r + 1, vis === 'fire' ? '#ff7a1c' : PAL.danger, '#000', 3.5);
       if (vis === 'stone') { poly(c, [-r * 0.6, -r * 0.2, 0, -r * 0.7, r * 0.6, -r * 0.1, r * 0.2, r * 0.6, -r * 0.4, r * 0.5], '#5a2a24', null); circ(c, 0, 0, r * 0.3, '#ffd0c0', null); } else circ(c, 0, 0, r * 0.45, '#fff0e6', null);

@@ -42,6 +42,7 @@ export interface Player {
   stunT: number; ccImmuneT: number;
   /** 首領飛行物的獨立命中間隔 */
   shotT: number;
+  /** 正在毒霧裡（畫面提示用） */ gasT: number;
   /** 藍色攻擊的獨立命中間隔；閃現剩餘次數、充能秒數、無敵剩餘秒數 */
   blueT: number; blinkN: number; blinkCd: number; blinkT: number;
   stats: PlayerStats;
@@ -111,8 +112,8 @@ export interface BossRuntime {
   grey: number;
   /** 解封當下的傷害係數（0＝隨時間成長） */
   foe: number;
-  /** 各武器對這位首領的傷害（逆編輯者出場時針對用） */
-  by: Record<string, number>;
+  /** 各武器對這位首領的傷害（逆編輯者針對、戰報用）；seen：合作模式已回報的總量；at：登場時刻 */
+  by: Record<string, number>; seen?: number; at?: number;
   /** 地方傳奇的執行期狀態 */
   lg: LegendRt | null;
 }
@@ -198,9 +199,14 @@ export interface Telegraph extends Poolable {
   volley: number;
   /** 藍技能：站著不動就不受傷 */
   blue: boolean;
+  /** 對戰對手的座位（−1＝不是玩家發出的）與所用武器：決定顏色與外觀 */
+  side: number; gid: string;
+  /** 反轉範圍：形狀以外的整個空間結界都是危險區 */
+  inv: boolean;
 }
 export interface EnemyShot extends Poolable {
-  vis: 'bolt' | 'orb' | 'fire' | 'stone' | 'crow';
+  vis: 'bolt' | 'orb' | 'fire' | 'stone' | 'crow' | 'bomb';
+  /** 飛到最接近玩家的位置就引爆（廚餘飛鳥） */ fuse: boolean; /** 剛穿過傳送門，age 到這之前不再傳送 */ port: number;
   x: number; y: number; px: number; py: number; vx: number; vy: number;
   r: number; dmg: number; life: number; age: number;
   turn: number; homing: number;
@@ -211,11 +217,13 @@ export interface EnemyShot extends Poolable {
   by: string; inWall: boolean;
   /** 首領重彈：攔截耗較多額度、不吃接觸無敵 */
   heavy: boolean;
+  /** 對戰對手的座位（−1＝不是玩家發出的）與所用武器 */
+  side: number; gid: string;
 }
 /** 敵方持續危險區／旋轉光束 */
 export interface Hazard extends Poolable {
   /** bar：長條（中心 x,y、方向 ang、長 len、半寬 r）；wave：擴散環（半徑 len、半厚 r、擴散速度 spin） */
-  kind: 'pool' | 'beam' | 'bar' | 'wave';
+  kind: 'pool' | 'beam' | 'bar' | 'wave' | 'gas';
   /** 光束被障礙擋下後的實際長度 */
   cut: number;
   /** touch：藍色攻擊正碰著玩家（只在剛碰到的瞬間判定一次） */
@@ -282,7 +290,7 @@ export interface Chunk { cx: number; cy: number; key: number; biome: number; see
 export type SimEventType =
   | 'dmg' | 'kill' | 'bossKill' | 'playerHurt' | 'playerCC' | 'heal' | 'gem' | 'levelup' | 'pickup' | 'shot'
   | 'arc' | 'line' | 'burst' | 'ring' | 'chain' | 'crate' | 'bomb' | 'bossSpawn' | 'bossRage'
-  | 'exBoss' | 'slam' | 'evolve' | 'gameover' | 'block' | 'execute' | 'chestOpen' | 'toast' | 'dash' | 'dodge' | 'autoUp' | 'ult' | 'revive' | 'shrine' | 'plate' | 'legendWake' | 'shotBlock' | 'timeStop' | 'devour' | 'tideRise' | 'tideEnd' | 'blueHint' | 'ban' | 'plague' | 'prismHit' | 'prismSplit' | 'blink' | 'pvp' | 'greyBlood' | 'greyEnd' | 'vacuum' | 'twinFall' | 'twinRise' | 'sig';
+  | 'exBoss' | 'slam' | 'evolve' | 'gameover' | 'block' | 'execute' | 'chestOpen' | 'toast' | 'dash' | 'dodge' | 'autoUp' | 'ult' | 'revive' | 'shrine' | 'plate' | 'legendWake' | 'shotBlock' | 'timeStop' | 'devour' | 'tideRise' | 'tideEnd' | 'blueHint' | 'ban' | 'plague' | 'prismHit' | 'prismSplit' | 'blink' | 'blinkLost' | 'warp' | 'rift' | 'splat' | 'coop' | 'pvp' | 'greyBlood' | 'greyEnd' | 'vacuum' | 'twinFall' | 'twinRise' | 'sig';
 export interface SimEvent {
   type: SimEventType; x: number; y: number;
   a: number; b: number; c: number; d: number; s: string;

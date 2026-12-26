@@ -9,6 +9,7 @@ import { schoolOf } from '../config/schools';
 import type { BossRuntime, Enemy, Hazard, LegendRt, PassiveInst, WeaponInst } from './contracts';
 import { EState } from './contracts';
 import { cancelTelegraphs } from './enemyAttacks';
+import { birdAct, walkerAct } from './legendAI2';
 import { clearPhantoms, EATEN, eaten } from './legends';
 import { TAU } from './math';
 import { spawnHazard, spawnPhantom, spawnShot, spawnTelegraph } from './spawn';
@@ -26,6 +27,8 @@ export function updateLegend(w: World, e: Enemy, rt: BossRuntime, nx: number, ny
   if (D.still || L.split > 0) { e.x = L.hx; e.y = L.hy; e.vx = e.vy = e.kbx = e.kby = 0; }
   if (D.still && !engaged(w, e, rt, L)) return;
   e.face = Math.atan2(ny, nx);
+  if (D.id === 'walker') { walkerAct(w, e, rt, L, nx, ny, d, dt, want, slamOf(w, rt)); return; }
+  if (D.id === 'bird' && birdAct(w, e, rt, L, nx, ny, d, dt, want, BOSS.shotDmg * rt.foe * 1.6)) return;
   SPECIAL[D.id]?.(w, e, rt, L, dt);
   if (L.blueT > 0) { L.blueT -= dt; e.state = EState.Cast; if (L.blueT <= 0) { e.state = EState.Chase; rt.gapT = LEGEND.gapRage; } return; }
   if (rt.skill) {
@@ -41,9 +44,9 @@ export function updateLegend(w: World, e: Enemy, rt: BossRuntime, nx: number, ny
   if ((rt.gapT -= dt) > 0) return;
   const every = rage ? LEGEND.blueEveryRage : LEGEND.blueEvery;
   // 藍技能前先等自己的紅色預警結算完，否則「站定」與「閃避」會互相矛盾
-  if (L.seq % every === every - 1) for (const t of w.telegraphs.live) if (t.alive && !t.blue && t.ownerUid === e.uid) return;
+  if (D.blue.length && L.seq % every === every - 1) for (const t of w.telegraphs.live) if (t.alive && !t.blue && t.ownerUid === e.uid) return;
   const k = L.seq++;
-  if (k % every === every - 1) { L.blueT = castBlue(w, e, rt, D.blue[Math.floor(k / every) % D.blue.length]); return; }
+  if (D.blue.length && k % every === every - 1) { L.blueT = castBlue(w, e, rt, D.blue[Math.floor(k / every) % D.blue.length]); return; }
   if (L.split > 0) { rt.gapT = LEGEND_FX.prism.every; mirrorShot(w, e, rt, k); return; }
   const red: readonly SkillSpec[] = rage ? rt.def.p2 : rt.def.p1;
   rt.skill = red[rt.skillIdx++ % red.length]; rt.step = 0; rt.stepT = 0; rt.skillT = 0; rt.ang = e.face; e.state = EState.Cast; e.vx = e.vy = 0;

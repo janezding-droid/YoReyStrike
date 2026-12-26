@@ -1,5 +1,8 @@
 /** 場地事件的繪製：隨身法陣、雙生首領的殘魂倒數。 */
-import { PVP } from '../config/pvp';
+import { COOP } from '../config/coop';
+import { LEGENDS } from '../config/legends';
+import { PVP, SIDE_COLORS } from '../config/pvp';
+import { legendSprite } from './legendRenderer';
 import { CIRCLE, RUNES } from '../config/biomes';
 import { BOSSES } from '../config/bosses';
 import { PAL } from '../config/palette';
@@ -8,12 +11,26 @@ import type { Camera } from './camera';
 import { arcLine, TAU, type Ctx } from './draw';
 import { blit, blitRot, type SpriteCache } from './spriteCache';
 
-/** 對戰模式的決鬥場邊界 */
-export function drawArena(c: Ctx, w: World, t: number): void {
+const DOCTOR = LEGENDS.findIndex((x) => x.id === 'doctor');
+/** 對戰模式的決鬥場邊界與中央的瘟疫醫生 */
+export function drawArena(c: Ctx, w: World, cam: Camera, sp: SpriteCache, t: number): void {
   const P = w.pvp; if (!P?.on) return; const hot = P.left < PVP.rampAt, col = hot ? '#ff6a4a' : '#c8bcff', R = PVP.arenaR + 13;
   c.globalAlpha = 0.5; c.beginPath(); c.arc(P.cx, P.cy, R + 800, 0, TAU); c.arc(P.cx, P.cy, R, 0, TAU, true); c.fillStyle = '#07060a'; c.fill();
   c.globalAlpha = 0.9; arcLine(c, P.cx, P.cy, R, 0, TAU, '#0c0a0c', 10); arcLine(c, P.cx, P.cy, R, 0, TAU, col, 4); c.globalAlpha = 0.6;
   for (let i = 0; i < 12; i++) arcLine(c, P.cx, P.cy, R + 12, t * 0.25 + (i / 12) * TAU, t * 0.25 + (i / 12) * TAU + 0.22, col, 5); c.globalAlpha = 1;
+  // 正中央的瘟疫醫生：不動、不死、沒有血條，也不會被索敵
+  if (!cam.visible(P.cx, P.cy, 200)) return; const s = legendSprite(sp, DOCTOR, w.player.x < P.cx); c.globalAlpha = 0.55; blitRot(c, sp.runeRing('#9ad05a'), P.cx, P.cy + 6, 2.4, t * 0.3); c.globalAlpha = 0.4; blit(c, sp.disc('aura#9ad05a', '#9ad05a', 0.75, 0), P.cx, P.cy - 20, 1.9); c.globalAlpha = 1; blit(c, s, P.cx, P.cy + 24 + Math.sin(t * 2.2) * 3, 1.25);
+}
+/** 隊友：與自己同樣的造型，加上座位顏色、名字與狀態；倒下時顯示遺體與救援圈 */
+export function drawMates(c: Ctx, w: World, cam: Camera, sp: SpriteCache, t: number, alpha: number): void {
+  for (const m of w.mates) {
+    const x = m.px + (m.x - m.px) * alpha, y = m.py + (m.y - m.py) * alpha, col = SIDE_COLORS[m.side] ?? '#fff'; if (!cam.visible(x, y, 80)) continue;
+    const s = sp.player(Math.hypot(m.vx, m.vy) > 20 && !m.down ? Math.floor(t * 9) & 3 : 1, m.vx < 0);
+    if (m.down) { if (w.coop) { c.globalAlpha = 0.2; blit(c, sp.disc('mres', col, 0.8, 0.3), x, y, (COOP.reviveR * 2) / 128); c.globalAlpha = 0.9; c.setLineDash([12, 9]); arcLine(c, x, y, COOP.reviveR, 0, TAU, col, 3); c.setLineDash([]); if (m.res > 0) arcLine(c, x, y, COOP.reviveR, -TAU / 4, -TAU / 4 + TAU * Math.min(1, m.res / COOP.reviveSec), '#fff6c8', 7); } c.globalAlpha = 0.6; blitRot(c, s, x, y, 0.95, Math.PI / 2); c.globalAlpha = 1; }
+    else { c.globalAlpha = 0.6; arcLine(c, x, y + 9, 19, 0, TAU, col, 3); c.globalAlpha = m.inv || m.hold ? 0.55 : 1; blit(c, s, x, y + 11, 0.95); c.globalAlpha = 1; }
+    c.fillStyle = '#0c0a0c'; c.fillRect(x - 27, y - 46, 54, 7); c.fillStyle = m.down ? '#6a6670' : '#5ac86a'; c.fillRect(x - 25.5, y - 44.5, 51 * Math.max(0, Math.min(1, m.hp)), 4);
+    c.font = '700 14px "Noto Sans TC", "PingFang TC", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'alphabetic'; c.lineJoin = 'round'; c.strokeStyle = '#0c0a0c'; c.lineWidth = 4; const nm = m.name + (m.down ? '（倒下）' : m.hold ? '（暫停）' : ''); c.strokeText(nm, x, y - 51); c.fillStyle = col; c.fillText(nm, x, y - 51);
+  }
 }
 /** 紫色符文的隨身法陣：畫在單位腳下，跟著玩家 */
 export function drawCircles(c: Ctx, w: World, cam: Camera, sp: SpriteCache, t: number, alpha: number): void {

@@ -1,10 +1,9 @@
 /** 地方傳奇的繪製：封印陣、壓力板、本體、黑暗、黑潮、沙粒與方向提示。 */
-import { LEGEND, LEGEND_BASE, LEGENDS } from '../config/legends';
+import { LEGEND, LEGEND_BASE, LEGEND_FX, LEGENDS } from '../config/legends';
 import type { Enemy } from '../sim/contracts';
+import { dying } from '../sim/legendAI2';
 import { platePos, plate, platesDone } from '../sim/legends';
-import type { SealSite } from '../sim/mapGen';
 import type { World } from '../sim/world';
-import { at, badge } from './bossCompass';
 import type { Camera } from './camera';
 import { arcLine, circ, INK, line, oval, poly, rgba, shade, TAU, type Ctx } from './draw';
 import { legendFigure } from './legendFigures';
@@ -53,7 +52,7 @@ function drawLinks(c: Ctx, w: World, cam: Camera): void {
 }
 /** 封印陣（單位腳下） */
 export function drawSites(c: Ctx, w: World, cam: Camera, sp: SpriteCache, t: number): void {
-  drawLinks(c, w, cam);
+  drawLinks(c, w, cam); drawRealm(c, w, sp, t);
   for (const s of w.map.sites) {
     if (!cam.visible(s.x, s.y, LEGEND.plateR + 120)) continue;
     if (s.i < 0 || s.state === 2) continue; // 尚未決定身分；或已化為符文石陣
@@ -88,8 +87,11 @@ export function drawLegend(c: Ctx, sp: SpriteCache, e: Enemy, x: number, y: numb
   const i = e.boss - LEGEND_BASE, D = LEGENDS[i], mirror = Math.cos(e.face) < 0 && !D.still, s = legendSprite(sp, i, mirror), feet = y + e.r * 0.75, k = (e.r / 32) * (D.still ? 0.95 : 0.88), rage = e.phantom || e.bossRt?.phase === 2, blue = (e.bossRt?.lg?.blueT ?? 0) > 0;
   c.globalAlpha = 0.7; blitRot(c, sp.runeRing(blue ? '#4aa8ff' : D.color), x, feet - 4, (e.r * (rage ? 4 : 3.4)) / 128, t * (rage ? 1.4 : 0.5));
   c.globalAlpha = rage ? 0.5 : 0.32; blit(c, sp.disc('aura' + D.color, D.color, 0.75, 0), x, y - e.r * 0.6, (e.r * (rage ? 5.4 : 4.2)) / 128); c.globalAlpha = 1;
+  if (dying(e)) { const q = Math.max(0, e.bossRt!.lg!.a) / LEGEND_FX.bird.fuse, kk = k * (1 + q * 1.1 + Math.sin(t * (12 + q * 40)) * 0.05); blit(c, q > 0.6 && Math.sin(t * 40) > 0 ? sp.white(`legend:${i}:${mirror ? 'm' : ''}`, s) : s, x, feet - 20 * q, kk); return; }
   const bob = D.still ? 0 : Math.sin(t * 2.6) * 3;
   blit(c, e.flash > 0 ? sp.white(`legend:${i}:${mirror ? 'm' : ''}`, s) : s, x, feet + bob, k);
+  // 空間行者：出招時整把劍亮起藍光或紅光
+  const gate = D.id === 'walker' ? e.bossRt?.lg?.gate ?? 0 : 0; if (gate > 1) { const col = gate === 2 ? '#4aa8ff' : '#ff3a2a', m = mirror ? -1 : 1, q = [x + 42 * k * m, feet + bob - 54 * k, x + 80 * k * m, feet + bob - 144 * k]; c.globalAlpha = 0.45 + 0.3 * Math.sin(t * 40); line(c, q, col, 26); c.globalAlpha = 1; line(c, q, col, 12); line(c, q, '#ffffff', 4); }
 }
 /** 黑潮型態：腳下黑水、身後黑霧（畫在本體之前） */
 export function drawTideBack(c: Ctx, sp: SpriteCache, e: Enemy, x: number, y: number, t: number): void {
@@ -110,11 +112,14 @@ export function drawDark(c: Ctx, w: World, cam: Camera, t: number): void {
   // 黑暗中仍看得到一雙眼睛，手動走位可以追
   for (const e of w.enemies.live) if (e.bossRt?.lg) { circ(c, e.x - 5, e.y - e.r * 1.6, 3, '#b8a8ff', null); circ(c, e.x + 6, e.y - e.r * 1.6, 3, '#b8a8ff', null); }
 }
-/** 靠近封印地時，畫面邊緣提示方向 */
-export function drawSealHint(c: Ctx, w: World, cam: Camera, sp: SpriteCache, topInset: number): void {
-  let best: SealSite | null = null, bd = LEGEND.hintR ** 2;
-  for (const s of w.map.sites) { if (s.state !== 0) continue; const d = (s.x - w.player.x) ** 2 + (s.y - w.player.y) ** 2; if (d < bd) { bd = d; best = s; } }
-  if (!best || cam.visible(best.x, best.y, 0)) return;
-  // 還沒決定是哪一位時只顯示封印圖樣
-  const D = LEGENDS[best.i], col = D?.color ?? '#b8a8ff'; c.globalAlpha = 0.85; badge(c, cam, best.x, best.y, topInset, col, 'rgba(12,10,20,0.82)'); if (D) blit(c, legendSprite(sp, best.i, false, true), at.x, at.y + 13, 0.19); else blit(c, sp.runeRing(col), at.x, at.y, 0.22); c.globalAlpha = 1;
+/** 空間行者的結界邊框與兩座傳送門（單位腳下） */
+export function drawRealm(c: Ctx, w: World, sp: SpriteCache, t: number): void {
+  for (const q of w.field.splats) { c.globalAlpha = 0.95; for (const [dx, dy, r] of [[0, 0, 26], [-24, 8, 13], [22, 12, 15], [6, -22, 12], [-10, 24, 9], [34, -10, 6], [-32, -12, 6]]) oval(c, q.x + dx, q.y + dy, r, r * 0.72, '#f4f2ea', '#b8b4a4', 2.5); oval(c, q.x - 2, q.y - 3, 12, 8, '#8a8a78', null); circ(c, q.x + 6, q.y + 2, 3, '#4a4a40', null); c.globalAlpha = 1; }
+  const L = w.field.lock; if (!L) return;
+  c.strokeStyle = 'rgba(8,4,18,0.8)'; c.lineWidth = 14; c.strokeRect(L.x - L.hw + 5, L.y - L.hh + 5, L.hw * 2 - 10, L.hh * 2 - 10); c.strokeStyle = '#b07aff'; c.lineWidth = 3; c.setLineDash([22, 12]); c.lineDashOffset = -t * 40; c.strokeRect(L.x - L.hw + 10, L.y - L.hh + 10, L.hw * 2 - 20, L.hh * 2 - 20); c.setLineDash([]);
+  const R = LEGEND_FX.walker.portalR, wait = w.field.portT > 0;
+  w.field.portals.forEach((q, i) => {
+    const col = i ? '#ffb45a' : '#7ae8ff'; c.globalAlpha = wait ? 0.45 : 1; oval(c, q.x, q.y, R * 1.12, R * 1.12, '#0a0614', col, 5); blitRot(c, sp.runeRing(col), q.x, q.y, (R * 2.1) / 128, t * (i ? -1.6 : 1.6));
+    for (let k = 0; k < 3; k++) arcLine(c, q.x, q.y, R * (0.3 + k * 0.22), t * 3 + k, t * 3 + k + 3.6, col, 3); c.globalAlpha = 1;
+  });
 }

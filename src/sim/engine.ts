@@ -17,6 +17,7 @@ import { updateRunes } from './runes';
 import { tickPlague } from './legendAI';
 import { updateLegends } from './legends';
 import { updateTwins } from './twins';
+import { updateCoop } from './coop';
 import { updateSchools } from './schools';
 import { updateWeapons } from './weaponsSystem';
 import { bossCount, createWorldState, DEFAULT_START, type World } from './world';
@@ -37,7 +38,10 @@ export function step(w: World, input: SimInput): void {
   w.dt = dt; w.tick++; w.time = w.time + dt; w.depth = 0;
   w.input.mx = input.mx; w.input.my = input.my; w.input.aim = input.aim; w.input.ax = input.ax; w.input.ay = input.ay;
   if (input.blink) { input.blink = false; w.input.blink = true; }
+  // 合作模式倒下：自己的戰場凍結，等隊友救援
+  if (w.coop?.down) { updateCoop(w, dt); w.input.blink = false; return; }
   updatePlayer(w, w.input, dt);
+  if (w.coop) updateCoop(w, dt);
   if (w.pvp) updatePvp(w, dt);
   // 決鬥場內：獵場整個凍結，等人回來再繼續
   if (!w.pvp?.on) { updateWaves(w, dt); updateTwins(w, dt); updateRunes(w, dt); updateLegends(w, dt); tickPlague(w, dt); updateEnemies(w, dt); } else for (const e of w.enemies.live) if (e.alive && e.rival >= 0) tickStatus(w, e, dt);

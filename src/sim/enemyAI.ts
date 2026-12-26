@@ -6,12 +6,13 @@ import { updateBoss } from './bossAI';
 import type { Enemy } from './contracts';
 import { EState } from './contracts';
 import { F_NOCRIT, hurtEnemy, hurtPlayer, tickStatus } from './combat';
-import { cancelTelegraphs } from './enemyAttacks';
+import { cancelTelegraphs, foeMul } from './enemyAttacks';
 import { angDiff, clamp } from './math';
 import { kbDecay, resolveMap, sep } from './movement';
 import { foeName, shotRing, spawnShot, spawnTelegraph } from './spawn';
 import { pickSpawnPos, spawnPos } from './waveDirector';
 import { aggro, react } from './threat';
+import { dying } from './legendAI2';
 import { curseSpeed } from './pvp';
 import { emit, popBuf, pushBuf, type World } from './world';
 
@@ -19,13 +20,16 @@ import { emit, popBuf, pushBuf, type World } from './world';
 const want = { x: 0, y: 0 };
 
 export function updateEnemies(w: World, dt: number): void {
-  const p = w.player, decay = kbDecay(dt), steer = 1 - Math.exp(-ENEMY.steer * dt), curse = curseSpeed(w);
+  const p = w.player, decay = kbDecay(dt), steer = 1 - Math.exp(-ENEMY.steer * dt), curse = curseSpeed(w), K = w.field.lock;
   const far = Math.hypot(w.view.hw, w.view.hh) * 2 * ENEMY.recycleDist, count = w.enemies.live.length;
   w.wave.archers = 0; w.wave.cavalry = 0;
   for (let i = 0; i < count; i++) {
     const e = w.enemies.live[i];
     if (!e.alive) continue;
     e.px = e.x; e.py = e.y;
+    // 空間行者的結界外：整個時停
+    if (K && e.role !== 'boss' && (Math.abs(e.x - K.x) > K.hw || Math.abs(e.y - K.y) > K.hh)) { e.vx = e.vy = 0; continue; }
+    if (dying(e)) { e.stunT = 0; e.frozen = false; }
     tickStatus(w, e, dt);
     if (!e.alive) continue;
     if (e.def.ai === 'archer') w.wave.archers++; else if (e.def.ai === 'cavalry') w.wave.cavalry++;
@@ -75,13 +79,15 @@ export function updateEnemies(w: World, dt: number): void {
         if (dashing) { e.state = EState.Recover; e.stateT = 0.6; }
       }
     }
+    // 結界內的首領不會衝出畫面
+    if (K && e.role === 'boss' && Math.abs(e.x - K.x) < K.hw + 90 && Math.abs(e.y - K.y) < K.hh + 90) { e.x = clamp(e.x, K.x - K.hw + e.r, K.x + K.hw - e.r); e.y = clamp(e.y, K.y - K.hh + e.r, K.y + K.hh - e.r); }
     if (!Number.isFinite(e.x) || !Number.isFinite(e.y)) { e.x = p.x + 500; e.y = p.y; e.vx = e.vy = e.kbx = e.kby = 0; }
     w.grid.update(e.idx, e.x, e.y, e.r);
-    if (e.touchCd <= 0 && e.stunT <= 0 && e.shoveT <= 0) {
+    if (e.touchCd <= 0 && !dying(e) && e.stunT <= 0 && e.shoveT <= 0) {
       const rr = e.r + PLAYER.radius - 3;
       if ((p.x - e.x) ** 2 + (p.y - e.y) ** 2 < rr * rr) {
         e.touchCd = ENEMY.hitIframeTouch;
-        hurtPlayer(w, e.dmg * (dashing ? 1.5 : 1) * (e.burnT > 0 || e.poisonT > 0 || e.bleedT > 0 ? 1 - p.stats.ex.weaken : 1), e.x, e.y, false, foeName(e));
+        hurtPlayer(w, e.dmg * (dashing ? 1.5 * foeMul(e) : 1) * (e.burnT > 0 || e.poisonT > 0 || e.bleedT > 0 ? 1 - p.stats.ex.weaken : 1), e.x, e.y, false, foeName(e));
       }
     }
   }

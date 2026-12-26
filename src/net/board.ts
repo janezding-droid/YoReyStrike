@@ -4,7 +4,7 @@ import { LEGACY_PASSIVES, PASSIVES } from '../config/passives';
 import { damageRows } from '../sim/progression';
 import type { World } from '../sim/world';
 import { expired, releases } from './version';
-import { get, post, profile, put, SERVER_TIME, transact } from './cloud';
+import { ADMIN, get, post, profile, put, SERVER_TIME, transact, isAdmin } from './cloud';
 
 /** 排行榜上的武器組合（舊紀錄沒有這些欄位） */
 export interface LoadoutItem { id: string; lv: number; evo: boolean; dmg: number; dps: number; bdps: number }
@@ -24,7 +24,7 @@ const PASSIVE_IDS = new Set<string>([...PASSIVES.map((p) => p.id), ...Object.key
 
 /** 由結束的世界整理出上傳資料；用過除錯功能的局回傳 null */
 export function runUpload(w: World): RunUpload | null {
-  if (w.stats.tainted || w.time < 5) return null;
+  if (w.stats.tainted || w.time < 5 || isAdmin()) return null;
   const me = profile(), dmg: Record<string, number> = {}, evo: string[] = [];
   const rows = damageRows(w), ld: LoadoutItem[] = [];
   let tot = 0, btot = 0;
@@ -55,7 +55,12 @@ export function mergeStats(cur: DiffStats | null, r: RunUpload): DiffStats {
   for (const id of r.pas) box(id).own++;
   return s;
 }
+/** 對戰結束：併入數據總覽的對戰分頁（不進存活排行榜） */
+export async function submitPvpRun(w: World): Promise<void> {
+  if (isAdmin() || w.time < 5) return; const was = w.stats.tainted; w.stats.tainted = false; const r = runUpload(w); w.stats.tainted = was; if (r) await transact<DiffStats>('stats/pvpAll', (cur) => mergeStats(cur, r));
+}
 async function send(r: RunUpload): Promise<boolean> {
+  if (r.name === ADMIN) return true; // 管理員不以任何形式上榜
   const me: BoardRow = { pid: r.pid, name: r.name, time: r.time, level: r.level, kills: r.kills, bosses: r.bosses, ts: 0, dps: r.dps, bdps: r.bdps, build: r.build, kb: r.kb ?? '', ld: r.ld, pas: r.pl };
   const id = await post('runs', { ...r, ts: SERVER_TIME });
   if (!id) return false;
@@ -74,14 +79,14 @@ async function send(r: RunUpload): Promise<boolean> {
 const EARLY_KB = { build: '261224-2203', from: 1798121002458, days: 4 };
 /** 統一名稱：去掉階數、舊稱改為雜兵；提早結算與空白不算 */
 export function killerKey(kb: string | undefined): string | null {
-  const k = (kb ?? '').split('・')[0].replace(/[.#$[\]/]/g, '').trim(); return !k || k === '提早結算' || k === '—' ? null : k === '小怪' ? '雜兵' : k;
+  const k = (kb ?? '').split('・')[0].replace(/\s*[（(]?第?[0-9一二三四五六七八九十]+階[）)]?$/, '').replace(/[.#$[\]/]/g, '').trim(); return !k || k === '提早結算' || k === '—' ? null : k === '小怪' ? '雜兵' : k;
 }
 export type KillTally = Record<string, number>;
 export function addKill(cur: KillTally | null, kb: string | undefined): KillTally { const t = { ...(cur ?? {}) }, k = killerKey(kb); if (k) t[k] = (t[k] ?? 0) + 1; return t; }
 export async function fetchKills(): Promise<[string, number][] | null> {
   const [now, runs] = await Promise.all([get<KillTally>('stats/killers'), get<Record<string, RunUpload>>('runs', `?orderBy=%22ts%22&startAt=${EARLY_KB.from}&endAt=${EARLY_KB.from + EARLY_KB.days * 86_400_000}`)]);
   if (now === null && runs === null) return null;
-  let t = now ?? {}; for (const r of Object.values(runs ?? {})) if (r?.build === EARLY_KB.build) t = addKill(t, r.kb);
+  let t: KillTally = {}; for (const [k, n] of Object.entries(now ?? {})) { const q = killerKey(k); if (q) t[q] = (t[q] ?? 0) + n; } for (const r of Object.values(runs ?? {})) if (r?.build === EARLY_KB.build) t = addKill(t, r.kb);
   return Object.entries(t).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'zh-Hant'));
 }
 /** 本人被各敵人擊殺的次數。第一次由逐局明細補算（只取能計入總榜的局），之後每局累加 */
@@ -121,7 +126,7 @@ export const pendingUploads = (): number => readBox().length;
 /** 去掉過期舊版寫入的列；更新前就存在的紀錄不受影響 */
 export async function fetchBoard(diff: DifficultyId, n = 50): Promise<BoardRow[] | null> {
   const rows = await fetchRows(diff, n + 30); if (!rows) return null;
-  const list = await releases(); return rows.filter((r) => !expired(r.build ?? '', r.ts, list)).slice(0, n);
+  const list = await releases(); return rows.filter((r) => r.name !== ADMIN && !expired(r.build ?? '', r.ts, list)).slice(0, n);
 }
 async function fetchRows(diff: DifficultyId, n: number): Promise<BoardRow[] | null> {
   const d = await get<Record<string, BoardRow>>(`board/${diff}`, `?orderBy=%22time%22&limitToLast=${n}`);
@@ -129,4 +134,4 @@ async function fetchRows(diff: DifficultyId, n: number): Promise<BoardRow[] | nu
   return sortRows(d);
 }
 const sortRows = (d: Record<string, BoardRow>): BoardRow[] => Object.entries(d ?? {}).map(([pid, r]) => ({ ...r, pid })).sort((a, b) => b.time - a.time || b.kills - a.kills);
-export const fetchStats = (diff: DifficultyId): Promise<DiffStats | null> => get<DiffStats>(`stats/${diff}`);
+export const fetchStats = (diff: DifficultyId | 'pvpAll'): Promise<DiffStats | null> => get<DiffStats>(`stats/${diff}`);

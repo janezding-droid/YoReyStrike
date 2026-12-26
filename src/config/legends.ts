@@ -1,17 +1,17 @@
-/** 地方傳奇：地圖上被封印的特殊首領，共七種。紅技能同一般首領；藍技能＝站著不動就不受傷。 */
+/** 地方傳奇：地圖上被封印的特殊首領，共九種。紅技能同一般首領；藍技能＝站著不動就不受傷。 */
 import type { BossDef, BossLook, SkillSpec } from './bosses';
 
 /** Enemy.boss 與事件序號：LEGEND_BASE + 索引，與輪替首領區隔 */
 export const LEGEND_BASE = 1000;
 export const isLegend = (order: number): boolean => order >= LEGEND_BASE;
-export type LegendId = 'tree' | 'doctor' | 'prism' | 'editor' | 'archer' | 'hourglass' | 'lighthouse';
+export type LegendId = 'tree' | 'doctor' | 'prism' | 'editor' | 'archer' | 'hourglass' | 'lighthouse' | 'bird' | 'walker';
 /** bars：整排長條掃過；wave：由傳奇向外擴散的環；field：玩家腳下的巨大圓；spin：旋轉長臂 */
 export interface BlueSpec { kind: 'bars' | 'wave' | 'field' | 'spin'; n: number; w: number; speed: number; gap: number; cross?: boolean }
 export interface LegendDef extends BossDef { id: LegendId; color: string; /** 每局第一次解封時的機制介紹：只講機制、不寫數值 */ hint: string; still: boolean; blue: BlueSpec[] }
 
 export const LEGEND = {
   /** 解封當下以最近一位一般首領為基準的生命倍率（各難度相同）；傷害與一般首領相同 */
-  hp: 3, xp: 2, chests: 3,
+  hp: 3.6, xp: 2, chests: 3, /** 藍技能的額外傷害倍率 */ blueDmg: 1.5,
   /** 壓力板：數量、離中心距離、觸發半徑；解封演出秒數 */
   plates: 6, plateR: 190, plateHit: 48, plateScale: 1.4, wake: 1.8,
   /** 每幾顆符文石配一座封印地（排在交錯格點上，彼此至少隔兩個地標格）；離起點至少幾個區塊 */
@@ -24,8 +24,6 @@ export const LEGEND = {
   reveal: 320,
   /** 以玩家為中心先算好多少區塊內的封印地；搜尋鄰居的範圍；每座與最近的幾座以地面刻線相連 */
   scan: 18, reach: 36, links: 2,
-  /** 接近到多少距離內，畫面邊緣才提示方向 */
-  hintR: 1700,
   /** 不會移動的傳奇：距離超過幾個畫面就脫戰 */
   leave: 2,
   gap: 1.05, gapRage: 0.7,
@@ -41,11 +39,18 @@ export const LEGEND_FX = {
   /** again：同一把武器多久內不會再被針對；per：每擁有幾種武器或被動就隨機多封一個 */
   editor: { every: 10, dur: 10, again: 30, per: 5 },
   /** area：黑暗佔畫面面積比例，開戰到倒下都不會散去 */
-  night: { area: 0.1 },
+  night: { area: 0.1, /** 玩家待在黑暗裡的攻擊速度倍率 */ haste: 0.6 },
   /** 每 every 現實秒在 min～max 倍速之間跳一次，單位 step；flight：投射物離手多久後釘住；maxPins：同時釘住的數量上限 */
   sand: { every: 0.5, min: 0.5, max: 3, step: 0.25, flight: 0.09, maxPins: 420 },
   /** dmg：黑潮型態首領的傷害倍率；max：同時存在上限；eat：每隔幾秒吞噬一種召喚武器 */
   tide: { dmg: 0.5, max: 8, eat: 1.2, first: 2 },
+  /**
+   * 廚餘飛鳥。gas：毒霧的間距、半徑、持續秒數與每秒扣最大生命比例；bomb：每輪間隔、顆數、顆間間隔、速度、爆炸半徑；
+   * dying：倒下後的俯衝速度、自爆前秒數、固定傷害
+   */
+  bird: { gasGap: 44, gasR: 40, gasDur: 20, gasPct: 0.05, every: 5, shots: 3, gap: 0.5, speed: 330, blastR: 64, keep: 270, dive: 1700, fuse: 2, pop: 1 },
+  /** 空間行者。every：兩次斬擊的間隔；blue／red：兩段讀條；r／arc：斬擊扇形；front：傳送後彼此的距離；push：推開經驗與寶箱的半徑與速度 */
+  walker: { every: 10, first: 3, blue: 0.5, red: 1, r: 215, arc: 2.5, front: 95, keep: 150, pushR: 170, push: 260, portalR: 30, portalCd: 1.2, pad: 26 },
 };
 /**
  * 枯竭沙漏會釘住的投射物（依外觀代號）：離手後不會回來的才算。
@@ -91,4 +96,7 @@ export const LEGENDS: readonly LegendDef[] = [
     [{ kind: 'spin', n: 2, w: 96, speed: 0.95, gap: 5.6 }, { kind: 'spin', n: 1, w: 150, speed: 1.5, gap: 5 }],
     [{ type: 'ring', n: 18, speed: 180, waves: 2, tele: 0.65 }, { type: 'mortar', n: 9, r: 62, tele: 1.0, spread: 230 }, { type: 'quake', n: 3, w: 84, tele: 0.95 }],
     [{ type: 'ring', n: 24, speed: 195, waves: 3, tele: 0.6, spin: 0.13 }, { type: 'slam', n: 5, at: 'player', tele: 0.85, r: 88, gap: 0.26 }, { type: 'mortar', n: 16, r: 60, tele: 0.95, spread: 300 }]),
+  L('bird', '廚餘飛鳥', '剩飯堆裡的王', '#8ad04a', 32, 118, 1, false, '飛過的地方會留下毒霧；殘血後改用衝刺，倒下時還會撲過來自爆', [],
+    [], [{ type: 'charge', n: 3, tele: 0.7, speed: 760, len: 640 }]),
+  L('walker', '空間行者', '折疊距離之人', '#b07aff', 32, 88, 1, false, '困住這片空間並禁用閃現；藍光時站定，刀身轉紅後離開斬擊範圍再站定', [], [], []),
 ];

@@ -33,4 +33,6 @@
 - 會瞄準的程式（含保留目標）一律先過 `targeting.ts` 的 `hidden()`。
 - 地標生成規則一改就要調高 `WorldMap.gen` 並在 `migrate` 對應更新。
 - 對戰模式：數值在 `config/pvp.ts`，規則純函式在 `sim/pvpRules.ts`，模擬端 `sim/pvp.ts`，連線 `net/pvp.ts`（練習用電腦 `net/pvpBots.ts`），控制器與介面 `ui/pvp*.ts`。改完跑 `npx vitest run tests/pvp.test.ts` 與 `npx tsx scripts/pvp-bench.ts 2 5`、`4 3`。RTDB 會把連號鍵回傳成陣列、缺項為 null，判斷有無一律用 `!= null`。
+- 合作模式：數值 `config/coop.ts`、模擬 `sim/coop.ts`、連線 `net/coop.ts`、控制器 `ui/coopGame.ts`、介面 `ui/coopUi.ts`。改完跑 `npx vitest run tests/coop.test.ts`。
+- 首領招式傷害倍率集中在 `enemyAttacks.ts` 的 `foeMul`。`stats/gm` 互動必須由對方本人開啟才生效，不可移除這個條件。
 - 除錯面板只在暱稱為「管理員」時出現於暫停選單（`ui/debugPanel.ts`）。

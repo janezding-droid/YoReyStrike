@@ -53,10 +53,12 @@ export class WorldMap {
   private scanned = '';
   /** 地標生成規則的版本：舊存檔沒有或不同時重算 */
   gen = 4;
+  /** 被空間行者清空的範圍：不再生成石頭、樹與符文石（傳奇倒下後形成的符文石陣除外） */
+  voids: Box[] = [];
   constructor(readonly seed: number) { this.scan(0, 0); }
   private siteAt(cx: number, cy: number): SealSite | undefined {
     const s = this.sites.find((q) => q.cx === cx && q.cy === cy); if (s || !specialOf(cx, cy, this.seed)?.site) return s;
-    const n: SealSite = { i: -1, cx, cy, x: (cx + 0.5) * MAP.chunk, y: (cy + 0.5) * MAP.chunk, state: 0, mask: 0, t: 0, a0: ((hash2(cx, cy, this.seed ^ 0x51f1) >>> 0) / 4294967296) * Math.PI * 2 };
+    const n: SealSite = { i: -1, cx, cy, x: (cx + 0.5) * MAP.chunk, y: (cy + 0.5) * MAP.chunk, state: 0, mask: 0, t: 0, a0: 0 };
     this.sites.push(n); return n;
   }
   /** 玩家換區塊時更新附近的封印地與連線；只看種子與座標，與走法無關 */
@@ -80,7 +82,7 @@ export class WorldMap {
     const key = keyOf(cx, cy);
     let c = this.chunks.get(key);
     if (!c) {
-      c = this.generate(cx, cy, key);
+      c = this.empty(this.generate(cx, cy, key));
       if (this.chunks.size >= MAP.cacheChunks) this.evict(cx, cy);
       this.chunks.set(key, c);
     }
@@ -114,6 +116,13 @@ export class WorldMap {
     old.forEach((s, k) => { if (keep.has(k)) { to.set(k, this.sites.length); this.sites.push(s); } });
     this.gen = 4; this.runeGone = new Set(); this.runeHist = []; this.runeTurn = 0; this.epoch = -1; this.links = []; this.scanned = ''; this.chunks.clear(); this.last = null;
     return to;
+  }
+  /** 清空一塊範圍（含已生成的區塊） */
+  clearBox(b: Box): void { this.voids.push(b); for (const c of this.chunks.values()) this.empty(c); }
+  private empty(c: Chunk): Chunk {
+    if (!this.voids.length || this.sites.some((s) => s.cx === c.cx && s.cy === c.cy && s.state === 2)) return c;
+    const hit = (x: number, y: number, hw: number, hh: number, rock = false): boolean => this.voids.some((v) => !(rock && v.keep) && Math.abs(x - v.x) < v.hw + hw && Math.abs(y - v.y) < v.hh + hh);
+    c.obstacles = c.obstacles.filter((o) => !hit(o.x, o.y, o.hw, o.hh, true)); c.crates = c.crates.filter((k) => k.kind !== 'shrine' || !hit(k.x, k.y, k.r, k.r)); return c;
   }
   /** 封印地狀態改變後重新生成該區塊 */
   dropChunk(cx: number, cy: number): void { this.chunks.delete(keyOf(cx, cy)); this.last = null; }
@@ -223,7 +232,8 @@ export function segHitsBox(l: SealLink, o: Box, pad: number): boolean {
   }
   return hi >= lo;
 }
-export interface Box { x: number; y: number; hw: number; hh: number }
+/** keep：只清掉可破壞物與符文石，保留石頭與樹（決鬥場用） */
+export interface Box { x: number; y: number; hw: number; hh: number; keep?: boolean }
 export function circleHitsBox(x: number, y: number, r: number, o: Box): boolean {
   const dx = Math.max(Math.abs(x - o.x) - o.hw, 0), dy = Math.max(Math.abs(y - o.y) - o.hh, 0);
   return dx * dx + dy * dy < r * r;

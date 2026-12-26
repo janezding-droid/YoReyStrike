@@ -3,6 +3,7 @@ import { HITSTOP, STREAK } from '../config/balance';
 import { PICKUPS, GEM_VALUES } from '../config/pickups';
 import { bossName } from '../config/bosses';
 import type { Crate, Enemy, Pickup, PickupKind, WeaponInst } from './contracts';
+import { coopSlain } from './coop';
 import { legendDown } from './legends';
 import { mergeCell, dropIntoExisting } from './pickupsSystem';
 import { PVP } from '../config/pvp';
@@ -22,7 +23,7 @@ export function gemTier(v: number): number {
   return t;
 }
 export function dropGem(w: World, x: number, y: number, value: number): void {
-  if (!(value > 0)) return;
+  if (!(value > 0) || w.cheats.noXp) return; // 管理員：不掉經驗
   const g = w.gems.acquire();
   if (!g) { dropIntoExisting(w, x, y, value); return; }
   g.x = g.px = x; g.y = g.py = y; g.value = value; g.tier = gemTier(value);
@@ -55,12 +56,14 @@ function clearOwned(w: World, e: Enemy): void {
 /** 首領真正被擊敗：計入戰績並掉落經驗與寶箱 */
 function bossDown(w: World, k: number, x: number, y: number, value: number): void {
   const st = w.stats;
-  st.bossKills++; st.bossLifeSum += w.time - (st.bossTimes[k] ?? w.time); st.defeated.push(bossName(k)); w.wave.defeated.push(k);
+  coopSlain(w, k); st.bossKills++; st.bossLifeSum += w.time - (st.bossTimes[k] ?? w.time); st.defeated.push(bossName(k)); w.wave.defeated.push(k);
   for (let i = 0; i < 12; i++) { const a = (i / 12) * TAU; dropGem(w, x + Math.cos(a) * 46, y + Math.sin(a) * 46, value / 12); }
   dropPickup(w, 'chest', x, y);
   w.hitStop = Math.max(w.hitStop, HITSTOP.bossKill);
   emit(w, 'bossKill', x, y, k, 0, 0, 0, bossName(k));
 }
+/** 與某位首領的交戰摘要 */
+export const fightOf = (w: World, e: Enemy): NonNullable<World['lastBoss']> => ({ name: e.bossRt!.def.name, sec: Math.max(1, w.time - (e.bossRt!.at ?? w.time)), by: { ...e.bossRt!.by } });
 /** 高等級後雞腿變少 */
 const meatMul = (w: World): number => (w.level >= PICKUPS.late.lv ? PICKUPS.late.meatMul : 1);
 const chestReady = (w: World): boolean => w.time >= w.wave.nextChest;
@@ -75,6 +78,7 @@ export function onEnemyKilled(w: World, e: Enemy, src: WeaponInst | null): void 
   emit(w, 'kill', e.x, e.y, kindCode, e.r, e.boss, st.streak, e.def.id);
   const value = e.xp * w.diff.xp * xpValueMult(m) * (1 + e.density);
   if (e.bossRt) { let top = 0; for (const id in e.bossRt.by) if (e.bossRt.by[id] > top) { top = e.bossRt.by[id]; w.lastTop = id; } }
+  if (e.role === 'boss' && e.bossRt) w.lastBoss = fightOf(w, e);
   if (e.bossRt?.lg) { legendDown(w, e, value); clearOwned(w, e); }
   else if (e.role === 'boss') {
     const k = e.bossRt?.order ?? 0;

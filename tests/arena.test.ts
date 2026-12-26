@@ -74,11 +74,11 @@ describe('瘟疫、符文、寶箱', () => {
   });
 });
 describe('閃現', () => {
-  it('最多存兩次、每 10 秒回一次；期間無敵並震開敵人；落點不會卡牆', () => {
-    const w = quiet(); w.cheats.god = false; clear(w); wall(w, 190, 0); const e = spawnEnemy(w, 'serf', 40, 30)!; e.speed = 0; const d0 = Math.hypot(e.x, e.y);
-    const inp = { ...still, blink: true }; step(w, inp); expect(inp.blink).toBe(false); expect(w.player.blinkN).toBe(1); expect(w.player.x).toBeGreaterThan(100); expect(w.map.hitsObstacle(w.player.x, w.player.y, 12)).toBeNull(); expect(hurtPlayer(w, 50, 0, 0)).toBe(false); expect(hurtPlayer(w, 50, 0, 0, false, '', true)).toBe(false);
+  it('最多存三次、每 10 秒回一次；期間無敵並震開敵人；落點不會卡牆', () => {
+    const w = quiet(); w.cheats.god = false; clear(w); wall(w, 285, 0); const e = spawnEnemy(w, 'serf', 40, 30)!; e.speed = 0; const d0 = Math.hypot(e.x, e.y);
+    const inp = { ...still, blink: true }; step(w, inp); expect(inp.blink).toBe(false); expect(w.player.blinkN).toBe(2); expect(w.player.x).toBeGreaterThan(100); expect(w.map.hitsObstacle(w.player.x, w.player.y, 12)).toBeNull(); expect(hurtPlayer(w, 50, 0, 0)).toBe(false); expect(w.player.x).toBeLessThan(285);
     for (let i = 0; i < 20; i++) step(w, still); expect(Math.hypot(e.x, e.y)).toBeGreaterThan(d0 + 20);
-    expect(blink(w, 0, 1)).toBe(true); expect(blink(w, 0, 1)).toBe(false); run(w, BLINK.cd - 1); expect(w.player.blinkN).toBe(0); run(w, 1.2); expect(w.player.blinkN).toBe(1); run(w, 30); expect(w.player.blinkN).toBe(2);
+    for (const ok of [true, true, false]) expect(blink(w, 0, 1)).toBe(ok); run(w, BLINK.cd - 1); expect(w.player.blinkN).toBe(0); run(w, 1.2); expect(w.player.blinkN).toBe(1); run(w, 30); expect(w.player.blinkN).toBe(3);
   });
 });
 describe('地形攔截', () => {

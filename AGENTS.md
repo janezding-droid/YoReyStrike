@@ -17,15 +17,22 @@
 7. 單檔超過約 450 行就拆分。
 
 ## 常見修改
-- 新武器：`config/weapons.ts` 加資料 → `sim/weapons/*` 加行為器 → `render/glyphs.ts` 加圖形。
+- 新武器：`config/weapons.ts` 加資料 → `sim/weapons/*` 加行為器 → `render/glyphs.ts` 加圖形（第二批在 weapons2／pack2a、pack2b／glyphs2）。
+- 武器新增 `p` 參數：到 `sim/weaponFx.ts` 補上顯示名稱；流派歸屬在 `config/schools.ts`。
+- 新被動屬性：`config/passives.ts` 的 `EX_KEYS` → `balance.ts` 的 `EX_CAP` 或 `GROWTH.ex` → 使用處 → `ui/exInfo.ts` 說明。武器與被動只能加在清單最後（存檔用索引）。
+- 首領絕技：`config/bossSigs.ts`；新圖案在 `sim/bossSigs.ts` 加 case。地圖外觀：`config/biomes.ts`。
 - 新首領：只需在 `config/bosses.ts` 加一筆；新招式類型在 `sim/bossAI.ts` 的 `runSkill` 加 case。
-- 改平衡後必跑 `npm run sim` 與 `npm test`。
+- 改平衡後必跑 `npm run sim` 與 `npm test`；動到防禦、控場或成長曲線再跑 `npx tsx scripts/build-bench.ts hell 45 3`，確認沒有配裝承傷接近 0。
 - 調難度：改 `config/difficulty.ts`，再跑 `npm run sim -- survive 40`（三段難度各跑一次；少於 40 局誤差很大）。
 - 發布：`npm run release`（登記新版本號並 build，舊版玩家才會收到更新提示）更新 `docs/` 後一起提交，GitHub Pages 從 main 分支的 `/docs` 發布。
+- 有上限的被動：`max: CAP_LEVEL`，並在 `balance.ts` 設 `[最大值, 每級量×25, 指數]`。
+- 新雙生組：`config/bosses.ts` 的 `TWIN_PAIRS`，兩位在 BOSSES 內必須相鄰。靈魂系武器加 `p.soulHold`。
 - 新地方傳奇：`config/legends.ts` 加資料、`render/legendFigures.ts` 加造型，專屬機制寫在 `sim/legendAI.ts` 的 `SPECIAL`。首領序號 ≥1000，取資料用 `bossDefAt`。
 - 灰血首領名單：`config/bosses.ts` 的 `GREY.ids`。
 - 地形攔截：我方飛行物是否被擋由 `projectileSystem.ts` 的 `flies()` 決定；新增投射物若離手後不回來，要把外觀代號加進 `config/legends.ts` 的 `PINNED`（枯竭沙漏會釘住），整把武器都靠它輸出就再加進 `PINNED_GEAR`。
 - 會瞄準的程式（含保留目標）一律先過 `targeting.ts` 的 `hidden()`。
 - 地標生成規則一改就要調高 `WorldMap.gen` 並在 `migrate` 對應更新。
 - 對戰模式：數值在 `config/pvp.ts`，規則純函式在 `sim/pvpRules.ts`，模擬端 `sim/pvp.ts`，連線 `net/pvp.ts`（練習用電腦 `net/pvpBots.ts`），控制器與介面 `ui/pvp*.ts`。改完跑 `npx vitest run tests/pvp.test.ts` 與 `npx tsx scripts/pvp-bench.ts 2 5`、`4 3`。RTDB 會把連號鍵回傳成陣列、缺項為 null，判斷有無一律用 `!= null`。
+- 合作模式：數值 `config/coop.ts`、模擬 `sim/coop.ts`、連線 `net/coop.ts`、控制器 `ui/coopGame.ts`、介面 `ui/coopUi.ts`。改完跑 `npx vitest run tests/coop.test.ts`。
+- 首領招式傷害倍率集中在 `enemyAttacks.ts` 的 `foeMul`。`stats/gm` 互動必須由對方本人開啟才生效，不可移除這個條件。
 - 除錯面板只在暱稱為「管理員」時出現於暫停選單（`ui/debugPanel.ts`）。

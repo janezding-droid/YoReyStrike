@@ -1,12 +1,14 @@
 /** 標題畫面與陣亡戰報。 */
 import { PROMOS, SELLING, shareButton } from './share';
-import { runMeta } from './runSave';
+import { soloRuns, type Slot } from './runSave';
 import { BOSSES } from '../config/bosses';
 import { DIFFICULTIES, DIFFICULTY_MAP, type DifficultyId } from '../config/difficulty';
 import { STARTERS, WEAPONS, WEAPON_MAP, type WeaponId } from '../config/weapons';
 import { profile, nameLocked, setName } from '../net/cloud';
 import { short } from '../render/fxRenderer';
+import { fightOf } from '../sim/loot';
 import { damageRows } from '../sim/progression';
+import { subTabs } from './pauseCodexModal';
 import type { World } from '../sim/world';
 import type { RunRecord, Store } from './store';
 import { glossary } from './glossary';
@@ -20,9 +22,16 @@ export class GameOverModal extends Modal {
     head.append(el('h2', '', w.stats.endedEarly ? '提早結算' : '戰死沙場'), el('p', '', rec.isBest ? `${w.diff.name}新紀錄！` : rec.best ? `${w.diff.name}最佳：${clock(rec.best.time)}，擊殺 ${rec.best.kills.toLocaleString()}` : ''));
     const dl = el('dl', 'stats'), rows: [string, string][] = [['難度', w.diff.name], ['存活時間', clock(w.time)], ['等級', String(w.level)], ['擊殺者', s.endedEarly ? '提早結算' : s.killer || '—'], ['擊殺總數', s.kills.toLocaleString()], ['最高連殺', String(s.bestStreak)], ['擊破首領', String(s.bossKills)], ['最高階舊王', s.topEx >= 0 ? BOSSES[s.topEx % BOSSES.length].name : '無'], ['開啟寶箱', String(s.chests)], ['分數', s.score.toLocaleString()]];
     for (const [a, b] of rows) { const r = el('div'); r.append(el('dt', '', a), el('dd', '', b)); dl.append(r); }
-    const rowsD = damageRows(w), sum = rowsD.reduce((a, r) => a + r.dmg, 0) || 1, top = rowsD[0]?.dmg || 1, tb = el('div', 'dmg');
-    for (const r of rowsD) { const q = el('div', 'drow'), bar = el('div', 'dbar'), f = el('i'); f.style.transform = `scaleX(${(r.dmg / top).toFixed(3)})`; bar.append(f); const mid = el('div', 'dmid'); const l = el('div', 'dl'); l.append(el('b', '', r.name), el('span', '', `${short(r.dmg)}　${((r.dmg / sum) * 100).toFixed(1)}%　DPS ${short(r.dps)}`)); mid.append(l, bar); q.append(iconEl(r.id, r.evolved), mid); tb.append(q); }
-    const body = el('div', 'body'); body.append(dl); if (s.defeated.length) body.append(el('h3', '', '擊破首領'), el('p', 'names', s.defeated.join('、'))); body.append(el('h3', '', '武器傷害'), tb);
+    // 出傷分頁：全部／對王／最後一個王
+    const rowsD = damageRows(w), live = w.enemies.live.filter((e) => e.role === 'boss' && e.bossRt && e.rival < 0 && !e.phantom && !e.tide && Object.keys(e.bossRt.by).length).sort((a, b) => (b.bossRt!.at ?? 0) - (a.bossRt!.at ?? 0))[0], lb = live ? fightOf(w, live) : w.lastBoss, dbox = el('div');
+    const draw = (tab: 'all' | 'boss' | 'last'): void => {
+      const val = (r: (typeof rowsD)[number]): number => (tab === 'all' ? r.dmg : tab === 'boss' ? r.bossDmg : r.loan ? 0 : lb?.by[r.id] ?? 0), sec = tab === 'all' ? w.time : tab === 'boss' ? s.bossTime : lb?.sec ?? 1;
+      const rs = rowsD.filter((r) => val(r) > 0).sort((a, b) => val(b) - val(a)), sum = rs.reduce((a, r) => a + val(r), 0), top = rs[0] ? val(rs[0]) : 1, tb = el('div', 'dmg');
+      for (const r of rs) { const v = val(r), q = el('div', 'drow'), bar = el('div', 'dbar'), f = el('i'); f.style.transform = `scaleX(${(v / top).toFixed(3)})`; bar.append(f); const mid = el('div', 'dmid'), l = el('div', 'dl'); l.append(el('b', '', r.name), el('span', '', `${short(v)}　${((v / sum) * 100).toFixed(1)}%　DPS ${short(v / Math.max(1, sec))}`)); mid.append(l, bar); q.append(iconEl(r.id, r.evolved), mid); tb.append(q); }
+      const title = tab === 'all' ? '總 DPS' : tab === 'boss' ? '對王 DPS' : `對 ${lb?.name ?? '—'} DPS`;
+      dbox.replaceChildren(subTabs(tab, [['all', '全部出傷'], ['boss', '對王的 DPS'], ['last', '最後一個王']], draw), el('p', 'note', sum ? `${title} ${short(sum / Math.max(1, sec))}　傷害 ${short(sum)}　${tab === 'all' ? '存活' : '交戰'} ${clock(sec)}` : tab === 'all' ? '沒有造成傷害。' : '這局還沒有和首領交手。'), tb);
+    }; draw('all');
+    const body = el('div', 'body'); body.append(dl); if (s.defeated.length) body.append(el('h3', '', '擊破首領'), el('p', 'names', s.defeated.join('、'))); body.append(el('h3', '', '武器傷害'), dbox);
     const seed = el('div', 'seedrow'), cp = btn('複製種子碼', 'btn small', () => { void navigator.clipboard?.writeText(String(w.seed)).then(() => (cp.textContent = '已複製')).catch(() => (cp.textContent = String(w.seed))); }); seed.append(el('span', '', `種子碼 ${w.seed}`), cp); body.append(seed);
     const bar = el('div', 'bar'); bar.append(btn('再戰一場', 'btn primary', () => this.again()), btn('同種子重玩', 'btn', () => this.again(w.seed)), btn('回到標題', 'btn', () => this.title()));
     p.append(head, body, bar); this.root.replaceChildren(p); this.show();
@@ -30,7 +39,7 @@ export class GameOverModal extends Modal {
 }
 export class TitleModal extends Modal {
   private pick: WeaponId = STARTERS[0]; private picked = false;
-  constructor(host: HTMLElement, private store: Store, private diag: () => void, private start: (w: WeaponId, seed: string, d: DifficultyId) => void, private resume: () => void, private cloud: (t: 'board' | 'stats' | 'duel') => void, private feedback: () => void, private pvp: () => void) { super(host, 'title'); }
+  constructor(host: HTMLElement, private store: Store, private diag: () => void, private start: (w: WeaponId, seed: string, d: DifficultyId) => void, private resume: (s: Slot) => void, private cloud: (t: 'board' | 'stats') => void, private feedback: () => void, private pvp: () => void, private coop: () => void) { super(host, 'title'); }
   present(keepSeed = ''): void {
     if (!this.picked) { this.picked = true; const s = this.store.starter as WeaponId | undefined; if (s && WEAPON_MAP[s]) this.pick = s; }
     const diff = this.store.diff, p = el('div', 'titlebox'), h = el('h1'); h.append(el('span', '', '右鋭'), el('span', '', '特攻'));
@@ -49,11 +58,11 @@ export class TitleModal extends Modal {
     const pn = el('p', 'desc pickname', `起始武器：${WEAPON_MAP[this.pick].name}　`); pn.append(schoolBadge(this.pick));
     const line = PROMOS[Math.floor(Math.random() * PROMOS.length)], promo = el('div', 'promo'); promo.append(el('p', 'tagline', line.tag)); const pts = el('div', 'points'); for (const x of SELLING) pts.append(el('span', '', x)); promo.append(pts);
     const sh = shareButton(line); promo.append(sh.button, sh.note);
-    const launch = el('div', 'launch'); launch.append(dr, btn('對戰', 'btn big versus', () => this.pvp()), go); // 固定在底部：不必捲動就能選難度與開戰
+    const launch = el('div', 'launch'); launch.append(dr, btn('對戰', 'btn big versus', () => this.pvp()), btn('合作', 'btn big coop', () => this.coop()), go); // 固定在底部：不必捲動就能選難度與開戰
     // 有進行中的一局：放在暱稱正下方
-    const m = runMeta(), back = m ? [btn(`繼續上一局　${DIFFICULTY_MAP[m.diff].name}　${clock(m.time)}　Lv.${m.level}`, 'btn resume', () => this.resume())] : [];
+    const back = soloRuns().map(({ slot, m }) => btn(`繼續上一局　${DIFFICULTY_MAP[m.diff].name}　${clock(m.time)}　Lv.${m.level}`, 'btn resume', () => this.resume(slot)));
     p.append(h, promo, who, ...back, pn, el('p', 'desc', WEAPON_MAP[this.pick].desc), cards, el('p', 'desc dd', DIFFICULTY_MAP[diff].desc), launch);
-    const net = el('div', 'netrow'); net.append(btn('排行榜', 'btn small', () => this.cloud('board')), btn('數據總覽', 'btn small', () => this.cloud('stats')), btn('同種子對決', 'btn small', () => this.cloud('duel')), btn('意見反饋', 'btn small', () => this.feedback()));
+    const net = el('div', 'netrow'); net.append(btn('排行榜', 'btn small', () => this.cloud('board')), btn('數據總覽', 'btn small', () => this.cloud('stats')), btn('意見反饋', 'btn small', () => this.feedback()));
     const tm = el('details', 'hist'); tm.append(el('summary', '', '名詞說明：進化、超限、地方傳奇…'), glossary());
     p.append(net, best, tm, seed);
     const ver = el('div', 'ver'); ver.append(el('span', '', `版本 ${__BUILD__}`), btn('觸控診斷', 'linkbtn', () => this.diag())); p.append(ver);

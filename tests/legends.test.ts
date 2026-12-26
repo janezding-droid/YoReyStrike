@@ -36,22 +36,22 @@ describe('封印與解封', () => {
     }
     const p = new WorldMap(5), q = new WorldMap(5); expect(p.links.length).toBeGreaterThan(3); q.scan(9000, -4000); q.scan(0, 0); expect(q.links).toEqual(p.links);
   }, 60000);
-  it('靠近時才決定身分，優先擊敗次數最少的；同一位只介紹一次', () => {
-    const w = quiet(), s = w.map.sites[0]; w.slain = [2, 1, 1, 0, 3, 1, 1]; w.player.x = s.x - w.view.hw - LEGEND.reveal - 50; w.player.y = s.y; run(w, 0.05); expect(s.i).toBe(-1); w.player.x += 80; run(w, 0.05); expect(s.i).toBe(3);
-    const seen = new Set<number>(); for (let k = 1; k < 200; k++) { const v = quiet(); v.slain = [1, 0, 0, 5, 0, 1, 1]; seen.add(chooseLegend(v, { ...s, cx: k })); } expect([...seen].sort()).toEqual([1, 2, 4]);
-    const intro: number[] = []; for (const k of [0, 1]) { const q = w.map.sites[k]; q.i = 3; q.state = 3; q.t = 0.01; run(w, 0.05, still, () => { for (let n = 0; n < w.evN; n++) if (w.events[n].type === 'bossSpawn') intro.push(w.events[n].c); }); for (const e of w.enemies.live) if (e.alive) hurtEnemy(w, e, 1e12, null, 0, 0, 0, 4); } expect(intro).toEqual([1, 0]); expect(w.slain[3]).toBe(2);
+  it('靠近時才決定身分，優先這份存檔內出現最少的；同一位只介紹一次', () => {
+    const w = quiet(), s = w.map.sites[0]; w.born = [2, 1, 1, 0, 3, 1, 1, 1, 1]; w.player.x = s.x - w.view.hw - LEGEND.reveal - 50; w.player.y = s.y; run(w, 0.05); expect(s.i).toBe(-1); w.player.x += 80; run(w, 0.05); expect(s.i).toBe(3);
+    const seen = new Set<number>(); for (let k = 1; k < 200; k++) { const v = quiet(); v.born = [1, 0, 0, 5, 0, 1, 1, 2, 3]; seen.add(chooseLegend(v, { ...s, cx: k })); } expect([...seen].sort()).toEqual([1, 2, 4]);
+    const intro: number[] = []; for (const k of [0, 1]) { const q = w.map.sites[k]; q.i = 3; q.state = 3; q.t = 0.01; run(w, 0.05, still, () => { for (let n = 0; n < w.evN; n++) if (w.events[n].type === 'bossSpawn') intro.push(w.events[n].c); }); for (const e of w.enemies.live) if (e.alive) hurtEnemy(w, e, 1e12, null, 0, 0, 0, 4); } expect(intro).toEqual([1, 0]); expect(w.born[3]).toBe(1);
   });
   it('踩滿六塊才解封，且不延後常規首領', () => {
     const w = quiet(), s = w.map.sites[0]; w.wave.nextBoss = 500;
     for (let k = 0; k < LEGEND.plates; k++) { expect(s.state).toBe(0); platePos(s, k); w.player.x = plate.x; w.player.y = plate.y; run(w, 0.05); }
     expect(s.state).toBe(3); run(w, LEGEND.wake + 0.1); expect(s.state).toBe(1); expect(w.wave.legendsAlive).toBe(1); expect(w.wave.bossesAlive).toBe(0); expect(w.wave.nextBoss).toBe(500);
   });
-  it('生命為一般首領 3 倍、傷害相同；擊敗給三個寶箱並在原地化為符文石陣，可存讀', () => {
+  it('生命為一般首領 3.6 倍（一階首領另有 1.2 倍）、傷害相同；擊敗給三個寶箱並在原地化為符文石陣，可存讀', () => {
     const w = quiet(); w.wave.bossOrder = 1; const ref = spawnBoss(w, 0, 900, 0)!; let e = wake('doctor', w).e; expect(e.maxHp / (ref.maxHp / BOSSES[0].hpMul)).toBeCloseTo(3, 5); expect(e.dmg / (ref.dmg / BOSSES[0].dmg)).toBeCloseTo(1, 5);
     const r = loadWorld(saveWorld(w)); expect(r.enemies.live.find((x) => x.bossRt?.lg)!.bossRt!.def).toBe(LEGENDS[1]); run(r, 3);
     hurtEnemy(w, e, 1e12, null, 0, 0, 0, 4); expect(w.pickups.live.filter((p) => p.kind === 'chest').length).toBe(3); expect(w.wave.legendsAlive).toBe(0);
     const s = w.map.sites.find((x) => x.state === 2)!; expect(s.i).toBe(1); expect(w.map.chunk(s.cx, s.cy).crates.filter((c) => c.kind === 'shrine').map((c) => [c.x, c.y])).toEqual([[s.x, s.y]]); expect(w.map.chunk(s.cx, s.cy).obstacles.length).toBeGreaterThan(5);
-    const q = quiet(); q.wave.bossOrder = BOSSES.length + 1; const b2 = spawnBoss(q, BOSSES.length, 900, 0)!; e = wake('editor', q).e; expect(e.maxHp / (b2.maxHp / BOSSES[0].hpMul)).toBeCloseTo(3, 5);
+    const q = quiet(); q.wave.bossOrder = BOSSES.length + 1; const b2 = spawnBoss(q, BOSSES.length, 900, 0)!; e = wake('editor', q).e; expect(e.maxHp / (b2.maxHp / BOSSES[0].hpMul)).toBeCloseTo(3.6, 5);
   });
 });
 describe('紅藍技能', () => {
@@ -61,7 +61,7 @@ describe('紅藍技能', () => {
     for (const inp of [still, walk]) { const w = quiet(); w.cheats.god = false; const h = spawnHazard(w, 'bar', -200, 0, 40, 3, 20, null)!; h.blue = true; h.arm = 0.2; h.ang = Math.PI / 2; h.len = 900; h.vx = 400; run(w, 2, inp); expect(w.player.hp < w.player.stats.maxHp).toBe(inp === walk); }
   });
   it('七位都會輪流施放紅、藍技能，且藍技能期間不出紅技能', () => {
-    for (const D of LEGENDS) {
+    for (const D of LEGENDS.slice(0, 7)) {
       const { w, e } = wake(D.id); let red = 0, blue = 0, was = false, bad = 0;
       run(w, 40, still, () => { e.hp = Math.max(e.hp, e.maxHp * 0.6); const rt = e.bossRt!, b = rt.lg!.blueT > 0; if (rt.skill) red++; if (b && !was) blue++; if (b && (rt.skill || w.shots.live.some((s) => s.alive && s.ownerUid === e.uid) || w.telegraphs.live.some((t) => t.alive && !t.blue && t.ownerUid === e.uid))) bad++; was = b; w.player.x = e.x + 180; w.player.y = e.y; });
       expect(red, D.name).toBeGreaterThan(100); expect(blue, D.name).toBeGreaterThan(1); expect(bad, D.name).toBe(0);

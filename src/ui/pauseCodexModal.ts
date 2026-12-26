@@ -12,7 +12,10 @@ import { affinityText } from '../sim/schools';
 import { baseStats } from '../sim/world';
 import { passiveLv, wishPanel } from './wishPanel';
 import { debugPanel, type DebugHooks } from './debugPanel';
+import { PLAYER } from '../config/balance';
 import { isAdmin } from '../net/cloud';
+import { gmTarget } from '../net/online';
+import { moveSpeed } from '../sim/movement';
 import { AUTO_SPEED } from './autoSpeed';
 import type { AimMode, ControlMode } from '../input/inputManager';
 import { btn, clock, el, iconEl, Modal } from './dom';
@@ -20,6 +23,8 @@ import { btn, clock, el, iconEl, Modal } from './dom';
 export interface Settings { mode: ControlMode; aim: AimMode; muted: boolean; shake: boolean; fx: 'full' | 'clear'; dmgText: 'all' | 'crit' | 'off'; detail: boolean; chestSkip: boolean;
   /** 首領在場或低血量時自動回到 1 倍速 */
   autoSlow: boolean;
+  /** 允許管理員對本局進行互動（僅名字含「定逾」時出現） */
+  gm?: boolean;
   /** 降低我方擊退的百分比（0＝原值） */
   kbCut: number;
   auto: AutoPlan }
@@ -40,8 +45,8 @@ export class PauseModal extends Modal {
     const p = el('div', 'panel wide'); p.append(tabs, body, bar); this.root.replaceChildren(p);
   }
   private state(): HTMLElement {
-    const w = this.w!, s = w.player.stats, d = el('div', 'state'), pc = (v: number): string => `${Math.round(v * 100)}%`;
-    const rows: [string, string][] = [['難度', w.diff.name], ['存活', clock(w.time)], ['等級', String(w.level)], ['生命', `${Math.ceil(w.player.hp)} / ${Math.round(s.maxHp)}`], ['傷害', pc(s.dmgMult)], ['暴擊率', pc(s.critRate) + (w.buffCrit ? `（增幅 +${pc(w.buffCrit)}）` : '')], ['攻速', `+${pc(s.haste)}` + (w.buffHaste ? `（增幅 ×${(1 + w.buffHaste).toFixed(2)}）` : '')], ['範圍', pc(s.areaMult)], ['護甲', s.armor.toFixed(0)], ['移速', s.moveSpeed.toFixed(0)], ['幸運', s.luck.toFixed(0)], ['經驗', pc(s.xpMult)], ['回復／秒', (s.regenFlat + s.regenPct * s.maxHp).toFixed(1)]];
+    const w = this.w!, s = w.player.stats, d = el('div', 'state'), pc = (v: number): string => `${Math.round(v * 100)}%`, mv = Math.round((moveSpeed(w) / PLAYER.speed - 1) * 100);
+    const rows: [string, string][] = [['難度', w.diff.name], ['存活', clock(w.time)], ['等級', String(w.level)], ['生命', `${Math.ceil(w.player.hp)} / ${Math.round(s.maxHp)}`], ['傷害', pc(s.dmgMult)], ['暴擊率', pc(s.critRate) + (w.buffCrit ? `（增幅 +${pc(w.buffCrit)}）` : '')], ['攻速', `+${pc(s.haste)}` + (w.buffHaste ? `（增幅 ×${(1 + w.buffHaste).toFixed(2)}）` : '')], ['範圍', pc(s.areaMult)], ['護甲', s.armor.toFixed(0)], ['移動速度', `${mv >= 0 ? '+' : '−'}${Math.abs(mv)}%${w.time < w.coinT ? '（含金幣）' : ''}`], ['幸運', s.luck.toFixed(0)], ['經驗', pc(s.xpMult)], ['回復／秒', (s.regenFlat + s.regenPct * s.maxHp).toFixed(1)]];
     const dl = el('dl', 'stats'); for (const [a, b] of rows) { const r = el('div'); r.append(el('dt', '', a), el('dd', '', b)); dl.append(r); }
     const list = el('div', 'owned'); for (const i of bySchool(w.weapons, (x) => x.id)) { const r = el('div', 'own'); r.append(iconEl(i.id, i.evolved), el('b', '', weaponName(i)), el('span', '', i.level > WEAPON_MAX ? `超限 +${i.level - WEAPON_MAX}` : `Lv.${i.level}`)); list.append(r); }
     for (const i of bySchool(w.passives, (x) => x.id)) { const r = el('div', 'own'); r.append(iconEl(i.id), el('b', '', PASSIVE_MAP[i.id].name), el('span', '', passiveLv(i.id, i.level))); list.append(r); }
@@ -106,6 +111,7 @@ export class PauseModal extends Modal {
     grp('音效', S.muted ? 'off' : 'on', [['on', '開啟'], ['off', '靜音']], (v) => (S.muted = v === 'off'));
     grp('我方特效', S.fx, [['clear', '清晰（淡化）'], ['full', '標準']], (v) => (S.fx = v));
     grp('傷害數字', S.dmgText, [['all', '全部'], ['crit', '只看暴擊'], ['off', '關閉']], (v) => (S.dmgText = v));
+    if (gmTarget()) grp('允許管理員互動（開啟後，管理員可在你單機遊玩時刷怪、改倍速、封印武器等，畫面不另外提示；受影響的局不計入排行榜，可隨時關閉）', S.gm ? 'on' : 'off', [['on', '開啟'], ['off', '關閉']], (v) => (S.gm = v === 'on'));
     grp('自動回到 1 倍速', S.autoSlow ? 'on' : 'off', [['on', '開啟'], ['off', '關閉']], (v) => (S.autoSlow = v === 'on'));
     d.append(el('p', 'hint', `首領在場，或生命降到 ${AUTO_SPEED.low * 100}% 以下時改為 1×；首領清空且生命回到 ${AUTO_SPEED.safe * 100}% 以上超過 ${AUTO_SPEED.hold} 秒後恢復原倍速。期間手動改過倍速就以你的設定為準。`));
     grp('降低擊退', String(S.kbCut), [['0', '不降低（原值）'], ['25', '−25%'], ['50', '−50%'], ['75', '−75%'], ['100', '完全不擊退']], (v) => (S.kbCut = Number(v)));
