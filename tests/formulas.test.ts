@@ -6,7 +6,7 @@ const ok = (v: number): void => { expect(Number.isFinite(v)).toBe(true); };
 
 describe('公式防護', () => {
   it('單參數公式在極端輸入下皆有限且非負', () => {
-    for (const f of [M.xpToNextLevel, M.xpValueMult, M.hpMult, M.dmgMult, M.spdMult, M.spawnRate, M.overlevelDmgMult, M.areaMult, M.areaOverflowDmg, M.critRateOf])
+    for (const f of [M.xpToNextLevel, M.xpValueMult, M.hpMult, M.dmgMult, M.spdMult, M.spawnRate, M.overlevelDmgMult, M.areaMult, M.critRateOf])
       for (const v of EX) { ok(f(v)); expect(f(v)).toBeGreaterThanOrEqual(0); }
   });
   it('雙參數公式在極端輸入下皆有限', () => {

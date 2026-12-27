@@ -1,7 +1,6 @@
 /** 圓 vs AABB 分離與滑動、玩家移動。 */
 import { BLINK, KNOCKBACK, PLAYER } from '../config/balance';
 import { LEGEND_FX } from '../config/legends';
-import { PICKUPS } from '../config/pickups';
 import type { SimInput } from './contracts';
 import { circleHitsBox, type Box, type WorldMap } from './mapGen';
 import { blinkThroughBlue } from './enemyAttacks';
@@ -44,8 +43,8 @@ export function resolveMap(map: WorldMap, x: number, y: number, r: number): bool
   return hit;
 }
 
-/** 目前移動速度（含金幣，不含緩速） */
-export const moveSpeed = (w: World): number => w.player.stats.moveSpeed * (w.time < w.coinT ? PICKUPS.coin.move : 1);
+/** 目前移動速度（不含緩速） */
+export const moveSpeed = (w: World): number => w.player.stats.moveSpeed;
 /** 空間行者的結界：不能離開鎖定的畫面 */
 export function confine(w: World): void {
   const L = w.field.lock, p = w.player, m = LEGEND_FX.walker.pad; if (!L) return;

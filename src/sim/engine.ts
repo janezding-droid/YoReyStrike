@@ -66,7 +66,6 @@ export function step(w: World, input: SimInput): void {
     heal(w, (p.stats.regenFlat + p.stats.regenPct * p.stats.maxHp) * dt, true);
   }
   if (C) { mateGhosts(w, dt); if (C.lead) collect(w, n0, a0, a1); else guestCollect(w); }
-  if (s.streakT > 0 && (s.streakT -= dt) <= 0) s.streak = 0;
   if (w.executeStopT > 0) w.executeStopT -= dt;
   if (bossCount(w) > 0) s.bossTime += dt;
   sweep(w);

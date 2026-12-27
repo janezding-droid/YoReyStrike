@@ -1,5 +1,5 @@
-/** 擊殺後處理：統計、掉落、連殺、首領擊破、死亡連鎖（僅生成實體，不遞迴造成傷害）。 */
-import { HITSTOP, STREAK } from '../config/balance';
+/** 擊殺後處理：統計、掉落、首領擊破、死亡連鎖（僅生成實體，不遞迴造成傷害）。 */
+import { HITSTOP } from '../config/balance';
 import { PICKUPS, GEM_VALUES } from '../config/pickups';
 import { bossName } from '../config/bosses';
 import type { Crate, Enemy, Pickup, PickupKind, WeaponInst } from './contracts';
@@ -25,7 +25,7 @@ export function gemTier(v: number): number {
   return t;
 }
 export function dropGem(w: World, x: number, y: number, value: number): void {
-  if (!(value > 0) || w.cheats.noXp) return; // 管理員：不掉經驗
+  if (!(value > 0) || w.cheats.noXp) return; // 測試身分：不掉經驗
   if (w.coop) { addXp(w, value * w.player.stats.xpMult); return; } // 合作：擊殺者立即吸取
   const g = w.gems.acquire();
   if (!g) { dropIntoExisting(w, x, y, value); return; }
@@ -77,12 +77,10 @@ const chestReady = (w: World): boolean => w.time >= w.wave.nextChest;
 export function onEnemyKilled(w: World, e: Enemy, src: WeaponInst | null): void {
   if (e.phantom) { emit(w, 'prismHit', e.x, e.y - e.r, 24); return; }
   const st = w.stats, P = PICKUPS, m = minutes(w), luck = w.player.stats.luck;
-  st.kills++; st.streak++; st.streakT = STREAK.window;
-  if (st.streak > st.bestStreak) st.bestStreak = st.streak;
-  st.score += Math.round(10 * (1 + e.density) * (e.role === 'normal' ? 1 : e.role === 'boss' ? 100 : 5));
+  st.kills++;
   if (w.pvp) gainWill(w, e.role === 'boss' ? PVP.will.boss : isBig(e) ? PVP.will.elite : PVP.will.kill);
   const kindCode = e.role === 'boss' ? 2 : e.role === 'normal' || e.role === 'exGrunt' ? 0 : 1;
-  emit(w, 'kill', e.x, e.y, kindCode, e.r, e.boss, st.streak, e.def.id);
+  emit(w, 'kill', e.x, e.y, kindCode, e.r, e.boss, 0, e.def.id);
   const value = e.xp * w.diff.xp * xpValueMult(m) * (1 + e.density);
   if (e.bossRt) { let top = 0; for (const id in e.bossRt.by) if (e.bossRt.by[id] > top) { top = e.bossRt.by[id]; w.lastTop = id; } }
   if (e.role === 'boss' && e.bossRt) w.lastBoss = fightOf(w, e);
@@ -135,11 +133,13 @@ export function crateBroken(w: World, c: Crate): void {
   const t = PICKUPS.crate, luck = w.player.stats.luck;
   const chest = t.chest + luck * t.chestPerLuck;
   const meat = t.meat * meatMul(w), bomb = w.level >= PICKUPS.late.lv ? 0 : t.bomb;
+  // 金幣只存在於對戰（換戰意）；其他模式這一格改掉經驗
+  const coin = (): void => { if (w.pvp) dropPickup(w, 'coin', c.x, c.y); else dropGem(w, c.x, c.y, PICKUPS.crateXp * xpValueMult(minutes(w))); };
   let r = w.rng.next() * (meat + t.coin + t.xp + bomb + chest);
   if ((r -= meat) < 0) dropPickup(w, 'meat', c.x, c.y);
-  else if ((r -= t.coin) < 0) dropPickup(w, 'coin', c.x, c.y);
+  else if ((r -= t.coin) < 0) coin();
   else if ((r -= t.xp) < 0) dropGem(w, c.x, c.y, PICKUPS.crateXp * xpValueMult(minutes(w)));
   else if ((r -= bomb) < 0) dropPickup(w, 'bomb', c.x, c.y);
   else if (chestReady(w)) { dropPickup(w, 'chest', c.x, c.y); w.wave.nextChest = w.time + PICKUPS.chestGap; }
-  else dropPickup(w, 'coin', c.x, c.y);
+  else coin();
 }

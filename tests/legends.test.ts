@@ -12,6 +12,7 @@ import { loadWorld, saveWorld } from '../src/sim/saveState';
 import { candidates, grantPassive } from '../src/sim/progression';
 import { bySchool, schoolOf } from '../src/config/schools';
 import { WEAPONS } from '../src/config/weapons';
+import { gainLines } from '../src/ui/gains';
 import { quickLines, ratio } from '../src/ui/schoolUi';
 import { spawnBoss, spawnEnemy, spawnHazard, spawnShot, spawnLegend, spawnTelegraph } from '../src/sim/spawn';
 import { spawnTwins } from '../src/sim/twins';
@@ -155,7 +156,7 @@ describe('介面資料', () => {
   it('變化比例以原值為 100%；清單依流派分組', () => {
     expect(ratio(20, 25)).toBe('+25%'); expect(ratio(2, 1.8)).toBe('−10%'); expect(ratio(0, 5)).toBeUndefined(); expect(ratio(5, 5)).toBeUndefined();
     const w = quiet(); grantWeapon(w, 'fire_pot'); const up = candidates(w).find((c) => c.c.id === 'fire_pot')!.c, q = quickLines(w, up); expect(q.rows.some((r) => /^[+−]\d/.test(r.pct ?? ''))).toBe(true);
-    grantPassive(w, 'might_crest'); const pu = candidates(w).find((c) => c.c.id === 'might_crest')!.c, r = quickLines(w, pu).rows[0]; expect(r.pct).toMatch(/^\+\d(\.\d)?%$/);
+    grantPassive(w, 'might_crest'); const pu = candidates(w).find((c) => c.c.id === 'might_crest')!.c, r = gainLines(w, pu)[0]; expect(r.up).toMatch(/^\+\d(\.\d)?%$/); expect(Number(r.next.slice(0, -1)) / Number(r.now.slice(0, -1))).toBeCloseTo(1 + parseFloat(r.up) / 100, 2);
     const l = bySchool(WEAPONS, (x) => x.id).map((x) => schoolOf(x.id)); expect(l.filter((x, k) => x !== l[k - 1]).length).toBe(new Set(l).size);
   });
 });

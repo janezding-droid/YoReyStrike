@@ -1,6 +1,4 @@
 /** 局內 HUD：僅在數值變動時寫入 DOM。 */
-import { MAP } from '../config/balance';
-import { BIOMES } from '../config/biomes';
 import { bossDefAt, bossName } from '../config/bosses';
 import { bySchool } from '../config/schools';
 import { LEGEND, gearPinned, LEGEND_BASE, LEGEND_FX, LEGENDS } from '../config/legends';
@@ -24,8 +22,8 @@ function coopText(k: number, s: string): string {
 }
 export class Hud {
   readonly root: HTMLElement;
-  private xp = el('i'); private lv = el('b', 'lv'); private time = el('div', 'time'); private diff = el('div', 'diff'); private kills = el('div', 'kills'); private streak = el('div', 'streak'); private next = el('div', 'nextboss');
-  private rush = el('div', 'rush'); private hp = el('i'); private hpT = el('span'); private ws = el('div', 'slots'); private ps = el('div', 'slots p'); private sch = el('div', 'schbar'); private tiers: Record<string, number> = {}; private bosses = el('div', 'bosses'); private banners = el('div', 'banners');
+  private xp = el('i'); private lv = el('b', 'lv'); private time = el('div', 'time'); private diff = el('div', 'diff'); private kills = el('div', 'kills'); private next = el('div', 'nextboss');
+  private hp = el('i'); private hpT = el('span'); private ws = el('div', 'slots'); private ps = el('div', 'slots p'); private sch = el('div', 'schbar'); private tiers: Record<string, number> = {}; private bosses = el('div', 'bosses'); private banners = el('div', 'banners');
   private bars: BossBar[] = []; private memo: Record<string, string> = {}; private sig = ''; private busy = 0; private hold = 0;
   private lootEl = el('div', 'lootwrap'); private lootT = 0; private autoEl = el('div', 'autowrap'); private autoN: { t: number; e: HTMLElement }[] = [];
   private speed = el('button', 'speedbtn', '1×');
@@ -34,9 +32,9 @@ export class Hud {
     this.root = el('div', 'hud'); this.root.hidden = true;
     const xp = el('div', 'xpbar'); xp.append(this.xp);
     const hp = el('div', 'hpbar'); hp.append(this.hp, this.hpT);
-    const left = el('div', 'hud-l'); const row = el('div', 'hud-row'); row.append(this.lv, hp); left.append(row, this.rush, this.ws, this.ps, this.sch);
-    const right = el('div', 'hud-r'); const tr = el('div', 'hud-btns'); tr.append(this.speed, btn('暫停', 'pausebtn', onPause)); right.append(tr, this.diff, this.kills, this.streak, this.next);
-    this.root.append(xp, left, this.time, right, this.bosses, this.banners, this.lootEl, this.autoEl); host.append(this.root);
+    const left = el('div', 'hud-l'); const row = el('div', 'hud-row'); row.append(this.lv, hp); left.append(row, this.ws, this.ps, this.sch);
+    const right = el('div', 'hud-r'); const tr = el('div', 'hud-btns'); tr.append(this.speed, btn('暫停', 'pausebtn', onPause)); const dk = el('div', 'dk'); dk.append(this.diff, this.kills); right.append(tr, this.time, dk, this.next);
+    this.root.append(xp, left, right, this.bosses, this.banners, this.lootEl, this.autoEl); host.append(this.root);
   }
   private set(k: string, e: HTMLElement, v: string): void { if (this.memo[k] !== v) { this.memo[k] = v; e.textContent = v; } }
   private style(k: string, e: HTMLElement, v: string): void { if (this.memo[k] !== v) { this.memo[k] = v; e.style.transform = v; } }
@@ -44,12 +42,9 @@ export class Hud {
   update(w: World, dt: number): void {
     const p = w.player, s = w.stats;
     this.style('xp', this.xp, `scaleX(${Math.min(1, w.xp / w.xpNext).toFixed(3)})`); this.set('lv', this.lv, `Lv.${w.level}`);
-    this.set('d', this.diff, `${w.diff.name}・${BIOMES[w.map.chunk(Math.floor(w.player.x / MAP.chunk), Math.floor(w.player.y / MAP.chunk)).biome % BIOMES.length].name}`); this.set('t', this.time, clock(w.time)); this.set('k', this.kills, `擊殺 ${s.kills.toLocaleString()}`);
-    this.set('s', this.streak, s.streak >= 15 ? `${s.streak} 連殺` : '');
-    { const v = w.wave, k = v.bossOrder, t = twinPartner(k), left = Math.ceil(Math.max(v.nextBoss, v.vacT ? v.vacT + WAVES.vacuum : 0) - w.time); this.set('nb', this.next, w.pvp?.on || w.cheats.noSpawn ? '' : w.cheats.noBoss ? '首領倒數已停止' : `${bossName(k)}${t >= 0 ? `＆${bossName(t)}` : ''}　${left > 0 ? clock(left) : '即將登場'}`); }
-    const big = s.streak >= 100 ? 'streak hot' : 'streak'; if (this.memo.sc !== big) { this.memo.sc = big; this.streak.className = big; }
+    this.set('d', this.diff, w.diff.name); this.set('t', this.time, clock(w.time)); this.set('k', this.kills, `擊殺 ${s.kills.toLocaleString()}`);
+    { const v = w.wave, k = v.bossOrder, t = twinPartner(k), left = Math.ceil(Math.max(v.nextBoss, v.vacT ? v.vacT + WAVES.vacuum : 0) - w.time); this.set('nb', this.next, w.pvp?.on || (w.cheats.noSpawn && !document.body.dataset.guide) ? '' : w.cheats.noBoss ? '首領倒數已停止' : `${bossName(k)}${t >= 0 ? `＆${bossName(t)}` : ''}　${left > 0 ? clock(left) : '即將登場'}`); }
     this.style('hp', this.hp, `scaleX(${Math.max(0, p.hp / p.stats.maxHp).toFixed(3)})`); { const pl = p.plagueT > 0 ? 'hpbar plague' : 'hpbar'; if (this.memo.pl !== pl) { this.memo.pl = pl; this.hp.parentElement!.className = pl; } } this.set('hpt', this.hpT, p.plagueT > 0 ? `瘟疫 ${Math.ceil(p.plagueT)}` : `${Math.min(Math.ceil(p.hp), Math.round(p.stats.maxHp))} / ${Math.round(p.stats.maxHp)}${w.ward >= 1 ? `　護壁 ${Math.ceil(w.ward)}` : ''}`);
-    { const left = Math.ceil(w.coinT - w.time), a = left > 0 ? `疾行 ${left} 秒` : ''; this.set('rush', this.rush, a); }
     this.slots(w); this.bossBars(w);
     if (this.lootT > 0 && w.phase === 'playing' && (this.lootT -= dt) <= 0) this.lootEl.replaceChildren();
     if (this.autoN.length) { for (const n of this.autoN) n.t -= dt; while (this.autoN.length && (this.autoN[0].t <= 0 || this.autoN.length > 4)) this.autoN.shift()!.e.remove(); }
@@ -114,11 +109,11 @@ export class Hud {
   private autoNote(id: string, name: string, tag: string): void {
     const d = el('div', 'autoit'); if (id === 'heal') d.classList.add('heal'); else d.append(iconEl(id)); d.append(el('span', '', `${name}　${tag}`)); this.autoEl.append(d); this.autoN.push({ t: 4, e: d });
   }
-  /** 跳過轉盤時的獎勵清單：獨立於橫幅佇列，戰鬥畫面中停留數秒，不會被擠掉或蓋住 */
+  /** 開箱獎勵清單：獨立於橫幅佇列，戰鬥畫面中停留數秒，不會被擠掉或蓋住 */
   loot(tier: number, items: { id: string; name: string; tag: string; evo: boolean }[]): void {
     const d = el('div', 'lootbox'), l = el('div', 'loots'); d.append(el('b', '', `寶箱 ${tier} 獎`), l);
     for (const x of items) { const r = el('span', 'lootit'); r.append(iconEl(x.id, x.evo), el('span', '', `${x.name}　${x.tag}`)); l.append(r); }
-    this.lootEl.prepend(d); while (this.lootEl.children.length > 2) this.lootEl.lastChild?.remove();
+    this.lootEl.replaceChildren(d); // 連開多個寶箱時只留最新一則
     this.lootT = 5;
   }
   /** hold：傳奇首次介紹顯示期間，牠自己的招式提示先不蓋掉介紹 */

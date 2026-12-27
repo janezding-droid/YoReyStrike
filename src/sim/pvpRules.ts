@@ -1,7 +1,7 @@
 /** 對戰模式的純規則：時程、計分、名次、Elo。所有玩家用同一份房間資料各自推算，結果必定一致。 */
 import { ELO, PVP, TIERS, type PvpMode } from '../config/pvp';
 
-export interface PvpUser { pid: string; name: string; elo: number; g: number; starter: string }
+export interface PvpUser { pid: string; name: string; elo: number; g: number; starter: string; /** 不列入段位 */ x?: number }
 export interface PvpSnap {
   x: number; y: number; vx: number; vy: number; hp: number; lv: number; k: number; pw: number; sc: string; bl: number; inv: boolean; dead: number;
   /** 所在輪次；對各座位的累計傷害（換輪歸零）、累計派兵與詛咒次數 */

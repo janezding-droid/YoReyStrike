@@ -35,7 +35,7 @@ export class InputManager {
   readonly diag = { n: {} as Record<string, number>, last: '', hasTouch: HAS_TOUCH };
   private log(k: string, extra = ''): void { this.diag.n[k] = (this.diag.n[k] ?? 0) + 1; this.diag.last = k + extra; }
   private blinkQ = false;
-  /** 升級、轉盤面板開著：保留放開手指前的方向，關掉後可以立刻繼續走 */
+  /** 升級面板開著：保留放開手指前的方向，關掉後可以立刻繼續走 */
   private held = false; private gx = 0; private gy = 0; private gUntil = 0;
   hold(): void {
     if (!this.held) { if (this.active) { this.gx = this.sx; this.gy = this.sy; } else if (this.gUntil <= performance.now()) this.gx = this.gy = 0; } // 連續升級時沿用同一個方向

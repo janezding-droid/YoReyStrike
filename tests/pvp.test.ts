@@ -3,6 +3,7 @@ import { DOC_SIDE, PVP, type PvpMode } from '../src/config/pvp';
 import { applyDelta } from '../src/net/pvp';
 import { hurtPlayer } from '../src/sim/combat';
 import { createWorld, step } from '../src/sim/engine';
+import { crateBroken } from '../src/sim/loot';
 import { collect } from '../src/sim/pickupsSystem';
 import { chooseLevelUp, closeChest, rollChestTier, settlePhase } from '../src/sim/progression';
 import { arenaAt, clearArena, enterClash, leaveClash, newPvp, standAt } from '../src/sim/pvp';
@@ -13,10 +14,9 @@ import { match, practice } from './pvpHarness';
 const room = (n: number, mode: PvpMode = n === 2 ? 'duel' : 'ffa', elo: number[] = []): PvpRoom => ({ kind: 'pvp', state: 'ready', mode, n, created: 0, readyAt: 0, seed: 5, build: '', u: Object.fromEntries(Array.from({ length: n }, (_, i) => [i, { pid: 'p' + i, name: 'n' + i, elo: elo[i] ?? 1000, g: 0, starter: '' }])), s: {}, r: {} });
 const still = { mx: 0, my: 0, aim: false, ax: 1, ay: 0 };
 describe('金幣', () => {
-  it('一般模式：移速 +20% 持續 30 秒；對戰模式改給戰意', () => {
-    const go = (coin: boolean): number => { const w = createWorld(3, 'knight_sword', 'normal'); w.cheats.noSpawn = w.cheats.god = true; if (coin) collect(w, 'coin', 0); const x = w.player.x; for (let i = 0; i < 30; i++) step(w, { ...still, mx: 0, my: 1 }); void x; return w.player.y; };
-    expect(go(true) / go(false)).toBeCloseTo(1.2, 2); const w = createWorld(3, 'knight_sword', 'normal'); collect(w, 'coin', 0); expect(w.coinT).toBeCloseTo(30, 5);
-    w.pvp = newPvp(0, 2); w.coinT = 0; collect(w, 'coin', 0); expect(w.coinT).toBe(0); expect(w.pvp.will).toBe(PVP.will.start + PVP.will.coin);
+  it('只有對戰會掉、換成戰意；單機與合作的木箱不再掉金幣', () => {
+    const w = createWorld(3, 'knight_sword', 'normal'), v = w.player.stats.moveSpeed; for (let k = 0; k < 400; k++) crateBroken(w, { x: 900, y: 0, r: 20, hp: 1, broken: false, kind: 'crate', bit: 0, flash: 0 } as never); expect(w.pickups.live.some((p) => p.kind === 'coin')).toBe(false); expect(w.player.stats.moveSpeed).toBe(v);
+    w.pvp = newPvp(0, 2); collect(w, 'coin', 0); expect(w.pvp.will).toBe(PVP.will.start + PVP.will.coin);
   });
 });
 describe('對戰規則', () => {

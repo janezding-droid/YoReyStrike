@@ -1,4 +1,4 @@
-/** 除錯面板：暱稱為「管理員」時，由暫停選單開啟。所有操作都會讓本局不列入紀錄。 */
+/** 除錯面板：符合條件時，由暫停選單開啟。所有操作都會讓本局不列入紀錄。 */
 import { RUNE_KINDS, RUNES } from '../config/biomes';
 import { BOSSES, GREY, TWIN_PAIRS } from '../config/bosses';
 import { LEGENDS } from '../config/legends';
@@ -48,7 +48,7 @@ export function debugPanel(w: World, h: DebugHooks): HTMLElement {
   const sec = (t: string, ...x: HTMLElement[]): void => { box.append(el('h3', '', t), ...x); };
   const row = (...x: HTMLElement[]): HTMLElement => { const r = el('div', 'dbgrow'); r.append(...x); return r; };
   const seg = <T>(cur: T, opts: [T, string][], set: (v: T) => void): HTMLElement => { const g = el('div', 'seg'); for (const [v, n] of opts) g.append(btn(n, v === cur ? 'on' : '', act(() => set(v)))); return g; };
-  box.append(el('p', 'note', note || '管理員的成績不列入排行榜；不掉經驗，請用下方的按鈕升級。'));
+  box.append(el('p', 'note', note || '不掉經驗，請用下方的按鈕升級。'));
 
   sec('地方傳奇統計', legendPanel(w)); sec('線上玩家', onlinePanel());
   sec('遊戲速度與狀態', seg(S.scale, [[0.25, '0.25×'], [1, '1×'], [2, '2×'], [5, '5×'], [10, '10×']], (v) => { S.scale = v; }),

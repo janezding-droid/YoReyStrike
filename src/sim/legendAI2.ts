@@ -7,7 +7,8 @@ import { idle, mateOf, moveSelf, rtOf, say } from './coop';
 import { actAs, placeMates, unact } from './coopHost';
 import { PLAYER } from '../config/balance';
 import { cancelTelegraphs } from './enemyAttacks';
-import { raiseWalls } from './voidWalls';
+import { addSeal, raiseWalls } from './voidWalls';
+import { fillGates, portals, settleGates, tellSeals } from './voidGates';
 import { TAU } from './math';
 import { confine } from './movement';
 import { shotRing, spawnHazard, spawnShot, spawnTelegraph } from './spawn';
@@ -25,11 +26,6 @@ export function startDive(w: World, e: Enemy): boolean {
 }
 /** 撲到頭上自爆：固定扣血但不致死 */
 export function birdPop(w: World): void { const F = LEGEND_FX.bird, p = w.player; if (w.coop?.down) return; p.hp = Math.max(1, p.hp - F.pop); w.stats.damageTaken += F.pop; w.field.splats.push({ x: p.x, y: p.y }); if (w.field.splats.length > 12) w.field.splats.shift(); emit(w, 'splat', p.x, p.y); }
-/** 站上傳送門就換到另一座 */
-export function portals(w: World, dt: number): void {
-  const F = LEGEND_FX.walker, f = w.field, p = w.player; if (f.portals.length < 2) return; if (f.portT > 0) { f.portT -= dt; return; }
-  for (let k = 0; k < 2; k++) if (Math.hypot(p.x - f.portals[k].x, p.y - f.portals[k].y) < F.portalR) { const q = f.portals[1 - k], x = p.x, y = p.y; p.x = p.px = q.x; p.y = p.py = q.y; f.portT = F.portalCd; emit(w, 'warp', x, y, p.x, p.y); break; }
-}
 /** 回傳 true＝這個 tick 已處理完；false＝交給一般招式流程（狂暴後的衝刺） */
 export function birdAct(w: World, e: Enemy, rt: BossRuntime, L: LegendRt, nx: number, ny: number, d: number, dt: number, want: Vec, dmg: number): boolean {
   const F = LEGEND_FX.bird, p = w.player;
@@ -52,8 +48,6 @@ export function birdAct(w: World, e: Enemy, rt: BossRuntime, L: LegendRt, nx: nu
   return true;
 }
 const inside = (w: World, o: Vec, m: number): void => { const K = w.field.lock!; o.x = Math.max(K.x - K.hw + m, Math.min(K.x + K.hw - m, o.x)); o.y = Math.max(K.y - K.hh + m, Math.min(K.y + K.hh - m, o.y)); };
-/** 合作：把禁制傳給隊友 */
-export const packWalls = (w: World): number[][] => w.map.seals.map((o) => [Math.round(o.x * 10) / 10, Math.round(o.y * 10) / 10, o.hw, o.hh, o.v]);
 /** 結界張開：場內的小怪與精英直接消失（不給經驗），場外的停下並收回還沒打完的招式 */
 function expel(w: World): void {
   const K = w.field.lock!; let n = 0;
@@ -66,16 +60,35 @@ function openRealm(w: World, e: Enemy, L: LegendRt): void {
   if (w.coop) { for (const m of w.mates) { v.hw = Math.min(v.hw, m.vw); v.hh = Math.min(v.hh, m.vh); } const s = w.coop.cur, c = w.coop.side; say(w, { k: 'gather', x: Math.round(p.x), y: Math.round(p.y), s, q: 1 }); unact(w); if (s !== c) moveSelf(w, p.x, p.y, COOP.gatherR, (c / COOP.max) * TAU); placeMates(w, p.x, p.y, s); actAs(w, s); }
   const rocks = w.map.within({ x: p.x, y: p.y, hw: v.hw, hh: v.hh });
   f.lock = { x: p.x, y: p.y, hw: v.hw, hh: v.hh }; w.map.clearBox({ x: p.x, y: p.y, hw: v.hw, hh: v.hh });
-  const s = w.rng.chance(0.5) ? 1 : -1; f.portals = [{ x: p.x - v.hw * 0.62, y: p.y - s * v.hh * 0.5 }, { x: p.x + v.hw * 0.62, y: p.y + s * v.hh * 0.5 }];
-  raiseWalls(w, rocks); if (w.coop) say(w, { k: 'seal', l: packWalls(w) }); expel(w);
+  f.portals = []; f.spent = [];
+  raiseWalls(w, rocks); fillGates(w); tellSeals(w); expel(w);
   L.gate = 1; L.a = LEGEND_FX.walker.first; L.cd = LEGEND_FX.walker.skillFirst; L.b = 0; inside(w, e, e.r); emit(w, 'warp', e.x, e.y, p.x, p.y);
+}
+/** 傳送後在原處留下一塊禁制 */
+function trace(w: World, x: number, y: number): void {
+  if (w.coop) { const s = w.coop.cur; unact(w); addSeal(w, x, y); actAs(w, s); } else addSeal(w, x, y); tellSeals(w);
+}
+/** 把玩家傳到面前。正前方是禁制時偏轉角度，取旋轉最小的空位；整圈都不行就換距離，再不行就不傳 */
+function pullIn(w: World, e: Enemy): void {
+  const F = LEGEND_FX.walker, p = w.player, f = w.field, K = f.lock!, x0 = p.x, y0 = p.y, m = F.pad, spot = { x: 0, y: 0 }; let ok = false;
+  for (const reach of [F.front, F.front * 1.3, F.front * 0.75, F.front * 1.7]) {
+    for (let i = 0; i < 24 && !ok; i++) {
+      const a = e.face + (i & 1 ? 1 : -1) * Math.ceil(i / 2) * (TAU / 24), x = e.x + Math.cos(a) * reach, y = e.y + Math.sin(a) * reach;
+      if (Math.abs(x - K.x) > K.hw - m || Math.abs(y - K.y) > K.hh - m || w.map.hitsObstacle(x, y, PLAYER.radius + 3)) continue; spot.x = x; spot.y = y; ok = true;
+    }
+    if (ok) break;
+  }
+  if (!ok) return;
+  p.x = p.px = spot.x; p.y = p.py = spot.y; p.pushX = p.pushY = 0; confine(w); f.portT = F.portalCd;
+  if (w.coop?.me) { say(w, { k: 'tp', x: Math.round(p.x), y: Math.round(p.y) }, w.coop.cur); const q = mateOf(w, w.coop.cur); if (q) { q.x = q.px = q.tx = p.x; q.y = q.py = q.ty = p.y; q.vx = q.vy = 0; } }
+  emit(w, 'warp', x0, y0, p.x, p.y); trace(w, x0, y0);
 }
 /** gate：1＝等待、4＝舉刀（先藍後紅）、2＝藍斬讀條、3＝紅斬讀條；L.a 倒數；L.seq 決定輪到哪一招 */
 export function walkerAct(w: World, e: Enemy, rt: BossRuntime, L: LegendRt, nx: number, ny: number, d: number, dt: number, want: Vec, dmg: number): void {
   const F = LEGEND_FX.walker, p = w.player, f = w.field;
   if (!f.lock) openRealm(w, e, L);
   const K = f.lock!; if (!w.coop && (K.hw !== w.view.hw || K.hh !== w.view.hh)) { K.hw = w.view.hw; K.hh = w.view.hh; w.map.clearBox({ ...K }); } // 轉向或縮放視窗
-  if (w.coop) { const s = w.coop.cur; unact(w); if (!idle(w)) portals(w, dt); actAs(w, s); } else portals(w, dt);
+  if (w.coop) { const s = w.coop.cur; unact(w); if (!idle(w)) portals(w, dt); settleGates(w); actAs(w, s); } else { portals(w, dt); settleGates(w); }
   inside(w, e, e.r * 0.6); L.a -= dt;
   if (L.gate === 1) {
     e.state = EState.Chase; e.face = Math.atan2(ny, nx); const k = d > F.keep ? 1 : 0; want.x = nx * e.speed * k; want.y = ny * e.speed * k;
@@ -85,8 +98,8 @@ export function walkerAct(w: World, e: Enemy, rt: BossRuntime, L: LegendRt, nx: 
     L.gate = 4; L.a += F.raise; L.b = e.face;
   } else if (L.gate === 4) { L.b = Math.atan2(ny, nx); if (L.a <= 0) {
     const x0 = e.x, y0 = e.y;
-    if (L.seq++ % 2 === 0) { e.x = p.x + p.fx * F.front; e.y = p.y + p.fy * F.front; inside(w, e, e.r); if (Math.hypot(e.x - p.x, e.y - p.y) < F.front * 0.6) { e.x = p.x - p.fx * F.front; e.y = p.y - p.fy * F.front; inside(w, e, e.r); } e.px = e.x; e.py = e.y; emit(w, 'warp', x0, y0, e.x, e.y); }
-    else { const x1 = p.x, y1 = p.y; let a = e.face; for (let i = 0; i < 8; i++) { const q = { x: e.x + Math.cos(a) * F.front, y: e.y + Math.sin(a) * F.front }, r = { ...q }; inside(w, r, F.pad); if (Math.hypot(r.x - q.x, r.y - q.y) < 1 && !w.map.hitsObstacle(q.x, q.y, PLAYER.radius + 2)) break; a += TAU / 8; } p.x = p.px = e.x + Math.cos(a) * F.front; p.y = p.py = e.y + Math.sin(a) * F.front; p.pushX = p.pushY = 0; confine(w); f.portT = F.portalCd; if (w.coop?.me) { say(w, { k: 'tp', x: Math.round(p.x), y: Math.round(p.y) }, w.coop.cur); const m = mateOf(w, w.coop.cur); if (m) { m.x = m.px = m.tx = p.x; m.y = m.py = m.ty = p.y; m.vx = m.vy = 0; } } emit(w, 'warp', x1, y1, p.x, p.y); }
+    if (L.seq++ % 2 === 0) { e.x = p.x + p.fx * F.front; e.y = p.y + p.fy * F.front; inside(w, e, e.r); if (Math.hypot(e.x - p.x, e.y - p.y) < F.front * 0.6) { e.x = p.x - p.fx * F.front; e.y = p.y - p.fy * F.front; inside(w, e, e.r); } e.px = e.x; e.py = e.y; emit(w, 'warp', x0, y0, e.x, e.y); trace(w, x0, y0); }
+    else pullIn(w, e);
     L.gate = 2; L.a = F.blue; L.b = Math.atan2(p.y - e.y, p.x - e.x); slash(w, e, L.b, F.blue, dmg, true);
   } } else if (L.gate === 2 && L.a <= 0) { L.gate = 3; L.a = F.red; slash(w, e, L.b, F.red, dmg, false); }
   else if (L.gate === 3 && L.a <= 0) { L.gate = 1; L.a = F.every - F.raise - F.blue - F.red; L.cd = F.skillFirst; }

@@ -10,10 +10,10 @@ const knee = GROWTH.ex as Record<string, number>, caps = EX_CAP as unknown as Re
 /** 線性、超過門檻後遞減 */
 const lin = (k: ExKey, label: string, what: string): Info => ({ label, raw: (v) => `+${pc(v)}`, eff: (v) => `實際 +${pc(diminish(v, knee[k]))}`, rule: () => `${what}合計 +${pc(knee[k], 0)} 以內線性，之後仍會增加但越疊越少。` });
 /** 有上限 */
-const asy = (k: ExKey, label: string, what: string, sign = '+'): Info => ({ label, raw: (v) => pc(v), eff: (v) => `實際 ${sign}${pc(capCurve(v, caps[k]))}`, rule: () => `${what}上限 ${pc(caps[k][0], 0)}，對應被動超限 +20（MAX）時剛好到頂；每級增量緩降。` });
+const asy = (k: ExKey, label: string, what: string, sign = '+'): Info => ({ label, raw: (v) => pc(v), eff: (v) => `實際 ${sign}${pc(capCurve(v, caps[k]))}`, rule: () => `${what}上限 ${pc(caps[k][0], 0)}，對應被動超限 +15（MAX）時剛好到頂；每級增量緩降。` });
 export const EX_INFO: Record<ExKey, Info> = {
   far: lin('far', '遠距增傷', `與目標距離超過 ${R.farFrom} 起逐漸提高，距離 ${R.farFrom + R.farSpan} 時達到全額。`),
-  combo: lin('combo', '連殺攻速', `依目前連殺數比例生效，${R.comboFull} 連殺時全額；連殺中斷就歸零。`),
+  combo: lin('combo', '擊殺攻速', `依本局擊殺數比例生效，擊殺 ${R.comboFull} 名時全額，不會中斷。`),
   heft: lin('heft', '長冷卻增傷', `依武器的基礎冷卻比例生效，${R.heftFull} 秒以上為全額。`),
   fresh: lin('fresh', '對滿血敵人傷害', `敵人生命高於 ${pc(R.freshGate, 0)} 時生效（含首領）。`),
   dot: lin('dot', '持續傷害', '只影響燃燒、瘟疫與流血的跳傷。'),

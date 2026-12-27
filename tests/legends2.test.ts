@@ -51,19 +51,31 @@ describe('空間行者', () => {
   });
   it('藍斬 0.5 秒、紅斬 1 秒並內外互換；先站定再離開可以全躲；兩招交替、約 10 秒一次', () => {
     const { w } = wake('walker'); const at: number[] = []; let n = 0, prev = 0; run(w, 34, still, () => { const c = w.telegraphs.live.filter((t) => t.alive && t.shape === 'sector').length; if (c && !prev && w.time - (at[at.length - 1] ?? -9) > 2) { at.push(w.time); n++; expect(w.telegraphs.live.filter((t) => t.blue).length).toBe(1); expect(w.telegraphs.live.filter((t) => t.inv).length).toBe(1); } prev = c; }); expect(n).toBeGreaterThanOrEqual(3); expect(at[1] - at[0]).toBeCloseTo(10, 0);
-    const play = (smart: boolean): number => { const { w: q, e: qe } = wake('walker'); mine(q); step(q, still); q.map.seals = []; qe.bossRt!.lg!.cd = 1e9; q.telegraphs.live.forEach((t) => (t.alive = false)); const hp = q.player.hp; let red = false; for (let i = 0; i < 60 * 6; i++) { const t = q.telegraphs.live.find((x) => x.alive && x.shape === 'sector' && !x.inv && !x.blue), e = q.enemies.live.find((x) => x.bossRt?.lg)!; red = !!t; const away = smart && red && Math.hypot(q.player.x - e.x, q.player.y - e.y) < LEGEND_FX.walker.r + 30, d = Math.hypot(q.player.x - e.x, q.player.y - e.y) || 1; q.evN = 0; step(q, away ? { ...still, mx: (q.player.x - e.x) / d, my: (q.player.y - e.y) / d } : still); } return hp - q.player.hp; };
+    const play = (smart: boolean): number => { const { w: q, e: qe } = wake('walker'); mine(q); step(q, still); q.map.seals = []; qe.bossRt!.lg!.cd = 1e9; q.telegraphs.live.forEach((t) => (t.alive = false)); const hp = q.player.hp; let red = false; for (let i = 0; i < 60 * 6; i++) { const t = q.telegraphs.live.find((x) => x.alive && x.shape === 'sector' && !x.inv && !x.blue), e = q.enemies.live.find((x) => x.bossRt?.lg)!; red = !!t; const away = smart && red && Math.hypot(q.player.x - e.x, q.player.y - e.y) < LEGEND_FX.walker.r + 30, d = Math.hypot(q.player.x - e.x, q.player.y - e.y) || 1; q.evN = 0; q.map.seals = []; step(q, away ? { ...still, mx: (q.player.x - e.x) / d, my: (q.player.y - e.y) / d } : still); } return hp - q.player.hp; };
     expect(play(true)).toBe(0); expect(play(false)).toBeGreaterThan(5);
   });
   it('傳送門：玩家與敵彈會穿過，我方飛行物不會', () => {
-    const { w, e } = wake('walker'); run(w, 0.1); const [a, b] = w.field.portals; w.player.x = a.x; w.player.y = a.y; run(w, 0.05); expect(Math.hypot(w.player.x - b.x, w.player.y - b.y)).toBeLessThan(5);
-    const s = spawnShot(w, 'orb', a.x - 60, a.y, 0, 300, 1, null)!; let hop = false; run(w, 0.5, still, () => { if (Math.hypot(s.x - b.x, s.y - b.y) < 60) hop = true; }); expect(hop).toBe(true); void e;
+    const { w, e } = wake('walker'); e.bossRt!.lg!.cd = e.bossRt!.lg!.a = 1e9; run(w, 0.1); const f = w.field, g0 = f.portals.slice(), a = g0[0], n0 = w.map.seals.length; expect(g0.length).toBe(3); w.map.seals = []; const s = spawnShot(w, 'orb', a.x - 60, a.y, 0, 300, 1, null)!; let hop = false; run(w, 0.5, still, () => { if (g0.slice(1).some((b) => Math.hypot(s.x - b.x, s.y - b.y) < 60)) hop = true; }); expect(hop).toBe(true); expect(n0).toBeGreaterThanOrEqual(12);
+    w.player.x = w.player.px = a.x; w.player.y = w.player.py = a.y; run(w, 0.05); const to = g0.slice(1).find((b) => Math.hypot(w.player.x - b.x, w.player.y - b.y) < 5)!; expect(to).toBeTruthy(); const stay = g0.find((q) => q !== a && q !== to)!;
+    expect(f.portals.length).toBe(3); expect(f.portals.includes(stay)).toBe(true); expect(f.portals.includes(a) || f.portals.includes(to)).toBe(false); expect(w.map.seals.length).toBe(1); expect(f.spent).toEqual([{ x: to.x, y: to.y }]);
+    w.player.x = w.player.px = to.x + 90; run(w, 0.1); expect(f.spent.length).toBe(0); expect(w.map.seals.length).toBe(2); expect(w.map.hitsObstacle(w.player.x, w.player.y, 14)).toBeNull();
+  });
+  it('傳送的原處留下禁制、至多 24 塊；正前方被擋時偏轉最小角度，不會把人傳進禁制；倒下後全部消失', () => {
+    const { w, e } = wake('walker'); run(w, 0.1); const L = e.bossRt!.lg!, p = w.player; w.cheats.god = true; let top = 0, stuck = 0, tp = 0;
+    for (let k = 0; k < 14; k++) { L.gate = 4; L.a = 0.01; const x = p.x, y = p.y, n = w.map.seals.length, me = L.seq % 2 === 1; run(w, 0.05); L.gate = 1; L.a = 1e9; L.cd = 1e9; if (me && Math.hypot(p.x - x, p.y - y) > 20) { tp++; expect(w.map.seals.some((o) => Math.hypot(o.x - x, o.y - y) < 90)).toBe(true); expect(Math.min(24, n + 1)).toBeLessThanOrEqual(w.map.seals.length + 1); } top = Math.max(top, w.map.seals.length); if (w.map.hitsObstacle(p.x, p.y, 12)) stuck++; run(w, 0.4, { ...still, mx: k % 2 ? 1 : -1, my: 0.4 }); }
+    expect(tp).toBeGreaterThan(3); expect(stuck).toBe(0); expect(top).toBeLessThanOrEqual(24); expect(top).toBeGreaterThan(14);
+    w.map.seals = []; w.field.spent = []; w.field.portals = []; w.field.portT = 1e9; const K = w.field.lock!; e.x = e.px = K.x; e.y = e.py = K.y; p.x = p.px = K.x + 200; p.y = p.py = K.y; L.seq = 1; w.map.seals = [{ x: K.x + LEGEND_FX.walker.front, y: K.y, hw: 18, hh: 18, kind: 'seal', v: 0 }]; L.gate = 4; L.a = 0.01; run(w, 0.05);
+    const a = Math.abs(Math.atan2(p.y - e.y, p.x - e.x)); expect(a).toBeGreaterThan(0.2); expect(a).toBeLessThan(0.7); fell(w, e); expect([w.map.seals.length, w.field.portals.length, w.field.spent.length]).toEqual([0, 0, 0]);
+  });
+  it('瘟疫醫生倒下後，身上的瘟疫照樣跑完剩餘時間', () => {
+    const { w, e } = wake('doctor'); w.player.plagueT = 8; run(w, 0.1); fell(w, e); const t = w.player.plagueT; expect(t).toBeGreaterThan(7); w.cheats.god = false; w.player.hp = w.player.stats.maxHp; const dmg = w.stats.damageTaken; run(w, 3); expect(w.player.plagueT).toBeCloseTo(t - 3, 0); expect(w.stats.damageTaken).toBeGreaterThan(dmg + 3);
   });
 });
 describe('空間禁制', () => {
-  it('結界張開：場內小怪精英消失且不給經驗，場外停下；原有石頭變成禁制並多出十塊，不封路', () => {
+  it('結界張開：場內小怪精英消失且不給經驗，場外停下；原有石頭變成禁制並補到十二塊以上，不封路', () => {
     for (const id of [0, 1, 2]) {
       const { w } = wake('walker'); w.view.hw = id === 2 ? 330 : 640; w.view.hh = id === 2 ? 640 : 360; w.player.x += id * 700; w.player.px = w.player.x; const p = w.player, L0 = { x: p.x, y: p.y, hw: w.view.hw, hh: w.view.hh }, base = w.map.within(L0).length; const a = spawnEnemy(w, 'serf', p.x + 200, p.y)!, b = spawnEnemy(w, 'archer', p.x + w.view.hw + 200, p.y)!, xp = w.stats.xpGained, k = w.stats.kills; run(w, 0.1);
-      expect(a.alive).toBe(false); expect(b.alive).toBe(true); expect([w.stats.xpGained, w.stats.kills]).toEqual([xp, k]); const l = w.map.seals; expect(l.length).toBeGreaterThanOrEqual(10); expect(l.length).toBeLessThanOrEqual(base + 10); expect(l.every((o) => o.kind === 'seal')).toBe(true);
+      expect(a.alive).toBe(false); expect(b.alive).toBe(true); expect([w.stats.xpGained, w.stats.kills]).toEqual([xp, k]); const l = w.map.seals; expect(l.length).toBeGreaterThanOrEqual(11); expect(l.length).toBeLessThanOrEqual(24); void base; expect(l.every((o) => o.kind === 'seal')).toBe(true);
       for (const [i, o] of l.entries()) for (const q of l.slice(i + 1)) expect(Math.abs(o.x - q.x) < o.hw + q.hw - 1 && Math.abs(o.y - q.y) < o.hh + q.hh - 1).toBe(false);
       for (const g of w.field.portals) expect(w.map.hitsObstacle(g.x, g.y, 30)).toBeNull(); expect(loadWorld(saveWorld(w)).map.seals.length).toBe(l.length);
     }

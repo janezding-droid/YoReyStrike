@@ -7,7 +7,7 @@ import { PICKUPS } from '../config/pickups';
 import { PVP } from '../config/pvp';
 import type { Choice, DamageRow, PassiveInst, PlayerStats, WeaponInst, WStat } from './contracts';
 import { boss60, heal } from './combat';
-import { areaMult, areaOverflowDmg, calcCooldown, chestWeights, diminish, moveSpeed, overlevelDmgMult, capCurve, xpToNextLevel } from './math';
+import { areaMult, calcCooldown, chestWeights, diminish, moveSpeed, overlevelDmgMult, capCurve, xpToNextLevel } from './math';
 import { SET, schoolOf, type Mods } from '../config/schools';
 import { allSets, ampBoost, guardCut, guardHp, modsFor, noMods, setPowerOf } from './schools';
 import { returnPassive, returnWeapon } from './boons';
@@ -47,7 +47,7 @@ export function refreshStats(w: World): void {
   const am = areaMult(raw.area);
   // 綠色符文與其他範圍加成相乘，不受其上限稀釋
   s.areaMult = am * (w.time < w.wideT ? SHRINE.range : 1);
-  s.dmgMult = (1 + diminish(raw.dmg, G.dmg)) * areaOverflowDmg(raw.area, am);
+  s.dmgMult = 1 + diminish(raw.dmg, G.dmg);
   s.critRate = PLAYER.critRate + raw.crit; s.critMult = PLAYER.critMult;
   s.projSpeed = 1 + Math.min(1, raw.projSpeed); s.amount = raw.amount; s.pierce = raw.pierce; s.armor = capCurve(raw.armor, SUSTAIN.armor);
   s.durMult = 1 + Math.min(2, raw.dur); s.moveSpeed = moveSpeed(PLAYER.speed, raw.move); s.maxHp = PLAYER.hp * (1 + diminish(raw.hp, G.hp)) * (1 + guardHp(w.sets));
@@ -240,7 +240,7 @@ export function candidates(w: World, ownedOnly = false): Cand[] {
     }
   }
   spread(newW, W.newWeaponGroup, out); spread(newP, W.newPassiveGroup, out);
-  if ((!openW && !openP) || w.level >= LEVELUP.blessLevel) for (const b of BLESSINGS) out.push({ c: blessingChoice(w, b.id), w: W.blessing });
+  if (w.level >= LEVELUP.blessLevel) for (const b of BLESSINGS) out.push({ c: blessingChoice(w, b.id), w: W.blessing });
   return out;
 }
 /** 已有 2 件以上的流派：同流派新裝備較容易出現 */
@@ -265,7 +265,7 @@ export function rollChoices(w: World, n = LEVELUP.choices): Choice[] {
     out.push(c);
   }
   // 全數被排除等極端情況：以祝福補滿
-  for (const b of BLESSINGS) if (out.length < n && !out.some((o) => o.id === b.id)) out.push(blessingChoice(w, b.id));
+  if (!out.length || w.level >= LEVELUP.blessLevel) for (const b of BLESSINGS) if (out.length < n && !out.some((o) => o.id === b.id)) out.push(blessingChoice(w, b.id));
   return out;
 }
 
@@ -294,7 +294,7 @@ export function settlePhase(w: World): void {
 /** 跳過回血目前能回復的比例：短時間連續使用會越回越少 */
 export const skipFatigue = (w: World): number => Math.max(0, w.healFat - (w.time - w.healFatT) / LEVELUP.skipRecover);
 export const skipPct = (w: World): number => LEVELUP.skipHealPct * Math.pow(LEVELUP.skipDecay, skipFatigue(w));
-function skipHeal(w: World): number { const k = skipPct(w), n = skipFatigue(w); w.healFat = n + 1; w.healFatT = w.time; heal(w, w.player.stats.maxHp * k); w.stats.score += LEVELUP.skipScore; return k; }
+function skipHeal(w: World): number { const k = skipPct(w), n = skipFatigue(w); w.healFat = n + 1; w.healFatT = w.time; heal(w, w.player.stats.maxHp * k); return k; }
 // ── 依比例自動升級 ──
 export const itemLevel = (w: World, id: string): number => findWeapon(w, id)?.level ?? findPassive(w, id)?.level ?? w.blessings.get(id) ?? 0;
 export const ratioOf = (A: AutoPlan, id: string): number => Math.max(0.01, A.ratio?.[id] ?? 1);

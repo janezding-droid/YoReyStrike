@@ -5,11 +5,11 @@ import { cleanName, profile, pvpName, setPvpName } from '../net/cloud';
 import { createPvp, fetchLadder, joinPvp, keyName, myRecord, quickPvp, type PvpLink, type LadderRow, type PvpNet, type PvpRecord } from '../net/pvp';
 import { PvpBots } from '../net/pvpBots';
 import { sidesOf, teamOf, tierOf, tierText } from '../sim/pvpRules';
-import { btn, el, Modal } from './dom';
+import { btn, editable, el, Modal } from './dom';
 
-/** 對戰段位表：名字 段位 杯數 勝敗（大廳與排行榜共用） */
+/** 對戰段位表：名字 段位 杯數 勝敗（大廳與封神榜共用） */
 export function ladderList(rows: LadderRow[]): HTMLElement {
-  const l = el('div', 'pvprank'), me = profile().pid; rows.slice(0, 100).forEach((r, i) => { const q = el('div', 'pvprow ladder' + (r.pid === me ? ' me' : '')), t = el('span', 'tier', tierText(r.elo)); t.style.color = tierOf(r.elo).color; q.append(el('b', 'no', String(i + 1)), el('span', 'nm', r.name), t, el('span', 'elo', `${r.elo}杯`), el('span', '', `${r.w}勝${r.g - r.w}敗`)); l.append(q); });
+  const l = el('div', 'pvprank'), me = profile().pid; rows.slice(0, 100).forEach((r, i) => { const q = el('div', 'pvprow ladder' + (r.pid === me ? ' me' : '')), t = el('span', 'tier', tierText(r.elo)), nm = el('span', 'nm', r.name); if (r.pid === me) editable(nm, (n) => { nm.textContent = setPvpName(n) || r.name; }); t.style.color = tierOf(r.elo).color; q.append(el('b', 'no', String(i + 1)), nm, t, el('span', 'elo', `${r.elo}杯`), el('span', '', `${r.w}勝${r.g - r.w}敗`)); l.append(q); });
   return l;
 }
 type Tab = 'play' | 'ladder' | 'rule';
@@ -75,7 +75,7 @@ export class PvpLobby extends Modal {
       ['賽點', `2 比 2 時可以加注：先按的一方追加 ${PVP.raise[0]}% 或 ${PVP.raise[1]}%，另一方只需跟一半。期間倍速每秒在 ${PVP.rateMin}～${PVP.rateMax} 之間跳動，所有人相同。`],
       ['看裝備', '獵場中可隨時點「看對手裝備」；決鬥開始前會自動亮出對手的武器、被動與等級。'],
       ['戰意', `擊殺 +${PVP.will.kill}、精英 +${PVP.will.elite}、首領 +${PVP.will.boss}、金幣 +${PVP.will.coin}；在獵場倒下會失去一半。${SHOP.map((x) => `${x.name}（${x.cost}）：${x.desc}`).join('；')}。每輪勝方搶走對手 ${PVP.will.steal * 100}% 的戰意，敗方得到 ${PVP.comeback}。`],
-      ['目標', '點上方的對手可以指定派兵與詛咒的對象，沒指定就是目前分數最高的對手。'],
+      ['目標', '點上方的對手可以指定派兵與詛咒的對象，沒指定就是目前領先的對手。'],
     ]) { const r = el('div'); r.append(el('dt', '', a), el('dd', '', t)); d.append(r); }
     this.body.replaceChildren(d);
   }

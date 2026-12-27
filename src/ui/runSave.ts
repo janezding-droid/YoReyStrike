@@ -22,7 +22,7 @@ export function runMeta(slot: Slot = 'a'): RunMeta | null {
   try { const m = JSON.parse(localStorage.getItem(meta(slot)) ?? 'null') as RunMeta | null; return m && DIFFICULTY_MAP[m.diff] && localStorage.getItem(KEY[slot]) ? m : null; } catch { return null; }
 }
 export function loadRun(slot: Slot = 'a'): World | null {
-  try { const s = localStorage.getItem(KEY[slot]); return s ? loadWorld(s) : null; } catch (e) { console.warn('存檔無法讀取', e); clearRun(slot); return null; }
+  try { const s = localStorage.getItem(KEY[slot]); return s ? loadWorld(s) : null; } catch (e) { console.warn('存檔無法讀取', e); return null; /* 不刪除：修好讀檔的版本還能救回 */ }
 }
 export function clearRun(slot: Slot = 'a'): void { try { localStorage.removeItem(KEY[slot]); localStorage.removeItem(meta(slot)); } catch { /* 無儲存權限 */ } }
 /** 目前有的單機存檔 */

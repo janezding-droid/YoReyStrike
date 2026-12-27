@@ -59,9 +59,8 @@ export function calcCrit(raw: number, base = 1.6): { rate: number; mult: number;
 export const capCurve = (raw: number, c: Cap): number => c[0] * (1 - Math.pow(1 - Math.min(1, pos(raw) / c[1]), c[2]));
 export const overlevelDmgMult = (over: number): number => cap(1 + OVERLEVEL.dmgPer * diminish(over, GROWTH.weaponKnee));
 export const moveSpeed = (base: number, bonus: number): number => pos(base) * (1 + capCurve(bonus, MOVE.cap));
-/** 範圍有上限；溢出部分轉為傷害乘數 */
+/** 範圍加成有上限 */
 export const areaMult = (bonus: number): number => 1 + capCurve(bonus, AREA.cap);
-export const areaOverflowDmg = (bonus: number, mult = areaMult(bonus)): number => 1 + AREA.overflowToDmg * diminish(Math.max(0, pos(bonus) - (mult - 1)), GROWTH.areaDmgKnee);
 export const knockbackImpulse = (kb: number, resist: number, mass: number): number =>
   (pos(kb) * (1 - clamp(fin(resist), 0, KNOCKBACK.maxResist))) / Math.sqrt(Math.max(KNOCKBACK.minMass, fin(mass, 1)));
 export function chestWeights(luck: number): { one: number; three: number; five: number } {

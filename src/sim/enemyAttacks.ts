@@ -87,7 +87,7 @@ export function updateShots(w: World, dt: number): void {
     if (!s.alive) continue;
     s.px = s.x; s.py = s.y; s.age += dt;
     if (s.age >= s.life) { if (s.fuse) burst(w, s); s.alive = false; continue; }
-    if (w.field.portals.length === 2 && s.orbitR <= 0 && s.age >= s.port) warpShot(w, s);
+    if (w.field.portals.length > 1 && s.orbitR <= 0 && s.age >= s.port) warpShot(w, s);
     if (s.orbitR > 0) {
       const o = ownerAlive(w, s.owner, s.ownerUid);
       if (!o) { s.alive = false; continue; }
@@ -128,10 +128,10 @@ function burst(w: World, s: EnemyShot): void {
   if (d2p(s, p) < (F.blastR + HURT_R) ** 2) hurtPlayer(w, s.dmg * weak(w, s), s.x, s.y, true, s.by);
   if (o && !isGuest(w)) spawnHazard(w, 'gas', s.x, s.y, F.blastR, F.gasDur, 0, o);
 }
-/** 敵彈穿過傳送門：方向不變，從另一座出來 */
+/** 敵彈穿過傳送門：方向不變，從另一座出來（依飛行時間選，各端一致） */
 function warpShot(w: World, s: EnemyShot): void {
   const P = w.field.portals, R = LEGEND_FX.walker.portalR;
-  for (let k = 0; k < 2; k++) if (d2p(s, P[k]) < R * R) { const q = P[1 - k]; s.x = s.px = q.x + (s.x - P[k].x); s.y = s.py = q.y + (s.y - P[k].y); s.port = s.age + 0.6; return; }
+  for (let k = 0; k < P.length; k++) if (d2p(s, P[k]) < R * R) { const q = P[(k + 1 + (Math.floor(s.age * 7) % (P.length - 1))) % P.length]; s.x = s.px = q.x + (s.x - P[k].x); s.y = s.py = q.y + (s.y - P[k].y); s.port = s.age + 0.6; return; }
 }
 /**
  * 掃過型危險區。紅色：碰著就持續判定。藍色：只在「碰到的那一瞬間」判定有沒有在移動，

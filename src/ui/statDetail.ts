@@ -52,7 +52,7 @@ const PLAIN = new Set<Grow>(['luck']);
 const ge = (k: Grow) => (v: number): string => (PLAIN.has(k) ? `實際 +${num(gv(k, v))}` : `實際 +${pc(gv(k, v), 1)}`);
 const gr = (k: Grow): string => { const n = GROWTH.raw[k], t = PLAIN.has(k) ? `+${n}` : `+${pc(n)}`; return `合計 ${t} 以內完全線性；超過後為 ${t} ×（1 + ln(合計 ÷ ${t})），仍會增加但越疊越少。`; };
 /** 有上限屬性的共同說明 */
-const cap = (c: Cap, what: string, f: (v: number) => string): string => `${what}上限 ${f(c[0])}，對應被動超限 +20（MAX）時剛好到頂；每級增量緩降。`;
+const cap = (c: Cap, what: string, f: (v: number) => string): string => `${what}上限 ${f(c[0])}，對應被動超限 +15（MAX）時剛好到頂；每級增量緩降。`;
 // ── 每種屬性：顯示方式與計算規則 ─────────────────────────
 interface Info { label: string; raw: (v: number) => string; eff?: (v: number, w: World | null) => string; rule: (w: World | null) => string }
 const heal = (w: World | null): number => w?.diff.heal ?? 1;
@@ -75,8 +75,8 @@ export const RAW_INFO: Record<keyof RawBonus, Info> = {
   leech: { label: '吸血值', raw: (v) => num(v, 2), eff: (v, w) => `每次回復 ${(capCurve(v, SUSTAIN.leech) * heal(w)).toFixed(2)} 點`,
     rule: (w) => `命中敵人時觸發，每 ${CAPS.leechIcd} 秒最多一次，滿血不觸發。${cap(SUSTAIN.leech, '每次回復', (v) => `${v} 點`)}再乘上難度治療倍率${healNote(w)}。` },
   area: { label: '攻擊範圍', raw: (v) => `+${pc(v)}`, eff: (v) => `範圍 ×${areaMult(v).toFixed(2)}`,
-    rule: () => `${cap(AREA.cap, '範圍加成', (v) => pc(v))}加成中沒有生效的部分 × ${AREA.overflowToDmg} 轉成傷害（與其他傷害相乘），轉換量高了之後逐漸遞減。` },
-  luck: { label: '幸運', raw: (v) => `+${num(v)}`, eff: ge('luck'), rule: () => gr('luck') + '提高寶箱轉盤 3 獎、5 獎的機率（轉盤上的扇區比例就是實際機率）。' },
+    rule: () => `${cap(AREA.cap, '範圍加成', (v) => pc(v))}` },
+  luck: { label: '幸運', raw: (v) => `+${num(v)}`, eff: ge('luck'), rule: () => gr('luck') + '提高寶箱開出 3 獎、5 獎的機率。' },
   xp: { label: '經驗獲取', raw: (v) => `+${pc(v)}`, eff: ge('xp'), rule: () => '加算。' + gr('xp') },
   regen: { label: '固定回復', raw: (v) => num(v, 2), eff: (v, w) => `每秒 ${(capCurve(v, SUSTAIN.regenFlat) * heal(w)).toFixed(2)} 點`,
     rule: (w) => `${cap(SUSTAIN.regenFlat, '每秒回復', (v) => `${v} 點`)}再乘上難度治療倍率${healNote(w)}。` },
@@ -130,7 +130,7 @@ export function choiceDetail(w: World, c: Choice): HTMLElement {
       line(I.label);
       note(I.rule(w));
     }
-    if (c.kind === 'passive' && PASSIVE_MAP[c.id as PassiveId].at) note('另有指定等級的額外獎勵，見描述。');
+    if (c.kind === 'passive' && PASSIVE_MAP[c.id as PassiveId].at) note('另有指定等級的額外獎勵，見上方說明。');
     return box;
   }
   note('進化後武器數值見暫停 → 合成圖鑑 → 武器數值。');

@@ -43,7 +43,7 @@ export function wishItems(w: World): WishItem[] {
     if (!o && w.banished.has(d.id)) cond = '本局已排除，不會再出現';
     out.push({ id: d.id, name: d.name, lv: o ? passiveLv(d.id, o.level) : '未獲得', owned: !!o, max: !!o && o.level >= passiveCap(d.id), evo: false, cond, ready: false });
   }
-  for (const b of BLESSINGS) { const n = w.blessings.get(b.id) ?? 0; out.push({ id: b.id, name: b.name, lv: n ? `${n} 層` : '未獲得', owned: n > 0, max: false, evo: false, cond: `${b.desc}。Lv.${LEVELUP.blessLevel} 起出現`, ready: false }); }
+  if (w.level >= LEVELUP.blessLevel) for (const b of BLESSINGS) { const n = w.blessings.get(b.id) ?? 0; out.push({ id: b.id, name: b.name, lv: n ? `${n} 層` : '未獲得', owned: n > 0, max: false, evo: false, cond: b.desc, ready: false }); }
   return out;
 }
 

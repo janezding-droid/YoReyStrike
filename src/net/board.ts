@@ -1,4 +1,4 @@
-/** 跨裝置排行榜與全體數據總覽。上傳失敗的成績留在離線佇列，下次開啟時補傳。 */
+/** 跨裝置封神榜與全體數據總覽。上傳失敗的成績留在離線佇列，下次開啟時補傳。 */
 import type { DifficultyId } from '../config/difficulty';
 import { LEGACY_PASSIVES, PASSIVES } from '../config/passives';
 import { LEGENDS } from '../config/legends';
@@ -7,7 +7,7 @@ import type { World } from '../sim/world';
 import { expired, releases } from './version';
 import { ADMIN, get, post, profile, put, SERVER_TIME, transact, isAdmin } from './cloud';
 
-/** 排行榜上的武器組合（舊紀錄沒有這些欄位） */
+/** 封神榜上的武器組合（舊紀錄沒有這些欄位） */
 export interface LoadoutItem { id: string; lv: number; evo: boolean; dmg: number; dps: number; bdps: number }
 export interface BoardRow { pid: string; name: string; time: number; level: number; kills: number; bosses: number; ts: number; dps?: number; bdps?: number; build?: string; /** 擊殺玩家的敵人 */ kb?: string; ld?: LoadoutItem[]; pas?: { id: string; lv: number }[] }
 export interface ItemStat { offer: number; pick: number; own: number; dmg: number; evo: number }
@@ -17,16 +17,18 @@ export interface RunUpload {
   /** 結束時間（本機時鐘）：判斷是否為過期舊版 */ at?: number;
   /** 本局各武器：傷害、是否進化 */ dmg: Record<string, number>; evo: string[];
   /** 本局持有的被動 */ pas: string[];
-  /** 武器組合與 DPS（排行榜詳情用） */ ld?: LoadoutItem[]; pl?: { id: string; lv: number }[]; dps?: number; bdps?: number;
+  /** 武器組合與 DPS（封神榜詳情用） */ ld?: LoadoutItem[]; pl?: { id: string; lv: number }[]; dps?: number; bdps?: number;
   offers: Record<string, number>; picks: Record<string, number>;
   /** 地方傳奇：[生成次數, 被解除封印次數] */ lg?: Record<string, [number, number]>;
 }
 const OUTBOX = 'yourui-tegong-outbox';
 const PASSIVE_IDS = new Set<string>([...PASSIVES.map((p) => p.id), ...Object.keys(LEGACY_PASSIVES)]);
 
+/** 開局這麼多秒內就結束的局，不以任何形式計入 */
+export const MIN_RUN = 60;
 /** 由結束的世界整理出上傳資料；用過除錯功能的局回傳 null */
 export function runUpload(w: World): RunUpload | null {
-  if (w.stats.tainted || w.time < 5 || isAdmin()) return null;
+  if (w.stats.tainted || w.time < MIN_RUN || isAdmin()) return null;
   const me = profile(), dmg: Record<string, number> = {}, evo: string[] = [];
   const rows = damageRows(w), ld: LoadoutItem[] = [];
   let tot = 0, btot = 0;
@@ -49,8 +51,8 @@ export type LegendTally = Record<string, { b: number; o: number }>;
 export function legendCount(w: World): Record<string, [number, number]> { const t: Record<string, [number, number]> = {}; LEGENDS.forEach((L, i) => { const o = w.map.sites.filter((s) => s.i === i && s.state !== 0).length, b = Math.max(o, w.born[i] ?? 0); if (b) t[L.id] = [b, o]; }); return t; }
 export function addLegends(cur: LegendTally | null, l: Record<string, [number, number]>): LegendTally { const t: LegendTally = { ...(cur ?? {}) }; for (const [id, [b, o]] of Object.entries(l)) t[id] = { b: (t[id]?.b ?? 0) + b, o: (t[id]?.o ?? 0) + o }; return t; }
 export const fetchLegends = (): Promise<LegendTally | null> => get<LegendTally>('stats/legends');
-/** 合作局不上排行榜，只由帶隊者補記傳奇次數 */
-export async function submitCoopLegends(w: World): Promise<void> { if (isAdmin() || !w.coop?.lead) return; const l = legendCount(w); if (Object.keys(l).length) await transact<LegendTally>('stats/legends', (cur) => addLegends(cur, l)); }
+/** 合作局不上封神榜，只由帶隊者補記傳奇次數 */
+export async function submitCoopLegends(w: World): Promise<void> { if (isAdmin() || !w.coop?.lead || w.time < MIN_RUN) return; const l = legendCount(w); if (Object.keys(l).length) await transact<LegendTally>('stats/legends', (cur) => addLegends(cur, l)); }
 const blank = (): ItemStat => ({ offer: 0, pick: 0, own: 0, dmg: 0, evo: 0 });
 /** 把一局併入總表（純函式，方便測試） */
 export function mergeStats(cur: DiffStats | null, r: RunUpload): DiffStats {
@@ -65,16 +67,16 @@ export function mergeStats(cur: DiffStats | null, r: RunUpload): DiffStats {
   for (const id of r.pas) box(id).own++;
   return s;
 }
-/** 對戰結束：併入數據總覽的對戰分頁（不進存活排行榜） */
+/** 對戰結束：併入數據總覽的對戰分頁（不進存活封神榜） */
 export async function submitPvpRun(w: World): Promise<void> {
-  if (isAdmin() || w.time < 5) return; const was = w.stats.tainted; w.stats.tainted = false; const r = runUpload(w); w.stats.tainted = was; if (r) await transact<DiffStats>('stats/pvpAll', (cur) => mergeStats(cur, r));
+  if (isAdmin() || w.time < MIN_RUN) return; const was = w.stats.tainted; w.stats.tainted = false; const r = runUpload(w); w.stats.tainted = was; if (r) await transact<DiffStats>('stats/pvpAll', (cur) => mergeStats(cur, r));
 }
 async function send(r: RunUpload): Promise<boolean> {
-  if (r.name === ADMIN) return true; // 管理員不以任何形式上榜
+  if (r.name === ADMIN || r.time < MIN_RUN) return true;
   const me: BoardRow = { pid: r.pid, name: r.name, time: r.time, level: r.level, kills: r.kills, bosses: r.bosses, ts: 0, dps: r.dps, bdps: r.bdps, build: r.build, kb: r.kb ?? '', ld: r.ld, pas: r.pl };
   const id = await post('runs', { ...r, ts: SERVER_TIME });
   if (!id) return false;
-  // 新版推出超過 2 天仍用舊版打的局：只留明細，不列入排行榜與總覽
+  // 新版推出超過 2 天仍用舊版打的局：只留明細，不列入封神榜與總覽
   if (expired(r.build, r.at ?? Date.now(), await releases())) return true;
   // 排行只保留個人最佳：規則會拒絕較差成績，這裡先比對省一次寫入
   const prev = await get<BoardRow>(`board/${r.diff}/${r.pid}`);
@@ -134,6 +136,11 @@ export async function flushOutbox(): Promise<boolean> {
 }
 export const pendingUploads = (): number => readBox().length;
 
+/** 在榜上改名：三個難度的紀錄一起改，只動名字。回傳成功與失敗的筆數（太舊版本的紀錄雲端不允許修改） */
+export async function renameBoard(name: string): Promise<{ ok: number; bad: number }> {
+  const pid = profile().pid, r = await Promise.all((['normal', 'hell', 'ultra'] as DifficultyId[]).map(async (d) => { const was = await get<string>(`board/${d}/${pid}/name`); return was === null || was === name ? null : put(`board/${d}/${pid}/name`, name); }));
+  return { ok: r.filter((x) => x === true).length, bad: r.filter((x) => x === false).length };
+}
 /** 去掉過期舊版寫入的列；更新前就存在的紀錄不受影響 */
 export async function fetchBoard(diff: DifficultyId, n = 50): Promise<BoardRow[] | null> {
   const rows = await fetchRows(diff, n + 30); if (!rows) return null;

@@ -9,11 +9,11 @@ function run(id: PassiveId | null, lv: number): number {
   const w = createWorld(3, W[0], 'normal'); w.cheats.god = w.cheats.noSpawn = true; for (const x of W.slice(1)) grantWeapon(w, x); for (const i of w.weapons) i.level = 5;
   for (const b of ['might_crest', 'quiver_haste', 'eagle_eye', 'iron_anvil', 'giant_slayer', 'scroll_area'] as PassiveId[]) { grantPassive(w, b); w.passives[w.passives.length - 1].level = 5; }
   if (id) { if (!w.passives.some((p) => p.id === id)) grantPassive(w, id); w.passives.find((p) => p.id === id)!.level += lv; }
-  refreshStats(w); w.stats.streak = 60;
+  refreshStats(w); w.stats.kills = 1500;
   for (let k = 0; k < 60 * 60; k++) {
     // 固定 18 名打不死的敵人，血量分布在 90%／60%／30%
     if (w.enemies.count < 18) for (let q = w.enemies.count; q < 18; q++) { const e = spawnEnemy(w, q % 4 ? 'serf' : 'heavy', Math.cos(q * 2.4) * (70 + q * 22), Math.sin(q * 2.4) * (70 + q * 22), q % 4 ? 'normal' : 'elite'); if (e) { e.maxHp = 1e15; e.hp = [9e14, 6e14, 3e14][q % 3]; e.armor = 20; e.kbResist = 0.95; } }
-    w.stats.streakT = 2; w.evN = 0; step(w, { mx: 0, my: 0, aim: false, ax: 1, ay: 0 }); w.phase = 'playing'; w.pendingLevels = 0;
+    w.evN = 0; step(w, { mx: 0, my: 0, aim: false, ax: 1, ay: 0 }); w.phase = 'playing'; w.pendingLevels = 0;
   }
   return w.weapons.reduce((a, i) => a + i.dmgDone, 0);
 }

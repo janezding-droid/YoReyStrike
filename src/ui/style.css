@@ -30,11 +30,11 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-
 .slot.max{border-color:var(--brass)} .slot.evo{border-color:var(--gold);box-shadow:inset 0 0 0 1px var(--gold)}
 .slot.loan{border:1px dashed #8fe8ff;box-shadow:0 0 6px #4ac8ff}.slot.off{border-color:#4a4850!important;background:#2a2930}.slot.off .ico{filter:grayscale(1) brightness(.55)}.slot.off em{color:#7a7880}
 .slots.p .slot{width:26px;height:26px} .slots.p .slot em{font-size:10px}
-.time{position:absolute;left:50%;top:calc(var(--st) + 13px);transform:translateX(-50%);font:900 27px/1 var(--serif)}
+.time{font:900 27px/1.1 var(--serif)}
 .hud-r{position:absolute;right:calc(var(--sr) + 12px);top:calc(var(--st) + 16px);display:grid;justify-items:end;gap:3px}
 .pausebtn{pointer-events:auto;padding:7px 14px;background:rgba(14,12,17,.8);border:1px solid var(--line);font-weight:700;min-height:36px}
 .pausebtn:hover{border-color:var(--brass)}
-.kills{font-weight:700}.streak{font:900 18px/1.1 var(--serif);color:var(--gold);min-height:20px}.streak.hot{color:#ff6a3c;font-size:22px}
+.kills{font-weight:700}.dk{display:flex;gap:7px;align-items:baseline}
 .bosses{position:absolute;top:calc(var(--st) + 48px);left:50%;transform:translateX(-50%);width:min(460px,42vw);display:grid;gap:7px}
 .bosstop{display:flex;justify-content:space-between;align-items:baseline}
 .bn{font:900 17px/1.2 var(--serif)} .bt{font-size:12px;color:var(--ash)}
@@ -45,8 +45,8 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-
 .banner.boss-in{color:#ff8a72}.banner.good{color:var(--gold)}.banner.ex{font-size:18px;color:#e6cfa4}
 @keyframes ban{0%{opacity:0;transform:translateY(-8px)}10%,82%{opacity:1;transform:none}100%{opacity:0}}
 body[data-layout=portrait] .bosses{width:calc(100vw - 24px);top:calc(var(--st) + 124px)}
-body[data-layout=portrait] .time{top:calc(var(--st) + 50px);left:auto;right:calc(var(--sr) + 12px);transform:none;font-size:24px}
-body[data-layout=portrait] .hud-r{top:calc(var(--st) + 80px)} body[data-layout=portrait] .pausebtn{position:fixed;right:calc(var(--sr) + 10px);top:calc(var(--st) + 12px)}
+body[data-layout=portrait] .time{font-size:24px}
+body[data-layout=portrait] .hud-r{top:calc(var(--st) + 50px)} body[data-layout=portrait] .pausebtn{position:fixed;right:calc(var(--sr) + 10px);top:calc(var(--st) + 12px)}
 body[data-layout=portrait] .slots{max-width:62vw} body[data-layout=portrait] .hpbar{width:150px}
 body[data-layout=portrait] .banner{font-size:19px;padding:5px 26px} body[data-layout=portrait] .banner.ex{font-size:16px}
 
@@ -90,19 +90,6 @@ header{text-align:center} header p{color:var(--ash)}
   .card:hover{transform:none} .card-i{width:68px;height:68px} .card-b{justify-items:start;gap:2px} .card h3{font-size:18px}
 }
 @media (max-height:480px) and (min-width:641px){.card{min-height:0;padding:10px 12px 24px;gap:4px}.card-i{width:56px;height:56px}.card p{font-size:12.5px;line-height:1.35}h2{font-size:20px}.panel{gap:8px;padding:12px}.btn{min-height:38px;padding:4px 14px}}
-
-/* ── 轉盤 ── */
-.roulette .panel{width:min(760px,100%);align-items:center}
-.wheelwrap{position:relative;width:min(300px,62vw,50vh);aspect-ratio:1;transition:width .25s}
-.wheel,.wheel canvas{width:100%;height:100%;display:block}
-.odds{color:var(--ash);font-size:13px}
-.pin{position:absolute;left:50%;top:-8px;transform:translateX(-50%);border:13px solid transparent;border-top:24px solid var(--gold);border-bottom:0;filter:drop-shadow(0 2px 0 #000)}
-.revealed .wheelwrap{width:min(130px,22vh)}
-.prizes{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;width:100%;overflow:auto}
-.prizes .card{flex:0 1 220px;flex-direction:row;text-align:left;min-height:0;padding:9px 10px;clip-path:none;cursor:default;animation:pop .26s both}
-.prizes .card:hover{transform:none;background:var(--iron2)} .prizes .card.hot{flex-basis:100%;max-width:460px}
-.prizes .card-i{width:52px;height:52px} .prizes .card-b{justify-items:start;gap:0;min-width:0} .prizes h3{font-size:16px} .prizes .card p{font-size:12.5px;line-height:1.4}
-@keyframes pop{from{opacity:0;transform:scale(.8)}}
 
 /* ── 暫停／圖鑑 ── */
 .pause .panel,.over .panel{height:min(700px,100%)}
@@ -206,7 +193,7 @@ button.brow{width:100%;text-align:left;font:inherit;color:inherit;border:none;cu
 .ldtable{display:grid;gap:2px}.ldrow{display:grid;grid-template-columns:30px 1fr 64px 70px 60px 80px;gap:6px;align-items:center;font-size:12px;font-variant-numeric:tabular-nums}.ldrow.head{color:var(--ash)}.ldrow .ico{width:28px;height:28px}
 .ldpas{display:flex;flex-wrap:wrap;gap:4px}.chip{display:flex;align-items:center;gap:4px;background:var(--iron2);padding:2px 6px 2px 2px;font-size:12px}.chip .ico{width:22px;height:22px}
 @media (max-width:560px){.ldrow{grid-template-columns:26px 1fr 56px 52px 64px}.ldrow>:nth-child(4){display:none}}
-/* ── 跳過轉盤的獎勵清單、36 把武器起手 ── */
+/* ── 開箱獎勵清單、36 把武器起手 ── */
 .lootwrap{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 84px);display:grid;gap:6px;justify-items:center;pointer-events:none;width:min(640px,94vw)}
 .lootbox{display:grid;gap:4px;justify-items:center;background:rgba(14,11,8,.86);border:1px solid var(--gold);padding:6px 12px;animation:pop .22s both}.lootbox>b{color:var(--gold);font:900 15px var(--serif)}
 .loots{display:flex;flex-wrap:wrap;gap:4px 10px;justify-content:center}.lootit{display:flex;align-items:center;gap:4px;font-size:13px}.lootit .ico{width:26px;height:26px}
@@ -296,7 +283,7 @@ body[data-layout=portrait] .slots.many .slot{width:23px;height:23px}body[data-la
 .wratio{display:flex;align-items:center;gap:6px;margin-top:4px}.wratio b{min-width:22px;text-align:center;font-size:16px;color:var(--gold)}.wratio .btn.sq{width:36px;min-height:34px}.wratio small{color:var(--ash)}
 /* 總榜：黃色＝自己被擊殺的份 */
 .krow i{overflow:hidden}.krow i u{display:block;height:100%;background:#f3c65b;text-decoration:none}.krow span em{font-style:normal;color:#f3c65b}
-.rush{font:700 13px/1.2 var(--sans);color:#ffe27a}.rush:empty{display:none}
+
 /* ── 對戰 ── */
 .btn.versus{border-color:#b52c3a;background:#3a141b;color:#ffd9cf}
 .seg.big{align-self:center;width:min(440px,100%);margin:0 auto}.seg.big button{flex:1;font:900 18px/1 var(--serif);min-height:50px}
@@ -334,9 +321,9 @@ body[data-layout=portrait] .coophud{top:38%}body[data-layout=portrait] .coopchip
 body[data-layout=portrait]:not([data-pvp]) .bosses{top:calc(var(--st) + 164px)}body[data-coop][data-layout=portrait] .coophud{top:44%}
 @media (min-width:641px){.launch{flex-wrap:nowrap;gap:8px}.launch .btn.big{min-width:0;flex:1 1 0;padding-left:10px;padding-right:10px;white-space:nowrap}.launch .diffs{flex-wrap:nowrap}}
 .pvpraise{white-space:nowrap}.pvpraise .btn{white-space:nowrap}
-.guide{position:absolute;left:50%;top:calc(var(--st) + 50px);transform:translateX(-50%);width:min(480px,calc(100vw - 24px));z-index:1;background:rgba(14,12,17,.93);border-top:3px solid var(--gold);padding:10px 14px 12px;display:grid;gap:7px;pointer-events:none}
+.guide{position:absolute;left:50%;top:calc(var(--st) + 50px);transform:translateX(-50%);width:min(480px,calc(100vw - 24px));z-index:1;background:rgba(14,12,17,.93);border-top:3px solid var(--gold);padding:8px 14px 9px;display:grid;gap:4px;pointer-events:none}
 .guide .ghead{display:flex;align-items:center;gap:10px}.guide small{color:var(--ash);font-size:13px;font-variant-numeric:tabular-nums}.guide b{font:900 20px/1.2 var(--serif);color:var(--gold);flex:1}.guide .btn{pointer-events:auto}.guide p{margin:0;font-size:15px;line-height:1.55;text-wrap:pretty}
-.guide .gbar{height:6px;background:#2a2630}.guide .gbar i{display:block;height:100%;background:var(--gold);transform-origin:0 50%;transform:scaleX(0);transition:transform .15s}.guide em{font-style:normal;font-weight:700;color:#ffb8a0;min-height:21px}.guide.ok{border-color:#5ac86a}.guide.ok em{color:#8fe08a}
+.guide em{font-style:normal;font-weight:700;color:#ffb8a0}.guide em:empty{display:none}.guide.ok{border-color:#5ac86a}
 body[data-guide] .bosses{top:calc(var(--st) + 218px)}body[data-guide] .banners{top:auto;bottom:18%}body[data-layout=portrait] .guide{top:calc(var(--st) + 128px)}body[data-guide][data-layout=portrait] .bosses{top:calc(var(--st) + 322px)}
 @media (max-height:480px){.guide{left:calc(var(--sl) + 12px);top:calc(var(--st) + 90px);transform:none;width:min(330px,37vw);padding:7px 10px}.guide p{font-size:13px}.guide b{font-size:16px}body[data-guide] .bosses{top:auto;bottom:calc(var(--sb) + 12px)}}
 .gtips{list-style:none;margin:0;padding:0;display:grid;gap:8px;text-align:left}.gtips li{display:grid;grid-template-columns:76px 1fr;gap:8px}.gtips b{color:var(--gold)}
@@ -350,3 +337,18 @@ body[data-guide] .bosses{top:calc(var(--st) + 218px)}body[data-guide] .banners{t
 .cchatbox{position:absolute;left:50%;bottom:calc(var(--sb,0px) + 16px);transform:translateX(-50%);display:grid;gap:7px;padding:10px;background:rgba(14,12,18,.95);border:1px solid #4a4654;width:min(94vw,440px);z-index:4;pointer-events:auto}.cchatbox[hidden]{display:none}.cquick{display:flex;flex-wrap:wrap;gap:6px}.crow{display:flex;gap:6px}.crow input{flex:1;min-width:0}
 body[data-layout=portrait] .cchatlog{bottom:calc(var(--sb,0px) + 190px);max-width:62vw}
 .lgstat{display:grid;gap:3px}.lgrow{display:grid;grid-template-columns:minmax(92px,1.7fr);grid-auto-columns:1fr;grid-auto-flow:column;gap:8px;padding:8px 10px;background:rgba(255,255,255,.045);align-items:center;font-variant-numeric:tabular-nums}.lgrow>:not(:first-child){text-align:right}.lgrow.head{background:none;opacity:.7;font-size:13px}
+/* 標題頁：整個畫面都能滑，捲動條貼齊螢幕右緣；內容仍置中 */
+.title{grid-template:auto/minmax(0,1fr);align-content:safe center;padding-bottom:0;overflow-x:hidden;scrollbar-color:var(--line) transparent}
+.titlebox{max-height:none;overflow:visible;width:100%}.titlebox::after{content:'';height:calc(var(--sb) + 4px)}.launch{bottom:var(--sb)}
+/* 手機橫向：寶箱通知貼近底部，不擋角色周圍 */
+@media (max-height:480px) and (orientation:landscape) and (pointer:coarse){body:not([data-pvp]) .lootwrap{bottom:calc(var(--sb) + 8px)}.lootbox{padding:4px 10px;gap:2px}.lootit .ico{width:22px;height:22px}}
+.card .gain{color:#8fe08a;font-weight:700}
+/* 主頁：武器介紹在流派標題旁；手機的底部按鈕 2×3 */
+.schsep .pickdesc{flex:0 1 auto;min-width:0;text-align:left;font-weight:400;font-size:13px;line-height:1.45;color:#cfc5b4}.schsep .pickdesc b{color:var(--gold)}.schsep:has(.pickdesc)>span:first-child{white-space:nowrap;align-self:start;line-height:19px}
+@media (max-width:640px){.titlebox .launch{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;width:100%;padding:8px 0}.titlebox .launch .diffs{display:contents}.titlebox .launch .dbtn,.titlebox .launch .btn.big{min-width:0;width:100%;min-height:46px;padding:4px;font-size:18px;white-space:nowrap}}
+/* 暫停：整個畫面，不留外框與四周 */
+.pause{padding:0;background:var(--iron)}.pause .panel{width:100%;height:100%;max-height:none;border:0;box-shadow:none;padding:calc(var(--st) + 14px) calc(var(--sr) + 16px) calc(var(--sb) + 14px) calc(var(--sl) + 16px)}
+@media (max-width:640px){.bar.four{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}.bar.four .btn{padding:4px 2px;font-size:14.5px;min-width:0;white-space:nowrap}}
+.editable{cursor:text;text-decoration:underline dotted;text-underline-offset:3px}.editable .namein{width:100%;min-width:0;padding:2px 4px;font-size:inherit}
+/* 手機直向：寶箱通知讓開右下的閃現鈕 */
+body[data-layout=portrait] .lootwrap{left:12px;transform:none;width:calc(100vw - 136px)}

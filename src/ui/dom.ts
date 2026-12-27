@@ -26,3 +26,13 @@ export class Modal {
   get open(): boolean { return !this.root.hidden; }
   show(): void { this.root.hidden = false; } hide(): void { this.root.hidden = true; }
 }
+/** 點一下就能改的文字：Enter 或離開輸入框時送出，Esc 取消 */
+export function editable(at: HTMLElement, done: (v: string) => void): void {
+  at.classList.add('editable'); at.title = '點一下改名'; at.setAttribute('role', 'button');
+  at.addEventListener('click', (e) => {
+    e.stopPropagation(); e.preventDefault(); if (at.querySelector('input')) return;
+    const was = at.textContent ?? '', i = el('input', 'namein'); i.maxLength = 16; i.value = was; i.setAttribute('aria-label', '修改暱稱'); at.replaceChildren(i); i.focus(); i.select(); let over = false;
+    const end = (save: boolean): void => { if (over) return; over = true; const v = i.value.trim(); at.textContent = save && v ? v : was; if (save && v && v !== was) done(v); };
+    i.addEventListener('keydown', (k) => { k.stopPropagation(); if (k.key === 'Enter') end(true); else if (k.key === 'Escape') end(false); }); i.addEventListener('keyup', (k) => k.stopPropagation()); i.addEventListener('blur', () => end(true)); i.addEventListener('click', (k) => k.stopPropagation());
+  });
+}

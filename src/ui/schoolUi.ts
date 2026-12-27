@@ -1,5 +1,5 @@
 /** 流派顯示：標章、流派分頁、選牌時「現在 → 之後」的數值清單。 */
-import { BLESSING_MAP, PASSIVE_MAP, type PassiveId, type RawBonus } from '../config/passives';
+import { PASSIVE_MAP } from '../config/passives';
 import { AMP_FIT, AMP_OTHER, bySchool, SCHOOLS, SCHOOL_MAP, SET, schoolOf } from '../config/schools';
 import { WEAPON_MAP, type WeaponDef, type WeaponId } from '../config/weapons';
 import type { Choice, WStat } from '../sim/contracts';
@@ -9,7 +9,8 @@ import { fxOn, setPowerOf, ultText, activeFx, auraText, fxText, pickFx, affinity
 import { weaponFx } from '../sim/weaponFx';
 import type { World } from '../sim/world';
 import { btn, el, iconEl } from './dom';
-import { fieldsOf, passiveRawAt, RAW_INFO } from './statDetail';
+import { gainLines } from './gains';
+import { fieldsOf } from './statDetail';
 
 export function schoolBadge(id: string): HTMLElement {
   const s = schoolOf(id), b = el('span', 'badge', s ? SCHOOL_MAP[s].name : '通用'); if (s) b.style.setProperty('--sc', SCHOOL_MAP[s].color); return b;
@@ -17,7 +18,7 @@ export function schoolBadge(id: string): HTMLElement {
 /** 依流派排序並在每段前插入流派小標；cell 產生每一項 */
 export function schoolGroups<T>(list: readonly T[], id: (x: T) => string, cell: (x: T) => HTMLElement): HTMLElement[] {
   const out: HTMLElement[] = []; let last: string | undefined;
-  for (const x of bySchool(list, id)) { const s = schoolOf(id(x)), n = s ? SCHOOL_MAP[s].name : '通用'; if (n !== last) { last = n; const h = el('div', 'schsep', n); if (s) h.style.setProperty('--sc', SCHOOL_MAP[s].color); out.push(h); } out.push(cell(x)); }
+  for (const x of bySchool(list, id)) { const s = schoolOf(id(x)), n = s ? SCHOOL_MAP[s].name : '通用'; if (n !== last) { last = n; const h = el('div', 'schsep'); h.append(el('span', '', n)); h.dataset.s = s ?? 'free'; if (s) h.style.setProperty('--sc', SCHOOL_MAP[s].color); out.push(h); } out.push(cell(x)); }
   return out;
 }
 type Own = { id: string; level: number; evolved?: boolean };
@@ -34,8 +35,6 @@ export function ratio(a: number, b: number): string | undefined {
   if (!(a > 0) || !(b > 0)) return undefined; const v = (b / a - 1) * 100, s = Math.abs(v) < 9.95 ? v.toFixed(1) : v.toFixed(0);
   return Number(s) === 0 ? undefined : `${v > 0 ? '+' : '−'}${s.replace('-', '')}%`;
 }
-/** 由顯示文字取出數值：「+20%」「−12%」這類加成以「1 ± 加成」為總量，其餘直接取數字 */
-const amountOf = (t: string): number => { const m = /([+−-]?)(\d+(?:\.\d+)?)(%?)/.exec(t.replace(/,/g, '')); if (!m) return 0; const n = Number(m[2]); return m[3] && m[1] ? 1 + (m[1] === '+' ? n : -n) / 100 : n; };
 /** 這個選項實際改變的數值；new＝尚未持有時列出全部能力 */
 export function quickLines(w: World, c: Choice): { rows: Quick[]; notes: string[] } {
   const rows: Quick[] = [], notes: string[] = [];
@@ -56,19 +55,7 @@ export function quickLines(w: World, c: Choice): { rows: Quick[]; notes: string[
     if (f) { const v = (lv: number): string => modText(f.stat, f.v * setScale(lv)); notes.push(`支援${f.to === 'free' ? '通用' : SCHOOL_MAP[f.to].name}武器：${from > 0 ? `${v(from)} → ` : ''}${v(c.toLevel)}（其他武器 ${AMP_OTHER * 100}%）`, ...fillNotes(w, d.id, from, c.toLevel)); }
     return { rows, notes };
   }
-  const give: Partial<RawBonus> = {}, raw = w.raw;
-  if (c.kind === 'passive') {
-    const a = passiveRawAt(c.id as PassiveId, from), b = passiveRawAt(c.id as PassiveId, c.toLevel);
-    for (const k of Object.keys(b) as (keyof RawBonus)[]) if (b[k] !== a[k]) give[k] = b[k] - a[k];
-  } else Object.assign(give, BLESSING_MAP[c.id].give);
-  // 以目前累積值回推到「取得這一級之前」：選牌時尚未套用，轉盤顯示時已套用
-  const own = c.kind === 'passive' ? w.passives.find((p) => p.id === c.id)?.level ?? 0 : w.blessings.get(c.id) ?? 0;
-  const at = (lv: number): Partial<RawBonus> => { if (c.kind === 'passive') return passiveRawAt(c.id as PassiveId, lv); const g: Partial<RawBonus> = {}; for (const k of Object.keys(give) as (keyof RawBonus)[]) g[k] = give[k]! * lv; return g; };
-  const curR = at(own), prevR = at(from);
-  for (const k of Object.keys(give) as (keyof RawBonus)[]) {
-    const I = RAW_INFO[k], v0 = raw[k] - (curR[k] ?? 0) + (prevR[k] ?? 0), v1 = v0 + give[k]!, f = I.eff ? (v: number): string => I.eff!(v, w) : I.raw;
-    const now = f(v0), next = f(v1); rows.push({ label: I.label, now, next, good: true, pct: ratio(amountOf(now), amountOf(next)) });
-  }
+  for (const g of gainLines(w, c)) rows.push({ label: `${g.label}累計`, now: g.now, next: g.next, good: true });
   if (c.kind === 'passive') {
     const a = from > 0 ? affinityText(c.id, from) : null, b = affinityText(c.id, c.toLevel);
     notes.push(`${b.pair}${a ? `（原 ${a.pair.split('+')[1]}）` : ''}`, `${b.ally}${a ? `（原 ${a.ally.split('+')[1]}）` : ''}`);

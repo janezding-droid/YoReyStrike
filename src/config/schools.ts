@@ -24,17 +24,17 @@ export interface SchoolDef {
   ultName: string;
 }
 export const SCHOOLS: readonly SchoolDef[] = [
+  { id: 'heavy', name: '重擊', color: '#ff8a5c', style: '單發高傷，專打首領與菁英',
+    weapons: ['knight_sword', 'cavalry_lance', 'ballista_bolt', 'executioner_axe', 'shadow_fang', 'meteor_fist', 'trebuchet_rock', 'heaven_blade'], passives: ['might_crest', 'giant_slayer', 'doom_brand', 'berserk_heart', 'titan_belt', 'sunder_gauntlet', 'dawn_paint'],
+    t3: { dmg: 0.08, crit: 0.04 }, t5: { dmg: 0.05, boss: 0.1 }, t7: { dmg: 0.12, crit: 0.08, boss: 0.15 }, aura: { boss: 0.08 }, p: { splash: 0.2, r: 80, ultDmg: 7, ultR: 150 }, fxName: '震裂', ultName: '崩天' },
   { id: 'throw', name: '投擲', color: '#8fd8ff', style: '大量飛刃，靠命中次數取勝',
     weapons: ['throwing_dagger', 'war_axe', 'ricochet_chakram', 'twin_scythes', 'holy_nails', 'moon_glaive', 'needle_fan', 'spiral_kunai'], passives: ['eagle_eye', 'iron_anvil', 'swift_boots', 'phantom_cloak', 'wind_feather', 'spare_quiver', 'streak_ring'],
     t3: { dmg: 0.1, speed: 0.1 }, t5: { dmg: 0.08, pierce: 1 }, t7: { dmg: 0.12, haste: 0.06, count: 1 }, aura: { haste: 0.05 }, p: { chance: 0.18, dmg: 0.7, ultN: 20, ultDmg: 2 }, fxName: '迴刃', ultName: '萬刃歸宗' },
-  { id: 'heavy', name: '重擊', color: '#ff8a5c', style: '單發高傷，專打首領與菁英',
-    weapons: ['knight_sword', 'cavalry_lance', 'ballista_bolt', 'executioner_axe', 'shadow_fang', 'meteor_fist', 'dragon_halberd', 'heaven_blade'], passives: ['might_crest', 'giant_slayer', 'doom_brand', 'berserk_heart', 'titan_belt', 'sunder_gauntlet', 'dawn_paint'],
-    t3: { dmg: 0.08, crit: 0.04 }, t5: { dmg: 0.05, boss: 0.1 }, t7: { dmg: 0.12, crit: 0.08, boss: 0.15 }, aura: { boss: 0.08 }, p: { splash: 0.2, r: 80, ultDmg: 7, ultR: 150 }, fxName: '震裂', ultName: '崩天' },
   { id: 'guard', name: '守護', color: '#ffe08a', style: '近身承壓，把防禦轉成輸出',
     weapons: ['holy_shield', 'war_drum_aura', 'bastion_wave', 'martyr_sigil', 'flail_chain', 'oath_hammer', 'mirror_aegis', 'sanctum_pillar'], passives: ['steel_cuirass', 'vital_chalice', 'leech_fang', 'ward_totem', 'mirror_plate', 'undying_oath'],
     t3: { dmg: 0.16, area: 0.06 }, t5: { dmg: 0.3, haste: 0.1 }, t7: { dmg: 0.3, area: 0.1 }, aura: {}, p: { cut: 0.07, perArmor: 0.004, auraCut: 0.11, auraHp: 0.25, shock: 18, r: 210, ward: 0.2, ultDmg: 10, ultR: 300 }, fxName: '聖壁', ultName: '不動聖域' },
   { id: 'blight', name: '災厄', color: '#9bdc5a', style: '鋪設持續傷害，讓敵群自己倒下',
-    weapons: ['fire_pot', 'plague_censer', 'acid_mortar', 'powder_mine', 'abyss_vortex', 'venom_serpent', 'locust_jar', 'curse_doll'], passives: ['alchemist_oil', 'clover_relic', 'herb_poultice', 'stoic_seal', 'venom_vial', 'ash_urn', 'rot_mask'],
+    weapons: ['fire_pot', 'plague_censer', 'acid_mortar', 'blood_codex', 'abyss_vortex', 'venom_serpent', 'locust_jar', 'curse_doll'], passives: ['alchemist_oil', 'clover_relic', 'herb_poultice', 'stoic_seal', 'venom_vial', 'ash_urn', 'rot_mask'],
     t3: { dmg: 0.12, dur: 0.08 }, t5: { dmg: 0.28, area: 0.08 }, t7: { dmg: 0.36, dur: 0.12, area: 0.06 }, aura: { area: 0.04, dur: 0.06 }, p: { chance: 0.4, dmg: 0.6, r: 58, dur: 1.8, ultDmg: 1, ultStacks: 6 }, fxName: '蔓延', ultName: '疫潮' },
   { id: 'amp', name: '增幅', color: '#c9a2ff', style: '可替任何流派補位，也能自成一家',
     weapons: ['cursed_banner', 'chrono_hourglass', 'resonance_bell', 'frost_rune', 'silver_chain', 'prism_totem', 'war_harp', 'star_orb'], passives: ['quiver_haste', 'scroll_area', 'scholar_tome', 'astral_lens', 'echo_stone', 'royal_ledger'],

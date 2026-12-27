@@ -2,7 +2,7 @@
 import { ELO, MODE_NAME, PVP, type PvpMode } from '../config/pvp';
 import { eloDeltas, sidesOf, teamOf, type PvpRoom, type PvpSnap, type PvpUser } from '../sim/pvpRules';
 import { Mesh, type RtcNode } from './rtc';
-import { ADMIN, get, profile, put, pvpName, serverOffset, SERVER_TIME, streamUrl, transact } from './cloud';
+import { ADMIN, get, isAdmin, profile, put, pvpName, serverOffset, SERVER_TIME, shownName, streamUrl, transact } from './cloud';
 
 export interface PvpRecord { name: string; elo: number; g: number; w: number; m?: Record<string, { g: number; w: number }>; last?: string[]; at?: number }
 /** 戰績分類鍵：1v1 沿用舊鍵 2，大亂鬥為人數，2v2 另計 */
@@ -70,7 +70,7 @@ export class PvpNet implements PvpLink {
     return fin;
   }
   private async credit(_i: number, u: PvpUser, d: number, win: boolean): Promise<void> {
-    if (u.name === ADMIN) return; // 管理員不上榜
+    if (u.name === ADMIN || u.x) return; // 不上榜
     await transact<PvpRecord>(`stats/pvp/${u.pid}`, (cur) => {
       const c = cur ?? { name: u.name, elo: ELO.start, g: 0, w: 0 }; if (c.last?.includes(this.key)) return null;
       const n = modeKey(this.data.mode, this.data.n), m = { ...(c.m ?? {}) }, q = m[n] ?? { g: 0, w: 0 }; m[n] = { g: q.g + 1, w: q.w + (win ? 1 : 0) };
@@ -89,7 +89,7 @@ export async function fetchLadder(): Promise<LadderRow[] | null> {
   const d = await get<Record<string, PvpRecord>>('stats/pvp'); if (d === null) return null;
   return Object.entries(d).map(([pid, r]) => ({ ...r, pid })).filter((r) => r.g > 0 && r.name !== ADMIN).sort((a, b) => b.elo - a.elo || b.w - a.w);
 }
-async function meUser(starter: string): Promise<PvpUser> { const p = profile(), r = await myRecord(); return { pid: p.pid, name: pvpName() || '無名騎士', elo: r.elo, g: r.g, starter }; }
+async function meUser(starter: string): Promise<PvpUser> { const p = profile(), r = await myRecord(); return { pid: p.pid, name: shownName(pvpName()), elo: r.elo, g: r.g, starter, ...(isAdmin() || pvpName() === ADMIN ? { x: 1 } : {}) }; }
 /** 找一個沒人在用的三位數房號：已關閉、已結算或開超過一小時的舊房間可以重複使用 */
 export async function freeCode(): Promise<string | null> {
   for (let i = 0; i < 14; i++) { const code = String(100 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900)), d = await get<{ state?: string; res?: unknown; created?: number }>(`duels/${code}`); if (!d || d.state === 'gone' || d.res || Date.now() - (d.created ?? 0) > 3_600_000) return code; }

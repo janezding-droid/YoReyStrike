@@ -27,6 +27,8 @@ export interface CoopRt { out: CoopMsg[]; /** 帶隊端：待清除的敵方攻�
 const RT = new WeakMap<World, CoopRt>();
 export function rtOf(w: World): CoopRt { let r = RT.get(w); if (!r) RT.set(w, (r = { out: [], wipe: [], kills: [], dmg: new Map(), pend: [], q: 0, claim: [], cc: [], kb: new Map(), dead: new Map(), want: new Set(), pid: 0, evAt: 0 })); return r; }
 export function say(w: World, d: CoopEvent, to = -1): void { if (w.coop) rtOf(w).out.push({ to, d }); }
+/** 合作：把空間禁制傳給隊友的格式 */
+export const packWalls = (w: World): number[][] => w.map.seals.map((o) => [Math.round(o.x * 10) / 10, Math.round(o.y * 10) / 10, o.hw, o.hh, o.v]);
 export const isGuest = (w: World): boolean => w.coop !== null && !w.coop.lead;
 export const bossScale = (w: World): number => (w.coop ? 1 + COOP.bossHp * (w.coop.active - 1) : 1);
 export const spawnScale = (w: World): number => (w.coop ? 1 + COOP.spawn * (w.coop.active - 1) : 1);

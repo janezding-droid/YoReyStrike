@@ -17,11 +17,11 @@ function reach(L: Box, walls: readonly Box[], from: { x: number; y: number }, ga
   while (stack.length) { const k = stack.pop()!, i = k % W, j = (k - i) / W; for (const [u, v] of [[i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]]) if (u >= 0 && v >= 0 && u < W && v < H && st[v * W + u] === 0) { st[v * W + u] = 2; stack.push(v * W + u); } }
   let shut = 0; for (const v of st) if (v === 0) shut++; return { shut, gates: gates.every((g) => st[at(g)] === 2) };
 }
-/** 把結界內的障礙物化為禁制，並在它們的上下左右再長出數塊。list＝結界內原有的障礙物 */
+/** 把結界內的障礙物化為禁制，不足時在它們的上下左右長到規定的最少數量。list＝結界內原有的障礙物 */
 export function raiseWalls(w: World, list: readonly Obstacle[]): void {
   const F = LEGEND_FX.walker.wall, L = w.field.lock!, p = w.player, gates = w.field.portals, R = LEGEND_FX.walker.portalR + 34;
   // 壓到傳送門或玩家腳下的不轉化，直接消失
-  const base = list.filter((o) => !gates.some((g) => circleHitsBox(g.x, g.y, R, o)) && !circleHitsBox(p.x, p.y, PLAYER.radius + 6, o)).map((o): Obstacle => ({ x: o.x, y: o.y, hw: o.hw, hh: o.hh, kind: 'seal', v: o.v })), out = base.slice(); let left = F.extra; const limit = reach(L, out, p, gates).shut;
+  const base = list.filter((o) => !gates.some((g) => circleHitsBox(g.x, g.y, R, o)) && !circleHitsBox(p.x, p.y, PLAYER.radius + 6, o)).map((o): Obstacle => ({ x: o.x, y: o.y, hw: o.hw, hh: o.hh, kind: 'seal', v: o.v })); while (base.length > F.most) base.splice(w.rng.int(base.length), 1); const out = base.slice(); let left = Math.max(0, F.least - base.length); const limit = reach(L, out, p, gates).shut;
   const tryAdd = (x: number, y: number, s: number): boolean => {
     const o: Obstacle = { x, y, hw: s, hh: s, kind: 'seal', v: w.rng.int(1024) }; if (Math.abs(x - L.x) > L.hw - s - 30 || Math.abs(y - L.y) > L.hh - s - 30 || circleHitsBox(p.x, p.y, F.clear, o) || gates.some((g) => circleHitsBox(g.x, g.y, R, o))) return false;
     // 不重疊；與其他禁制要嘛相貼，要嘛留得出走道
@@ -35,6 +35,18 @@ export function raiseWalls(w: World, list: readonly Obstacle[]): void {
     else tryAdd(L.x + w.rng.range(-0.85, 0.85) * L.hw, L.y + w.rng.range(-0.8, 0.8) * L.hh, F.max);
   }
   w.map.seals = out;
+}
+/** 在某處生成一塊（傳送的原處、用過的傳送門）。被佔住就往外找最近的空位；不能壓到人、傳送門，也不能把路封死。滿了先移除最舊的 */
+export function addSeal(w: World, x: number, y: number): boolean {
+  const F = LEGEND_FX.walker.wall, L = w.field.lock, m = w.map, p = w.player, gates = w.field.portals, R = LEGEND_FX.walker.portalR + PLAYER.radius + 6, s = F.max, foot = [p, ...w.mates]; if (!L) return false;
+  const keep = m.seals.length >= F.most ? m.seals.slice(m.seals.length - F.most + 1) : m.seals, limit = reach(L, keep, p, gates);
+  for (let ring = 0; ring < 5; ring++) for (let k = 0; k < (ring ? 8 : 1); k++) {
+    const a = (k / 8) * Math.PI * 2 + ring * 0.4, o: Obstacle = { x: x + Math.cos(a) * ring * 16, y: y + Math.sin(a) * ring * 16, hw: s, hh: s, kind: 'seal', v: w.rng.int(1024) };
+    if (Math.abs(o.x - L.x) > L.hw - s - 4 || Math.abs(o.y - L.y) > L.hh - s - 4 || foot.some((q) => circleHitsBox(q.x, q.y, PLAYER.radius + 8, o)) || gates.some((g) => circleHitsBox(g.x, g.y, R, o)) || keep.some((q) => Math.abs(o.x - q.x) < s + q.hw - 0.5 && Math.abs(o.y - q.y) < s + q.hh - 0.5)) continue;
+    const l = [...keep, o], r = reach(L, l, p, gates); if ((limit.gates && !r.gates) || r.shut > limit.shut + 2) continue;
+    m.seals = l; return true;
+  }
+  return false;
 }
 /** 首領的飛彈撞上禁制：玩家在撞擊面朝外的一側就朝他彈過去。回傳是否彈開 */
 export function ricochet(w: World, s: EnemyShot, o: Obstacle): boolean {

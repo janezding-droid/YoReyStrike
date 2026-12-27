@@ -1,11 +1,11 @@
 /**
- * 線上玩家狀態與管理員互動。
+ * 線上玩家狀態與互動。
  * 狀態放在 stats/online/<pid>（遊戲中每 10 秒更新一次），指令放在 stats/gm/<pid>。
- * 指令只對名字含「定逾」、而且本人在設定裡開啟「允許管理員互動」的玩家有效：由對方的遊戲自行判斷，不開就不會讀取。
+ * 指令只對名字含「定逾」、而且本人在設定裡開啟「接受惡整」的玩家有效：由對方的遊戲自行判斷，不開就不會讀取。
  */
 import type { World } from '../sim/world';
 import { loadCode } from '../sim/pvpRules';
-import { get, isAdmin, patch, profile, put, SERVER_TIME } from './cloud';
+import { ADMIN, get, isAdmin, patch, profile, put, SERVER_TIME } from './cloud';
 
 export const GM = { target: '定逾', every: 10_000, poll: 2000, fresh: 35_000 };
 export interface OnlineRow { name: string; at: number; mode: string; diff: string; t: number; lv: number; hp: number; mhp: number; k: number; g: string; /** 本人已允許互動 */ gm?: boolean; /** 詳細數值（僅允許互動者提供） */ st?: Record<string, string>; /** 被封印的武器 */ off?: string; sp?: number }
@@ -36,10 +36,10 @@ export class Presence {
     });
   }
 }
-/** 目前在線上的玩家（管理員用） */
+/** 目前在線上的玩家 */
 export async function fetchOnline(): Promise<(OnlineRow & { pid: string })[] | null> {
   const d = await get<Record<string, OnlineRow>>('stats/online'); if (d === null) return null; const now = Date.now();
-  return Object.entries(d).map(([pid, r]) => ({ ...r, pid })).filter((r) => r.at && Math.abs(now - r.at) < GM.fresh + 60_000 && r.pid !== profile().pid).sort((a, b) => Number(!!b.gm) - Number(!!a.gm) || b.t - a.t);
+  return Object.entries(d).map(([pid, r]) => ({ ...r, pid })).filter((r) => r.at && Math.abs(now - r.at) < GM.fresh + 60_000 && r.pid !== profile().pid && r.name !== ADMIN).sort((a, b) => Number(!!b.gm) - Number(!!a.gm) || b.t - a.t);
 }
 let slot = 0;
 /** 送出指令；最多保留 12 筆，循環覆寫 */

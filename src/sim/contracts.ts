@@ -309,8 +309,8 @@ export interface SimInput {
 
 // ── 統計 ──────────────────────────────────────────────────
 export interface RunStats {
-  kills: number; streak: number; streakT: number; bestStreak: number;
-  bossKills: number; defeated: string[]; topEx: number; score: number;
+  kills: number;
+  bossKills: number; defeated: string[]; topEx: number;
   damageTaken: number; healed: number; gemMerges: number; xpGained: number; chests: number;
   bossTimes: number[];
   /** 同時在場首領數最高值；首領擊殺耗時總和（秒，用於平均） */

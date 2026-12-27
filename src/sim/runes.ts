@@ -2,7 +2,7 @@
 import { BOUNTY, CIRCLE, RUNE_EVERY, RUNE_KINDS, runeKindOf, RUNES, SHRINE } from '../config/biomes';
 import { MAP } from '../config/balance';
 import { grantLoan, updateBoons } from './boons';
-import { coinRush } from './pickupsSystem';
+import { coinGain } from './pickupsSystem';
 import { F_DOT, F_NOCRIT, F_NOFLASH, hurtEnemy } from './combat';
 import type { Crate, Enemy } from './contracts';
 import { dropGem, dropPickup } from './loot';
@@ -43,7 +43,7 @@ export function bountyDown(w: World, e: Enemy): void {
   for (const q of w.enemies.live) if (q !== e && q.alive && q.bounty && q.group === e.group) return;
   dropPickup(w, 'chest', e.x, e.y);
   for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU; dropGem(w, e.x + Math.cos(a) * 40, e.y + Math.sin(a) * 40, (w.xpNext * BOUNTY.xpLevels) / 8); }
-  emit(w, 'pickup', e.x, e.y, 0, 0, 0, 0, 'coin'); coinRush(w);
+  if (w.pvp) { emit(w, 'pickup', e.x, e.y, 0, 0, 0, 0, 'coin'); coinGain(w); }
 }
 /** 碰到就觸發 */
 function touchRunes(w: World): void {
@@ -53,7 +53,7 @@ function touchRunes(w: World): void {
     for (const k of ch.crates) if (k.kind === 'shrine' && !k.broken && (k.x - p.x) ** 2 + (k.y - p.y) ** 2 < R * R) { w.map.breakCrate(ch, k); if (w.coop) say(w, { k: 'crate', x: ch.cx, y: ch.cy, b: k.bit, s: k.v ?? 0 }); breakRune(w, k); return; }
   }
 }
-/** 法陣每次跳動對每個敵人的傷害：當前雜兵（農兵）生命的 70% */
+/** 法陣每次跳動對每個敵人的傷害：當前雜兵（農兵）生命的 120% */
 export const circleHit = (w: World): number => ENEMIES.serf.hp * foeHp(w) * CIRCLE.foeHp;
 /** 法陣跳動間隔：與武器相同，隨攻擊速度縮短 */
 export const circleTick = (w: World): number => calcCooldown(CIRCLE.tick, w.player.stats.haste + w.buffHaste);

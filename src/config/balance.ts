@@ -44,16 +44,16 @@ export const EARLY_EASE = { minutes: 7, hp: 0.85, dmg: 0.7, spawn: 0.85 };
 
 /**
  * 有上限的屬性一律寫成 [最大值, 到頂所需的原始累積值, 曲線指數]，由 math.capCurve 換算：
- * 比例 t＝原始值÷到頂值，效果＝最大值×(1−(1−t)^指數)。到頂值對應該被動的 MAX（超限 +20），所以每一級都有感。
+ * 比例 t＝原始值÷到頂值，效果＝最大值×(1−(1−t)^指數)。到頂值對應該被動的 MAX（超限 +15），所以每一級都有感。
  */
 export type Cap = readonly [max: number, full: number, pow: number];
 /** 吸血、回復再乘上難度的 heal 倍率；吸血為每次觸發（間隔 CAPS.leechIcd）的回復量 */
 export const SUSTAIN: Record<'leech' | 'regenFlat' | 'regenPct' | 'armor', Cap> = {
-  leech: [2.8, 5, 2.2],
-  regenFlat: [2.4, 10, 2.2],
-  regenPct: [0.0034, 0.03, 2.2],
+  leech: [2.8, 4, 2.2],
+  regenFlat: [2.4, 8, 2.2],
+  regenPct: [0.0034, 0.024, 2.2],
   /** 105 護甲約減傷 51% */
-  armor: [105, 250, 1.8],
+  armor: [105, 200, 1.8],
 };
 
 /**
@@ -73,8 +73,8 @@ export const PLAYER_CC = { stunMax: 0.9, immune: 1.5, slowMin: 0.45, slowTMax: 2
 /** 新被動的規則常數：漸近上限與觸發門檻 */
 export const TRAITS = {
   execGate: 0.35,
-  dodge: [0.3, 1.5, 1.8] as Cap, dodgeIframe: 0.25,
-  tough: [0.8, 3.75, 2.2] as Cap, toughIframe: 0.35,
+  dodge: [0.3, 1.2, 1.8] as Cap, dodgeIframe: 0.25,
+  tough: [0.8, 3, 2.2] as Cap, toughIframe: 0.35,
 };
 
 export const ARMOR = { k: 100, minDenom: 40 };
@@ -97,8 +97,6 @@ export const GROWTH = {
   raw: { dmg: 1.5, hp: 1.5, haste: 1.5, bossDmg: 0.6, exec: 0.6, rage: 0.8, xp: 0.8, luck: 40 },
   /** 第二批被動的線性屬性 */
   ex: { far: 0.8, combo: 0.8, heft: 0.8, fresh: 0.8, dot: 1, vulnAmp: 0.7, minion: 1.1, minionHaste: 0.8 },
-  /** 範圍溢出轉傷害 */
-  areaDmgKnee: 1.2,
 };
 /**
  * 攔截額度：所有能消除敵彈的武器（聖盾、鐘槌、黑洞）共用同一池，疊再多件也不會增加。
@@ -121,10 +119,10 @@ export const BOSS_PRESS = { perMin: 0.017, max: 0.8, area: 0.36, count: 0.65, dm
 export const FATIGUE = { stunImmune: 1.2, stunImmuneTen: 1.6, kbUnit: 260, kbMax: 4, kbDecay: 0.7 };
 /** 第二批被動的上限曲線 */
 export const EX_CAP = {
-  echo: [0.5, 1.25, 1.8], pen: [0.85, 3, 2.2], barrier: [0.22, 0.75, 1.8], parry: [1.8, 5, 2.2], blast: [0.45, 1.5, 2.2], weaken: [0.45, 1.5, 2.2], setPower: [0.55, 1, 1.8], soul: [0.45, 1.5, 2.2], share: [0.24, 1.25, 2.2],
+  echo: [0.5, 1, 1.8], pen: [0.85, 2.4, 2.2], barrier: [0.22, 0.6, 1.8], parry: [1.8, 4, 2.2], blast: [0.45, 1.2, 2.2], weaken: [0.45, 1.2, 2.2], setPower: [0.55, 0.8, 1.8], soul: [0.45, 1.2, 2.2], share: [0.24, 1, 2.2],
 } as const satisfies Record<string, Cap>;
 export const EX_RULE = {
-  farFrom: 160, farSpan: 260, comboFull: 100, heftFull: 2.4, freshGate: 0.8,
+  farFrom: 160, farSpan: 260, comboFull: 1500, heftFull: 2.4, freshGate: 0.8,
   /** 屍爆與殘魂的傷害倍率、半徑、最短間隔 */
   blastDmg: 1.1, blastR: 72, soulDmg: 1.4, icd: 0.12,
   /** 不滅誓約：再起生命比例、無敵秒數 */
@@ -132,8 +130,9 @@ export const EX_RULE = {
 };
 /** 收藏加成：武器或被動超過 from 種後，每多一種的加成 */
 export const COLLECT = { from: 6, dmg: 0.025, hp: 0.02 };
-export const MOVE = { cap: [0.95, 3, 2.4] as Cap };
-export const AREA = { cap: [1.5, 2.5, 1.8] as Cap, overflowToDmg: 0.5 };
+export const MOVE = { cap: [0.95, 2.4, 2.4] as Cap };
+/** 領域卷軸超限 15 級時剛好 +50% */
+export const AREA = { cap: [0.5, 2, 1.4] as Cap };
 export const KNOCKBACK = { maxResist: 0.95, minMass: 0.25, decay: 9, maxSpeed: 900 };
 
 export const CAPS = {
@@ -161,8 +160,8 @@ export const LEVELUP = {
   /** 跳過回血疲勞：連續使用時每次乘上 skipDecay，每 skipRecover 秒恢復一階 */
   skipDecay: 0.6, skipRecover: 20,
   /** 達此等級後祝福也會出現在一般選項 */
-  blessLevel: 30,
-  autoLevel: 50, skipScore: 250,
+  blessLevel: 50,
+  autoLevel: 50,
   /** newWeapon/newPassive 為「整組」總權重，均分給所有新候選，避免 30 把武器稀釋選牌池 */
   weight: {
     ownedWeapon: 9, ownedPassive: 6, evoPassiveBoost: 1.5, evoMissing: 15, newWeaponGroup: 15, newPassiveGroup: 12, pairedWeapon: 4,
@@ -174,7 +173,6 @@ export const CHEST = { one: [79, -2.0, 15], three: [18, 2.5], five: [3, 1.8] } a
 
 export const HITSTOP = { execute: 0.03, bomb: 0.05, bossKill: 0.06, max: 0.06, executeIcd: 1.2 };
 
-export const STREAK = { window: 2.2 };
 
 /** 地形攔截我方飛行物：判定半徑上限（大型劍氣以中心為準，不會擦邊就消失）；多近才噴火花 */
 export const TERRAIN = { shotR: 14, sparkD: 700 };

@@ -46,7 +46,7 @@ describe('湊件效果', () => {
     const m = kit([...full('heavy').slice(0, 7), ...school('throw')], 9); expect(activeFx(m)).toBe('throw'); expect(fxOn(m, 'heavy')).toBe(true); expect(fxOn(m, 'throw')).toBe(true);
   }, 60000);
   it('多拿一把低等武器不會拉低已啟動的三件效果', () => {
-    const w = kit(school('blight').slice(0, 3), 20); expect(w.sets.blight.lv3).toBe(20); grantWeapon(w, 'powder_mine'); expect(w.sets.blight.n).toBe(4); expect(w.sets.blight.lv3).toBe(20);
+    const w = kit(school('blight').slice(0, 3), 20); expect(w.sets.blight.lv3).toBe(20); grantWeapon(w, 'blood_codex'); expect(w.sets.blight.n).toBe(4); expect(w.sets.blight.lv3).toBe(20);
   });
   it('等級係數單調遞增且有上限；通用武器分到部分增益、其他流派沒有', () => {
     for (let l = 1; l < 300; l++) expect(setScale(l + 1)).toBeGreaterThanOrEqual(setScale(l)); expect(setScale(5)).toBe(1); expect(setScale(1e6)).toBeLessThanOrEqual(2);

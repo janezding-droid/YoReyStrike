@@ -55,7 +55,7 @@ export class CoopLobby extends Modal {
     const r1 = el('div', 'bar'), r2 = el('div', 'bar'); r1.append(btn('建立房間', 'btn primary', () => run('建立中…', () => createCoop(diff, this.starter())))); r2.append(code, join);
     const back = m ? [btn(`繼續合作　${DIFFICULTY_MAP[m.diff].name}　${clock(m.time)}　Lv.${m.level}${m.who ? `　隊友：${m.who}` : ''}`, 'btn resume', () => { note.textContent = '連線中…'; lock(); void this.resume().then((t) => { if (t) { this.msg = t; this.render(); } }); })] : [];
     b.replaceChildren(...back, dr, el('p', 'note', `${COOP.min}～${COOP.max} 人。起始武器：${WEAPON_MAP[this.starter()].name}（在標題畫面更換）。${warn}`), r1, r2, note,
-      el('p', 'hint', `全隊在同一片戰場。擊殺小怪的人拿到經驗；首領與地方傳奇的經驗、寶箱每個人都有完整一份，獎數相同。首領登場時全隊會傳送到一起。暫停與選牌時不會被攻擊，但也不能出手。隊友倒下時靠近 ${COOP.reviveSec} 秒可救起，會分出一半生命。成績不計入排行榜。`));
+      el('p', 'hint', `全隊在同一片戰場。擊殺小怪的人拿到經驗；首領與地方傳奇的經驗、寶箱每個人都有完整一份，獎數相同。首領登場時全隊會傳送到一起。暫停與選牌時不會被攻擊，但也不能出手。隊友倒下時靠近 ${COOP.reviveSec} 秒可救起，會分出一半生命。成績不計入封神榜。`));
   }
   private tick(): void {
     const r = this.room; if (!r) return;

@@ -23,8 +23,8 @@ import { Pool } from './pool';
 import { SeededRng } from './rng';
 import { SpatialGrid } from './spatialGrid';
 
-export interface LegendField { dark: { x: number; y: number; r: number } | null; /** 枯竭沙漏指定的遊戲倍速；0＝未受影響 */ speed: number; /** 大於目前時間＝投擲物會被釘在原地 */ stop: number; /** 黑潮燈塔存在中 */ tide: boolean; told: boolean; /** 本局已介紹過機制的傳奇（位元） */ met: number; /** 本局已介紹過功能的符文石（位元） */ runes: number; /** 空間行者的結界（鎖住視角）、兩座傳送門與玩家的傳送冷卻 */ lock: { x: number; y: number; hw: number; hh: number } | null; portals: { x: number; y: number }[]; portT: number; /** 廚餘飛鳥自爆的痕跡 */ splats: { x: number; y: number }[] }
-export const newField = (): LegendField => ({ dark: null, speed: 0, stop: 0, tide: false, told: false, met: 0, runes: 0, lock: null, portals: [], portT: 0, splats: [] });
+export interface LegendField { dark: { x: number; y: number; r: number } | null; /** 枯竭沙漏指定的遊戲倍速；0＝未受影響 */ speed: number; /** 大於目前時間＝投擲物會被釘在原地 */ stop: number; /** 黑潮燈塔存在中 */ tide: boolean; told: boolean; /** 本局已介紹過機制的傳奇（位元） */ met: number; /** 本局已介紹過功能的符文石（位元） */ runes: number; /** 空間行者的結界（鎖住視角）、兩座傳送門與玩家的傳送冷卻 */ lock: { x: number; y: number; hw: number; hh: number } | null; portals: { x: number; y: number }[]; /** 用過、等人離開後變成禁制的傳送門 */ spent: { x: number; y: number }[]; portT: number; /** 廚餘飛鳥自爆的痕跡 */ splats: { x: number; y: number }[] }
+export const newField = (): LegendField => ({ dark: null, speed: 0, stop: 0, tide: false, told: false, met: 0, runes: 0, lock: null, portals: [], spent: [], portT: 0, splats: [] });
 /** 場上首領總數（含交戰中的地方傳奇） */
 export const bossCount = (w: World): number => w.wave.bossesAlive + w.wave.legendsAlive;
 export interface ChestPrize { choice: Choice }
@@ -98,7 +98,7 @@ export interface World {
   view: { hw: number; hh: number };
   events: SimEvent[]; evN: number; evDropped: number;
   hitStop: number; executeStopT: number; uid: number;
-  cheats: { god: boolean; noSpawn: boolean; /** 不掉也不吸經驗（管理員） */ noXp: boolean; /** 生命最低鎖在 1 */ last: boolean; /** 首領打不死（管理員互動） */ bossLock: boolean; /** 無限閃現（管理員） */ blink: boolean; /** 不隨時間生成首領（管理員） */ noBoss: boolean };
+  cheats: { god: boolean; noSpawn: boolean; /** 不掉也不吸經驗 */ noXp: boolean; /** 生命最低鎖在 1 */ last: boolean; /** 首領打不死（互動） */ bossLock: boolean; /** 無限閃現 */ blink: boolean; /** 不隨時間生成首領 */ noBoss: boolean };
   /** 查詢緩衝堆疊：巢狀查詢各用一層 */
   scratch: Int32Array[]; depth: number;
   dt: number;
@@ -106,8 +106,6 @@ export interface World {
   duel: { code: string; side: number } | null;
   /** 對戰模式狀態（null＝不是對戰局） */
   pvp: PvpSim | null;
-  /** 金幣的加速到何時 */
-  coinT: number;
   /** 其他玩家的武器在本機重現的小世界；ghost：這個世界本身就是重現用（1＝對戰，會打到本機玩家；2＝合作，只有畫面） */
   ghosts: Ghost[]; ghost: 0 | 1 | 2;
 }
@@ -174,13 +172,13 @@ export function createWorldState(seed: number, diff: DifficultyDef = DIFFICULTY_
     shotGrid: new SpatialGrid(GRID.shotCell, N.shots, lite ? 128 : 1024),
     wave: { budget: 0, overflow: 0, density: 0, nextBoss: 0, bossOrder: 0, nextHeavy: 0, nextSurge: 0, nextExElite: 0, defeated: [], announced: new Set(), archers: 0, cavalry: 0, bossesAlive: 0, legendsAlive: 0, lastBossAt: 0, nextChest: 0, vacT: 0 },
     stats: {
-      kills: 0, streak: 0, streakT: 0, bestStreak: 0, bossKills: 0, defeated: [], topEx: -1, score: 0, damageTaken: 0, healed: 0,
+      kills: 0, bossKills: 0, defeated: [], topEx: -1, damageTaken: 0, healed: 0,
       gemMerges: 0, xpGained: 0, chests: 0, bossTimes: [], peakBosses: 0, bossLifeSum: 0, tainted: false, bossTime: 0, shotHits: 0, parried: 0, offers: {}, picks: {}, exEliteSpawned: 0, exGruntSpawned: 0, evolutions: 0, endedEarly: false, killer: '',
     },
     view: { hw: 640, hh: 360 },
     events: Array.from({ length: N.events }, () => ({ type: 'dmg' as SimEventType, x: 0, y: 0, a: 0, b: 0, c: 0, d: 0, s: '' })), evN: 0, evDropped: 0,
     hitStop: 0, executeStopT: 0, uid: 1, cheats: { god: false, noSpawn: false, noXp: false, last: false, bossLock: false, blink: false, noBoss: false },
-    scratch: Array.from({ length: 6 }, () => new Int32Array(N.enemies)), depth: 0, dt: 1 / 60, duel: null, pvp: null, coinT: 0, ghosts: [], ghost: 0,
+    scratch: Array.from({ length: 6 }, () => new Int32Array(N.enemies)), depth: 0, dt: 1 / 60, duel: null, pvp: null, ghosts: [], ghost: 0,
   };
 }
 export const DEFAULT_START: WeaponId = STARTERS[0];

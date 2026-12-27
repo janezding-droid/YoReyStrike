@@ -1,7 +1,7 @@
 /** 本機紀錄（僅最佳成績、歷史、設定）；任何環境下存取失敗都靜默退化為記憶體。 */
 import { DEFAULT_DIFFICULTY, DIFFICULTY_MAP, type DifficultyId } from '../config/difficulty';
 import type { Settings } from './pauseCodexModal';
-export interface RunRecord { time: number; level: number; kills: number; bosses: number; score: number; seed: number; diff?: DifficultyId }
+export interface RunRecord { time: number; level: number; kills: number; bosses: number; seed: number; diff?: DifficultyId }
 interface Data { bests: Partial<Record<DifficultyId, RunRecord>>; diff?: DifficultyId; starter?: string; history: RunRecord[]; settings: Partial<Settings>; slain?: number[]; /** 已看過或略過新手導引 */ guided?: boolean }
 const KEY = 'yourui-tegong-v1';
 export class Store {

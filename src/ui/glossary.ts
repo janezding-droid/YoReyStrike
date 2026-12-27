@@ -1,6 +1,5 @@
 /** 名詞說明：首頁（收合）與合成圖鑑共用。數值直接讀 config。 */
 import { BLINK, OVERLEVEL } from '../config/balance';
-import { PICKUPS } from '../config/pickups';
 import { GREY, TWIN } from '../config/bosses';
 import { LEGEND } from '../config/legends';
 import { WEAPON_MAX } from '../config/weapons';
@@ -15,7 +14,6 @@ export const TERMS = (): readonly (readonly [string, string])[] => [
   ['藍色攻擊', '只有地方傳奇會用。命中的那一瞬間站著不動就不會受傷，正在移動就會；閃避類被動與閃現都躲不掉：閃現碰到會吃滿傷害，並失去所有閃現次數。'],
   ['閃現', `按右側按鈕、空白鍵或 Shift，往移動方向瞬移，期間無敵並震開附近敵人；移速越快閃得越遠。最多存 ${BLINK.max} 次，每 ${BLINK.cd} 秒回復一次。閃現碰到藍色攻擊會吃滿傷害，並失去所有次數。`],
   ['地形', '石頭與樹會擋下雙方的劍氣、子彈與投擲物。環身旋轉的武器、地刺與從天而降的攻擊不受影響。'],
-  ['金幣', `撿到後移動速度 +${Math.round((PICKUPS.coin.move - 1) * 100)}%，持續 ${PICKUPS.coin.dur} 秒。`],
   ['雙生首領', `先倒下的會在 ${TWIN.window} 秒後復活，要在時限內打倒另一位。`],
   ['灰血', `部分首領打完一管血後還有灰血條。攻擊灰血會削減生命上限，${GREY.time} 秒後牠會回復到剩下的上限。`],
   ['符文石', '走過去碰到就會觸發。紅：懸賞敵群，全數擊敗掉寶箱與經驗；藍：借一組武器與被動；紫：跟著你的傷害法陣；綠：攻擊範圍提升。'],

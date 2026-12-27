@@ -77,7 +77,7 @@ describe('控場與膨脹控管', () => {
     for (let k = 0; k < 60 * 40; k++) {
       w.evN = 0; w.player.hp = 1e6; step(w, still); w.phase = 'playing';
       const z = w.zones.live.filter((q) => q.kind === 'chrono' && q.alive).length; if (z) on++; n++; expect(z).toBeLessThanOrEqual(c.s.count);
-      expect(w.zones.live.filter((q) => q.kind === 'turret' && q.alive).length).toBeLessThanOrEqual(12);
+      expect(w.zones.live.filter((q) => q.kind === 'turret' && q.alive).length).toBeLessThanOrEqual(15);
       expect(w.projectiles.live.filter((q) => q.src === s && q.alive).length).toBeLessThanOrEqual(s.s.count * 4);
     }
     expect(on / n).toBeLessThan(0.7); expect(on).toBeGreaterThan(0);

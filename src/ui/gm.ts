@@ -1,4 +1,4 @@
-/** 管理員互動的執行端（在對方的遊戲裡跑）與除錯分頁的線上玩家面板。 */
+/** 互動的執行端（在對方的遊戲裡跑）與除錯分頁的線上玩家面板。 */
 import type { EnemyId } from '../config/enemies';
 import { WEAPON_MAP, type WeaponId } from '../config/weapons';
 import { TAU } from '../sim/math';
@@ -13,7 +13,7 @@ import { bossList, summon } from './debugPanel';
 import { btn, clock, el, iconEl } from './dom';
 
 export function mob(w: World, n: number): void { const ids: EnemyId[] = ['serf', 'goblin', 'shield', 'cavalry', 'archer', 'heavy']; for (let i = 0; i < n; i++) { pickSpawnPos(w, 20); const k = w.rng.range(0.45, 1); spawnEnemy(w, ids[w.rng.int(w.rng.chance(0.1) ? 6 : 5)], w.player.x + (spawnPos.x - w.player.x) * k, w.player.y + (spawnPos.y - w.player.y) * k); } }
-/** 套用一則指令。只作用在單機局；效果直接呈現，不發出戰報，該局不列入排行榜 */
+/** 套用一則指令。只作用在單機局；效果直接呈現，不發出戰報，該局不列入封神榜 */
 export function applyGm(w: World, c: GmCmd, setSpeed: (v: number) => void): void {
   if (w.pvp || w.coop || w.phase === 'gameover') return; w.stats.tainted = true; const n0 = w.evN, p = w.player, v = Number(c.v);
   if (c.a === 'mob') mob(w, Math.min(500, Math.max(0, v))); else if (c.a === 'boss' || c.a === 'legend') { const x = bossList().find((q) => q.key === String(c.v)); if (x) summon(w, x); }
@@ -28,12 +28,12 @@ let sel = '';
 export function onlinePanel(): HTMLElement {
   const box = el('div', 'gm'), list = el('div', 'gmlist'), note = el('p', 'hint', '讀取中…'); let timer = 0;
   const draw = (rows: (OnlineRow & { pid: string })[] | null): void => {
-    if (!rows) { note.textContent = '暫時連不上雲端。'; return; } note.textContent = rows.length ? `${rows.length} 人在線。只有名字含「定逾」、且本人在設定開啟「允許管理員互動」的玩家可以操作。` : '目前沒有其他人在線。';
+    if (!rows) { note.textContent = '暫時連不上雲端。'; return; } note.textContent = rows.length ? `${rows.length} 人在線。` : '目前沒有其他人在線。';
     list.replaceChildren(...rows.map((r) => {
       const c = el('div', 'gmrow' + (r.gm ? ' can' : '')), h = btn('', 'gmhead', () => { sel = sel === r.pid ? '' : r.pid; draw(rows); }), g = loadParse(r.g), off = new Set((r.off ?? '').split(',')); h.append(el('b', '', r.name), el('span', '', `${r.mode}・${r.diff}　${clock(r.t)}　Lv.${r.lv}　生命 ${r.hp}／${r.mhp}　擊殺 ${r.k}`)); c.append(h);
       const icons = (l: typeof g.w, seal: boolean): HTMLElement => { const d = el('div', 'slots'); for (const x of l) { const can = seal && !!r.gm && gmTarget(r.name) && sel === r.pid, q = el(can ? 'button' : 'div', 'slot' + (x.evo ? ' evo' : '') + (off.has(x.id) ? ' off' : '')); q.append(iconEl(x.id, x.evo), el('em', '', String(x.lv))); if (can) q.addEventListener('click', () => { q.classList.toggle('off'); void sendGm(r, 'seal', x.id); }); d.append(q); } return d; };
       c.append(icons(g.w, true), icons(g.p, false)); if (sel !== r.pid) return c;
-      if (!r.gm || !gmTarget(r.name)) { c.append(el('p', 'hint', gmTarget(r.name) ? '對方尚未開啟「允許管理員互動」。' : '這位玩家只能檢視。')); return c; }
+      if (!r.gm || !gmTarget(r.name)) { c.append(el('p', 'hint', gmTarget(r.name) ? '對方尚未開啟。' : '只能檢視。')); return c; }
       const go = (t: string, a: GmCmd['a'], v: number | string): HTMLButtonElement => { const b = btn(t, 'btn small', () => { b.disabled = true; void sendGm(r, a, v).then((ok) => { b.disabled = false; if (!ok) note.textContent = '送出失敗，請再試一次。'; }); }); return b; }, row = (...x: HTMLElement[]): HTMLElement => { const d = el('div', 'dbgrow'); d.append(...x); return d; };
       const pick = el('select', 'namein'); pick.setAttribute('aria-label', '首領'); for (const b of bossList()) { const o = el('option', '', `${b.kind === 'legend' ? '傳奇　' : ''}${b.name}`); o.value = b.key; pick.append(o); }
       const sp = el('select', 'namein'); sp.setAttribute('aria-label', '倍速'); for (let i = 0; i <= 12; i++) { const o = el('option', '', i ? `${i / 4}×` : '恢復正常'); o.value = String(i / 4); if (r.sp === i / 4) o.selected = true; sp.append(o); }

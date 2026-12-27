@@ -58,7 +58,7 @@ export class AudioEngine {
     for (let i = 0; i < w.evN; i++) {
       const e = w.events[i];
       switch (e.type) {
-        case 'kill': if (e.a === 0) { if (this.ok('kill')) { const k = SCALE[Math.min(SCALE.length - 1, Math.floor(e.d / 12))]; this.hiss(900 * semi(k * 0.5), 260, 0.07, 0.14, 1.2); this.tone(150 * semi(k), 90 * semi(k), 0.07, 0.09, 'square'); } } else if (this.ok('boom')) { this.tone(120, 40, 0.3, 0.3, 'sine'); this.hiss(700, 90, 0.3, 0.26, 0.8, 'lowpass'); } break;
+        case 'kill': if (e.a === 0) { if (this.ok('kill')) { const k = SCALE[w.stats.kills % 4]; this.hiss(900 * semi(k * 0.5), 260, 0.07, 0.14, 1.2); this.tone(150 * semi(k), 90 * semi(k), 0.07, 0.09, 'square'); } } else if (this.ok('boom')) { this.tone(120, 40, 0.3, 0.3, 'sine'); this.hiss(700, 90, 0.3, 0.26, 0.8, 'lowpass'); } break;
         case 'gem': if (this.ok('gem')) { const n = performance.now(); this.gemRun = n - this.gemAt < 650 ? Math.min(13, this.gemRun + 1) : 0; this.gemAt = n; const f = 660 * semi(SCALE[this.gemRun] * 0.75 + e.a * 2); this.tone(f, f * 1.02, 0.09, 0.075, 'sine'); } break;
         case 'arc': if (e.s.startsWith('exec')) { if (this.ok('exec')) { this.hiss(500, 2600, 0.2, 0.26, 1.4); this.tone(110, 50, 0.2, 0.2, 'sawtooth'); } } else if (this.ok('slash')) this.hiss(2600, 700, 0.11, 0.14, 1.6); break;
         case 'line': if (e.s !== 'banner' && this.ok('slash')) { this.hiss(3600, 1200, 0.08, 0.15, 2.4); } break;

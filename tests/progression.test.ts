@@ -62,11 +62,11 @@ describe('進化與超限', () => {
   });
 });
 describe('選牌', () => {
-  it('沒有欄位上限：持有再多仍會出現新裝備，且恆有 3 個不重複選項；30 級後也會出現祝福', () => {
+  it('沒有欄位上限：持有再多仍會出現新裝備，且恆有 3 個不重複選項；祝福到 50 級才出現', () => {
     const w = createWorld(9);
     for (const id of ['war_axe', 'fire_pot', 'frost_rune', 'blood_whip', 'bone_spikes'] as WeaponId[]) P.grantWeapon(w, id);
     for (const p of PASSIVES.slice(0, 12)) P.grantPassive(w, p.id);
-    let fresh = 0, bless = 0; w.level = 30;
+    let fresh = 0, bless = 0; w.level = 49; for (let k = 0; k < 200; k++) expect(P.rollChoices(w).some((c) => c.kind === 'blessing')).toBe(false); w.level = 50;
     for (let k = 0; k < 200; k++) { const c = P.rollChoices(w); expect(c.length).toBe(3); fresh += c.filter((x) => x.isNew).length; bless += c.filter((x) => x.kind === 'blessing').length; expect(new Set(c.map((x) => x.id)).size).toBe(3); }
     expect(fresh).toBeGreaterThan(60); expect(bless).toBeGreaterThan(5);
   });

@@ -117,14 +117,17 @@ export function drawDark(c: Ctx, w: World, cam: Camera, t: number): void {
   // 黑暗中仍看得到一雙眼睛，手動走位可以追
   for (const e of w.enemies.live) if (e.bossRt?.lg) { circ(c, e.x - 5, e.y - e.r * 1.6, 3, '#b8a8ff', null); circ(c, e.x + 6, e.y - e.r * 1.6, 3, '#b8a8ff', null); }
 }
-/** 空間行者的結界邊框與兩座傳送門（單位腳下） */
+/** 空間行者的結界邊框與三座傳送門（單位腳下） */
 export function drawRealm(c: Ctx, w: World, sp: SpriteCache, t: number): void {
   for (const q of w.field.splats) { c.globalAlpha = 0.95; for (const [dx, dy, r] of [[0, 0, 26], [-24, 8, 13], [22, 12, 15], [6, -22, 12], [-10, 24, 9], [34, -10, 6], [-32, -12, 6]]) oval(c, q.x + dx, q.y + dy, r, r * 0.72, '#f4f2ea', '#b8b4a4', 2.5); oval(c, q.x - 2, q.y - 3, 12, 8, '#8a8a78', null); circ(c, q.x + 6, q.y + 2, 3, '#4a4a40', null); c.globalAlpha = 1; }
   const L = w.field.lock; if (!L) return;
   c.strokeStyle = 'rgba(8,4,18,0.8)'; c.lineWidth = 14; c.strokeRect(L.x - L.hw + 5, L.y - L.hh + 5, L.hw * 2 - 10, L.hh * 2 - 10); c.strokeStyle = '#b07aff'; c.lineWidth = 3; c.setLineDash([22, 12]); c.lineDashOffset = -t * 40; c.strokeRect(L.x - L.hw + 10, L.y - L.hh + 10, L.hw * 2 - 20, L.hh * 2 - 20); c.setLineDash([]);
   const R = LEGEND_FX.walker.portalR, wait = w.field.portT > 0;
-  w.field.portals.forEach((q, i) => {
-    const col = i ? '#ffb45a' : '#7ae8ff'; c.globalAlpha = wait ? 0.45 : 1; oval(c, q.x, q.y, R * 1.12, R * 1.12, '#0a0614', col, 5); blitRot(c, sp.runeRing(col), q.x, q.y, (R * 2.1) / 128, t * (i ? -1.6 : 1.6));
+  // 用過的傳送門：熄滅成暗紅，等人離開就變成禁制
+  for (const q of w.field.spent) { c.globalAlpha = 0.6 + 0.3 * Math.sin(t * 9); oval(c, q.x, q.y, R, R, '#1a0408', '#ff3626', 4); arcLine(c, q.x, q.y, R * 0.55, t * 6, t * 6 + 4, '#ff3626', 3); c.globalAlpha = 1; }
+  w.field.portals.forEach((q) => {
+    const i = Math.abs(Math.round(q.x + q.y)) % 3; // 顏色跟著位置，門增減時不會變色
+    const col = ['#7ae8ff', '#ffb45a', '#c89aff'][i % 3]; c.globalAlpha = wait ? 0.45 : 1; oval(c, q.x, q.y, R * 1.12, R * 1.12, '#0a0614', col, 5); blitRot(c, sp.runeRing(col), q.x, q.y, (R * 2.1) / 128, t * (i ? -1.6 : 1.6));
     for (let k = 0; k < 3; k++) arcLine(c, q.x, q.y, R * (0.3 + k * 0.22), t * 3 + k, t * 3 + k + 3.6, col, 3); c.globalAlpha = 1;
   });
 }

@@ -1,7 +1,7 @@
 /** 合作模式的連線。房間放在 duels/c<cid>（長期保留，供繼續），三位數房號只是指向它的捷徑。 */
 import type { DifficultyId } from '../config/difficulty';
 import { COOP } from '../config/coop';
-import { get, profile, put, randomId, serverOffset, SERVER_TIME, streamUrl, transact } from './cloud';
+import { get, profile, put, randomId, serverOffset, SERVER_TIME, streamUrl, transact, shownName } from './cloud';
 import { applyDelta, freeCode } from './pvp';
 import { Mesh, type MeshHooks, type RtcNode } from './rtc';
 
@@ -50,7 +50,7 @@ export class CoopNet implements CoopLink {
   async leaveLobby(): Promise<void> { this.close(); await transact<CoopRoom>(this.path, (d) => { if (!d || d.state !== 'coopwait') return null; if (this.side === 0) return { ...d, state: 'gone' }; const u = { ...d.u }; delete u[this.side]; return { ...d, u }; }); }
   close(): void { this.closed = true; this.mesh?.close(); this.mesh = null; this.es?.close(); this.es = null; clearInterval(this.timer); }
 }
-const me = (starter: string): CoopUser => { const p = profile(); return { pid: p.pid, name: p.name || '無名騎士', starter }; };
+const me = (starter: string): CoopUser => { const p = profile(); return { pid: p.pid, name: shownName(p.name), starter }; };
 export async function createCoop(diff: DifficultyId, starter: string): Promise<CoopNet | string> {
   const code = await freeCode(); if (!code) return '房號暫時用完了，請稍後再試。'; const cid = randomId(9);
   const d: CoopRoom = { kind: 'coop', state: 'coopwait', cid, code, seed: crypto.getRandomValues(new Uint32Array(1))[0] >>> 0, diff, build: __BUILD__, created: SERVER_TIME as unknown as number, u: { 0: me(starter) } };

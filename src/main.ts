@@ -30,7 +30,6 @@ import { GameOverModal, TitleModal } from './ui/gameOverModal';
 import { Hud } from './ui/hud';
 import { LevelUpModal } from './ui/levelUpModal';
 import { PauseModal, type Settings } from './ui/pauseCodexModal';
-import { RouletteModal } from './ui/rouletteModal';
 import { Store } from './ui/store';
 import { clearRun, loadRun, newSlot, runMeta, saveRun, soloRuns, type Slot } from './ui/runSave';
 import { bossCount, type World } from './sim/world';
@@ -46,7 +45,7 @@ import { Guide, GuideCard, guideWorld } from './ui/guide';
 import { FeedbackModal } from './ui/feedbackModal';
 import { flushFeedback } from './net/feedback';
 import { CloudModal } from './ui/cloudModal';
-import { runUpload, submitCoopLegends, submitPvpRun, submitRun, flushOutbox } from './net/board';
+import { MIN_RUN, runUpload, submitCoopLegends, submitPvpRun, submitRun, flushOutbox } from './net/board';
 import { activeFx, pickFx } from './sim/schools';
 import { SCHOOL_MAP, type SchoolId } from './config/schools';
 import { AutoSpeed } from './ui/autoSpeed';
@@ -56,9 +55,9 @@ import './ui/style.css';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement, ui = document.getElementById('ui') as HTMLElement;
 const store = new Store(), audio = new AudioEngine(), renderer = new Renderer(canvas), input = new InputManager(canvas, ui), bot = new Bot();
-const settings: Settings = { mode: 'auto', aim: 'auto', muted: false, shake: true, fx: 'clear', dmgText: 'all', detail: false, chestSkip: false, autoSlow: true, kbCut: 0, ...store.settings, auto: { ...defaultPlan(), ...store.settings.auto } };
+const settings: Settings = { mode: 'auto', aim: 'auto', muted: false, shake: true, fx: 'clear', dmgText: 'all', detail: false, autoSlow: true, kbCut: 0, ...store.settings, auto: { ...defaultPlan(), ...store.settings.auto } };
 let autoTold = false;
-/** 目前這一局存在哪一格；gmSpeed：管理員互動指定的倍速（0＝正常） */
+/** 目前這一局存在哪一格；gmSpeed：互動指定的倍速（0＝正常） */
 let slot: Slot = 'a', gmSpeed = 0;
 let engine: Engine | null = null, saveT = 0, paused = false, starter: WeaponId = 'knight_sword', last = performance.now(), overT = 0, resizeQueued = true;
 
@@ -97,26 +96,29 @@ const levelUp = new LevelUpModal(ui, resumeFromModal, () => audio.click(), setti
   settings.auto.on = true; seedPlan(w, settings.auto); store.setSettings(settings); levelUp.hide();
   autoResolve(w); w.choices = []; w.phase = 'playing'; settlePhase(w); resumeFromModal();
 });
-const roulette = new RouletteModal(ui, resumeFromModal, audio, () => { settings.chestSkip = true; store.setSettings(settings); });
 const over = new GameOverModal(ui, (seed) => confirm.ask(seed === undefined ? '再戰一場？' : '以同種子重玩？', '將離開這份戰報並開始新的一局。', '開始', () => begin(starter, seed)), () => confirm.ask('回到標題？', '將離開這份戰報。成績已經保存。', '回到標題', toTitle));
-const title = new TitleModal(ui, store, () => diag.toggle(), (w, s, d) => { starter = w; store.diff = d; const go = (): void => newGame(s); if (!store.guided && !store.history.length && !soloRuns().length) guideCard.offer(startGuide, () => { store.guided = true; go(); }); else go(); }, resumeSaved, (t) => { title.hide(); cloud.present(t); }, () => feedback.present(), () => { title.hide(); lobby.present(); }, () => { title.hide(); coopLobby.present(); }, startGuide);
+const title = new TitleModal(ui, store, () => diag.toggle(), (w, s, d) => { starter = w; store.diff = d; const go = (): void => newGame(s); if (!store.guided && !store.history.length && !soloRuns().length) guideCard.offer(startGuide, () => { store.guided = true; go(); }); else go(); }, resumeSaved, (t) => { title.hide(); cloud.present(t); }, () => feedback.present(), () => { if (outdated()) return; title.hide(); lobby.present(); }, () => { if (outdated()) return; title.hide(); coopLobby.present(); }, startGuide);
 /** 開新局：會蓋掉存檔時先確認 */
 function newGame(s = ''): void {
+  if (outdated()) return;
   const go = (): void => begin(starter, s ? seedFromString(s) : undefined), n = newSlot();
   if (n.over) confirm.ask('開新的一局？', soloRuns().length > 1 ? '其中一格存檔將被覆蓋，另一格會保留。' : '上一局的存檔將被覆蓋。', '開新局', go); else go();
 }
 // ── 新手導引：練習世界不存檔、不計入紀錄 ──
 const guideCard = new GuideCard(ui), guide = new Guide(ui, endGuide);
-function startGuide(): void { if (update.blocking) { update.present(); return; } leaveDuel(); const w = guideWorld(); start(w); w.cheats.noXp = true; document.body.dataset.guide = '1'; guide.start(w); }
+function startGuide(): void { if (outdated()) return; leaveDuel(); const w = guideWorld(); start(w); w.cheats.noXp = false; document.body.dataset.guide = '1'; guide.start(w); }
 function endGuide(done: boolean): void { store.guided = true; toTitle(); guideCard.end(done, () => newGame(), () => undefined); }
 /** 反饋附帶的環境資訊：版本、螢幕、目前或最近一局 */
 const feedback = new FeedbackModal(ui, () => {
   const w = engine?.world, h = store.history[0], run = w ? `進行中 ${w.diff.name} ${Math.round(w.time)}秒 Lv.${w.level}｜${w.weapons.map((i) => i.id + i.level + (i.evolved ? '*' : '')).join()}` : h ? `上一局 ${h.diff ?? ''} ${Math.round(h.time)}秒 Lv.${h.level}` : '尚無紀錄';
   return `${__BUILD__}｜${innerWidth}×${innerHeight} ${matchMedia('(pointer:coarse)').matches ? '觸控' : '滑鼠'}｜${run}`;
 });
-const update = new UpdateModal(ui);
-/** 檢查新版；later＝戰報畫面，可先看完再更新 */
-function lookForUpdate(later = false): void { void checkUpdate().then((v) => { update.need = v; if (v && (later ? over.open : !engine)) update.present(later); }); }
+const update = new UpdateModal(ui, () => autosave());
+/** 有新版時擋下開局與讀檔；回傳 true＝已擋下 */
+const outdated = (): boolean => { if (!update.blocking) return false; update.present(); return true; };
+/** 檢查新版。標題畫面必須更新；戰報與暫停時可以先收起，對戰進行中不打擾 */
+function lookForUpdate(): void { void checkUpdate().then((v) => { update.need = v; if (!v) return; if (!engine) update.present(); else if (over.open) update.present('先看戰報'); else if (pauseUi.open && !pvp) update.present('先打完這局'); }); }
+setInterval(() => { if (!engine || pauseUi.open) lookForUpdate(); }, 60_000);
 const cloud = new CloudModal(ui, () => store.diff, () => { if (!engine) title.present(); });
 // ── 對戰模式 ──
 const pvpHud = new PvpHud(ui);
@@ -125,13 +127,13 @@ const lobby = new PvpLobby(ui, () => (store.starter && WEAPON_MAP[store.starter 
 const pvpEnd = new PvpResult(ui, () => { pvpEnd.hide(); lobby.present(); }, () => { pvpEnd.hide(); toTitle(); });
 function startPvp(link: PvpLink): void {
   leaveDuel(); const d = link.data, u = d.u[link.side], world = createWorld(d.seed, (WEAPON_MAP[u.starter as WeaponId] ? u.starter : 'knight_sword') as WeaponId, PVP.diff);
-  world.duel = { code: link.code, side: link.side }; world.pvp = newPvp(link.side, d.n, d.mode); world.stats.tainted = true; // 對戰局不進存活排行榜
+  world.duel = { code: link.code, side: link.side }; world.pvp = newPvp(link.side, d.n, d.mode); world.stats.tainted = true; // 對戰局不進存活封神榜
   const g = new PvpGame(link, { say: (t, c) => hud.banner(t, c), over: (order, st) => endPvp(g, order, st.pts) }); pvp = g; start(world); pvpHud.start(g);
 }
 /** 對戰結束：先顯示名次，再於背景寫入 Elo */
 function endPvp(g: PvpGame, order: number[], pts: number[]): void {
   if (engine && !g.link.practice) void submitPvpRun(engine.world);
-  pvp = null; engine = null; paused = false; input.enabled = false; hud.root.hidden = true; pvpHud.stop(); levelUp.hide(); roulette.hide(); pauseUi.hide(); confirm.hide(); audio.freeze(false);
+  pvp = null; engine = null; paused = false; input.enabled = false; hud.root.hidden = true; pvpHud.stop(); levelUp.hide(); pauseUi.hide(); confirm.hide(); audio.freeze(false);
   pvpEnd.present(g, order, pts); void g.link.settle(order).finally(() => g.link.close());
 }
 // ── 合作模式 ──
@@ -140,24 +142,25 @@ const coopHud = new CoopHud(ui, (t) => hud.banner(t, '', true));
 const coopLobby = new CoopLobby(ui, () => store.diff, () => (store.starter && WEAPON_MAP[store.starter as WeaponId] ? (store.starter as WeaponId) : starter), (n) => startCoop(n, null), resumeCoopSave, () => { if (!engine) title.present(); });
 function startCoop(net: CoopNet, saved: World | null): void {
   leaveDuel(); const d = net.data, me = d.u[net.side], world = saved ?? createWorld(d.seed, (WEAPON_MAP[me.starter as WeaponId] ? me.starter : 'knight_sword') as WeaponId, d.diff);
-  world.coop ??= newCoop(net.side); world.mates = []; world.ghosts = []; if (saved) { world.coop.lead = false; world.coop.term = 0; } world.stats.tainted = true; // 不計入排行榜
+  world.coop ??= newCoop(net.side); world.mates = []; world.ghosts = []; if (saved) { world.coop.lead = false; world.coop.term = 0; } world.stats.tainted = true; // 不計入封神榜
   const g = new CoopGame(net, { say: (t, c) => hud.banner(t, c, false, c === 'ex' ? 5 : 0), over: () => { /* 由戰報流程接手 */ }, chat: (i, n, t) => coopHud.chat.push(i, n, t) }); start(world); slot = 'coop'; coop = g; coopHud.start(g); syncSpeed(); autosave();
 }
 async function resumeCoopSave(): Promise<string> {
+  if (outdated()) return '';
   const m = runMeta('coop'), w = m && loadRun('coop'); if (!m?.cid || !w) return '找不到合作存檔。'; const n = await resumeCoop(m.cid, m.side ?? 0);
   if (typeof n === 'string') { if (n === 'over') { clearRun('coop'); return '這支隊伍已經全滅，存檔已結束。'; } return n; } coopLobby.hide(); startCoop(n, w); pause(); return '';
 }
 const debug = new DebugHud(ui, () => engine, renderer), blinkBtn = new BlinkButton(ui, () => { if (!paused) input.blink(); });
 setRunning(() => (engine !== null && engine.world.phase !== 'gameover') || soloRuns().length > 0 || runMeta('coop') !== null);
 const presence = new Presence();
-const pauseUi = new PauseModal(ui, { resume, restart: () => confirm.ask('重新開始？', guide.on ? '離開導引，開一局一般遊戲。' : engine?.world.duel ? '對戰中重新開始視同認輸，並開一局一般遊戲。' : coop ? '你會退出合作局（進度已存檔），並開一局一般遊戲。' : '本局進度與存檔都會捨棄，也不會列入紀錄。', '重新開始', () => { if (guide.on) { toTitle(); newGame(); return; } if (!pvp && !coop) clearRun(slot); begin(starter); }), quit: () => confirm.ask('回到標題？', guide.on ? '導引不會存檔，之後可從標題再玩一次。' : engine?.world.duel ? '離開視同認輸。' : coop ? '進度已存檔，可從「合作」繼續；隊友會收到你退出的戰報。' : '本局已自動存檔，可從標題的「繼續上一局」接著打。', '回到標題', () => { autosave(); toTitle(); }), endRun: () => confirm.ask('提早結算？', '立即結束本局，以目前的存活時間與擊殺計算成績並列入紀錄。', '結算', endRun), settings, apply, debug: { state: debug.state, resume: () => { resume(); openPhase(); } }, diag: () => diag.toggle(), feedback: () => feedback.present() });
+const pauseUi = new PauseModal(ui, { resume, quit: () => confirm.ask('回到標題？', guide.on ? '導引不會存檔，之後可從標題再玩一次。' : engine?.world.duel ? '離開視同認輸。' : coop ? '進度已存檔，可從「合作」繼續；隊友會收到你退出的戰報。' : '本局已自動存檔，可從標題的「繼續上一局」接著打。', '回到標題', () => { autosave(); toTitle(); }), endRun: () => confirm.ask('提早結算？', (engine?.world.time ?? 0) < MIN_RUN ? '開局未滿一分鐘，這局不會計入封神榜與數據總覽。' : '立即結束本局，以目前的存活時間與擊殺計算成績並列入紀錄。', '結算', endRun), settings, apply, debug: { state: debug.state, resume: () => { resume(); openPhase(); } }, diag: () => diag.toggle(), feedback: () => feedback.present() });
 
 function apply(): void { input.mode = settings.mode; input.aimMode = settings.aim; audio.setMuted(settings.muted); renderer.cam.shakeScale = settings.shake ? 1 : 0; renderer.fxMode = settings.fx; renderer.fx.textMode = settings.dmgText; speed.enabled = settings.autoSlow; if (engine) bindWorld(engine.world); store.setSettings(settings); layout(); }
 /** 把玩家設定交給模擬 */
 function bindWorld(w: World): void { w.auto = settings.auto; w.kbScale = 1 - settings.kbCut / 100; }
 function layout(): void { document.body.dataset.layout = input.layout; }
 function begin(w: WeaponId, seed = (Math.random() * 0xffffffff) >>> 0): void {
-  if (update.blocking) { update.present(); return; }
+  if (outdated()) return;
   leaveDuel();
   const s = newSlot(); clearRun(s.slot); start(createWorld(seed, w, store.diff)); slot = s.slot;
 }
@@ -165,7 +168,7 @@ function begin(w: WeaponId, seed = (Math.random() * 0xffffffff) >>> 0): void {
 function start(world: World): void {
   gmSpeed = 0; const solo = !world.pvp && !world.duel && !world.coop; world.cheats.noXp = world.cheats.blink = solo && isAdmin(); if (!solo || !isAdmin()) world.cheats.noBoss = false; if (isAdmin()) world.stats.tainted = true;
   debug.reset(); speed.reset(); autoTold = world.level >= LEVELUP.autoLevel; bindWorld(world);
-  audio.unlock(); over.hide(); title.hide(); pauseUi.hide(); levelUp.hide(); roulette.hide();
+  audio.unlock(); over.hide(); title.hide(); pauseUi.hide(); levelUp.hide();
   world.view.hw = renderer.cam.hw; world.view.hh = renderer.cam.hh; saveT = 0;
   engine = new Engine(world); syncSpeed(); renderer.reset(); hud.reset(); hud.root.hidden = false; input.clear(); input.enabled = true; paused = false; overT = 0; last = performance.now();
 }
@@ -177,6 +180,7 @@ function leaveDuel(): void {
 }
 /** 讀取存檔：先停在暫停選單，讓玩家準備好再繼續 */
 function resumeSaved(from: Slot): void {
+  if (outdated()) return;
   const w = loadRun(from);
   if (!w) { title.present(); return; }
   start(w); slot = from; pause();
@@ -185,35 +189,31 @@ function autosave(): void {
   const w = engine?.world; if (!w || w.duel || guide.on || w.phase === 'gameover') return;
   if (coop) { const d = coop.net.data; saveRun(w, 'coop', { cid: coop.net.cid, side: coop.net.side, who: Object.entries(d.u).filter(([i]) => Number(i) !== coop!.net.side).map(([, u]) => u?.name).filter(Boolean).join('、') }); } else saveRun(w, slot);
 }
-function toTitle(): void { leaveDuel(); engine = null; paused = false; input.enabled = false; hud.root.hidden = true; over.hide(); pauseUi.hide(); levelUp.hide(); roulette.hide(); title.present(); if (update.blocking) update.present(); else lookForUpdate(); }
+function toTitle(): void { leaveDuel(); engine = null; paused = false; input.enabled = false; hud.root.hidden = true; over.hide(); pauseUi.hide(); levelUp.hide(); title.present(); update.present(); lookForUpdate(); }
 /** 提早結算：直接進入戰報流程（照常寫入紀錄） */
 function endRun(): void {
   if (!engine || engine.world.phase === 'gameover') return;
   if (pvp || guide.on) { toTitle(); return; } // 對戰中提早結束＝放棄
   if (coop) { autosave(); toTitle(); return; } // 合作局不能單方面結算：等同退出
   const w = engine.world; w.stats.endedEarly = true; w.phase = 'gameover'; clearRun(slot);
-  levelUp.hide(); roulette.hide(); pauseUi.hide(); paused = false; audio.freeze(false); overT = 1.05; last = performance.now();
+  levelUp.hide(); pauseUi.hide(); paused = false; audio.freeze(false); overT = 1.05; last = performance.now();
 }
-function pause(): void { if (!engine || paused || engine.world.phase === 'gameover') return; paused = true; autosave(); input.clear(); audio.freeze(true); if (!levelUp.open && !roulette.open) pauseUi.present(engine.world); }
+function pause(): void { if (!engine || paused || engine.world.phase === 'gameover') return; paused = true; autosave(); input.clear(); audio.freeze(true); if (!levelUp.open) { pauseUi.present(engine.world); lookForUpdate(); } }
 function resume(): void { paused = false; pauseUi.hide(); audio.freeze(false); input.clear(); last = performance.now(); if (engine) engine.acc = 0; }
 function resumeFromModal(): void { input.release(); last = performance.now(); openPhase(); }
 /** 依模擬 phase 開啟對應面板 */
 function openPhase(): void {
   if (!engine) return; const w = engine.world;
   if (w.phase === 'levelup' && !levelUp.open) { if (debug.auto) { bot.resolve(w); return; } audio.levelUp(); input.hold(); levelUp.present(w); }
-  else if (w.phase === 'chest' && !roulette.open) {
-    if (debug.auto) { bot.resolve(w); return; }
-    if (settings.chestSkip || w.pvp) { skipChest(w); return; } // 對戰中不播轉盤，時間不等人
-    input.hold(); roulette.present(w);
-  }
+  else if (w.phase === 'chest') { if (debug.auto) bot.resolve(w); else takeChest(w); }
 }
 /** 面板開著但模擬已離開該階段（傳送進決鬥、隊伍結算等）：一律收起，不留下按不動的面板 */
 function dropStale(w: World): void {
-  const a = levelUp.open && w.phase !== 'levelup', b = roulette.open && w.phase !== 'chest'; if (!a && !b) return;
-  if (a) levelUp.hide(); if (b) roulette.hide(); input.release(); if (paused && !pauseUi.open) { paused = false; audio.freeze(false); }
+  if (!levelUp.open || w.phase === 'levelup') return;
+  levelUp.hide(); input.release(); if (paused && !pauseUi.open) { paused = false; audio.freeze(false); }
 }
-/** 立即跳過轉盤：獎勵已在開箱時套用，這裡只顯示獲得什麼並繼續 */
-function skipChest(w: World): void {
+/** 開箱：獎勵在模擬端已直接套用，這裡只顯示獲得什麼並繼續 */
+function takeChest(w: World): void {
   const c = w.chest; if (!c) return;
   hud.loot(c.tier, c.prizes.map((p) => ({ id: p.choice.id, name: p.choice.name, tag: p.choice.tag, evo: p.choice.kind === 'evolve' || !!w.weapons.find((x) => x.id === p.choice.id)?.evolved })));
   audio.jackpot(c.tier); closeChest(w); openPhase(); // 不清除輸入：按住的方向鍵與搖桿要延續，角色才不會停住
@@ -241,11 +241,11 @@ function frame(now: number): void {
     engine.advance(dt, paused ? IDLE : debug.auto ? bot.think(w) : input.read(renderer.cam, w.player.x, w.player.y), debug.scale * gameSpeed); engine.simMs = performance.now() - t0;
     if (w.phase === 'playing' || coop) autoSpeed(w, raw); if (coop) mateFx.on = engine.simMs < (mateFx.on ? 14 : 7);
     renderer.consume(w); audio.consume(w); hud.consume(w); w.evN = 0;
-    if (!paused) openPhase(); roulette.update(dt);
+    if (!paused) openPhase();
     if (w.phase === 'gameover' && !over.open) {
       if (overT === 0) { audio.gameOver(); clearRun(slot); }
       overT += dt;
-      if (overT > 1.1) { input.enabled = false; const s = w.stats; over.present(w, w.coop || isAdmin() ? { best: null, isBest: false } : store.record({ time: w.time, level: w.level, kills: s.kills, bosses: s.bossKills, score: s.score, seed: w.seed, diff: w.diff.id })); if (coop) { void submitCoopLegends(w); coop = null; coopHud.stop(); } void submitRun(runUpload(w)); lookForUpdate(true); }
+      if (overT > 1.1) { input.enabled = false; const s = w.stats; over.present(w, w.coop || isAdmin() ? { best: null, isBest: false } : store.record({ time: w.time, level: w.level, kills: s.kills, bosses: s.bossKills, seed: w.seed, diff: w.diff.id })); if (coop) { void submitCoopLegends(w); coop = null; coopHud.stop(); } void submitRun(runUpload(w)); lookForUpdate(); }
     }
     hud.update(w, dt); guide.update(w, dt);
     if (!engine) return; // 導引剛結束，已回到標題
@@ -255,7 +255,7 @@ function frame(now: number): void {
 function doResize(): void { resizeQueued = false; renderer.resize(innerWidth, innerHeight, devicePixelRatio || 1); if (engine) { engine.world.view.hw = renderer.cam.hw; engine.world.view.hh = renderer.cam.hh; } layout(); }
 addEventListener('resize', () => (resizeQueued = true)); addEventListener('orientationchange', () => (resizeQueued = true));
 addEventListener('pagehide', () => autosave());
-document.addEventListener('visibilitychange', () => { if (document.hidden) { autosave(); pause(); if (coop && engine) coop.away(engine.world); audio.freeze(true); } else { last = performance.now(); if (!paused || levelUp.open || roulette.open) { paused = false; audio.freeze(false); } } });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { autosave(); pause(); if (coop && engine) coop.away(engine.world); audio.freeze(true); } else { last = performance.now(); if (!paused || levelUp.open) { paused = false; audio.freeze(false); } } });
 addEventListener('pointerdown', () => { if (!paused) audio.unlock(); }, { capture: true });
 addEventListener('keydown', (e) => {
   if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
@@ -264,13 +264,13 @@ addEventListener('keydown', (e) => {
   if (update.key(e.code)) return;
   if (guideCard.key(e.code)) { e.preventDefault(); return; }
   if (feedback.key(e.code) || cloud.key(e.code) || lobby.key(e.code) || coopLobby.key(e.code)) return;
-  if (title.key(e.code) || roulette.key(e.code) || levelUp.key(e.code)) { e.preventDefault(); return; }
+  if (title.key(e.code) || levelUp.key(e.code)) { e.preventDefault(); return; }
   if (!paused && pvpHud.key(e.code)) return;
   if (e.code === 'KeyG') { switchFx(); return; }
   if (e.code === 'KeyF' && engine && engine.world.phase === 'playing' && !paused) { cycleSpeed(); return; }
   if ((e.code === 'Space' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') && engine && !paused && engine.world.phase === 'playing') { e.preventDefault(); if (!e.repeat) input.blink(); return; }
-  if (e.code === 'Escape' || e.code === 'KeyP') { if (pauseUi.open) resume(); else if (!levelUp.open && !roulette.open) pause(); }
+  if (e.code === 'Escape' || e.code === 'KeyP') { if (pauseUi.open) resume(); else if (!levelUp.open) pause(); }
 });
 apply(); toTitle(); requestAnimationFrame(frame); void flushOutbox(); void flushFeedback();
 // 自動化測試掛勾（唯讀使用）
-(window as unknown as Record<string, unknown>).__game = { get engine() { return engine; }, get pvp() { return pvp; }, get coop() { return coop; }, get slot() { return slot; }, get guide() { return guide; }, renderer, debug, input, audio, begin, dev: { dropPickup, grantPassive, grantWeapon, evolve, spawnEnemy, spawnBoss, spawnTwins, breakRune, grantLoan, openChest, spawnLegend } };
+(window as unknown as Record<string, unknown>).__game = { hud, get engine() { return engine; }, get pvp() { return pvp; }, get coop() { return coop; }, get slot() { return slot; }, get guide() { return guide; }, renderer, debug, input, audio, begin, dev: { dropPickup, grantPassive, grantWeapon, evolve, spawnEnemy, spawnBoss, spawnTwins, breakRune, grantLoan, openChest, spawnLegend } };

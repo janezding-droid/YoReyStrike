@@ -4,6 +4,7 @@ import { banishChoice, chooseLevelUp, rerollChoices, skipLevelUp, skipPct } from
 import type { World } from '../sim/world';
 import { LEVELUP } from '../config/balance';
 import { btn, el, iconEl, Modal } from './dom';
+import { gainLines, gainText } from './gains';
 import { quickEl, schoolBadge } from './schoolUi';
 import { choiceDetail } from './statDetail';
 
@@ -11,7 +12,9 @@ export function choiceCard(c: Choice, evolved: boolean, w?: World): HTMLElement 
   const d = el('div', `card k-${c.kind}${c.enablesEvo || c.kind === 'evolve' ? ' hot' : ''}${c.isNew ? ' new' : ''}`);
   const body = el('div', 'card-b'); const tag = el('span', 'tag', c.tag); if (c.kind !== 'blessing') tag.prepend(schoolBadge(c.id));
   // 已持有的武器只列實際數值變化；新裝備與被動另附用途說明
-  body.append(tag, el('h3', '', c.name)); if (!w || c.isNew || c.kind !== 'weapon') body.append(el('p', '', c.desc)); if (w) body.append(quickEl(w, c));
+  body.append(tag, el('h3', '', c.name)); 
+  if (w) { const up = gainText(gainLines(w, c)); if (up) body.append(el('p', 'gain', up)); }
+  if (!w || c.isNew || c.kind !== 'weapon') body.append(el('p', '', c.desc)); if (w) body.append(quickEl(w, c));
   if (c.enablesEvo) body.append(el('span', 'evo-hint', `湊齊配方 → ${c.enablesEvo}`));
   d.append(iconEl(c.id, evolved || c.kind === 'evolve', 'card-i'), body);
   return d;

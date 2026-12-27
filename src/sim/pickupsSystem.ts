@@ -130,14 +130,14 @@ export function attract(w: World, g: Gem): void {
   g.vx = (dx / d) * PICKUPS.gem.recoil; g.vy = (dy / d) * PICKUPS.gem.recoil;
   w.gemGrid.remove(g.idx);
 }
-/** 金幣效果 */
-export function coinRush(w: World): void { if (w.pvp) w.pvp.will += PVP.will.coin; else w.coinT = w.time + PICKUPS.coin.dur; }
+/** 金幣只在對戰出現：換成戰意 */
+export function coinGain(w: World): void { if (w.pvp) w.pvp.will += PVP.will.coin; }
 export function collect(w: World, kind: string, value: number): void {
   const p = w.player;
   emit(w, 'pickup', p.x, p.y, value, 0, 0, 0, kind);
   switch (kind) {
     case 'meat': heal(w, p.stats.maxHp * PICKUPS.meatHeal); break;
-    case 'coin': coinRush(w); break;
+    case 'coin': coinGain(w); break;
     case 'bomb': holyBomb(w); break;
     case 'chest': if (w.coop) w.coop.tiers.push(rollChestTier(w)); w.chestQueue++; break;
   }

@@ -86,7 +86,7 @@ export function updateWaves(w: World, dt: number): void {
   const v = w.wave, m = minutes(w), t = w.time, rate = foeSpawnRate(w) * spawnScale(w);
   const cap = capOf(w), room = (): number => cap - w.enemies.count;
   // ── 首領
-  // 管理員停用：倒數暫停，重新開啟後接著算
+  // 停用：倒數暫停，重新開啟後接著算
   if (w.cheats.noBoss) { v.nextBoss += dt; v.vacT = 0; v.lastBossAt += dt; }
   const twin = twinPartner(v.bossOrder), need = twin >= 0 ? 2 : 1;
   if (!v.vacT && t >= v.nextBoss - WAVES.vacuum && (v.bossesAlive + need <= WAVES.maxBosses || t + WAVES.vacuum - v.lastBossAt >= WAVES.bossMax)) { v.vacT = t; if (!w.field.lock) attractAll(w); emit(w, 'vacuum', w.player.x, w.player.y); }

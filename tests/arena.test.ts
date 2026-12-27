@@ -63,8 +63,8 @@ describe('瘟疫、符文、寶箱', () => {
     for (let k = 0; k < 2; k++) { w.evN = 0; breakRune(w, c); got.push(w.events.slice(0, w.evN).find((e) => e.type === 'shrine')!.s); }
     expect(got[0]).toContain('30 秒'); expect(got[1]).toBe('紫色符文石');
   });
-  it('法陣每次跳動打掉雜兵 70% 生命，攻擊速度越快跳得越快', () => {
-    const w = quiet(), e = spawnEnemy(w, 'serf', w.player.x + 60, w.player.y)!; e.armor = 0; expect(circleHit(w) / e.maxHp).toBeCloseTo(0.7, 1);
+  it('法陣每次跳動打掉雜兵 120% 生命，攻擊速度越快跳得越快', () => {
+    const w = quiet(), e = spawnEnemy(w, 'serf', w.player.x + 60, w.player.y)!; e.armor = 0; expect(circleHit(w) / e.maxHp).toBeCloseTo(1.2, 1);
     const a = circleTick(w); w.player.stats.haste += 1; expect(circleTick(w)).toBeLessThan(a * 0.75);
   });
   it('首領登場當下吸取全圖寶箱，早 3 秒的吸經驗不會動到', () => {
@@ -88,7 +88,7 @@ describe('地形攔截', () => {
     for (const m of [Motion.Linear, Motion.Homing, Motion.Wall, Motion.Roll, Motion.Lob]) expect(fly(m), String(m)).toBeLessThan(200);
     w.map.chunk(0, 0).obstacles.length = 0; expect(fly(Motion.Linear)).toBeGreaterThan(400);
   });
-  it('機關弩塔場上最多 12 座', () => { const w = quiet(); clear(w); const i = grantWeapon(w, 'siege_turret'); i.level = 5; for (let k = 0; k < 40; k++) grantPassive(w, 'quiver_haste'); let top = 0; run(w, 40, still, () => { top = Math.max(top, w.zones.live.filter((z) => z.alive && z.kind === 'turret').length); }); expect(top).toBeGreaterThan(4); expect(top).toBeLessThanOrEqual(12); expect(i.def.maxCount).toBe(12); });
+  it('機關弩塔場上最多 15 座', () => { const w = quiet(); clear(w); const i = grantWeapon(w, 'siege_turret'); i.level = 5; for (let k = 0; k < 40; k++) grantPassive(w, 'quiver_haste'); let top = 0; run(w, 40, still, () => { top = Math.max(top, w.zones.live.filter((z) => z.alive && z.kind === 'turret').length); }); expect(top).toBeGreaterThan(4); expect(top).toBeLessThanOrEqual(15); expect(i.def.maxCount).toBe(15); });
 });
 describe('首領傷害', () => {
   it('勁樺 −10%，其他首領 +10%', () => {

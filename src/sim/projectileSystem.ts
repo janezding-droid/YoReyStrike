@@ -99,7 +99,7 @@ function collide(w: World, p: Projectile): void {
     } else if (sp > 1) { dx = p.vx / sp; dy = p.vy / sp; } else { dx = 0; dy = 0; }
     remember(p, e.uid);
     onHit(w, p, e);
-    // 千針扇：越近越痛
+    // 千針飛扇：越近越痛
     hurtEnemy(w, e, p.vis === 'needle_fan' ? p.dmg * (1 + p.src.p.close * Math.max(0, 1 - p.age / p.life)) : p.dmg, p.src, p.kb, dx, dy, p.flags);
     if (p.vis === 'ballista_bolt' && p.c < p.src.p.skewerMax) { const k = p.src.p.skewer; p.dmg *= (1 + p.c + k) / (1 + p.c); p.c += k; }
     if (p.motion === Motion.Bounce) { bounceOff(w, p, e); break; }

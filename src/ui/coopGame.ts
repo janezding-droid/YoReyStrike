@@ -5,11 +5,12 @@ import { RTC } from '../config/net';
 import { seats, type CoopLink } from '../net/coop';
 import { fromB64, toB64 } from '../net/rtc';
 import { short } from '../render/fxRenderer';
-import { addMate, coopCatchUp, coopRevive, idle, mateOf, moveSelf, nameOf, rtOf, type CoopEvent } from '../sim/coop';
+import { addMate, coopCatchUp, coopRevive, idle, mateOf, moveSelf, nameOf, packWalls, rtOf, type CoopEvent } from '../sim/coop';
 import { applyFx, applySnap, askUnknown, coopGrant, flushHits, onCrate, onPickup } from '../sim/coopGuest';
 import { ackOf, flushFx, inSight, onGuestBounty, onGuestHits, statOf, type Known } from '../sim/coopHost';
 import { packSnap, readSnap, type SnapHead } from '../sim/coopWire';
-import { birdPop, packWalls } from '../sim/legendAI2';
+import { birdPop } from '../sim/legendAI2';
+import { spendGates } from '../sim/voidGates';
 import type { Mate } from '../sim/mates';
 import { fullCode } from '../sim/pvpRules';
 import { emit, type World } from '../sim/world';
@@ -90,6 +91,7 @@ export class CoopGame {
       case 'rv': coopRevive(w, Number(d.hp), nm); break;
       case 'gather': if (from) { if (d.s !== c.side) moveSelf(w, x, y, COOP.gatherR, (c.side / COOP.max) * TAU); if (!d.q) emit(w, 'coop', x, y, 3, 0, 0, 0, d.s === c.side ? '你' : nameOf(w, Number(d.s))); } break;
       case 'tp': { const p = w.player; emit(w, 'warp', p.x, p.y, x, y); p.x = p.px = x; p.y = p.py = y; p.pushX = p.pushY = 0; w.field.portT = 1.2; break; }
+      case 'gate': if (lead) { const l = d.l as number[], m = mateOf(w, i); if (m) { m.x = m.px = m.tx = l[2]; m.y = m.py = m.ty = l[3]; } spendGates(w, { x: l[0], y: l[1] }, { x: l[2], y: l[3] }); } break;
       case 'pop': birdPop(w); break;
       case 'call': emit(w, 'coop', 0, 0, 4, 0, 0, 0, `${d.who === c.side ? '你' : nameOf(w, Number(d.who))}|${String(d.n)}`); break;
       case 'p+': case 'p-': onPickup(w, d); break;
@@ -140,11 +142,11 @@ export class CoopGame {
   }
   private beat(w: World): void { const c = w.coop!, p = w.player, r = Math.round; this.net.send({ x: r(p.x), y: r(p.y), hp: r((100 * p.hp) / p.stats.maxHp) / 100, lv: w.level, k: w.stats.kills, t: r(w.time * 10) / 10, bk: w.stats.bossKills, dn: c.downs, down: c.down, hold: idle(w) && !c.down }); }
   private snap(w: World, ms: Mate[], now: number): ArrayBuffer {
-    const f = w.field, v = w.wave, r = (x: number): number => Math.round(x * 100) / 100, l = inSight(w, ms), L = f.lock, P = f.portals;
+    const f = w.field, v = w.wave, r = (x: number): number => Math.round(x * 100) / 100, l = inSight(w, ms), L = f.lock;
     // 還沒收過本體資料的先補送
     for (const m of ms) { let K = this.known.get(m.side); if (!K) this.known.set(m.side, (K = new Set())); const n = []; for (const e of l) if (!K.has(e.uid)) { K.add(e.uid); n.push(statOf(w, e)); } if (n.length) this.post({ k: 'stat', n }, m.side); if (K.size > 3000) K.clear(); }
     const b = l.filter((e) => e.bossRt && !e.phantom).map((e) => { const t = e.bossRt!, q = t.lg; return [e.uid, r(e.maxHp), t.phase, r(t.grey), r(t.guardT), r(t.enraging), q ? (q.lockT === undefined ? -1 : r(q.lockT)) : -1, q?.fight ? 1 : 0, q ? r(q.split) : 0, q?.gate ?? 0, q ? r(w.time - q.born) : 0, q ? r(q.a) : 0]; });
-    return packSnap({ t: r(w.time), at: now, n: w.coop!.term, s: w.coop!.speed, z: w.coop!.frozen ? 1 : 0, a: ackOf(w).slice(), f: f.speed, l: L ? [L.x, L.y, L.hw, L.hh, P[0]?.x ?? 0, P[0]?.y ?? 0, P[1]?.x ?? 0, P[1]?.y ?? 0].map(r) : 0, b, w: [v.nextBoss, v.bossOrder, v.vacT, v.lastBossAt, v.nextHeavy, v.nextSurge, v.nextExElite, v.nextChest].map(r), o: [Math.round(ms[0]?.x ?? 0), Math.round(ms[0]?.y ?? 0)], c: 0, tw: w.twins }, l);
+    return packSnap({ t: r(w.time), at: now, n: w.coop!.term, s: w.coop!.speed, z: w.coop!.frozen ? 1 : 0, a: ackOf(w).slice(), f: f.speed, l: L ? [L.x, L.y, L.hw, L.hh, f.portals.length, ...[...f.portals, ...f.spent].flatMap((q) => [q.x, q.y])].map(r) : 0, b, w: [v.nextBoss, v.bossOrder, v.vacT, v.lastBossAt, v.nextHeavy, v.nextSurge, v.nextExElite, v.nextChest].map(r), o: [Math.round(ms[0]?.x ?? 0), Math.round(ms[0]?.y ?? 0)], c: 0, tw: w.twins }, l);
   }
   private keyOut(w: World): CoopEvent { const m = w.map; return { k: 'key', s: m.sites.map((s) => [s.cx, s.cy, s.i, s.state, s.mask, Math.round(s.t * 10) / 10]), b: w.born, d: w.wave.defeated, h: m.runeHist, u: m.runeTurn, w: packWalls(w) }; }
   /** 空間禁制：內容沒變就不換，避免重畫 */

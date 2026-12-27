@@ -15,26 +15,27 @@ import { debugPanel, type DebugHooks } from './debugPanel';
 import { PLAYER } from '../config/balance';
 import { isAdmin } from '../net/cloud';
 import { gmTarget } from '../net/online';
+import { mitigate } from '../sim/math';
 import { moveSpeed } from '../sim/movement';
 import { AUTO_SPEED } from './autoSpeed';
 import type { AimMode, ControlMode } from '../input/inputManager';
 import { btn, clock, el, iconEl, Modal } from './dom';
 
-export interface Settings { mode: ControlMode; aim: AimMode; muted: boolean; shake: boolean; fx: 'full' | 'clear'; dmgText: 'all' | 'crit' | 'off'; detail: boolean; chestSkip: boolean;
+export interface Settings { mode: ControlMode; aim: AimMode; muted: boolean; shake: boolean; fx: 'full' | 'clear'; dmgText: 'all' | 'crit' | 'off'; detail: boolean; 
   /** 首領在場或低血量時自動回到 1 倍速 */
   autoSlow: boolean;
-  /** 允許管理員對本局進行互動（僅名字含「定逾」時出現） */
+  /** 本人同意後才生效；只有特定名字會看到這個選項 */
   gm?: boolean;
   /** 降低我方擊退的百分比（0＝原值） */
   kbCut: number;
   auto: AutoPlan }
-export interface PauseHooks { resume(): void; restart(): void; quit(): void; endRun(): void; settings: Settings; apply(): void; debug: DebugHooks; diag(): void; feedback(): void }
+export interface PauseHooks { resume(): void; quit(): void; endRun(): void; settings: Settings; apply(): void; debug: DebugHooks; diag(): void; feedback(): void }
 type Tab = 'state' | 'dmg' | 'school' | 'wish' | 'codex' | 'set' | 'debug';
 type DmgTab = 'all' | 'boss' | 'boss60';
 type CodexTab = 'recipe' | 'weapons' | 'passives';
 /** 分頁標籤列 */
 export function subTabs<T extends string>(cur: T, opts: readonly (readonly [T, string])[], set: (v: T) => void): HTMLElement { const n = el('nav', 'subtabs'); for (const [v, t] of opts) n.append(btn(t, 'stab' + (v === cur ? ' on' : ''), () => set(v))); return n; }
-/** 管理員的特殊權限只在單機有效 */
+/** 特殊權限只在單機有效 */
 const power = (w: World): boolean => isAdmin() && !w.pvp && !w.coop;
 export class PauseModal extends Modal {
   private tab: Tab = 'state'; private dtab: DmgTab = 'all'; private ctab: CodexTab = 'recipe'; private w: World | null = null;
@@ -43,12 +44,12 @@ export class PauseModal extends Modal {
   private render(): void {
     const tabs = el('nav', 'tabs'); for (const [t, n] of [['state', '戰況'], ['dmg', '出傷'], ['school', '流派'], ['wish', '志願'], ['codex', '合成圖鑑'], ['set', '設定'], ...(this.w && power(this.w) ? [['debug', '除錯'] as const] : [])] as const) tabs.append(btn(n, 'tab' + (this.tab === t ? ' on' : ''), () => { this.tab = t; this.render(); }));
     const body = el('div', 'body'); body.append(this.tab === 'debug' ? debugPanel(this.w!, this.h.debug) : this.tab === 'state' ? this.state() : this.tab === 'dmg' ? this.dmg() : this.tab === 'school' ? schoolPanel(this.w!, () => this.render()) : this.tab === 'wish' ? wishPanel(this.w!, this.h.settings.auto, () => this.h.apply()) : this.tab === 'codex' ? this.codex() : this.sets());
-    const bar = el('div', 'bar'); bar.append(btn('繼續戰鬥', 'btn primary', () => this.h.resume()), btn('提早結算', 'btn', () => this.h.endRun()), btn('重新開始', 'btn', () => this.h.restart()), btn('回到標題', 'btn', () => this.h.quit()), btn('意見反饋', 'btn', () => this.h.feedback()));
+    const bar = el('div', 'bar four'); bar.append(btn('繼續戰鬥', 'btn primary', () => this.h.resume()), btn('提早結算', 'btn', () => this.h.endRun()), btn('回到標題', 'btn', () => this.h.quit()), btn('意見反饋', 'btn', () => this.h.feedback()));
     const p = el('div', 'panel wide'); p.append(tabs, body, bar); this.root.replaceChildren(p);
   }
   private state(): HTMLElement {
     const w = this.w!, s = w.player.stats, d = el('div', 'state'), pc = (v: number): string => `${Math.round(v * 100)}%`, mv = Math.round((moveSpeed(w) / PLAYER.speed - 1) * 100);
-    const rows: [string, string][] = [['難度', w.diff.name], ['存活', clock(w.time)], ['等級', String(w.level)], ['生命', `${Math.ceil(w.player.hp)} / ${Math.round(s.maxHp)}`], ['傷害', pc(s.dmgMult)], ['暴擊率', pc(s.critRate) + (w.buffCrit ? `（增幅 +${pc(w.buffCrit)}）` : '')], ['攻速', `+${pc(s.haste)}` + (w.buffHaste ? `（增幅 ×${(1 + w.buffHaste).toFixed(2)}）` : '')], ['範圍', pc(s.areaMult)], ['護甲', s.armor.toFixed(0)], ['移動速度', `${mv >= 0 ? '+' : '−'}${Math.abs(mv)}%${w.time < w.coinT ? '（含金幣）' : ''}`], ['幸運', s.luck.toFixed(0)], ['經驗', pc(s.xpMult)], ['回復／秒', (s.regenFlat + s.regenPct * s.maxHp).toFixed(1)]];
+    const rows: [string, string][] = [['難度', w.diff.name], ['存活', clock(w.time)], ['等級', String(w.level)], ['生命', `${Math.ceil(w.player.hp)} / ${Math.round(s.maxHp)}`], ['傷害', pc(s.dmgMult)], ['暴擊率', pc(s.critRate) + (w.buffCrit ? `（增幅 +${pc(w.buffCrit)}）` : '')], ['攻速', `+${pc(s.haste)}` + (w.buffHaste ? `（增幅 ×${(1 + w.buffHaste).toFixed(2)}）` : '')], ['範圍', pc(s.areaMult)], ['護甲／減傷', `${s.armor.toFixed(0)}／${((1 - mitigate(1e4, s.armor) / 1e4) * 100).toFixed(1)}%`], ['移動速度', `${mv >= 0 ? '+' : '−'}${Math.abs(mv)}%`], ['幸運', s.luck.toFixed(0)], ['經驗', pc(s.xpMult)], ['回復／秒', (s.regenFlat + s.regenPct * s.maxHp).toFixed(1)]];
     const dl = el('dl', 'stats'); for (const [a, b] of rows) { const r = el('div'); r.append(el('dt', '', a), el('dd', '', b)); dl.append(r); }
     const list = el('div', 'owned'); for (const i of bySchool(w.weapons, (x) => x.id)) { const r = el('div', 'own'); r.append(iconEl(i.id, i.evolved), el('b', '', weaponName(i)), el('span', '', i.level > WEAPON_MAX ? `超限 +${i.level - WEAPON_MAX}` : `Lv.${i.level}`)); list.append(r); }
     for (const i of bySchool(w.passives, (x) => x.id)) { const r = el('div', 'own'); r.append(iconEl(i.id), el('b', '', PASSIVE_MAP[i.id].name), el('span', '', passiveLv(i.id, i.level))); list.append(r); }
@@ -103,7 +104,7 @@ export class PauseModal extends Modal {
       r.append(eq, el('p', '', e.desc)); if (st) r.append(el('span', 'st', st)); return r;
     }));
     const ph = el('div', 'plist'); ph.append(...schoolGroups(PASSIVES, (p) => p.id, (p) => { const o = findPassive(w, p.id), r = el('div', 'own' + (o ? ' have' : '')); r.append(iconEl(p.id), el('b', '', p.name), el('span', '', o ? passiveLv(p.id, o.level) : ''), el('small', '', p.desc)); return r; }));
-    all.append(el('h3', '', '名詞說明'), glossary(), el('h3', '', `超武配方（${WEAPONS.filter((x) => !x.fusesInto).length} 組）`), d, el('h3', '', `被動（${PASSIVES.length} 種；標示 MAX 者最高超限 +20，其餘可無限升級）`), ph); return all;
+    all.append(el('h3', '', '名詞說明'), glossary(), el('h3', '', `超武配方（${WEAPONS.filter((x) => !x.fusesInto).length} 組）`), d, el('h3', '', `被動（${PASSIVES.length} 種；標示 MAX 者最高超限 +15，其餘可無限升級）`), ph); return all;
   }
   private sets(): HTMLElement {
     const S = this.h.settings, d = el('div', 'sets');
@@ -113,16 +114,15 @@ export class PauseModal extends Modal {
     grp('音效', S.muted ? 'off' : 'on', [['on', '開啟'], ['off', '靜音']], (v) => (S.muted = v === 'off'));
     grp('我方特效', S.fx, [['clear', '清晰（淡化）'], ['full', '標準']], (v) => (S.fx = v));
     grp('傷害數字', S.dmgText, [['all', '全部'], ['crit', '只看暴擊'], ['off', '關閉']], (v) => (S.dmgText = v));
-    if (gmTarget()) grp('允許管理員互動（開啟後，管理員可在你單機遊玩時刷怪、改倍速、封印武器等，畫面不另外提示；受影響的局不計入排行榜，可隨時關閉）', S.gm ? 'on' : 'off', [['on', '開啟'], ['off', '關閉']], (v) => (S.gm = v === 'on'));
+    if (gmTarget()) grp('接受惡整', S.gm ? 'on' : 'off', [['on', '開啟'], ['off', '關閉']], (v) => (S.gm = v === 'on'));
     grp('自動回到 1 倍速', S.autoSlow ? 'on' : 'off', [['on', '開啟'], ['off', '關閉']], (v) => (S.autoSlow = v === 'on'));
     d.append(el('p', 'hint', `首領在場，或生命降到 ${AUTO_SPEED.low * 100}% 以下時改為 1×；首領清空且生命回到 ${AUTO_SPEED.safe * 100}% 以上超過 ${AUTO_SPEED.hold} 秒後恢復原倍速。期間手動改過倍速就以你的設定為準。`));
     grp('降低擊退', String(S.kbCut), [['0', '不降低（原值）'], ['25', '−25%'], ['50', '−50%'], ['75', '−75%'], ['100', '完全不擊退']], (v) => (S.kbCut = Number(v)));
     d.append(el('p', 'hint', `你的武器把敵人推開的力道${S.kbCut ? `目前為原本的 ${100 - S.kbCut}%` : '目前為原值'}。覺得敵人被推出攻擊範圍時可以調低。`));
-    grp('寶箱轉盤', S.chestSkip ? 'skip' : 'play', [['play', '播放動畫'], ['skip', '每次都立即跳過']], (v) => (S.chestSkip = v === 'skip'));
     grp('升級計算方式', S.detail ? 'on' : 'off', [['off', '收起'], ['on', '展開']], (v) => (S.detail = v === 'on'));
     grp('畫面震動', S.shake ? 'on' : 'off', [['on', '開啟'], ['off', '關閉']], (v) => (S.shake = v === 'on'));
     const r = el('div', 'set'); r.append(el('b', '', '測試工具'), ...(this.w && power(this.w) ? [btn('開啟除錯面板', 'btn', () => { this.tab = 'debug'; this.render(); })] : []), btn('觸控診斷', 'btn', () => this.h.diag())); d.append(r);
-    d.append(el('p', 'hint', 'WASD／方向鍵移動。Esc 或 P 暫停。升級時按 1、2、3 選牌，R 重抽、X 排除、C 跳過、V 計算方式。戰鬥中按空白鍵或 Shift 閃現；轉盤畫面按空白鍵或 Enter 跳過。湊齊兩個以上流派時，按 G 或點左上角的流派標籤切換額外效果。遊戲速度：畫面右上角的倍速鈕或按 F 切換 1×／2×／3×。'));
+    d.append(el('p', 'hint', 'WASD／方向鍵移動。Esc 或 P 暫停。升級時按 1、2、3 選牌，R 重抽、X 排除、C 跳過、V 計算方式。戰鬥中按空白鍵或 Shift 閃現。湊齊兩個以上流派時，按 G 或點左上角的流派標籤切換額外效果。遊戲速度：畫面右上角的倍速鈕或按 F 切換 1×／2×／3×。'));
     return d;
   }
 }
