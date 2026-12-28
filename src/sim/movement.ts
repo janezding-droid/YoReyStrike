@@ -5,7 +5,7 @@ import type { SimInput } from './contracts';
 import { circleHitsBox, type Box, type WorldMap } from './mapGen';
 import { blinkThroughBlue } from './enemyAttacks';
 import { sweepPath } from './pickupsSystem';
-import { emit, popBuf, pushBuf, type World } from './world';
+import { blinkMax, emit, popBuf, pushBuf, type World } from './world';
 
 /** 模組級輸出暫存（避免每幀配置物件） */
 export const sep = { x: 0, y: 0, nx: 0, ny: 0, hit: false };
@@ -66,7 +66,7 @@ export function updatePlayer(w: World, input: SimInput, dt: number): void {
   p.pushX *= decay; p.pushY *= decay;
   if (resolveMap(w.map, p.x, p.y, PLAYER.radius)) { p.x = sep.x; p.y = sep.y; }
   confine(w);
-  if (p.blinkN < BLINK.max && (p.blinkCd += dt) >= BLINK.cd) { p.blinkCd = 0; p.blinkN++; }
+  const cap = blinkMax(w); if (p.blinkN > cap) p.blinkN = cap; else if (p.blinkN < cap && (p.blinkCd += dt) >= BLINK.cd) { p.blinkCd = 0; p.blinkN++; }
   p.blinkT = Math.max(0, p.blinkT - dt); p.blueT = Math.max(0, p.blueT - dt);
   if (input.blink) { input.blink = false; blink(w, mx, my); }
   p.iframe = Math.max(0, p.iframe - dt); p.shotT = Math.max(0, p.shotT - dt); p.hurtFlash = Math.max(0, p.hurtFlash - dt);
@@ -79,7 +79,7 @@ export function blink(w: World, mx: number, my: number): boolean {
   const l = Math.hypot(mx, my), ux = l > 0.05 ? mx / l : p.fx, uy = l > 0.05 ? my / l : p.fy, x0 = p.x, y0 = p.y;
   // 由遠到近找一個站得下的位置；都不行就留在原地（仍有震開與無敵）
   for (let d = reach; d > 0; d -= 19) if (!w.map.hitsObstacle(x0 + ux * d, y0 + uy * d, PLAYER.radius + 1)) { p.x = x0 + ux * d; p.y = y0 + uy * d; break; }
-  if (p.blinkN === BLINK.max) p.blinkCd = 0;
+  if (p.blinkN >= blinkMax(w)) p.blinkCd = 0;
   if (!w.cheats.blink) p.blinkN--; p.blinkT = BLINK.iframe; p.px = p.x; p.py = p.y; p.stunT = 0;
   shove(w, x0, y0); shove(w, p.x, p.y);
   emit(w, 'blink', x0, y0, p.x, p.y, BLINK.pushR);

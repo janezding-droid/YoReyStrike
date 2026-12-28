@@ -5,7 +5,7 @@ import { cancelTelegraphs } from './enemyAttacks';
 import { HITSTOP, MAP } from '../config/balance';
 import { LEGEND, LEGEND_BASE, LEGENDS } from '../config/legends';
 import type { Enemy } from './contracts';
-import { dropGem, dropPickup } from './loot';
+import { bossPrize, dropGem, dropPickup } from './loot';
 import { TAU } from './math';
 import type { SealSite } from './mapGen';
 import { refreshStats } from './progression';
@@ -36,7 +36,8 @@ export function revealSites(w: World): void {
       if ((plate.x - p.x) ** 2 + (plate.y - p.y) ** 2 > LEGEND.plateHit ** 2) continue;
       s.mask |= 1 << k; emit(w, 'plate', plate.x, plate.y, platesDone(s), LEGEND.plates, 0, 0, LEGENDS[s.i].name);
     }
-    if (platesDone(s) === LEGEND.plates) { s.state = 3; s.t = LEGEND.wake; emit(w, 'legendWake', s.x, s.y, s.i, 0, 0, 0, LEGENDS[s.i].name); if (w.coop) announceLegend(w, s.i); }
+    const half = LEGEND.half.sets.includes(s.mask);
+    if (half || platesDone(s) === LEGEND.plates) { s.half = half; s.state = 3; s.t = LEGEND.wake; emit(w, 'legendWake', s.x, s.y, s.i, half ? 1 : 0, 0, 0, LEGENDS[s.i].name); if (w.coop) announceLegend(w, s.i); }
   }
 }
 /** 封印崩解倒數與登場 */
@@ -45,7 +46,9 @@ export function wakeSites(w: World, dt: number): void {
     const s = w.map.sites[j]; if (s.state !== 3 || (s.t -= dt) > 0) continue;
     // 同一位傳奇仍在場時先等牠倒下，專屬機制才不會互相覆蓋
     if (w.enemies.live.some((q) => q.alive && !q.phantom && q.bossRt?.lg?.i === s.i)) { s.t = 0.5; continue; }
-    if (spawnLegend(w, s.i, j, s.x, s.y)) {
+    const e = spawnLegend(w, s.i, j, s.x, s.y);
+    if (e) {
+      if (s.half) e.hp = e.maxHp * LEGEND.half.hp;
       s.state = 1; called(w, s.i);
       // 機制介紹每局每位只出現一次
       const first = w.field.met & (1 << s.i) ? 0 : 1; w.field.met |= 1 << s.i; emit(w, 'bossSpawn', s.x, s.y, LEGEND_BASE + s.i, 2, first, 0, LEGENDS[s.i].name);
@@ -96,18 +99,18 @@ export function noteFight(w: World, e: Enemy): void { const f = (w.stats.fights 
 /** 脫戰：傳奇消失，封印地恢復原狀；下次解封以當下的強度滿血重生 */
 export function reseal(w: World, e: Enemy): void {
   const s = w.map.sites[e.bossRt!.lg!.site], name = e.bossRt!.def.name; w.wave.legendsAlive--; noteFight(w, e);
-  legendClear(w, e); cancelTelegraphs(w, e.uid); dropAttacks(w, e); e.alive = false; s.state = 0; s.mask = 0; s.t = 0;
+  legendClear(w, e); cancelTelegraphs(w, e.uid); dropAttacks(w, e); e.alive = false; s.state = 0; s.mask = 0; s.t = 0; s.half = false;
   emit(w, 'toast', e.x, e.y, 0, 0, 0, 0, `${name}重新被封印`);
 }
 export function legendDown(w: World, e: Enemy, value: number): void {
   const rt = e.bossRt!, L = rt.lg!, s = w.map.sites[L.site], st = w.stats, name = rt.def.name;
   if (L.fight) w.wave.legendsAlive--; noteFight(w, e);
-  legendClear(w, e); st.bossKills++; st.bossLifeSum += w.time - L.born; st.defeated.push(name);
-  // 原封印處化為符文石陣
-  s.state = 2; w.map.dropChunk(s.cx, s.cy);
-  if (w.coop) { coopReward(w, e, e.boss, L.i, value, LEGEND.chests, name); return; }
+  legendClear(w, e); st.bossKills++; st.bossLifeSum += w.time - L.born; st.defeated.push(name); bossPrize(w);
+  // 原封印處化為符文石陣；提前掙脫的只剩空地
+  const chests = s.half ? LEGEND.half.chests : LEGEND.chests; s.state = 2; w.map.dropChunk(s.cx, s.cy);
+  if (w.coop) { coopReward(w, e, e.boss, L.i, value, chests, name); return; }
   for (let i = 0; i < 16; i++) { const a = (i / 16) * TAU; dropGem(w, e.x + Math.cos(a) * 60, e.y + Math.sin(a) * 60, value / 16); }
-  for (let i = 0; i < LEGEND.chests; i++) { const a = -TAU / 4 + (i / LEGEND.chests) * TAU; dropPickup(w, 'chest', e.x + Math.cos(a) * 54, e.y + Math.sin(a) * 54); }
+  for (let i = 0; i < chests; i++) { const a = -TAU / 4 + (i / chests) * TAU; dropPickup(w, 'chest', e.x + Math.cos(a) * 54, e.y + Math.sin(a) * 54); }
   w.hitStop = Math.max(w.hitStop, HITSTOP.bossKill);
   emit(w, 'bossKill', e.x, e.y, e.boss, 1, 0, 0, name);
 }

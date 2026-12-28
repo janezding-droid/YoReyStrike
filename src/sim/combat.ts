@@ -11,6 +11,7 @@ import { BOSS, GREY } from '../config/bosses';
 import { LEGEND, LEGEND_FX } from '../config/legends';
 import type { Enemy, WeaponInst } from './contracts';
 import { EState } from './contracts';
+import { parryable } from './projectileSystem';
 import { crateBroken, onEnemyKilled } from './loot';
 import { angDiff, critMultOf, critRateOf, critTierOf, knockbackImpulse, mitigate, capCurve } from './math';
 import { absorb, onPlayerHurt, onKillEx, onWeaponHit, onWeaponKill } from './schools';
@@ -30,6 +31,8 @@ export function hurtEnemy(w: World, e: Enemy, raw: number, src: WeaponInst | nul
   if (w.ghost === 2) return false; // 只有畫面：傷害由那位玩家自己結算
   if (e.tide || dying(e)) return false; // 黑潮型態不死；廚餘飛鳥自爆前也打不到
   if (!e.alive || !(raw > 0)) return false;
+  // 除錯用一擊必殺：略過灰血與死前鎖血，也不跳數字
+  if (w.cheats.oneHit && !e.phantom && e.rival < 0) { e.dmgAcc = 0; if (src) src.kills++; killEnemy(w, e, src); return true; }
   // 地方傳奇死前鎖血：期間完全打不動
   if ((e.bossRt?.lg?.lockT ?? 0) > 0) { if (!(flags & F_DOT) && w.rng.next() < 0.06) emit(w, 'block', e.x, e.y - e.r * 0.6); return false; }
   const st = w.player.stats;
@@ -69,7 +72,7 @@ export function hurtEnemy(w: World, e: Enemy, raw: number, src: WeaponInst | nul
   if (e.rival >= 0 && w.pvp) { if (!w.pvp.rivals.some((r) => r.side === e.rival && r.inv)) { w.pvp.out[e.rival] += dmg; e.dmgAcc += dmg; if (tier > e.dmgTier) e.dmgTier = tier; if (e.dmgT <= 0) e.dmgT = ENEMY.dmgTextWindow; if (e.flash <= -ENEMY.flashGap && !(flags & F_DOT)) e.flash = ENEMY.flash; } return false; }
   const dealt = Math.min(dmg, e.hp), guest = isGuest(w);
   e.hp -= dmg; if (guest) { const D = rtOf(w).dmg; D.set(e.uid, (D.get(e.uid) ?? 0) + dmg); }
-  if (src) { src.dmgDone += dealt; if (e.role === 'boss') { addBossDmg(w, src, dealt); const B = e.bossRt?.by; if (B) B[src.id] = (B[src.id] ?? 0) + dealt; if (e.bossRt?.lg) src.lgDmg = (src.lgDmg ?? 0) + dealt; } }
+  if (src) { src.dmgDone += dealt; if (e.role === 'boss') { addBossDmg(w, src, dealt); const B = e.bossRt?.by; if (B && !src.temp) B[src.id] = (B[src.id] ?? 0) + dealt; if (e.bossRt?.lg) src.lgDmg = (src.lgDmg ?? 0) + dealt; } }
   e.dmgAcc += dmg;
   if (tier > e.dmgTier) e.dmgTier = tier;
   if (e.dmgT <= 0) e.dmgT = ENEMY.dmgTextWindow;
@@ -306,6 +309,7 @@ export function hitCrates(w: World, x: number, y: number, r: number, dmg: number
 /** 攔截圓內敵彈，回傳數量；消耗全域共用額度 w.parry，額度不足就穿過去。canHeavy＝能否擋下首領重彈 */
 export function clearShots(w: World, x: number, y: number, r: number, canHeavy: boolean, fn?: (sx: number, sy: number, vx: number, vy: number, dmg: number) => void): number {
   if (w.parry < 1) return 0;
+  const got = canHeavy && w.pvp?.on ? clearRivalShots(w, x, y, r, fn) : 0;
   const buf = pushBuf(w);
   const n = w.shotGrid.query(x, y, r, buf);
   let c = 0;
@@ -318,6 +322,18 @@ export function clearShots(w: World, x: number, y: number, r: number, canHeavy: 
     emit(w, 'block', s.x, s.y, 1);
   }
   popBuf(w);
+  return c + got;
+}
+/** 對戰：對手射來的飛行物比照首領重彈，能擋重彈的武器才擋得下，消耗也相同。命中由被打的一方結算，所以在這裡攔下就不會受傷 */
+function clearRivalShots(w: World, x: number, y: number, r: number, fn?: (sx: number, sy: number, vx: number, vy: number, dmg: number) => void): number {
+  let c = 0;
+  for (const G of w.ghosts) {
+    if (!G.on || !w.pvp!.rivals.some((q) => q.side === G.side)) continue;
+    for (const s of G.w.projectiles.live) {
+      if (w.parry < PARRY.boss) return c; if (!s.alive || !parryable(s) || (s.x - x) ** 2 + (s.y - y) ** 2 > (r + s.r) ** 2) continue;
+      s.alive = false; c++; w.parry -= PARRY.boss; w.stats.parried++; fn?.(s.x, s.y, s.vx, s.vy, s.dmg); emit(w, 'block', s.x, s.y, 1);
+    }
+  }
   return c;
 }
 

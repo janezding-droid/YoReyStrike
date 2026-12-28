@@ -3,7 +3,7 @@ import { SHRINE } from '../config/biomes';
 import { passiveCap, PASSIVE_MAP, PASSIVE_MAX, type PassiveId } from '../config/passives';
 import { WEAPONS, WEAPON_MAX } from '../config/weapons';
 import type { WeaponInst } from './contracts';
-import { bankWeapon, findPassive, findWeapon, newWeapon, refreshStats } from './progression';
+import { findPassive, findWeapon, newWeapon, refreshStats } from './progression';
 import type { World } from './world';
 
 const top = (l: readonly { level: number; temp?: boolean }[]): number => l.reduce((m, x) => (x.temp ? m : Math.max(m, x.level)), 1);
@@ -24,12 +24,11 @@ export function grantLoan(w: World): string | null {
   w.loan = { until: w.time + SHRINE.dur, wid: d.id, pid }; refreshStats(w);
   return `借得 ${i.evolved ? d.evo.name : d.name}（${lw > WEAPON_MAX ? `超限 +${lw - WEAPON_MAX}` : `Lv.${lw}`}）與 ${PASSIVE_MAP[pid].name}（${lp > PASSIVE_MAX ? `超限 +${lp - PASSIVE_MAX}` : `Lv.${lp}`}）${SHRINE.dur} 秒`;
 }
-/** 歸還借用武器；into 有值時把傷害併入正式取得的同一把 */
-export function returnWeapon(w: World, into?: WeaponInst): void {
+/** 歸還借用武器：不留下任何傷害紀錄 */
+export function returnWeapon(w: World): void {
   const k = w.weapons.findIndex((x) => x.temp); if (k < 0) return;
   const i = w.weapons[k]; w.weapons.splice(k, 1); clearWeapon(w, i);
   for (const e of w.enemies.live) { if (e.burnSrc === i) e.burnSrc = null; if (e.poisonSrc === i) e.poisonSrc = null; if (e.bleedSrc === i) e.bleedSrc = null; if (e.shoveSrc === i) e.shoveSrc = null; }
-  if (into) { into.dmgDone += i.dmgDone; into.kills += i.kills; into.bossDmg += i.bossDmg; } else bankWeapon(w, i);
 }
 export function returnPassive(w: World): void { const k = w.passives.findIndex((x) => x.temp); if (k >= 0) w.passives.splice(k, 1); }
 export function endLoan(w: World): void { if (!w.loan) return; w.loan = null; returnWeapon(w); returnPassive(w); refreshStats(w); }

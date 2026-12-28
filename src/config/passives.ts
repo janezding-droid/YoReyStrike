@@ -41,7 +41,7 @@ export const PASSIVES: readonly PassiveDef[] = [
   { id: 'iron_anvil', name: '符文鐵砧', color: '#9aa4b5', desc: '提高全部傷害；Lv.1／3／5 與超限每 5 級，武器數量各 +1', per: { dmg: 0.03 }, at: { 1: { amount: 1 }, 3: { amount: 1 }, 5: { amount: 1 } }, overEvery: { n: 5, give: { amount: 1 } }, max: CAP_LEVEL },
   { id: 'steel_cuirass', name: '禦守胸甲', color: '#7f93b0', desc: '提高護甲，減少受到的傷害', per: { armor: 10 }, max: CAP_LEVEL },
   { id: 'alchemist_oil', name: '焦油配方', color: '#ff8a2c', desc: '延長武器與異常狀態的持續時間，並小幅提高傷害', per: { dur: 0.12, dmg: 0.02 } },
-  { id: 'swift_boots', name: '疾行皮靴', color: '#b98a5a', desc: '提高移動速度', per: { move: 0.12 }, max: CAP_LEVEL },
+  { id: 'swift_boots', name: '疾行皮靴', color: '#b98a5a', desc: '提高移動速度，並增加閃現可累積的次數', per: { move: 0.12 }, max: CAP_LEVEL },
   { id: 'vital_chalice', name: '赤血聖杯', color: '#d8304a', desc: '提高最大生命，並按比例補血', per: { hp: 0.14 } },
   { id: 'quiver_haste', name: '疾風箭囊', color: '#8fd8ff', desc: '提高攻擊速度', per: { haste: 0.09 }, max: CAP_LEVEL },
   { id: 'leech_fang', name: '渴血犬牙', color: '#b01e3a', desc: '提高擊退力，命中時微量吸血', per: { kb: 0.1, leech: 0.2 }, max: CAP_LEVEL },

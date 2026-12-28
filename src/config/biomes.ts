@@ -25,7 +25,7 @@ export const LANDMARK = { cell: 3, jitter: 2, ringR: 204, ringN: 9 };
 export const RUNE_EVERY = 120;
 export type RuneKind = 'bounty' | 'loan' | 'range';
 export const RUNES: Record<RuneKind, { name: string; desc: string; color: string }> = {
-  bounty: { name: '紅色符文石', desc: '懸賞敵群現身，全數擊敗必得寶箱與經驗', color: '#ff5a4a' },
+  bounty: { name: '紅色符文石', desc: '懸賞敵群現身，擊敗首腦必得寶箱與經驗', color: '#ff5a4a' },
   loan: { name: '藍色符文石', desc: '借得一組與目前最高等級相同的武器與被動', color: '#5aa8ff' },
   range: { name: '綠色符文石', desc: '攻擊範圍 +50%，持續 30 秒', color: '#7ae07a' },
 };
@@ -33,5 +33,5 @@ export const RUNE_KINDS: readonly RuneKind[] = ['bounty', 'loan', 'range'];
 export const runeKindOf = (v: number): RuneKind => RUNE_KINDS[v] ?? RUNE_KINDS[0];
 /** dur：增益秒數；range：綠色符文的範圍倍率（與其他範圍加成相乘）；hit：碰觸半徑 */
 export const SHRINE = { dur: 30, range: 1.5, hit: 40 };
-/** 懸賞敵群：小怪圈＋一名首腦；全數擊敗後掉寶箱與 xpLevels 級份的經驗 */
-export const BOUNTY = { minions: 10, ringR: 330, leadR: 300, leadHp: 1.8, minionXp: 3, xpLevels: 0.9 };
+/** 懸賞敵群：小怪圈＋一名首腦；擊敗首腦就掉寶箱與 xpLevels 級份的經驗；leadSpeed：首腦速度是玩家基礎移速的幾倍 */
+export const BOUNTY = { minions: 10, ringR: 330, leadR: 300, leadHp: 1.8, leadSpeed: 1.2, /** 追得上玩家，攻擊力因此打折 */ leadDmg: 0.25, minionXp: 3, xpLevels: 0.9 };

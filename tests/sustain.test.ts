@@ -21,7 +21,7 @@ describe('不屈王旗', () => {
   it('進化後只有一面跟隨玩家的常駐旗，超限越多範圍越大', () => {
     const w = createWorld(2, 'cursed_banner'); w.cheats.noSpawn = true; w.cheats.god = true;
     for (let k = 1; k < 5; k++) grantWeapon(w, 'cursed_banner');
-    grantPassive(w, 'vital_chalice');
+    grantPassive(w, 'astral_lens');
     const i = findWeapon(w, 'cursed_banner')!;
     expect(evolve(w, i)).toBe(true);
     const zone = () => w.zones.live.filter((z) => z.alive && z.kind === 'banner');

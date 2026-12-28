@@ -11,9 +11,11 @@ export interface LegendDef extends BossDef { id: LegendId; color: string; /** �
 
 export const LEGEND = {
   /** 解封當下以最近一位一般首領為基準的生命倍率（各難度相同）；傷害與一般首領相同 */
-  /** 死前鎖血秒數 */ deathLock: 10, hp: 3.6, xp: 2, chests: 3, /** 藍技能的額外傷害倍率 */ blueDmg: 1.5,
+  /** 死前鎖血秒數 */ deathLock: 10, /** 擊殺首領後，指向最近封印地的箭頭顯示幾秒 */ guide: 3, hp: 3.6, xp: 2, chests: 3, /** 藍技能的額外傷害倍率 */ blueDmg: 1.5,
   /** 壓力板：數量、離中心距離、觸發半徑；解封演出秒數 */
   plates: 6, plateR: 190, plateHit: 48, plateScale: 1.4, wake: 1.8,
+  /** 兩種顏色交替的壓力板：偶數格原色、奇數格淺藍；只踩滿其中一色就提前掙脫，以 hp 比例的生命登場，只掉 chests 個寶箱，封印陣直接消失 */
+  half: { sets: [0b010101, 0b101010] as readonly number[], color: '#a9dcff', hp: 0.5, chests: 1 },
   /** 每幾顆符文石配一座封印地（排在交錯格點上，彼此至少隔兩個地標格）；離起點至少幾個區塊 */
   perRune: 8, away: 2,
   /** 出生點旁保證有一顆符文石與兩座封印地（連線正好穿過出生點）；離那兩座幾格內不再排其他封印地 */

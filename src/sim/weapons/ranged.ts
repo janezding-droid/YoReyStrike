@@ -2,9 +2,8 @@
 import type { WeaponInst } from '../contracts';
 import { Motion } from '../contracts';
 import { PLAYER } from '../../config/balance';
-import { F_CLEARSHOT, F_PIERCE_SHIELD, F_PROJ } from '../combat';
+import { F_PARTIAL_SHIELD, F_CLEARSHOT, F_PIERCE_SHIELD, F_PROJ } from '../combat';
 import { TAU } from '../math';
-import { LANCE_FLAGS } from '../projectileSystem';
 import { spawnProjectile } from '../spawn';
 import { nearestEnemy, randomEnemy } from '../targeting';
 import { emit, type World } from '../world';
@@ -59,7 +58,7 @@ const cavalry_lance: WeaponBehavior = {
       for (let k = 0; k < i.s.count; k++) {
         const o = (k - (i.s.count - 1) / 2) * i.p.gap, back = Math.abs(o) * 0.5;
         const q = spawnProjectile(w, 'cavalry_lance', Motion.Linear, p.x - s * o - c * back, p.y + c * o - s * back, c * i.s.speed, s * i.s.speed, i);
-        if (q) { q.life = i.s.dur; q.dmg *= rush; q.flags = i.evolved ? F_PROJ | F_PIERCE_SHIELD : LANCE_FLAGS; }
+        if (q) { q.life = i.s.dur; q.dmg *= rush; q.flags = i.evolved ? F_PROJ | F_PIERCE_SHIELD : F_PROJ | F_PARTIAL_SHIELD; }
       }
     }
     shot(w, i);
@@ -74,7 +73,7 @@ const ballista_bolt: WeaponBehavior = {
     for (let k = 0; k < i.s.count; k++) {
       const a = a0 + (k - (i.s.count - 1) / 2) * gap;
       const q = spawnProjectile(w, 'ballista_bolt', Motion.Linear, p.x, p.y, Math.cos(a) * i.s.speed, Math.sin(a) * i.s.speed, i);
-      if (q) { q.life = i.s.dur; q.flags = LANCE_FLAGS; }
+      if (q) { q.life = i.s.dur; q.flags = F_PROJ | F_PARTIAL_SHIELD; }
     }
     shot(w, i);
     return true;

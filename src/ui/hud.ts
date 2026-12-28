@@ -145,7 +145,7 @@ export class Hud {
       else if (e.type === 'twinFall') this.banner(`${e.s} 化為殘魂！${Math.round(e.b)} 秒內擊殺另一位${e.c > 0 ? `（囚魂 +${Math.round(e.c)} 秒）` : ''}`, 'boss-in');
       else if (e.type === 'twinRise') this.banner(`${e.s} 復活（${e.b}／${e.c}）`, 'boss-in');
       else if (e.type === 'plate') { if (e.a < e.b) this.banner(`${e.s}　封印 ${e.a}／${e.b}`, 'ex'); }
-      else if (e.type === 'legendWake') this.banner(`${e.s} 的封印正在崩解`, 'boss-in');
+      else if (e.type === 'legendWake') this.banner(e.b ? `${e.s}正在掙脫束縛` : `${e.s} 的封印正在崩解`, 'boss-in');
       else if (e.type === 'blueHint') this.banner('藍色攻擊：站著不動就不會受傷', 'blue');
       else if (e.type === 'ban') this.banner(`逆編輯者封印了【${e.s}】${e.b > 1 ? `等 ${e.b} 件` : ''}`, 'boss-in', this.hold > 0);
       else if (e.type === 'devour') this.banner(`黑潮吞噬了【${e.s}】`, 'boss-in', this.hold > 0);

@@ -11,7 +11,7 @@ import { readSnap, type SnapHead } from './coopWire';
 import { foeMul } from './enemyAttacks';
 import { legendPersonal } from './legendAI';
 import { legendClear } from './legends';
-import { dropPickup, onEnemyKilled } from './loot';
+import { bossPrize, dropPickup, onEnemyKilled } from './loot';
 import { addXp } from './progression';
 import { foeName, newBossRt, resetEnemy, spawnHazard, spawnShot, spawnTelegraph } from './spawn';
 import { emit, type World } from './world';
@@ -92,7 +92,7 @@ export function coopGrant(w: World, d: CoopEvent): void {
   const c = w.coop!, st = w.stats, name = String(d.n), order = N(d.o as number), lg = N(d.g as number) >= 0; const e = c.lead ? null : findUid(w, N(d.u as number));
   if (e) { rtOf(w).dead.set(e.uid, w.time + 6); if (e.bossRt?.lg) { legendClear(w, e); const s = w.map.sites[e.bossRt.lg.site]; if (s && s.state !== 2) { s.state = 2; w.map.dropChunk(s.cx, s.cy); } } e.alive = false; for (const k of [0, 2]) wipe(w, e.uid, k); if (e.bossRt) { let top = 0; for (const id in e.bossRt.by) if (e.bossRt.by[id] > top) { top = e.bossRt.by[id]; w.lastTop = id; } w.lastBoss = { name, sec: Math.max(1, w.time - (e.bossRt.at ?? w.time)), by: { ...e.bossRt.by } }; } st.kills++; }
   if (!c.lead) { if (!lg && !w.wave.defeated.includes(order)) w.wave.defeated.push(order); st.bossKills++; st.defeated.push(name); }
-  addXp(w, N(d.v as number) * w.player.stats.xpMult); const t = d.c as (1 | 3 | 5)[]; c.tiers.push(...t); w.chestQueue += t.length; emit(w, 'bossKill', N(d.x as number), N(d.y as number), lg ? LEGEND_BASE + N(d.g as number) : order, lg ? 1 : 0, 0, 0, name);
+  bossPrize(w); addXp(w, N(d.v as number) * w.player.stats.xpMult); const t = d.c as (1 | 3 | 5)[]; c.tiers.push(...t); w.chestQueue += t.length; emit(w, 'bossKill', N(d.x as number), N(d.y as number), lg ? LEGEND_BASE + N(d.g as number) : order, lg ? 1 : 0, 0, 0, name);
 }
 /** 全隊共用的掉落物：別人掉的、別人撿走的 */
 export function onPickup(w: World, d: CoopEvent): void { const id = N(d.i as number); if (d.k === 'p-') { for (const p of w.pickups.live) if (p.nid === id) p.alive = false; return; } if (w.pickups.live.some((p) => p.alive && p.nid === id)) return; dropPickup(w, d.t as 'meat', N(d.x as number), N(d.y as number), 0, id); }

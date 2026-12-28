@@ -8,8 +8,8 @@ import { hash2, SeededRng } from './rng';
 const KEY_OFF = 1 << 20;
 const keyOf = (cx: number, cy: number): number => (cx + KEY_OFF) * (KEY_OFF * 2) + (cy + KEY_OFF);
 
-/** 地方傳奇的封印地。i：哪一位，-1＝玩家還沒靠近、尚未決定；state：0 封印、3 甦醒中、1 開戰、2 已擊敗（化為符文石陣）；mask＝踩過的壓力板 */
-export interface SealSite { i: number; cx: number; cy: number; x: number; y: number; state: 0 | 1 | 2 | 3; mask: number; t: number; a0: number }
+/** 地方傳奇的封印地。i：哪一位，-1＝玩家還沒靠近、尚未決定；state：0 封印、3 甦醒中、1 開戰、2 已擊敗（化為符文石陣；half 則只剩空地）；mask＝踩過的壓力板 */
+export interface SealSite { i: number; cx: number; cy: number; x: number; y: number; state: 0 | 1 | 2 | 3; mask: number; t: number; a0: number; /** 只踩滿一種顏色而提前掙脫 */ half?: boolean }
 /** 兩座封印地之間的地面刻線 */
 export interface SealLink { ax: number; ay: number; bx: number; by: number }
 interface Special { cx: number; cy: number; site: boolean }
@@ -153,7 +153,7 @@ export class WorldMap {
     const mask = this.broken.get(key) ?? 0;
     let bit = 0;
     const site = this.siteAt(cx, cy);
-    if (site && site.state !== 2) return { cx, cy, key, biome, seed, obstacles, crates };
+    if (site && (site.state !== 2 || site.half)) return { cx, cy, key, biome, seed, obstacles, crates };
     // 地標：一圈石柱圍著符文石，柱間留有足夠通道。擊敗傳奇後，原封印處也變成同樣的符文石陣
     if (site || specialOf(cx, cy, this.seed)) {
       const mx = (cx + 0.5) * MAP.chunk, my = (cy + 0.5) * MAP.chunk, n = LANDMARK.ringN, a0 = rng.angle(), skip = rng.int(n);

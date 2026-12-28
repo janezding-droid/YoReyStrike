@@ -11,7 +11,7 @@ import { newMate, tickMates } from './mates';
 import { closeChest, refreshStats } from './progression';
 import { spawnHazard, spawnEnemy, spawnRivalBody, spawnShot, spawnTelegraph } from './spawn';
 import { pickSpawnPos, spawnPos } from './waveDirector';
-import { emit, type World } from './world';
+import { emit, type LegendField, newField, type World } from './world';
 
 export interface PvpRival { side: number; name: string; /** 網路送來的最新位置與速度，已外插 */ tx: number; ty: number; vx: number; vy: number; hp: number; pw: number; sc: string; bl: number; inv: boolean; down: boolean; uid: number; /** 裝備摘要、面向、螢幕大小、武器冷卻：在本機重現他的攻擊 */ load: string; f: number; vw: number; vh: number; cds: number[] | null; /** 累積尚未結算的傷害與計時 */ acc: number; accT: number }
 export interface PvpSim {
@@ -19,10 +19,10 @@ export interface PvpSim {
   /** 還能承受的武器傷害額度（%） */ cap: number; out: number[]; rivals: PvpRival[]; will: number; blade: number; guard: number; deaths: number;
   /** 獵場火力量測；ratio：對單一對手的火力是獵場 DPS 的幾倍（每輪實測更新）；pw：估計的單體火力 */ dmg0: number; t0: number; hunt: number; ratio: number; pw: number; /** 本輪共同參考火力 */ ref: number; curseT: number; /** 中央瘟疫醫生已施法次數 */ doc: number; /** 已開寶箱數：獎數只看種子與順序，各端相同 */ chests: number; mode: PvpMode; /** 進場前的符文增益暫存 */ off: RuneOff | null; /** 傳送時還沒選的升級牌 */ held: Choice[] | null;
 }
-interface RuneOff { at: number; wide: number }
+interface RuneOff { at: number; wide: number; /** 自己解封的傳奇造成的場地影響：只屬於自己的獵場，不帶進決鬥場 */ field?: LegendField }
 export const newPvp = (side: number, n: number, mode: PvpMode = n === 2 ? 'duel' : 'ffa'): PvpSim => ({ side, n, mode, doc: 0, chests: 0, off: null, held: null, on: false, k: -1, left: 0, hp: 100, t: 0, cx: 0, cy: 0, bx: 0, by: 0, cap: PVP.capBurst, out: new Array<number>(n).fill(0), rivals: [], will: PVP.will.start, blade: 0, guard: 0, deaths: 0, dmg0: 0, t0: 0, hunt: 16, ratio: PVP.duelRatio, pw: 40, ref: 40, curseT: 0 });
 
-const totalDmg = (w: World): number => { let s = 0; for (const i of w.weapons) s += i.dmgDone; for (const r of w.retired) s += r.dmg; return s; };
+const totalDmg = (w: World): number => { let s = 0; for (const i of w.weapons) if (!i.temp) s += i.dmgDone; for (const r of w.retired) if (!r.loan) s += r.dmg; return s; };
 /** 估計的單體火力：本階段獵場平均 DPS × 上一輪實測倍率；剛開始時沿用上一階段 */
 export function measurePower(w: World): number { const P = w.pvp!, t = w.time - P.t0; if (!P.on && t > 12) { P.hunt = Math.max(8, (totalDmg(w) - P.dmg0) / t); P.pw = P.hunt * P.ratio; } return P.pw; }
 /** 件數最多的流派；沒有就是通用 */
@@ -51,11 +51,11 @@ function sweepField(w: World): void {
 function moveTo(w: World, x: number, y: number): void { const p = w.player; p.x = p.px = x; p.y = p.py = y; p.pushX = p.pushY = 0; p.stunT = p.slowT = p.plagueT = 0; for (const c of w.companions) { c.x = c.px = x; c.y = c.py = y; c.targetIdx = -1; c.state = 0; } }
 /** 符文石的效果不能帶進決鬥：範圍加成與借用的裝備先停用，離場後接續剩餘時間 */
 function runesOff(w: World): void {
-  const P = w.pvp!; P.off = { at: w.time, wide: w.wideT }; w.wideT = 0;
+  const P = w.pvp!; P.off = { at: w.time, wide: w.wideT, field: w.field }; w.wideT = 0; w.field = { ...newField(), told: w.field.told, met: w.field.met, runes: w.field.runes };
   if (w.loan) { for (const i of w.weapons) if (i.temp) { i.offUntil = 1e8; clearWeapon(w, i); } for (const i of w.passives) if (i.temp) i.offUntil = 1e8; } refreshStats(w);
 }
 function runesOn(w: World): void {
-  const o = w.pvp!.off; if (!o) return; const d = w.time - o.at; w.pvp!.off = null; if (o.wide) w.wideT = o.wide + d;
+  const o = w.pvp!.off; if (!o) return; const d = w.time - o.at; w.pvp!.off = null; if (o.field) { const F = w.field; w.field = o.field; w.field.told ||= F.told; } if (o.wide) w.wideT = o.wide + d;
   if (w.loan) { w.loan.until += d; for (const i of w.weapons) if (i.temp) i.offUntil = 0; for (const i of w.passives) if (i.temp) i.offUntil = 0; } refreshStats(w);
 }
 export function enterClash(w: World, k: number, left: number, rivals: { side: number; name: string; pw: number; sc: string; bl: number; load?: string }[], mates: { side: number; name: string; load?: string }[] = []): void {

@@ -131,7 +131,14 @@ export class EntityRenderer {
       c.globalAlpha = 1; c.fillStyle = '#ffe36a';
       for (let i = 0; i < 3; i++) { const q = t * 7 + (i / 3) * TAU, sx = x + Math.cos(q) * 14, sy = y - 26 + Math.sin(q) * 5; c.fillRect(sx - 3, sy - 1, 6, 2); c.fillRect(sx - 1, sy - 3, 2, 6); }
     }
+    if (w.field.guideT > w.time) this.guide(c, w, x, y, t);
     c.globalAlpha = 1; const k = p.hp / p.stats.maxHp; c.fillStyle = '#0c0a0c'; c.fillRect(x - 19, y + 18, 38, 6); c.fillStyle = p.plagueT > 0 ? '#2c2a24' : k > 0.35 ? '#5fce6a' : '#ff4b3c'; c.fillRect(x - 17.5, y + 19.5, 35 * Math.max(0, k), 3);
+  }
+  /** 頭頂的藍色小箭頭：指向最近一位還沒被擊敗的地方傳奇 */
+  private guide(c: Ctx, w: World, x: number, y: number, t: number): void {
+    let q: { x: number; y: number } | null = null, bd = Infinity; for (const s of w.map.sites) if (s.state !== 2) { const d = (s.x - w.player.x) ** 2 + (s.y - w.player.y) ** 2; if (d < bd) { bd = d; q = s; } }
+    if (!q) return; const an = Math.atan2(q.y - w.player.y, q.x - w.player.x), u = Math.cos(an), v = Math.sin(an), b = Math.sin(t * 8) * 2, cx = x + u * b, cy = y - 42 + v * b;
+    c.globalAlpha = Math.min(1, (w.field.guideT - w.time) * 3); poly(c, [cx + u * 15, cy + v * 15, cx - u * 9 - v * 10, cy - v * 9 + u * 10, cx - u * 4, cy - v * 4, cx - u * 9 + v * 10, cy - v * 9 - u * 10], '#4aa8ff', '#0b1420', 3); c.globalAlpha = 1;
   }
   private player(c: Ctx, w: World, a: number, t: number): void {
     const p = w.player, x = p.px + (p.x - p.px) * a, y = p.py + (p.y - p.py) * a, mirror = p.fx < 0, f = p.moving ? Math.floor(t * 9) & 3 : 1;

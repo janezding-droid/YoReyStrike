@@ -3,7 +3,7 @@
  * 上方＝把目前數值當 100%，這一級實際多多少；下方＝和「完全沒有這個被動」相比，升級前 → 升級後的累計增益。
  * 一律由遊戲實際使用的公式算出，改平衡時文字不會過時。
  */
-import { EX_CAP, GROWTH, PLAYER, SUSTAIN, TRAITS, type Cap } from '../config/balance';
+import { BLINK, EX_CAP, GROWTH, PLAYER, SUSTAIN, TRAITS, type Cap } from '../config/balance';
 import { BLESSING_MAP, OATH_FULL, type ExKey, type PassiveId, type RawBonus } from '../config/passives';
 import { schoolOf } from '../config/schools';
 import type { Choice } from '../sim/contracts';
@@ -55,6 +55,7 @@ export function gainLines(w: World, c: Choice): GainLine[] {
     else if (g.kind === 'pct') out.push({ label: g.label, up: `${s}${sig2((v[2] - v[1]) * 100)}%`, now: `${s}${pc1(v[1] - v[0])}`, next: `${s}${pc1(v[2] - v[0])}` });
     else out.push({ label: g.label, up: `${s}${sig2(v[2] - v[1])}`, now: n1(v[1] - v[0]), next: n1(v[2] - v[0]) + (g.tail ? g.tail(k === 'armor' ? v[2] : v[2] - v[0]) : '') });
   }
+  if (c.id === 'swift_boots' && c.kind === 'passive') { const n = (lv: number): number => BLINK.boots.filter((q) => lv >= q).length; if (n(c.toLevel) > n(c.toLevel - 1)) out.push({ label: '閃現存量上限', up: '+1', now: String(BLINK.max + n(c.toLevel - 1)), next: String(BLINK.max + n(c.toLevel)) }); }
   return out;
 }
 export const gainText = (l: GainLine[]): string => l.map((x) => `${x.up} ${x.label}`).join('、');

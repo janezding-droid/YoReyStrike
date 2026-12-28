@@ -57,7 +57,7 @@ export class PvpGame {
   }
   private report(w: World): void {
     const P = w.pvp!, p = w.player, r = Math.round, v = (a: number): number => r(a * 10) / 10, sp = w.input, mv = p.stats.moveSpeed * (p.slowT > 0 ? p.slowMul : 1);
-    this.link.send({ x: v(p.x), y: v(p.y), vx: p.moving ? r(sp.mx * mv) : 0, vy: p.moving ? r(sp.my * mv) : 0, hp: v(P.on ? P.hp : (100 * p.hp) / p.stats.maxHp), lv: w.level, k: w.stats.kills, pw: r(measurePower(w)), sc: mainSchool(w), bl: P.blade, inv: p.blinkT > 0, dead: P.deaths, wl: r(P.will), cn: P.on ? P.k : -1, out: P.out.map(r), raid: this.raids.slice(), curse: this.curses.slice(), f: Math.round(Math.atan2(p.fy, p.fx) * 100) / 100, vw: r(w.view.hw), vh: r(w.view.hh), ...(P.on ? { cd: w.weapons.filter((i) => !i.temp).map((i) => Math.round(i.cdT * 100) / 100) } : {}) });
+    this.link.send({ x: v(p.x), y: v(p.y), vx: p.moving ? r(sp.mx * mv) : 0, vy: p.moving ? r(sp.my * mv) : 0, hp: v(P.on ? P.hp : (100 * p.hp) / p.stats.maxHp), lv: w.level, k: w.stats.kills, pw: r(measurePower(w)), sc: mainSchool(w), bl: P.blade, inv: p.blinkT > 0, dead: P.deaths, wl: r(P.will), cn: P.on ? P.k : -1, out: P.out.map(r), raid: this.raids.slice(), curse: this.curses.slice(), f: Math.round(Math.atan2(p.fy, p.fx) * 100) / 100, vw: r(w.view.hw), vh: r(w.view.hh), ...(P.on ? { cd: w.weapons.filter((i) => !i.temp).map((i) => ((i.offUntil ?? 0) > w.time ? 99 : Math.round(i.cdT * 100) / 100)) } : {}) });
   }
   private fight(w: World, st: PvpState, now: number): void {
     const L = this.link, d = L.data, P = w.pvp!, k = P.k;

@@ -21,10 +21,11 @@ export function legendSprite(sp: SpriteCache, i: number, mirror = false, stone =
 function label(c: Ctx, txt: string, x: number, y: number, px: number, col: string): void {
   c.font = `900 ${px}px ${SERIF}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round'; c.strokeStyle = '#0a080c'; c.lineWidth = px * 0.26; c.strokeText(txt, x, y); c.fillStyle = col; c.fillText(txt, x, y);
 }
-const plateSprite = (sp: SpriteCache, col: string, on: boolean): Sprite => sp.get(`plate:${col}:${on ? 1 : 0}`, 84, 72, 0.5, 0.5, (c) => {
+/** alt＝淺藍色那一組：石面也是藍的，並刻菱形，和偏藍的傳奇原色仍分得出來 */
+const plateSprite = (sp: SpriteCache, col: string, on: boolean, alt: boolean): Sprite => sp.get(`plate:${col}:${on ? 1 : 0}:${alt ? 1 : 0}`, 84, 72, 0.5, 0.5, (c) => {
   const y = on ? 4 : -3; oval(c, 0, 7, 33, 21, 'rgba(0,0,0,0.5)', null); if (!on) oval(c, 0, 4, 30, 19, '#2e2c36');
-  oval(c, 0, y, 30, 19, on ? shade(col, -0.35) : '#6c6878'); oval(c, 0, y, 21, 12, on ? col : '#4c4958', on ? '#ffffff' : INK, 2);
-  line(c, on ? [-7, y, -1, y + 5, 9, y - 6] : [-7, y, 7, y], on ? '#ffffff' : '#a8a4b8', 3); if (!on) line(c, [0, y - 5, 0, y + 5], '#a8a4b8', 3);
+  oval(c, 0, y, 30, 19, on ? shade(col, -0.35) : alt ? '#7fb4dc' : '#6c6878'); oval(c, 0, y, 21, 12, on ? col : alt ? '#3d6f99' : '#4c4958', on ? '#ffffff' : INK, 2);
+  line(c, on ? [-7, y, -1, y + 5, 9, y - 6] : [-7, y, 7, y], on ? '#ffffff' : alt ? 'rgba(0,0,0,0)' : '#a8a4b8', 3); if (!on && !alt) line(c, [0, y - 5, 0, y + 5], '#a8a4b8', 3); if (!on && alt) poly(c, [0, y - 8, 10, y, 0, y + 8, -10, y], '#d6f0ff', INK, 1.5);
 });
 /**
  * 封印陣之間的地面刻線：兩端都還在＝完全連續的長直線；一端已倒下＝長箭頭指向還活著的那位；都倒下就不畫。
@@ -63,11 +64,11 @@ export function drawSites(c: Ctx, w: World, cam: Camera, sp: SpriteCache, t: num
     c.globalAlpha = 0.5; blit(c, sp.disc('seal' + s.i, D.color, 0.42, 0), s.x, s.y, (R * 2.7) / 128);
     c.globalAlpha = 0.85; blitRot(c, sp.runeRing(D.color), s.x, s.y, (R * 2.35) / 128, t * 0.08); blitRot(c, sp.runeRing(D.color), s.x, s.y, (R * 1.15) / 128, -t * (0.12 + n * 0.12)); c.globalAlpha = 1;
     for (let k = 0; k < LEGEND.plates; k++) {
-      platePos(s, k); const on = (s.mask & (1 << k)) !== 0, x = plate.x, y = plate.y;
+      platePos(s, k); const on = (s.mask & (1 << k)) !== 0, x = plate.x, y = plate.y, alt = k % 2 === 1, col = alt ? LEGEND.half.color : D.color;
       // 踩過的板子把光灌進中央
-      c.globalAlpha = on ? 0.75 : 0.22; line(c, [x, y, s.x + (x - s.x) * 0.3, s.y + (y - s.y) * 0.3], on ? D.color : '#8a8698', on ? 4 : 2); c.globalAlpha = 1;
-      if (!on) { c.globalAlpha = 0.45 + 0.35 * Math.sin(t * 4 + k); arcLine(c, x, y, 38 * LEGEND.plateScale, 0, TAU, D.color, 3); c.globalAlpha = 1; }
-      blit(c, plateSprite(sp, D.color, on), x, y, LEGEND.plateScale);
+      c.globalAlpha = on ? 0.75 : 0.22; line(c, [x, y, s.x + (x - s.x) * 0.3, s.y + (y - s.y) * 0.3], on ? col : '#8a8698', on ? 4 : 2); c.globalAlpha = 1;
+      if (!on) { c.globalAlpha = 0.45 + 0.35 * Math.sin(t * 4 + k); arcLine(c, x, y, 38 * LEGEND.plateScale, 0, TAU, col, 3); c.globalAlpha = 1; }
+      blit(c, plateSprite(sp, col, on, alt), x, y, LEGEND.plateScale);
     }
   }
 }

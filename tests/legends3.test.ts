@@ -4,6 +4,7 @@ import { LEGEND, LEGEND_BASE, LEGEND_FX, LEGENDS } from '../src/config/legends';
 import { hurtEnemy, hurtPlayer } from '../src/sim/combat';
 import type { Enemy } from '../src/sim/contracts';
 import { createWorld, step } from '../src/sim/engine';
+import { plate, platePos, platesDone } from '../src/sim/legends';
 import { oldIndex, oldOrder } from '../src/sim/migrate';
 import { loadWorld, saveWorld } from '../src/sim/saveState';
 import { spawnBoss, spawnEnemy, spawnLegend } from '../src/sim/spawn';
@@ -58,6 +59,18 @@ describe('各傳奇的新機制', () => {
   });
 });
 const kill2 = (w: World, e: Enemy): void => { e.armor = 0; hurtEnemy(w, e, 1e12, null, 0, 0, 0, 4); };
+describe('雙色壓力板與一擊必殺', () => {
+  it('只踩滿一種顏色：半血登場、只掉一個寶箱、封印陣消失；混踩要六塊、滿血三個寶箱', () => {
+    for (const [order, half] of [[[0, 2, 4], true], [[5, 1, 3], true], [[0, 1, 2, 4, 3, 5], false]] as [number[], boolean][]) {
+      const w = quiet(), s = w.map.sites[0]; s.i = 1; let woke = -1; for (const [n, k] of order.entries()) { expect(s.state).toBe(0); platePos(s, k); w.player.x = plate.x; w.player.y = plate.y; run(w, 0.05, still, () => { for (let i = 0; i < w.evN; i++) if (w.events[i].type === 'legendWake') woke = w.events[i].b; }); expect(platesDone(s)).toBe(n + 1); }
+      expect([s.state, woke]).toEqual([3, half ? 1 : 0]); const v = loadWorld(saveWorld(w)); expect(!!v.map.sites[0].half).toBe(half); run(w, LEGEND.wake + 0.05); const e = w.enemies.live.find((q) => q.bossRt?.lg)!; expect(e.hp / e.maxHp).toBeCloseTo(half ? 0.5 : 1, 2);
+      e.bossRt!.lg!.lockT = 0; kill(w, e); expect(w.pickups.live.filter((p) => p.kind === 'chest').length).toBe(half ? 1 : 3); expect(w.gems.live.length).toBeGreaterThan(0); expect(s.state).toBe(2); expect(w.map.chunk(s.cx, s.cy).crates.some((c) => c.kind === 'shrine')).toBe(!half); expect(w.map.chunk(s.cx, s.cy).obstacles.length > 0).toBe(!half);
+    }
+  });
+  it('一擊必殺：略過灰血與鎖血、沒有傷害數字', () => {
+    const w = quiet(); w.cheats.oneHit = true; const l = [spawnEnemy(w, 'heavy', 90, 0)!, spawnBoss(w, 30, 300, 0)!, wake('doctor', w).e]; w.evN = 0; for (const e of l) { expect(hurtEnemy(w, e, 0.01, null, 0, 0, 0, 0)).toBe(true); expect(e.alive).toBe(false); } for (let i = 0; i < w.evN; i++) expect(w.events[i].type).not.toBe('dmg'); expect(w.stats.bossKills).toBe(2);
+  });
+});
 describe('鷹橡之後的傳奇輪替', () => {
   it('普通首領身分：1.8 倍生命、灰血四位、沒有封印地，倒下照一般首領結算', () => {
     const grey: string[] = [];

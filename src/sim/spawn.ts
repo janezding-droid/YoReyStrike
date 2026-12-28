@@ -125,7 +125,7 @@ export function spawnPhantom(w: World, src: Enemy, x: number, y: number): Enemy 
 export function spawnRivalBody(w: World, side: number, x: number, y: number): Enemy | null {
   const e = w.enemies.acquire(); if (!e) return null;
   resetEnemy(w, e, x, y);
-  e.def = ENEMIES.serf; e.role = 'boss'; e.rival = side; e.density = 0; e.hp = e.maxHp = 1e12; e.dmg = 0; e.r = 20; e.mass = 1e6; e.kbResist = 1; e.armor = 0; e.speed = 0; e.xp = 0; e.ten = 1;
+  e.def = ENEMIES.serf; e.role = 'boss'; e.rival = side; e.density = 0; e.hp = e.maxHp = 1e12; e.dmg = 0; e.r = 20; e.mass = 1e6; e.kbResist = 1; e.armor = BOSS.armor; /* 對戰對手的受擊判定與首領相同 */ e.speed = 0; e.xp = 0; e.ten = 1;
   w.grid.insert(e.idx, x, y, e.r);
   return e;
 }

@@ -13,7 +13,7 @@ export const GM = { target: '定逾', every: 10_000, poll: 2000, fresh: 35_000, 
 export interface OnlineRow { name: string; at: number; mode: string; diff: string; t: number; lv: number; hp: number; mhp: number; k: number; g: string; /** 本人已允許互動 */ gm?: boolean; /** 詳細數值 */ st?: Record<string, string>; /** 上一位擊殺的隨時間首領 */ lb?: string; /** 本局擊殺的地方傳奇 */ kl?: Record<string, number>; /** 不在局內：只有狀態 */ menu?: boolean; /** 遊戲版本：兩邊相同才能觀看 */ v?: string; /** 被封印的武器 */ off?: string; sp?: number }
 export interface GmCmd { a: 'mob' | 'boss' | 'legend' | 'blink' | 'speed' | 'seal' | 'last' | 'heal' | 'plague' | 'bosslock'; v: number | string; at: number }
 export const gmTarget = (name = profile().name): boolean => name.includes(GM.target);
-export const modeText = (w: World): string => (w.pvp ? '對戰' : w.coop ? '合作' : '單機');
+export const modeText = (w: World): string => (w.pvp ? '對戰' : w.coop ? '合作' : w.stats.ai ? 'AI' : '單機');
 const pc = (v: number): string => `${Math.round(v * 100)}%`;
 export function onlineRow(w: World, gm: boolean, speed: number): Omit<OnlineRow, 'at'> {
   const p = w.player, s = p.stats, r: Omit<OnlineRow, 'at'> = { name: profile().name || '無名騎士', mode: modeText(w), diff: w.diff.name, t: Math.round(w.time), lv: w.level, hp: Math.max(0, Math.ceil(p.hp)), mhp: Math.round(s.maxHp), k: w.stats.kills, g: loadCode(w.weapons, w.passives) };

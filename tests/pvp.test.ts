@@ -1,3 +1,5 @@
+import { PARRY } from '../src/config/balance';
+import { clearShots } from '../src/sim/combat';
 import { describe, expect, it } from 'vitest';
 import { DOC_SIDE, PVP, type PvpMode } from '../src/config/pvp';
 import { applyDelta } from '../src/net/pvp';
@@ -85,6 +87,14 @@ describe('真實武器互打', () => {
   });
   it('遠程武器會真的飛過來；在對方螢幕外不會被鎖定；閃現期間不受傷', () => {
     const a = duel('ballista_bolt:8:0||', 300); expect(a.go(6)).toBeGreaterThan(3); expect(duel('ballista_bolt:8:0||', 300, 200).go(6)).toBe(0); const c = duel('ballista_bolt:8:0||', 300); expect(c.go(6, () => (c.w.player.blinkT = 1))).toBe(0);
+  });
+  it('能擋首領重彈的武器也擋得下對手的飛行物，每發消耗 2；額度不足就擋不住', () => {
+    const a = duel('throwing_dagger:8:0||', 220), w = a.w; let n = 0, used = 0; a.go(4, () => { const p0 = (w.parry = 10); const c = clearShots(w, w.player.x, w.player.y, 160, true); n += c; used += p0 - w.parry; }); expect(n).toBeGreaterThan(3); expect(used).toBeCloseTo(n * PARRY.boss, 5); expect(PARRY.boss).toBe(2);
+    let m = 0; const b = duel('throwing_dagger:8:0||', 220); b.go(4, () => { b.w.parry = 10; m += clearShots(b.w, b.w.player.x, b.w.player.y, 160, false); }); expect(m).toBe(0);
+  });
+  it('自己解封的傳奇不影響決鬥場，離場後接續', () => {
+    const w = createWorld(31, 'knight_sword', PVP.diff); w.pvp = newPvp(0, 2); w.cheats.noSpawn = true; w.field.speed = 2; w.field.stop = 1e9; w.field.tide = true; w.field.lock = { x: 0, y: 0, hw: 300, hh: 200 };
+    enterClash(w, 0, 40, [{ side: 1, name: 'a', pw: 40, sc: 'free', bl: 0 }]); const y = w.player.y; for (let i = 0; i < 60; i++) step(w, still); expect([w.field.speed, w.field.stop, w.field.tide, w.field.lock]).toEqual([0, 0, false, null]); expect(Math.abs(w.player.y - y)).toBeLessThan(400); leaveClash(w); expect([w.field.speed, w.field.tide, w.field.lock?.hw]).toEqual([2, true, 300]);
   });
 });
 describe('傳送時還有升級沒選', () => {

@@ -23,8 +23,8 @@ import { Pool } from './pool';
 import { SeededRng } from './rng';
 import { SpatialGrid } from './spatialGrid';
 
-export interface LegendField { dark: { x: number; y: number; r: number } | null; /** 枯竭沙漏指定的遊戲倍速；0＝未受影響 */ speed: number; /** 大於目前時間＝投擲物會被釘在原地 */ stop: number; /** 黑潮燈塔存在中 */ tide: boolean; told: boolean; /** 本局已介紹過機制的傳奇（位元） */ met: number; /** 本局已介紹過功能的符文石（位元） */ runes: number; /** 空間行者的結界（鎖住視角）、兩座傳送門與玩家的傳送冷卻 */ lock: { x: number; y: number; hw: number; hh: number } | null; portals: { x: number; y: number }[]; /** 用過、等人離開後變成禁制的傳送門 */ spent: { x: number; y: number }[]; portT: number; /** 廚餘飛鳥自爆的痕跡 */ splats: { x: number; y: number }[]; /** 踩在枯藤老樹的樹根上（到何時為止） */ root: number; /** 已手下留情過一次的空間行者 */ mercy: number }
-export const newField = (): LegendField => ({ dark: null, speed: 0, stop: 0, tide: false, told: false, met: 0, runes: 0, lock: null, portals: [], spent: [], portT: 0, splats: [], root: 0, mercy: 0 });
+export interface LegendField { dark: { x: number; y: number; r: number } | null; /** 枯竭沙漏指定的遊戲倍速；0＝未受影響 */ speed: number; /** 大於目前時間＝投擲物會被釘在原地 */ stop: number; /** 黑潮燈塔存在中 */ tide: boolean; told: boolean; /** 本局已介紹過機制的傳奇（位元） */ met: number; /** 本局已介紹過功能的符文石（位元） */ runes: number; /** 空間行者的結界（鎖住視角）、兩座傳送門與玩家的傳送冷卻 */ lock: { x: number; y: number; hw: number; hh: number } | null; portals: { x: number; y: number }[]; /** 用過、等人離開後變成禁制的傳送門 */ spent: { x: number; y: number }[]; portT: number; /** 廚餘飛鳥自爆的痕跡 */ splats: { x: number; y: number }[]; /** 踩在枯藤老樹的樹根上（到何時為止） */ root: number; /** 已手下留情過一次的空間行者 */ mercy: number; /** 擊殺首領後的指引箭頭顯示到何時 */ guideT: number }
+export const newField = (): LegendField => ({ dark: null, speed: 0, stop: 0, tide: false, told: false, met: 0, runes: 0, lock: null, portals: [], spent: [], portT: 0, splats: [], root: 0, mercy: 0, guideT: 0 });
 /** 場上首領總數（含交戰中的地方傳奇） */
 export const bossCount = (w: World): number => w.wave.bossesAlive + w.wave.legendsAlive;
 export interface ChestPrize { choice: Choice }
@@ -99,7 +99,7 @@ export interface World {
   view: { hw: number; hh: number };
   events: SimEvent[]; evN: number; evDropped: number;
   hitStop: number; executeStopT: number; uid: number;
-  cheats: { god: boolean; noSpawn: boolean; /** 不掉也不吸經驗 */ noXp: boolean; /** 生命最低鎖在 1 */ last: boolean; /** 首領打不死（互動） */ bossLock: boolean; /** 無限閃現 */ blink: boolean; /** 不隨時間生成首領 */ noBoss: boolean };
+  cheats: { god: boolean; noSpawn: boolean; /** 不掉也不吸經驗 */ noXp: boolean; /** 生命最低鎖在 1 */ last: boolean; /** 首領打不死（互動） */ bossLock: boolean; /** 無限閃現 */ blink: boolean; /** 不隨時間生成首領 */ noBoss: boolean; /** 碰到就倒，不跳傷害數字 */ oneHit: boolean };
   /** 查詢緩衝堆疊：巢狀查詢各用一層 */
   scratch: Int32Array[]; depth: number;
   dt: number;
@@ -178,7 +178,7 @@ export function createWorldState(seed: number, diff: DifficultyDef = DIFFICULTY_
     },
     view: { hw: 640, hh: 360 },
     events: Array.from({ length: N.events }, () => ({ type: 'dmg' as SimEventType, x: 0, y: 0, a: 0, b: 0, c: 0, d: 0, s: '' })), evN: 0, evDropped: 0,
-    hitStop: 0, executeStopT: 0, uid: 1, cheats: { god: false, noSpawn: false, noXp: false, last: false, bossLock: false, blink: false, noBoss: false },
+    hitStop: 0, executeStopT: 0, uid: 1, cheats: { god: false, noSpawn: false, noXp: false, last: false, bossLock: false, blink: false, noBoss: false, oneHit: false },
     scratch: Array.from({ length: 6 }, () => new Int32Array(N.enemies)), depth: 0, dt: 1 / 60, duel: null, pvp: null, ghosts: [], ghost: 0,
   };
 }
@@ -197,3 +197,5 @@ export function pushBuf(w: World): Int32Array {
 }
 export function popBuf(w: World): void { w.depth--; }
 export const minutes = (w: World): number => w.time / 60;
+/** 閃現存量上限：基礎次數，加上疾行皮靴到指定等級時的額外次數 */
+export function blinkMax(w: World): number { let lv = 0; for (const p of w.passives) if (p.id === 'swift_boots' && p.level > lv) lv = p.level; let n = BLINK.max; for (const q of BLINK.boots) if (lv >= q) n++; return n; }

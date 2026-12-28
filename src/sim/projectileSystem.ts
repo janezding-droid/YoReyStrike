@@ -4,7 +4,7 @@ import { TERRAIN } from '../config/balance';
 import type { Enemy, Projectile } from './contracts';
 import { EState, Motion } from './contracts';
 import {
-  F_CLEARSHOT, F_PARTIAL_SHIELD, F_PIERCE_SHIELD, F_PROJ, clearShots, hitCrates, bleed, hurtEnemy, isBig, shred, slow, strikeCircle, stun,
+  F_CLEARSHOT, F_PIERCE_SHIELD, F_PROJ, clearShots, hitCrates, bleed, hurtEnemy, isBig, shred, slow, strikeCircle, stun,
 } from './combat';
 import { angDiff, clamp, TAU } from './math';
 import { separateCircleBox, sep } from './movement';
@@ -171,6 +171,8 @@ function end(w: World, p: Projectile): void {
  * 從天而降的隕星，以及本來就靠撞牆反彈的飛輪（Bounce，自己處理）。
  */
 const flies = (p: Projectile): boolean => p.motion !== Motion.Orbit && p.motion !== Motion.Flail && p.motion !== Motion.SpikeLine && p.motion !== Motion.Bounce && p.vis !== 'meteor_rock';
+/** 對戰中可以被對手攔截的飛行物：離手飛出的才算，環身、盾牆、地刺、滾石與隕星不算 */
+export const parryable = (p: Projectile): boolean => (flies(p) || p.motion === Motion.Bounce) && p.motion !== Motion.Hammer && p.motion !== Motion.Wall && p.motion !== Motion.Roll;
 /** 碰到地形：拋投物就地落下，回力刃提前折返，其餘消失 */
 function blocked(w: World, p: Projectile): boolean {
   const wall = w.map.hitsObstacle(p.x, p.y, Math.min(TERRAIN.shotR, p.r * 0.5)) !== null;
@@ -308,4 +310,3 @@ function spikes(w: World, p: Projectile, dt: number): void {
   }
   if (p.c >= P.steps) p.alive = false;
 }
-export const LANCE_FLAGS = F_PROJ | F_PARTIAL_SHIELD;

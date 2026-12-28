@@ -378,3 +378,6 @@ body[data-layout=portrait] .lootwrap{left:12px;transform:none;width:calc(100vw -
 .gmplay{display:grid;gap:3px}.gprow{display:flex;justify-content:space-between;gap:10px;padding:6px 10px;background:rgba(255,255,255,.045);font-variant-numeric:tabular-nums}
 .watchview.under>:not(.woff){visibility:hidden}
 .wquit{position:absolute;left:50%;top:calc(42% + 44px);transform:translateX(-50%)}.wquit[hidden]{display:none}
+/* ── AI 模式 ── */
+.sharerow{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}.aibtn.on{border-color:#8fd8ff;color:#8fd8ff}.title .btn:disabled,.title .dbtn:disabled{opacity:.35;cursor:not-allowed}
+.shame{text-align:center}.shame h2{font-size:clamp(44px,13vw,84px);line-height:1.15;margin:6px 0}.shame h2+h2{color:#e2324a}.shame .bar{justify-content:center}

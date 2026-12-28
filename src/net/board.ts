@@ -1,5 +1,5 @@
 /** 跨裝置封神榜與全體數據總覽。上傳失敗的成績留在離線佇列，下次開啟時補傳。 */
-import { MIN_RUN } from '../config/balance';
+import { HONOR, MIN_RUN } from '../config/balance';
 import type { DifficultyId } from '../config/difficulty';
 import { LEGACY_PASSIVES, PASSIVES } from '../config/passives';
 import { BOSSES } from '../config/bosses';
@@ -17,6 +17,7 @@ export interface ItemStat { offer: number; pick: number; own: number; dmg: numbe
 export interface DiffStats { games: number; timeSum: number; killSum: number; bossSum: number; levelSum: number; early: number; w: Record<string, ItemStat>; p: Record<string, ItemStat> }
 export interface RunUpload {
   pid: string; name: string; diff: DifficultyId; time: number; level: number; kills: number; bosses: number; early: boolean; seed: number; build: string; kb?: string;
+  /** AI 模式：上榮譽榜，不上該難度的封神榜 */ ai?: boolean;
   /** 結束時間（本機時鐘）：判斷是否為過期舊版 */ at?: number;
   /** 本局各武器：傷害、是否進化 */ dmg: Record<string, number>; evo: string[];
   /** 本局持有的被動 */ pas: string[];
@@ -24,6 +25,8 @@ export interface RunUpload {
   offers: Record<string, number>; picks: Record<string, number>;
   /** 地方傳奇：[生成次數, 被解除封印次數] */ lg?: Record<string, [number, number]>; /** 與各傳奇的交戰：[總秒數, 次數] */ lf?: Record<string, [number, number]>;
 }
+/** honor＝AI 模式的榮譽榜 */
+export type BoardId = DifficultyId | 'honor';
 const OUTBOX = 'yourui-tegong-outbox';
 const PASSIVE_IDS = new Set<string>([...PASSIVES.map((p) => p.id), ...Object.keys(LEGACY_PASSIVES)]);
 
@@ -31,7 +34,7 @@ const PASSIVE_IDS = new Set<string>([...PASSIVES.map((p) => p.id), ...Object.key
 export { MIN_RUN };
 /** 由結束的世界整理出上傳資料；用過除錯功能的局回傳 null */
 export function runUpload(w: World): RunUpload | null {
-  if (w.stats.tainted || w.time < MIN_RUN || isAdmin()) return null;
+  if (w.stats.tainted || w.time < MIN_RUN || (w.stats.ai && w.time < HONOR.min) || isAdmin()) return null;
   const me = profile(), dmg: Record<string, number> = {}, evo: string[] = [];
   const rows = damageRows(w), ld: LoadoutItem[] = [];
   let tot = 0, btot = 0;
@@ -43,7 +46,7 @@ export function runUpload(w: World): RunUpload | null {
   const r1 = (v: number): number => Math.round(v * 10) / 10;
   return {
     pid: me.pid, name: me.name || '無名騎士', diff: w.diff.id, time: Math.round(w.time * 10) / 10, level: w.level, kills: w.stats.kills, bosses: w.stats.bossKills,
-    early: w.stats.endedEarly, seed: w.seed, build: __BUILD__, kb: w.stats.endedEarly ? '提早結算' : w.stats.killer, at: Date.now(), dmg, evo, pas: w.passives.filter((p) => !p.temp).map((p) => p.id),
+    ...(w.stats.ai ? { ai: true } : {}), early: w.stats.endedEarly, seed: w.seed, build: __BUILD__, kb: w.stats.endedEarly ? '提早結算' : w.stats.killer, at: Date.now(), dmg, evo, pas: w.passives.filter((p) => !p.temp).map((p) => p.id),
     offers: { ...w.stats.offers }, picks: { ...w.stats.picks },
     lg: legendCount(w), lf: legendFights(w), ld, pl: w.passives.filter((p) => !p.temp).map((p) => ({ id: p.id, lv: p.level })), dps: r1(tot / Math.max(1, w.time)), bdps: r1(btot / Math.max(1, w.stats.bossTime)),
   };
@@ -100,8 +103,8 @@ async function send(r: RunUpload): Promise<boolean> {
   // 新版推出超過 2 天仍用舊版打的局：只留明細，不列入封神榜與總覽
   if (expired(r.build, r.at ?? Date.now(), await releases())) return true;
   // 排行只保留個人最佳：規則會拒絕較差成績，這裡先比對省一次寫入
-  const prev = await get<BoardRow>(`board/${r.diff}/${r.pid}`);
-  if (!prev || prev.time <= r.time) await put(`board/${r.diff}/${r.pid}`, { ...me, ts: SERVER_TIME });
+  const at = `board/${r.ai ? 'honor' : r.diff}/${r.pid}`, prev = await get<BoardRow>(at);
+  if (!prev || prev.time <= r.time) await put(at, { ...me, ts: SERVER_TIME });
   await transact<DiffStats>(`stats/${r.diff}`, (cur) => mergeStats(cur, r));
   await addPlay(r.diff, r, r.at); await sendFights(r.lf);
   if (killerKey(r.kb) && r.build !== EARLY_KB.build) await transact<KillTally>('stats/killers', (cur) => addKill(cur, r.kb));
@@ -165,17 +168,17 @@ export const pendingUploads = (): number => readBox().length;
 
 /** 在榜上改名：三個難度的紀錄一起改，只動名字。回傳成功與失敗的筆數（太舊版本的紀錄雲端不允許修改） */
 export async function renameBoard(name: string): Promise<{ ok: number; bad: number }> {
-  const pid = profile().pid, r = await Promise.all((['normal', 'hell', 'ultra'] as DifficultyId[]).map(async (d) => { const was = await get<string>(`board/${d}/${pid}/name`); return was === null || was === name ? null : put(`board/${d}/${pid}/name`, name); }));
+  const pid = profile().pid, r = await Promise.all((['normal', 'hell', 'ultra', 'honor'] as BoardId[]).map(async (d) => { const was = await get<string>(`board/${d}/${pid}/name`); return was === null || was === name ? null : put(`board/${d}/${pid}/name`, name); }));
   return { ok: r.filter((x) => x === true).length, bad: r.filter((x) => x === false).length };
 }
 /** 去掉過期舊版寫入的列；更新前就存在的紀錄不受影響 */
-export async function fetchBoard(diff: DifficultyId, n = 50): Promise<BoardRow[] | null> {
+export async function fetchBoard(diff: BoardId, n = 50): Promise<BoardRow[] | null> {
   const rows = await fetchRows(diff, n + 30); if (!rows) return null;
-  const list = await releases(); return rows.filter((r) => r.name !== ADMIN && r.time >= MIN_RUN && !expired(r.build ?? '', r.ts, list)).slice(0, n);
+  const list = await releases(); return rows.filter((r) => r.name !== ADMIN && r.time >= (diff === 'honor' ? HONOR.min : MIN_RUN) && !expired(r.build ?? '', r.ts, list)).slice(0, n);
 }
-async function fetchRows(diff: DifficultyId, n: number): Promise<BoardRow[] | null> {
+async function fetchRows(diff: BoardId, n: number): Promise<BoardRow[] | null> {
   const d = await get<Record<string, BoardRow>>(`board/${diff}`, `?orderBy=%22time%22&limitToLast=${n}`);
-  if (d === null) { const all = await get<Record<string, BoardRow>>(`board/${diff}`); if (all === null) return null; return sortRows(all).slice(0, n); }
+  if (d === null) { const all = await get<Record<string, BoardRow>>(`board/${diff}`); if (all === null) return (await get('board/normal', '?shallow=true')) === null ? null : []; /* 有連線但榜是空的 */ return sortRows(all).slice(0, n); }
   return sortRows(d);
 }
 const sortRows = (d: Record<string, BoardRow>): BoardRow[] => Object.entries(d ?? {}).map(([pid, r]) => ({ ...r, pid })).sort((a, b) => b.time - a.time || b.kills - a.kills);

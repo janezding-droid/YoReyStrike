@@ -106,23 +106,16 @@ export function grantWeapon(w: World, id: WeaponId): WeaponInst {
   let i = findWeapon(w, id);
   if (i) i.level++;
   else {
-    i = newWeapon(w, id); returnWeapon2(w, id, i); w.weapons.push(i);
+    i = newWeapon(w, id); returnWeapon2(w, id); w.weapons.push(i);
   }
   refreshStats(w);
   return i;
 }
 /** 借用中的同一件被正式取得：收回借用品，正式品從 Lv.1 開始 */
-function returnWeapon2(w: World, id: string, into: WeaponInst): void { if (w.weapons.some((x) => x.temp && x.id === id)) returnWeapon(w, into); }
+function returnWeapon2(w: World, id: string): void { if (w.weapons.some((x) => x.temp && x.id === id)) returnWeapon(w); }
 export function newWeapon(w: World, id: WeaponId): WeaponInst {
   const def = WEAPON_MAP[id];
   return { def, id, level: 1, evolved: false, cdT: 0.25, t: 0, seq: 0, n: 0, s: { ...def.base }, p: { ...def.p }, dmgDone: 0, kills: 0, gotAt: w.time, bossDmg: 0, bossAt: w.stats.bossTime, bossRing: new Array<number>(60).fill(0), bossStamp: new Array<number>(60).fill(-1) };
-}
-/** 武器退場：傷害記入帳本，結算時仍看得到 */
-export function bankWeapon(w: World, o: WeaponInst): void {
-  if (o.dmgDone <= 0) return;
-  const r = rowOf(w, o), was = w.retired.find((x) => x.id === o.id && x.loan); r.name += '（借用）'; r.loan = true;
-  if (was) { was.dmg += r.dmg; was.kills += r.kills; was.bossDmg += r.bossDmg; was.level = r.level; return; }
-  w.retired.push({ ...r, ring: { bossRing: o.bossRing.slice(), bossStamp: o.bossStamp.slice() } });
 }
 export function grantPassive(w: World, id: PassiveId): void {
   const p = findPassive(w, id);
@@ -161,10 +154,10 @@ export function evolve(w: World, i: WeaponInst): boolean {
 }
 export const weaponName = (i: WeaponInst): string => (i.evolved ? i.def.evo.name : i.def.name);
 const rowOf = (w: World, i: WeaponInst): DamageRow => ({ id: i.id, name: weaponName(i), evolved: i.evolved, level: i.level, dmg: i.dmgDone, dps: 0, kills: i.kills, bossDmg: i.bossDmg, bossDps: 0, boss60: boss60(w, i), ownDps: i.dmgDone / Math.max(1, w.time - i.gotAt), ownBossDps: i.bossDmg / Math.max(1, w.stats.bossTime - i.bossAt) });
-/** 傷害帳本。dps／bossDps 的分母一律是整局時間／整局首領在場時間，因此各列相加必等於總 DPS */
+/** 傷害帳本。藍色符文石借來的武器不列入（舊存檔裡的借用紀錄也略過）。dps／bossDps 的分母一律是整局時間／整局首領在場時間，因此各列相加必等於總 DPS */
 export function damageRows(w: World): DamageRow[] {
   const T = Math.max(1, w.time), B = Math.max(1, w.stats.bossTime);
-  const rows = [...w.weapons.map((i) => rowOf(w, i)), ...w.retired.map((r) => ({ ...r, boss60: r.ring ? boss60(w, r.ring) : 0 }))];
+  const rows = [...w.weapons.filter((i) => !i.temp).map((i) => rowOf(w, i)), ...w.retired.filter((r) => !r.loan).map((r) => ({ ...r, boss60: r.ring ? boss60(w, r.ring) : 0 }))];
   for (const r of rows) { r.dps = r.dmg / T; r.bossDps = r.bossDmg / B; }
   return rows.sort((a, b) => b.dmg - a.dmg);
 }

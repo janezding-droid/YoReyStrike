@@ -2,7 +2,7 @@
 import { HITSTOP } from '../config/balance';
 import { PICKUPS, GEM_VALUES } from '../config/pickups';
 import { bossName } from '../config/bosses';
-import { LEGEND_FX } from '../config/legends';
+import { LEGEND, LEGEND_FX } from '../config/legends';
 import type { Crate, Enemy, Pickup, PickupKind, WeaponInst } from './contracts';
 import { isGuest, rtOf, say } from './coop';
 import { coopReward } from './coopHost';
@@ -15,7 +15,7 @@ import { gainWill } from './pvp';
 import { bountyDown, breakRune } from './runes';
 import { twinFell, twinSettle } from './twins';
 import { spawnZone, spawnProjectile, spawnTide, spawnTideMob } from './spawn';
-import { emit, minutes, type World } from './world';
+import { blinkMax, emit, minutes, type World } from './world';
 import { xpValueMult } from './math';
 import { Motion } from './contracts';
 import { TAU } from './math';
@@ -64,9 +64,11 @@ function clearOwned(w: World, e: Enemy): void {
 /** 黑潮燈塔存在時：菁英與部分雜兵倒下後化為不死的黑潮型態（獎勵照給） */
 export function tideTurn(w: World, e: Enemy): void { if (w.field.tide && !isGuest(w) && !e.tide && e.role !== 'boss' && (e.role === 'elite' || e.role === 'exElite' || w.rng.next() < LEGEND_FX.tide.mob)) spawnTideMob(w, e); }
 /** 首領真正被擊敗：計入戰績並掉落經驗與寶箱 */
+/** 擊殺任何首領或傳奇：補滿閃現，頭頂箭頭指向最近的地方傳奇 */
+export function bossPrize(w: World): void { w.player.blinkN = blinkMax(w); w.player.blinkCd = 0; w.field.guideT = w.time + LEGEND.guide; }
 function bossDown(w: World, k: number, x: number, y: number, value: number, uid = 0): void {
   const st = w.stats;
-  st.bossKills++; st.bossLifeSum += w.time - (st.bossTimes[k] ?? w.time); st.defeated.push(bossName(k)); w.wave.defeated.push(k);
+  st.bossKills++; st.bossLifeSum += w.time - (st.bossTimes[k] ?? w.time); st.defeated.push(bossName(k)); w.wave.defeated.push(k); bossPrize(w);
   if (w.coop) { coopReward(w, { uid, x, y }, k, -1, value, 1, bossName(k)); return; }
   for (let i = 0; i < 12; i++) { const a = (i / 12) * TAU; dropGem(w, x + Math.cos(a) * 46, y + Math.sin(a) * 46, value / 12); }
   dropPickup(w, 'chest', x, y);
@@ -99,7 +101,7 @@ export function onEnemyKilled(w: World, e: Enemy, src: WeaponInst | null): void 
     if (w.field.tide && !e.bossRt?.lg && spawnTide(w, k, e.x, e.y)) emit(w, 'tideRise', e.x, e.y, k, 0, 0, 0, bossName(k));
   } else {
     dropGem(w, e.x, e.y, value);
-    if (e.bounty) bountyDown(w, e);
+    if (e.bounty === 2) bountyDown(w, e);
     if (e.role === 'exElite' || e.role === 'exGrunt') st.topEx = Math.max(st.topEx, e.boss);
     const chestP = e.role === 'elite' ? P.eliteChest : e.role === 'exElite' ? P.exEliteChest : e.def.ai === 'heavy' ? P.heavyChest : 0;
     if (e.bounty !== 2 && chestP > 0 && chestReady(w) && w.rng.chance(chestP + luck * 0.004)) { dropPickup(w, 'chest', e.x, e.y); w.wave.nextChest = w.time + P.chestGap; }

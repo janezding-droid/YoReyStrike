@@ -1,6 +1,6 @@
 /** 三色符文石：紅＝懸賞敵群、藍＝借武、綠＝攻擊範圍；每兩分鐘全圖刷新。 */
 import { BOUNTY, RUNE_EVERY, RUNE_KINDS, runeKindOf, RUNES, SHRINE } from '../config/biomes';
-import { MAP } from '../config/balance';
+import { MAP, PLAYER } from '../config/balance';
 import { grantLoan, updateBoons } from './boons';
 import { coinGain } from './pickupsSystem';
 import type { Crate, Enemy } from './contracts';
@@ -18,7 +18,7 @@ export function bounty(w: World, c: { x: number; y: number }): void {
     const e = spawnEnemy(w, lead ? 'heavy' : i % 2 ? 'goblin' : 'shield', c.x + Math.cos(a) * R, c.y + Math.sin(a) * R, lead ? 'elite' : 'normal');
     if (!e) continue;
     e.bounty = lead ? 2 : 1; e.group = g;
-    if (lead) { e.hp = e.maxHp = e.maxHp * BOUNTY.leadHp; } else e.xp *= BOUNTY.minionXp;
+    if (lead) { e.speed = PLAYER.speed * BOUNTY.leadSpeed; e.dmg *= BOUNTY.leadDmg; e.hp = e.maxHp = e.maxHp * BOUNTY.leadHp; } else e.xp *= BOUNTY.minionXp;
   }
 }
 export function breakRune(w: World, c: Crate): void {
@@ -32,9 +32,8 @@ export function breakRune(w: World, c: Crate): void {
   const i = RUNE_KINDS.indexOf(k), first = !(w.field.runes & (1 << i)); w.field.runes |= 1 << i;
   emit(w, 'shrine', c.x, c.y, i, first ? 1 : 0, 0, 0, first ? got ?? txt : '');
 }
-/** 懸賞敵群的成員倒下：整群都倒下時掉寶箱與大額經驗 */
+/** 懸賞敵群的首腦倒下：掉寶箱與大額經驗，小怪不必清完 */
 export function bountyDown(w: World, e: Enemy): void {
-  for (const q of w.enemies.live) if (q !== e && q.alive && q.bounty && q.group === e.group) return;
   dropPickup(w, 'chest', e.x, e.y);
   for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU; dropGem(w, e.x + Math.cos(a) * 40, e.y + Math.sin(a) * 40, (w.xpNext * BOUNTY.xpLevels) / 8); }
   if (w.pvp) { emit(w, 'pickup', e.x, e.y, 0, 0, 0, 0, 'coin'); coinGain(w); }

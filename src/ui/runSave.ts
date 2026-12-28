@@ -8,13 +8,13 @@ export type Slot = 'a' | 'b' | 'coop';
 export const LONG_RUN = 3600;
 const KEY: Record<Slot, string> = { a: 'yourui-tegong-run', b: 'yourui-tegong-run-b', coop: 'yourui-tegong-run-coop' };
 const meta = (s: Slot): string => (s === 'a' ? 'yourui-tegong-run-meta' : KEY[s] + '-meta');
-export interface RunMeta { diff: DifficultyId; time: number; level: number; kills: number; ts: number; build: string; /** 合作：房間、座位與隊友名字 */ cid?: string; side?: number; who?: string }
+export interface RunMeta { diff: DifficultyId; time: number; level: number; kills: number; ts: number; build: string; /** 合作：房間、座位與隊友名字 */ ai?: boolean; cid?: string; side?: number; who?: string }
 export const SOLO: readonly Slot[] = ['a', 'b'];
 
 export function saveRun(w: World, slot: Slot = 'a', extra: Partial<RunMeta> = {}): boolean {
   if (w.phase === 'gameover' || w.duel || (w.coop !== null) !== (slot === 'coop')) return false;
   try {
-    const m: RunMeta = { diff: w.diff.id, time: w.time, level: w.level, kills: w.stats.kills, ts: Date.now(), build: __BUILD__, ...extra };
+    const m: RunMeta = { diff: w.diff.id, time: w.time, level: w.level, kills: w.stats.kills, ts: Date.now(), build: __BUILD__, ...(w.stats.ai ? { ai: true } : {}), ...extra };
     localStorage.setItem(KEY[slot], saveWorld(w)); localStorage.setItem(meta(slot), JSON.stringify(m)); return true;
   } catch (e) { console.warn('存檔失敗', e); return false; }
 }

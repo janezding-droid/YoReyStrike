@@ -317,6 +317,8 @@ export interface RunStats {
   peakBosses: number; bossLifeSum: number;
   /** 使用過除錯面板／作弊：不上傳雲端 */
   tainted: boolean;
+  /** AI 模式開的局：成績走榮譽榜 */
+  ai?: boolean;
   /** 至少一位首領在場的累計秒數 */
   bossTime: number;
   /** 被首領飛行物命中次數、攔截掉的敵彈數 */

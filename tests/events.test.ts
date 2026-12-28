@@ -8,7 +8,8 @@ import { hitCrates, hurtEnemy } from '../src/sim/combat';
 import { createWorld, step } from '../src/sim/engine';
 import { crateBroken, dropGem, dropPickup } from '../src/sim/loot';
 import { WorldMap } from '../src/sim/mapGen';
-import { candidates, evolve, grantPassive, grantWeapon, findWeapon } from '../src/sim/progression';
+import { BLINK, PLAYER } from '../src/config/balance';
+import { candidates, damageRows, evolve, grantPassive, grantWeapon, findWeapon } from '../src/sim/progression';
 import { loadWorld, saveWorld } from '../src/sim/saveState';
 import { spawnBoss } from '../src/sim/spawn';
 import { soulHold, spawnTwins, twinPartner } from '../src/sim/twins';
@@ -86,9 +87,14 @@ describe('三色符文石', () => {
     expect(w.player.stats.areaMult).toBeCloseTo(a * 1.5, 6); expect(w.weapons[0].s.radius).toBeCloseTo(r * 1.5, 4); expect(w.player.stats.dmgMult).toBeCloseTo(d, 6);
     run(w, 30.2); expect(w.player.stats.areaMult).toBeCloseTo(a, 6);
   });
-  it('紅：全數擊敗後固定掉寶箱與經驗', () => {
-    for (let s = 0; s < 6; s++) { const w = quiet(); for (let k = 0; k < s; k++) w.rng.next(); crateBroken(w, stone(idx('bounty'))); const l = w.enemies.live.filter((e) => e.bounty); expect(l.length).toBe(11); if (s & 1) l.reverse(); l.forEach((e, k) => { expect(w.pickups.live.some((p) => p.kind === 'chest')).toBe(false); hurtEnemy(w, e, 1e12, null, 0, 0, 0, 4); void k; }); expect(w.pickups.live.filter((p) => p.kind === 'chest').length).toBe(1); expect(w.gems.live.reduce((a, g) => a + g.value, 0)).toBeGreaterThan(w.xpNext * 0.8); }
+  it('紅：只要擊敗首腦就掉寶箱與經驗，小怪不必清；首腦速度是玩家基礎的 1.2 倍', () => {
+    const w = quiet(); crateBroken(w, stone(idx('bounty'))); const l = w.enemies.live.filter((e) => e.bounty), lead = l.find((e) => e.bounty === 2)!; expect(l.length).toBe(11); expect(lead.speed).toBeCloseTo(PLAYER.speed * 1.2, 5); const chest = (): number => w.pickups.live.filter((p) => p.kind === 'chest').length;
+    for (const e of l.slice(0, 3)) hurtEnemy(w, e, 1e12, null, 0, 0, 0, 4); expect(chest()).toBe(0); hurtEnemy(w, lead, 1e12, null, 0, 0, 0, 4); expect(chest()).toBe(1); expect(w.gems.live.reduce((a, g) => a + g.value, 0)).toBeGreaterThan(w.xpNext * 0.8); for (const e of l) if (e.alive) hurtEnemy(w, e, 1e12, null, 0, 0, 0, 4); expect(chest()).toBe(1);
   });
+  it('借來的武器與被動不進傷害帳本，歸還後也不留紀錄', () => {
+    const w = quiet(); grantWeapon(w, 'knight_sword').dmgDone = 50; crateBroken(w, stone(idx('loan'))); const t = w.weapons.find((x) => x.temp)!; t.dmgDone = 9999; expect(damageRows(w).map((r) => r.id)).toEqual(['knight_sword']); run(w, 31); expect(w.weapons.length).toBe(1); expect(w.retired.length).toBe(0); expect(damageRows(w).reduce((a, r) => a + r.dmg, 0)).toBeLessThan(9999);
+  });
+  it('擊殺首領：補滿閃現並顯示 3 秒指引', () => { const w = quiet(); w.player.blinkN = 0; hurtEnemy(w, spawnBoss(w, 0, 200, 0)!, 1e12, null, 0, 0, 0, 4); expect(w.player.blinkN).toBe(BLINK.max); expect(w.field.guideT - w.time).toBeCloseTo(3, 5); });
   it('每兩分鐘全部刷新', () => {
     const w = quiet(); let S = w.map.chunk(1, 0); for (let x = 1; !S.crates.some((c) => c.kind === 'shrine'); x++) for (let y = -3; y < 3; y++) if (w.map.chunk(x, y).crates.some((c) => c.kind === 'shrine')) S = w.map.chunk(x, y);
     w.map.breakCrate(S, S.crates[0]); w.time = RUNE_EVERY - 1; run(w, 0.5); expect(S.crates[0].broken).toBe(true); run(w, 1); expect(S.crates[0].broken).toBe(false);

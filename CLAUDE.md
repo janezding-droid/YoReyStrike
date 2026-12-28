@@ -43,3 +43,4 @@
 - 直連 `net/rtc.ts`，參數 `config/net.ts`；失敗時自動走雲端，新功能兩條路都要能用。
 - 首領招式傷害倍率集中在 `enemyAttacks.ts` 的 `foeMul`。`stats/gm` 互動必須由對方本人開啟才生效，不可移除這個條件。
 - 除錯面板只在暱稱為「管理員」時出現於暫停選單（`ui/debugPanel.ts`）。
+- 閃現存量上限用 `blinkMax(w)`；AI 模式的難度用 `store.play`，門檻在 `HONOR`；借來的裝備（`temp`）不可出現在任何紀錄或 DPS 顯示。
