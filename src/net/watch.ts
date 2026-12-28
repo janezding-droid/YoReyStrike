@@ -8,17 +8,18 @@ import type { SimInput } from '../sim/contracts';
 import { InputLog, MARK_EVERY, markOf } from '../sim/replay';
 import { saveWorld } from '../sim/saveState';
 import type { World } from '../sim/world';
+import type { Panel } from '../ui/mirror';
 import { cleanName, get, profile, put, randomId, SERVER_TIME } from './cloud';
 import { fromB64, Mesh, toB64, type RtcNode } from './rtc';
 
 /** 毫秒。idle／live：沒人看與有人看時查詢請求的間隔；fresh：請求多久沒更新就視為離開；key：兩份世界的最短間隔；gap：自訂戰報最短間隔 */
-export const WATCH = { idle: 8000, live: 1500, ask: 5000, fresh: 16_000, send: 100, relay: 500, shake: 700, keyP2p: 1500, keyCloud: 5000, keyLive: 2500, chunk: 16_000, gap: 15_000, lost: 15_000, wait: 26_000, textMax: 40 };
-/** 玩家目前的狀態：0 遊戲中、1 暫停、2 選擇升級、3 已離開 */
-export type WatchState = 0 | 1 | 2 | 3;
+export const WATCH = { idle: 8000, live: 1500, ask: 5000, fresh: 16_000, send: 100, relay: 500, shake: 700, keyP2p: 1500, keyCloud: 5000, keyLive: 2500, chunk: 16_000, gap: 15_000, lost: 15_000, wait: 26_000, textMax: 40, /** 固定戰報的秒數 */ hard: 10 };
+/** 玩家目前的狀態：0 遊戲中、1 暫停、2 選擇升級、3 不在局內、4 已陣亡 */
+export type WatchState = 0 | 1 | 2 | 3 | 4;
 export interface Say { i: number; t: string; h: boolean }
 export interface WatchReq { id: string; at: number; end?: boolean; need?: number; say?: Say }
-/** 操作封包；g＝第幾局、a/r＝起始 tick 與操作、t＝目前 tick、h＝核對值、j＝搖桿（畫面比例）、s＝哪一次觀看、z＝畫面尺寸、ck＝雲端上最新世界的編號 */
-export interface Pack { g: number; a: number; r: number[]; t: number; st: WatchState; sp: number; h: [number, number]; j: number[] | null; s: string; z: [number, number]; ck: number; live: boolean; i: number }
+/** 操作封包；g＝第幾局、a/r＝起始 tick 與操作、t＝目前 tick、h＝核對值、j＝搖桿（畫面比例）、s＝哪一次觀看、z＝畫面尺寸、ck＝雲端上最新世界的編號、u＝開著的面板、sw/lk＝倍速設定與是否鎖定、sy＝已顯示的自訂戰報編號 */
+export interface Pack { u?: Panel | null; sw?: number; lk?: boolean; sy?: number; g: number; a: number; r: number[]; t: number; st: WatchState; sp: number; h: [number, number]; j: number[] | null; s: string; z: [number, number]; ck: number; live: boolean; i: number }
 export interface Key { s: string; id: number; g: number; t: number; b: string; z: boolean; lead: boolean; d: string }
 export type WatchMsg = ({ k: 'p' } & Pack) | { k: 'k'; id: number; i: number; n: number; d: string; q?: Omit<Key, 'd'> } | { k: 'need' } | { k: 'say'; s: Say };
 
@@ -39,11 +40,13 @@ export class Shaker {
   send(m: WatchMsg): boolean { if (!this.linked) return false; this.mesh.event(m, [1 - this.mesh.side]); return true; }
   close(): void { this.mesh.close(); }
 }
-export interface WatchedHooks { /** 目前狀態：畫面、倍速、搖桿 */ view(): { st: WatchState; sp: number; j: number[] | null; z: [number, number] }; say(t: string, hard: boolean): void; mark(on: boolean): void }
+export interface WatchedHooks { /** 目前狀態：畫面、倍速、搖桿 */ view(): { st: WatchState; sp: number; j: number[] | null; z: [number, number]; u: Panel | null; sw: number; lk: boolean }; say(t: string, hard: boolean, i: number): void; mark(on: boolean): void }
 /** 被觀看端 */
 export class Watched {
   private w: World | null = null; private gen = 0; private log = new InputLog(); private link: Shaker | null = null; private sid = ''; private at = 0; private seenAt = 0; private pollT = 0; private busy = false; private sent = 0; private sendT = 0; private relayT = 0; private relayBusy = false; private keyId = 0; private ck = 0; private keyT = 0; private due = false; private keying = false; private hash: [number, number] = [-1, 0]; private n = 0; private saidI = 0; private saidT = 0; private gone = '';
   constructor(private h: WatchedHooks) {}
+  /** 最近一則已顯示在畫面上的自訂戰報 */
+  shown = 0;
   get on(): boolean { return this.sid !== ''; }
   private get path(): string { return watchPath(profile().pid); }
   /** 換了一局（或回到標題） */
@@ -59,11 +62,11 @@ export class Watched {
     if (!this.on) return; if (now - this.seenAt > WATCH.fresh) { this.stop(); return; }
     const L = this.link!, live = !!(w.pvp || w.coop); L.tick(now);
     if (live && now - this.keyT > (L.linked ? WATCH.keyLive : WATCH.keyCloud)) this.due = true;
-    if (this.due && !this.keying && (w.phase === 'playing' || now - this.keyT > WATCH.keyCloud) && now - this.keyT > (L.linked ? WATCH.keyP2p : WATCH.keyCloud)) void this.key(w, now);
+    if (this.due && !this.keying && now - this.keyT > (L.linked ? WATCH.keyP2p : WATCH.keyCloud)) void this.key(w, now);
     if (L.linked) { if (now >= this.sendT) { this.sendT = now + WATCH.send; const p = this.pack(w, this.sent, live); this.sent = this.log.end; L.send({ k: 'p', ...p }); } }
     else if (!this.relayBusy && now >= this.relayT) { this.relayT = now + WATCH.relay; this.relayBusy = true; this.sent = 0; void put(`${this.path}/f`, this.pack(w, w.tick - 900, live)).finally(() => (this.relayBusy = false)); }
   }
-  private pack(w: World, from: number, live: boolean): Pack { return { g: this.gen, ...this.log.since(from), t: w.tick, ...this.h.view(), h: this.hash, s: this.sid, ck: this.ck, live, i: ++this.n }; }
+  private pack(w: World, from: number, live: boolean): Pack { return { g: this.gen, ...this.log.since(from), t: w.tick, ...this.h.view(), h: this.hash, s: this.sid, ck: this.ck, live, sy: this.shown, i: ++this.n }; }
   private async key(w: World, now: number): Promise<void> {
     this.due = false; this.keying = true; this.keyT = now; const id = ++this.keyId, q = { s: this.sid, id, g: this.gen, t: w.tick, b: __BUILD__, lead: !!w.coop?.lead };
     try {
@@ -79,8 +82,8 @@ export class Watched {
     if (now - this.seenAt > WATCH.fresh) return;
     if (r.id !== this.sid) this.begin(r.id); if (r.need && r.need >= this.keyId) this.due = true; if (r.say) this.say(r.say);
   }
-  private begin(id: string): void { this.link?.close(); this.sid = id; this.saidI = 0; this.due = true; this.keyT = 0; this.sent = 0; this.ck = 0; if (this.w) this.log.clear(this.w.tick); this.link = new Shaker(`${this.path}/m`, 0, (m) => { if (m.k === 'need') this.due = true; else if (m.k === 'say') this.say(m.s); }); this.h.mark(true); }
-  private say(s: Say): void { const now = Date.now(); if (!s || s.i <= this.saidI) return; this.saidI = s.i; if (now - this.saidT < WATCH.gap - 1500) return; const t = cleanName2(s.t); if (!t) return; this.saidT = now; this.h.say(t, !!s.h); }
+  private begin(id: string): void { this.link?.close(); this.sid = id; this.saidI = this.shown = 0; this.due = true; this.keyT = 0; this.sent = 0; this.ck = 0; if (this.w) this.log.clear(this.w.tick); this.link = new Shaker(`${this.path}/m`, 0, (m) => { if (m.k === 'need') this.due = true; else if (m.k === 'say') this.say(m.s); }); this.h.mark(true); }
+  private say(s: Say): void { const now = Date.now(); if (!s || s.i <= this.saidI || !this.w || this.w.phase === 'gameover') return; this.saidI = s.i; if (now - this.saidT < WATCH.gap - 1500) return; const t = cleanName2(s.t); if (!t) return; this.saidT = now; this.h.say(t, !!s.h, s.i); }
   private bye(): void { const p: Pack = { g: this.gen, a: 0, r: [], t: 0, st: 3, sp: 1, h: [-1, 0], j: null, s: this.sid, z: [1, 1], ck: this.ck, live: false, i: ++this.n }; this.link?.send({ k: 'p', ...p }); void put(`${this.path}/f`, p); const L = this.link; this.link = null; setTimeout(() => L?.close(), 800); this.sid = ''; this.at = 0; this.h.mark(false); }
   private stop(): void { this.sid = ''; this.link?.close(); this.link = null; this.h.mark(false); }
 }

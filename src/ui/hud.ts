@@ -57,7 +57,7 @@ export class Hud {
     this.slots(w); this.bossBars(w); if ((this.fitT -= dt) <= 0) { this.fitT = 0.4; this.fit(); }
     if (this.lootT > 0 && w.phase === 'playing' && (this.lootT -= dt) <= 0) this.lootEl.replaceChildren();
     if (this.autoN.length) { for (const n of this.autoN) n.t -= dt; while (this.autoN.length && (this.autoN[0].t <= 0 || this.autoN.length > 4)) this.autoN.shift()!.e.remove(); }
-    if (this.busy > 0) this.busy -= dt; if (this.hold > 0) this.hold -= dt; if (this.pin > 0) this.pin -= dt;
+    if (this.busy > 0) this.busy -= dt; if (this.hold > 0) this.hold -= dt;
   }
   /** 直向：血條緊貼上方介面的下緣，裝備圖示換行時跟著下移 */
   private fit(): void { const d = document.body.dataset, on = d.layout === 'portrait' && !d.pvp && !d.guide; const v = on ? `${Math.round(Math.max(this.hl.getBoundingClientRect().bottom, this.hr.getBoundingClientRect().bottom) + 6)}px` : ''; if (this.memo.fit !== v) { this.memo.fit = v; this.bosses.style.top = v; } }
@@ -131,11 +131,13 @@ export class Hud {
   /** hold：傳奇首次介紹顯示期間，牠自己的招式提示先不蓋掉介紹 */
   /** 戰報：新的一則立刻取代舊的，不排隊。minor 為次要提示，不蓋掉正在顯示的戰報 */
   banner(t: string, c = '', minor = false, dur = 0): void {
-    if (this.pin > 0 || (minor && this.busy > 0)) return;
+    if (this.pinned || (minor && this.busy > 0)) return;
     const b = el('div', `banner ${c}`, t); this.busy = dur || (c === 'ex' ? 3.6 : 2.4); b.style.animationDuration = `${this.busy}s`; b.addEventListener('animationend', () => b.remove()); this.banners.replaceChildren(b);
   }
   /** 固定顯示：這段時間內不會被其他戰報取代 */
-  fixed(t: string, sec: number): void { this.pin = 0; this.banner(t, 'pin', false, sec); this.pin = sec; }
+  fixed(t: string, sec: number): void { this.pin = 0; this.banner(t, 'pin', false, sec); this.pin = performance.now() + sec * 1000; }
+  /** 固定戰報顯示中。用實際時間計算：暫停時動畫照樣會播完，不能只算遊戲時間 */
+  get pinned(): boolean { return performance.now() < this.pin; }
   /** 有人在觀看這一局 */
   watched(on: boolean): void { this.eye.hidden = !on; }
   consume(w: World): void {

@@ -22,7 +22,9 @@ export class WatcherNet {
   }
   /** 重播與對方走岔：要一份新的世界 */
   resync(): void { if (this.link.send({ k: 'need' })) return; this.need = this.kid; this.ask(Date.now()); }
-  /** 自訂戰報：直連與雲端都送，對方依編號只顯示一次 */
-  report(t: string, hard: boolean): void { this.say = { i: ++this.sayN, t: t.slice(0, WATCH.textMax), h: hard }; this.link.send({ k: 'say', s: this.say }); this.ask(Date.now()); }
+  /** 對方離開這一局：未送達的戰報作廢，才不會在下一局冒出來 */
+  drop(): void { this.say = null; }
+  /** 自訂戰報：直連與雲端都送，對方依編號只顯示一次。回傳編號 */
+  report(t: string, hard: boolean): number { this.say = { i: ++this.sayN, t: t.slice(0, WATCH.textMax), h: hard }; this.link.send({ k: 'say', s: this.say }); this.ask(Date.now()); return this.sayN; }
   close(): void { this.dead = true; void put(`${this.path}/r`, { id: this.id, at: SERVER_TIME, end: true }); this.link.close(); }
 }

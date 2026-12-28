@@ -29,7 +29,11 @@ export interface Settings { shake: boolean; dmgText: 'all' | 'crit' | 'off'; det
   kbCut: number;
   auto: AutoPlan }
 export interface PauseHooks { resume(): void; quit(): void; endRun(): void; settings: Settings; apply(): void; debug: DebugHooks; diag(): void }
-type Tab = 'state' | 'dmg' | 'school' | 'wish' | 'codex' | 'set' | 'debug';
+type Tab = 'state' | 'dmg' | 'school' | 'wish' | 'codex' | 'set' | 'debug' | 'report';
+/** 目前開著哪些分頁（觀看端據此重現） */
+export interface PauseState { tab: Tab; dtab: DmgTab; ctab: CodexTab }
+/** 觀看端自己的選單：只看資訊，另有發送戰報分頁 */
+export interface Peek { resume(): void; quit(): void; report: HTMLElement }
 type DmgTab = 'all' | 'boss' | 'boss60';
 type CodexTab = 'recipe' | 'weapons' | 'passives';
 /** 分頁標籤列 */
@@ -40,16 +44,20 @@ export class PauseModal extends Modal {
   private tab: Tab = 'dmg'; private dtab: DmgTab = 'all'; private ctab: CodexTab = 'recipe'; private w: World | null = null;
   constructor(host: HTMLElement, private h: PauseHooks) { super(host, 'pause'); }
   /** peek：觀看別人時只看資訊，不能操作 */
-  private peek: { resume(): void; quit(): void } | null = null;
-  present(w: World, tab?: Tab, peek: { resume(): void; quit(): void } | null = null): void { this.w = w; this.peek = peek; if (tab) this.tab = tab; if (this.tab === 'debug' && !power(w)) this.tab = 'dmg'; this.render(); this.show(); }
+  private peek: Peek | null = null;
+  /** 重現別人的選單；gt＝對方看得到「接受惡整」 */
+  private as: { gt: boolean } | null = null;
+  get state(): PauseState { return { tab: this.tab, dtab: this.dtab, ctab: this.ctab }; }
+  mirror(w: World, s: PauseState, gt: boolean): void { this.w = w; this.peek = null; this.as = { gt }; this.tab = s.tab === 'debug' || s.tab === 'report' ? 'dmg' : s.tab; this.dtab = s.dtab; this.ctab = s.ctab; this.render(); this.show(); }
+  present(w: World, tab?: Tab, peek: Peek | null = null): void { this.w = w; this.peek = peek; if (tab) this.tab = tab; if ((this.tab === 'debug' && !power(w)) || (this.tab === 'report' && !peek)) this.tab = 'dmg'; this.render(); this.show(); }
   private render(): void {
-    const tabs = el('nav', 'tabs'); for (const [t, n] of [['dmg', '出傷'], ['school', '流派'], ['wish', '志願'], ['state', '戰況'], ...(this.peek ? [] : [['codex', '圖鑑'], ['set', '設定']] as const), ...(this.w && !this.peek && power(this.w) ? [['debug', '除錯'] as const] : [])] as const) tabs.append(btn(n, 'tab' + (this.tab === t ? ' on' : ''), () => { this.tab = t; this.render(); }));
-    const body = el('div', 'body'); body.append(this.tab === 'debug' ? debugPanel(this.w!, this.h.debug) : this.tab === 'state' ? this.state() : this.tab === 'dmg' ? this.dmg() : this.tab === 'school' ? schoolPanel(this.w!, () => this.render()) : this.tab === 'wish' ? wishPanel(this.w!, this.peek ? this.w!.auto ?? this.h.settings.auto : this.h.settings.auto, () => { if (!this.peek) this.h.apply(); }) : this.tab === 'codex' ? this.codex() : this.sets());
+    const tabs = el('nav', 'tabs'); for (const [t, n] of [['dmg', '出傷'], ['school', '流派'], ['wish', '志願'], ['state', '戰況'], ...(this.peek ? [['report', '發送戰報']] as const : [['codex', '圖鑑'], ['set', '設定']] as const), ...(this.w && !this.peek && !this.as && power(this.w) ? [['debug', '除錯'] as const] : [])] as const) tabs.append(btn(n, 'tab' + (this.tab === t ? ' on' : ''), () => { this.tab = t; this.render(); }));
+    const body = el('div', 'body'); body.append(this.tab === 'report' && this.peek ? this.peek.report : this.tab === 'debug' ? debugPanel(this.w!, this.h.debug) : this.tab === 'state' ? this.status() : this.tab === 'dmg' ? this.dmg() : this.tab === 'school' ? schoolPanel(this.w!, () => this.render()) : this.tab === 'wish' ? wishPanel(this.w!, this.peek ? this.w!.auto ?? this.h.settings.auto : this.h.settings.auto, () => { if (!this.peek) this.h.apply(); }) : this.tab === 'codex' ? this.codex() : this.sets());
     const K = this.peek; if (K) { const b2 = el('div', 'bar two'), q = el('div', 'panel wide peek'); if (this.tab === 'wish' || this.tab === 'school') body.classList.add('lock'); b2.append(btn('繼續觀看', 'btn primary', () => K.resume()), btn('退出觀看', 'btn', () => K.quit())); q.append(tabs, body, b2); this.root.replaceChildren(q); return; }
     const bar = el('div', 'bar three'); bar.append(btn('繼續遊戲', 'btn primary', () => this.h.resume()), btn('提早結算', 'btn', () => this.h.endRun()), btn('回到標題', 'btn', () => this.h.quit()));
     const p = el('div', 'panel wide'); p.append(tabs, body, bar); this.root.replaceChildren(p);
   }
-  private state(): HTMLElement {
+  private status(): HTMLElement {
     const w = this.w!, s = w.player.stats, d = el('div', 'state'), pc = (v: number): string => `${Math.round(v * 100)}%`, mv = Math.round((moveSpeed(w) / PLAYER.speed - 1) * 100);
     const rows: [string, string][] = [['難度', w.diff.name], ['存活', clock(w.time)], ['等級', String(w.level)], ['生命', `${Math.ceil(w.player.hp)} / ${Math.round(s.maxHp)}`], ['傷害', pc(s.dmgMult)], ['暴擊率', pc(s.critRate) + (w.buffCrit ? `（增幅 +${pc(w.buffCrit)}）` : '')], ['攻速', `+${pc(s.haste)}` + (w.buffHaste ? `（增幅 ×${(1 + w.buffHaste).toFixed(2)}）` : '')], ['範圍', pc(s.areaMult)], ['護甲／減傷', `${s.armor.toFixed(0)}／${((1 - mitigate(1e4, s.armor) / 1e4) * 100).toFixed(1)}%`], ['移動速度', `${mv >= 0 ? '+' : '−'}${Math.abs(mv)}%`], ['幸運', s.luck.toFixed(0)], ['經驗', pc(s.xpMult)], ['回復／秒', (s.regenFlat + s.regenPct * s.maxHp).toFixed(1)]];
     const dl = el('dl', 'stats'); for (const [a, b] of rows) { const r = el('div'); r.append(el('dt', '', a), el('dd', '', b)); dl.append(r); }
@@ -112,7 +120,7 @@ export class PauseModal extends Modal {
     const S = this.h.settings, d = el('div', 'sets');
     const grp = <T extends string>(label: string, cur: T, opts: [T, string][], set: (v: T) => void): void => { const r = el('div', 'set'); r.append(el('b', '', label)); const g = el('div', 'seg'); for (const [v, n] of opts) g.append(btn(n, v === cur ? 'on' : '', () => { set(v); this.h.apply(); this.render(); })); r.append(g); d.append(r); };
     grp('傷害數字', S.dmgText, [['all', '全部'], ['crit', '只看暴擊'], ['off', '關閉']], (v) => (S.dmgText = v));
-    if (gmTarget()) grp('接受惡整', S.gm ? 'on' : 'off', [['on', '開啟'], ['off', '關閉']], (v) => (S.gm = v === 'on'));
+    if (this.as ? this.as.gt : gmTarget()) grp('接受惡整', S.gm ? 'on' : 'off', [['on', '開啟'], ['off', '關閉']], (v) => (S.gm = v === 'on'));
     grp('自動回到 1 倍速', S.autoSlow ? 'on' : 'off', [['on', '開啟'], ['off', '關閉']], (v) => (S.autoSlow = v === 'on'));
     d.append(el('p', 'hint', `首領在場，或生命降到 ${AUTO_SPEED.low * 100}% 以下時改為 1×；首領清空且生命回到 ${AUTO_SPEED.safe * 100}% 以上超過 ${AUTO_SPEED.hold} 秒後恢復原倍速。期間手動改過倍速就以你的設定為準。`));
     grp('降低擊退', String(S.kbCut), [['0', '不降低（原值）'], ['25', '−25%'], ['50', '−50%'], ['75', '−75%'], ['100', '完全不擊退']], (v) => (S.kbCut = Number(v)));
