@@ -2,7 +2,7 @@
 import { BOSS_SHOT, PARRY, PLAYER } from '../config/balance';
 import { BOSS, BOSSES, bossTune, TIER1 } from '../config/bosses';
 import type { Enemy, EnemyShot, Hazard, Telegraph } from './contracts';
-import { ccPlayer, hurtPlayer } from './combat';
+import { ccPlayer, hurtPlayer, drain } from './combat';
 import { LEGEND, LEGEND_BASE, LEGEND_FX } from '../config/legends';
 import { isGuest, rtOf, seatPos } from './coop';
 import { angDiff } from './math';
@@ -72,7 +72,7 @@ export function updateTelegraphs(w: World, dt: number): void {
     if (t.dmg <= 0) continue;
     emit(w, 'slam', t.x, t.y, t.r, t.shape === 'circle' ? 0 : t.shape === 'line' ? 1 : t.shape === 'sector' ? 2 : 3, t.ang, t.w);
     // 藍技能：命中的這一瞬間站著不動就不受傷；閃避被動無效
-    if (!(t.blue && !p.moving && p.blinkT <= 0) && inTelegraph(t, p.x, p.y, HURT_R) && hurtPlayer(w, t.dmg * weak(w, t), t.x, t.y, false, own ? foeName(own) : '', t.blue)) {
+    if (!(t.blue && !p.moving && p.blinkT <= 0) && inTelegraph(t, p.x, p.y, HURT_R) && hurtPlayer(w, t.dmg * weak(w, t), t.x, t.y, false, own ? foeName(own) : '', t.blue, own)) {
       if (t.pull !== 0) { const dx = t.x - p.x, dy = t.y - p.y, d = Math.hypot(dx, dy) || 1; p.pushX += (dx / d) * t.pull; p.pushY += (dy / d) * t.pull; }
       if (t.stun > 0 || t.slow > 0) ccPlayer(w, t.stun, t.slow, t.slowT);
     }
@@ -140,7 +140,7 @@ function warpShot(w: World, s: EnemyShot): void {
 function sweepHit(w: World, h: Hazard, o: Enemy | null, touch: boolean): boolean {
   if (!touch) { h.touch = false; return false; }
   if (h.blue) { if (h.touch) return false; h.touch = true; if (!w.player.moving && w.player.blinkT <= 0) return false; }
-  hurtPlayer(w, h.dmg * weak(w, h), h.x, h.y, false, o ? foeName(o) : '', h.blue);
+  hurtPlayer(w, h.dmg * weak(w, h), h.x, h.y, false, o ? foeName(o) : '', h.blue, o);
   return true;
 }
 export function updateHazards(w: World, dt: number): void {
@@ -172,6 +172,6 @@ export function updateHazards(w: World, dt: number): void {
     }
   }
   // 毒霧：重疊多片也只算一份，按比例流失
-  if (gas && !w.cheats.god && p.blinkT <= 0) { const v = Math.min(p.hp - 1, p.stats.maxHp * LEGEND_FX.bird.gasPct * dt); if (v > 0) { p.hp -= v; w.stats.damageTaken += v; } p.gasT = 0.15; }
+  if (gas && p.blinkT <= 0) { drain(w, LEGEND_FX.bird.gasPct, dt); p.gasT = 0.15; }
 }
 export function cancelTelegraphs(w: World, uid: number): void { for (const t of w.telegraphs.live) if (t.ownerUid === uid) t.alive = false; if (w.coop?.lead) rtOf(w).wipe.push([uid, 0]); }

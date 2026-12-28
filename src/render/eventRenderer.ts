@@ -4,7 +4,7 @@ import { LEGENDS } from '../config/legends';
 import { PVP, SIDE_COLORS } from '../config/pvp';
 import { legendSprite } from './legendRenderer';
 import { CIRCLE, RUNES } from '../config/biomes';
-import { BOSSES } from '../config/bosses';
+import { ROSTER, tailOf } from '../config/bosses';
 import { PAL } from '../config/palette';
 import type { World } from '../sim/world';
 import type { Camera } from './camera';
@@ -49,9 +49,9 @@ export function drawSouls(c: Ctx, w: World, cam: Camera, sp: SpriteCache, t: num
   for (const p of w.twins) {
     const s = p.soul;
     if (!s || !cam.visible(s.x, s.y, 120)) continue;
-    const bi = s.order % BOSSES.length, k = s.left / s.total, hot = s.left < 2.5, col = hot ? PAL.danger : '#7ad0ff';
+    const bi = s.order % ROSTER, tl = tailOf(s.order), k = s.left / s.total, hot = s.left < 2.5, col = hot ? PAL.danger : '#7ad0ff';
     c.globalAlpha = 0.5 + 0.15 * Math.sin(t * (hot ? 12 : 4)); blit(c, sp.disc('tsoul', '#5ab0ff', 0.7, 0), s.x, s.y - 20, 1.5);
-    c.globalAlpha = 0.45; blit(c, sp.boss(bi, 1, false), s.x, s.y + s.r * 0.75 + Math.sin(t * 2) * 5, 1.75);
+    c.globalAlpha = 0.45; blit(c, tl >= 0 ? legendSprite(sp, tl) : sp.boss(bi, 1, false), s.x, s.y + s.r * 0.75 + Math.sin(t * 2) * 5, tl >= 0 ? 1 : 1.75);
     c.globalAlpha = 0.6; arcLine(c, s.x, s.y, s.r * 1.7, 0, TAU, '#0c0a0c', 9); c.globalAlpha = 1; arcLine(c, s.x, s.y, s.r * 1.7, -TAU / 4, -TAU / 4 + TAU * k, col, 6);
     c.font = '900 26px "Noto Serif TC", "Songti TC", "PMingLiU", serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
     const txt = String(Math.ceil(s.left)); c.strokeStyle = '#0c0a0c'; c.lineWidth = 6; c.strokeText(txt, s.x, s.y - s.r * 1.7 - 20); c.fillStyle = col; c.fillText(txt, s.x, s.y - s.r * 1.7 - 20);

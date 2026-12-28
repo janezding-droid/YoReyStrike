@@ -95,11 +95,11 @@ export async function freeCode(): Promise<string | null> {
   for (let i = 0; i < 14; i++) { const code = String(100 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900)), d = await get<{ state?: string; res?: unknown; created?: number }>(`duels/${code}`); if (!d || d.state === 'gone' || d.res || Date.now() - (d.created ?? 0) > 3_600_000) return code; }
   return null;
 }
-export async function createPvp(mode: PvpMode, n: number, starter: string, pub: boolean): Promise<PvpNet | string> {
+export async function createPvp(mode: PvpMode, n: number, starter: string): Promise<PvpNet | string> {
   const u = await meUser(starter);
   for (let i = 0; i < 2; i++) {
     const code = await freeCode(); if (!code) return '房號暫時用完了，請稍後再試。';
-    const d: PvpRoom = { kind: 'pvp', state: pub ? 'pvpopen' : 'pvpwait', mode, n, created: SERVER_TIME as unknown as number, seed: crypto.getRandomValues(new Uint32Array(1))[0] >>> 0, build: __BUILD__, u: { 0: u } };
+    const d: PvpRoom = { kind: 'pvp', state: 'pvpwait', mode, n, created: SERVER_TIME as unknown as number, seed: crypto.getRandomValues(new Uint32Array(1))[0] >>> 0, build: __BUILD__, u: { 0: u } };
     if (!(await put(`duels/${code}`, d))) return '無法連線到雲端，請稍後再試。';
     const l = new PvpNet(code, 0, { ...d, created: Date.now() }); await l.open(); return l;
   }
@@ -120,11 +120,4 @@ export async function joinPvp(code: string, starter: string): Promise<PvpNet | s
   });
   if (why) return why; if (!r || side < 0) return '加入失敗，請再試一次。';
   const l = new PvpNet(code, side, r); await l.open(); return l;
-}
-/** 隨機配對：找同人數、同版本、近期開的公開房；沒有就自己開一間等人 */
-export async function quickPvp(mode: PvpMode, n: number, starter: string): Promise<PvpNet | string> {
-  const off = await serverOffset(`duels/T${profile().pid}`), list = await get<Record<string, PvpRoom>>('duels', '?orderBy=%22state%22&equalTo=%22pvpopen%22&limitToLast=30'), now = Date.now() + off, mine = profile().pid;
-  const c = Object.entries(list ?? {}).filter(([, d]) => d.kind === 'pvp' && d.mode === mode && d.n === n && d.build === __BUILD__ && d.u && !Object.values(d.u).some((x) => x?.pid === mine) && now - d.created < 600_000).sort((a, b) => Object.keys(b[1].u).length - Object.keys(a[1].u).length || b[1].created - a[1].created);
-  for (const [code] of c) { const r = await joinPvp(code, starter); if (typeof r !== 'string') return r; }
-  return createPvp(mode, n, starter, true);
 }

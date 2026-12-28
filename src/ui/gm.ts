@@ -9,6 +9,7 @@ import { heal } from '../sim/combat';
 import { pickSpawnPos, spawnPos } from '../sim/waveDirector';
 import type { World } from '../sim/world';
 import { fetchOnline, gmTarget, SEALED, sendGm, type GmCmd, type OnlineRow } from '../net/online';
+import { fetchPlay, hm } from '../net/playtime';
 import { bossList, summon } from './debugPanel';
 import { btn, clock, el, iconEl } from './dom';
 
@@ -24,23 +25,33 @@ export function applyGm(w: World, c: GmCmd, setSpeed: (v: number) => void): void
   for (let i = n0; i < w.evN; i++) if (['bossSpawn', 'plague', 'toast', 'legendWake'].includes(w.events[i].type)) w.events[i].type = 'dash';
 }
 let sel = '';
-/** 線上玩家清單：所有人可看狀態；開放互動的「定逾」才有操作按鈕 */
-export function onlinePanel(): HTMLElement {
+/** 線上玩家清單：主選單只列狀態；局內可看裝備與數值，也能觀看畫面。開放互動的「定逾」另有操作按鈕 */
+export function onlinePanel(watch: (pid: string, name: string) => void): HTMLElement {
   const box = el('div', 'gm'), list = el('div', 'gmlist'), note = el('p', 'hint', '讀取中…'); let timer = 0;
   const draw = (rows: (OnlineRow & { pid: string })[] | null): void => {
     if (!rows) { note.textContent = '暫時連不上雲端。'; return; } note.textContent = rows.length ? `${rows.length} 人在線。` : '目前沒有其他人在線。';
     list.replaceChildren(...rows.map((r) => {
-      const c = el('div', 'gmrow' + (r.gm ? ' can' : '')), h = btn('', 'gmhead', () => { sel = sel === r.pid ? '' : r.pid; draw(rows); }), g = loadParse(r.g), off = new Set((r.off ?? '').split(',')); h.append(el('b', '', r.name), el('span', '', `${r.mode}・${r.diff}　${clock(r.t)}　Lv.${r.lv}　生命 ${r.hp}／${r.mhp}　擊殺 ${r.k}`)); c.append(h);
-      const icons = (l: typeof g.w, seal: boolean): HTMLElement => { const d = el('div', 'slots'); for (const x of l) { const can = seal && !!r.gm && gmTarget(r.name) && sel === r.pid, q = el(can ? 'button' : 'div', 'slot' + (x.evo ? ' evo' : '') + (off.has(x.id) ? ' off' : '')); q.append(iconEl(x.id, x.evo), el('em', '', String(x.lv))); if (can) q.addEventListener('click', () => { q.classList.toggle('off'); void sendGm(r, 'seal', x.id); }); d.append(q); } return d; };
-      c.append(icons(g.w, true), icons(g.p, false)); if (sel !== r.pid) return c;
-      if (!r.gm || !gmTarget(r.name)) { c.append(el('p', 'hint', gmTarget(r.name) ? '對方尚未開啟。' : '只能檢視。')); return c; }
+      const c = el('div', 'gmrow' + (r.gm ? ' can' : '')), h = el('div', 'gmhead'); h.append(el('b', '', r.name)); c.append(h);
+      if (r.menu) { h.append(el('span', '', r.mode || '主選單')); return c; }
+      const inter = !!r.gm && gmTarget(r.name), open = inter && sel === r.pid, g = loadParse(r.g), off = new Set((r.off ?? '').split(','));
+      const v = btn('觀看', 'btn small primary', () => watch(r.pid, r.name)); h.append(v); if (inter) h.append(btn(open ? '收起' : '互動', 'btn small', () => { sel = open ? '' : r.pid; draw(rows); }));
+      c.append(el('p', 'gmline', `${r.mode}・${r.diff}　${clock(r.t)}　Lv.${r.lv}　生命 ${r.hp}／${r.mhp}　擊殺 ${r.k}`));
+      const lk = Object.entries(r.kl ?? {}); c.append(el('p', 'gmline', `上一位擊殺的首領：${r.lb ?? '無'}　｜　${lk.length ? lk.map(([n, k]) => `擊殺 ${k} ${n}`).join('、') : '暫未擊殺地方傳奇'}`));
+      const icons = (l: typeof g.w, seal: boolean): HTMLElement => { const d = el('div', 'slots'); for (const x of l) { const can = seal && open, q = el(can ? 'button' : 'div', 'slot' + (x.evo ? ' evo' : '') + (off.has(x.id) ? ' off' : '')); q.append(iconEl(x.id, x.evo), el('em', '', String(x.lv))); if (can) q.addEventListener('click', () => { q.classList.toggle('off'); void sendGm(r, 'seal', x.id); }); d.append(q); } return d; };
+      c.append(icons(g.w, true), icons(g.p, false)); const st = el('dl', 'stats mini'); for (const [a, b] of Object.entries(r.st ?? {})) { const q = el('div'); q.append(el('dt', '', a), el('dd', '', b)); st.append(q); } c.append(st);
+      if (!open) return c;
       const go = (t: string, a: GmCmd['a'], v: number | string): HTMLButtonElement => { const b = btn(t, 'btn small', () => { b.disabled = true; void sendGm(r, a, v).then((ok) => { b.disabled = false; if (!ok) note.textContent = '送出失敗，請再試一次。'; }); }); return b; }, row = (...x: HTMLElement[]): HTMLElement => { const d = el('div', 'dbgrow'); d.append(...x); return d; };
       const pick = el('select', 'namein'); pick.setAttribute('aria-label', '首領'); for (const b of bossList()) { const o = el('option', '', `${b.kind === 'legend' ? '傳奇　' : ''}${b.name}`); o.value = b.key; pick.append(o); }
       const sp = el('select', 'namein'); sp.setAttribute('aria-label', '倍速'); for (let i = 0; i <= 12; i++) { const o = el('option', '', i ? `${i / 4}×` : '恢復正常'); o.value = String(i / 4); if (r.sp === i / 4) o.selected = true; sp.append(o); }
-      const st = el('dl', 'stats'); for (const [a, b] of Object.entries(r.st ?? {})) { const q = el('div'); q.append(el('dt', '', a), el('dd', '', b)); st.append(q); }
-      c.append(st, row(go('+100 怪', 'mob', 100), go('+500 怪', 'mob', 500), go('隨機閃現', 'blink', 1), go('治療 30%', 'heal', 1), go('瘟疫 10 秒', 'plague', 1), go('鎖血 1 滴', 'last', 1), go('解除鎖血', 'last', 0), go('Boss 鎖血', 'bosslock', 1), go('解除 Boss 鎖血', 'bosslock', 0)), row(pick, btn('生成首領', 'btn small', () => void sendGm(r, bossList().find((b) => b.key === pick.value)?.kind === 'legend' ? 'legend' : 'boss', pick.value)), sp, btn('套用倍速', 'btn small', () => void sendGm(r, 'speed', sp.value))), el('p', 'hint', `點武器圖示可暫時封印或解除（${g.w.map((x) => WEAPON_MAP[x.id as WeaponId]?.name).filter(Boolean).join('、')}）。約 2 秒後生效。`)); return c;
+      c.append(row(go('+100 怪', 'mob', 100), go('+500 怪', 'mob', 500), go('隨機閃現', 'blink', 1), go('治療 30%', 'heal', 1), go('瘟疫 10 秒', 'plague', 1), go('鎖血 1 滴', 'last', 1), go('解除鎖血', 'last', 0), go('Boss 鎖血', 'bosslock', 1), go('解除 Boss 鎖血', 'bosslock', 0)), row(pick, btn('生成首領', 'btn small', () => void sendGm(r, bossList().find((b) => b.key === pick.value)?.kind === 'legend' ? 'legend' : 'boss', pick.value)), sp, btn('套用倍速', 'btn small', () => void sendGm(r, 'speed', sp.value))), el('p', 'hint', `點武器圖示可暫時封印或解除（${g.w.map((x) => WEAPON_MAP[x.id as WeaponId]?.name).filter(Boolean).join('、')}）。約 2 秒後生效。`)); return c;
     }));
   };
   const load = (): void => { void fetchOnline().then((r) => { if (document.activeElement instanceof HTMLSelectElement && box.contains(document.activeElement)) return; draw(r); }); };
-  load(); timer = window.setInterval(() => { if (!box.isConnected) { clearInterval(timer); return; } load(); }, 4000); box.append(note, list); return box;
+  load(); timer = window.setInterval(() => { if (!box.isConnected) { clearInterval(timer); return; } load(); }, 5000); box.append(note, list); return box;
+}
+/** 各玩家最近 48 小時累計在線時間；打開面板時讀一次 */
+export function playPanel(): HTMLElement {
+  const box = el('div', 'gmplay', '讀取中…');
+  void fetchPlay().then((l) => { if (!l?.length) { box.textContent = '還沒有資料：玩家更新後每 5 分鐘記錄一次。'; return; } box.replaceChildren(...l.map((r) => { const q = el('div', 'gprow'); q.append(el('b', '', r.name), el('span', '', hm(r.sec))); return q; })); });
+  return box;
 }

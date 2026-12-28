@@ -18,14 +18,15 @@ const quiet = (seed = 1): World => { const w = createWorld(seed); w.cheats.noSpa
 const play = (w: World): void => { if (w.phase === 'chest') closeChest(w); if (w.phase !== 'gameover') w.phase = 'playing'; w.pendingLevels = 0; w.evN = 0; };
 
 describe('首領資料', () => {
-  it('30 位、前 9 位字形逐字正確（鋭＝U+92ED）；官儀與新增 6 位依序在哨騎之前', () => {
+  it('30 位、前 9 位字形逐字正確（鋭＝U+92ED）；哨虞、哨騎接在鑫鎧之後；鷹橡之後輪到傳奇', () => {
     expect(BOSSES.length).toBe(30);
-    const names = BOSSES.map((b) => b.name), q = names.indexOf('哨騎');
-    expect(names.slice(q - 6, q + 2)).toEqual(['衛亭', '茈菘', '鴻罡', '緻璞', '裳婷', '哨虞', '哨騎', '官儀']);
+    const names = BOSSES.map((b) => b.name);
+    expect(names.slice(14, 20)).toEqual(['衛亭', '茈菘', '鴻罡', '緻璞', '裳婷', '官儀']);
+    expect(Array.from({ length: 9 }, (_, k) => bossName(30 + k))).toEqual(['枯竭沙漏', '黑夜射手', '枯藤老樹', '廚餘飛鳥', '黑潮燈塔', '錯位棱鏡', '逆編輯者', '空間行者', '右鋭・貳階']);
     expect(names).not.toContain('鎮劫'); expect(new Set(BOSSES.map((b) => b.id)).size).toBe(30);
-    expect(BOSSES.slice(0, 9).map((b) => b.name)).toEqual(['右鋭', '炳漢', '鑫鎧', '城礫', '釋弘', '勇志', '雨槐', '硯帛', '貫成']);
+    expect(BOSSES.slice(0, 11).map((b) => b.name)).toEqual(['右鋭', '炳漢', '鑫鎧', '哨虞', '哨騎', '城礫', '釋弘', '勇志', '雨槐', '硯帛', '貫成']);
     expect(BOSSES[0].name.codePointAt(1)).toBe(0x92ed);
-    expect(bossName(30)).toBe('右鋭・貳階'); expect(bossName(60)).toBe('右鋭・參階');
+    expect(bossName(76)).toBe('右鋭・參階');
   });
   it('30 位首領皆能跑完雙階段招式；凡帶傷害的預警都有足夠讀條', () => {
     for (let k = 0; k < BOSSES.length; k++) {

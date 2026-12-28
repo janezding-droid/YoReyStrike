@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BOSSES, GREY, TWIN, TWIN_PAIRS } from '../src/config/bosses';
+import { BOSSES, GREY, ROSTER, TWIN, TWIN_PAIRS } from '../src/config/bosses';
 import { LEGEND, LEGEND_FX, LEGENDS } from '../src/config/legends';
 import { hurtEnemy, hurtPlayer } from '../src/sim/combat';
 import type { Enemy } from '../src/sim/contracts';
@@ -30,12 +30,12 @@ const run = (w: World, s: number, inp = still, each?: () => void): void => { for
 const wake = (id: string, w = quiet()): { w: World; e: Enemy } => { const i = LEGENDS.findIndex((x) => x.id === id), j = w.map.sites.findIndex((x) => x.state === 0), s = w.map.sites[j]; s.i = i; s.state = 1; w.player.x = w.player.px = s.x + 150; w.player.y = w.player.py = s.y; return { w, e: spawnLegend(w, i, j, s.x, s.y)! }; };
 
 describe('封印與解封', () => {
-  it('封印地約為符文石的十分之一；符文石與封印地彼此都不會太近；身分先不決定', () => {
+  it('封印地約為符文石的八分之一；符文石與封印地彼此都不會太近；身分先不決定', () => {
     for (let seed = 1; seed < 7; seed++) {
       const m = new WorldMap(seed), site: number[][] = [], rune: number[][] = [];
       for (let cy = -45; cy < 45; cy++) for (let cx = -45; cx < 45; cx++) { const c = m.chunk(cx, cy), q = m.sites.find((x) => x.cx === cx && x.cy === cy); if (q) { site.push([cx, cy]); expect(q.i).toBe(-1); expect(c.obstacles.length + c.crates.length).toBe(0); } else if (c.crates.some((k) => k.kind === 'shrine')) rune.push([cx, cy]); }
-      expect(rune.length / site.length).toBeGreaterThan(8.8); expect(rune.length / site.length).toBeLessThan(11.2);
-      const near = (l: number[][], k: number[][]): number => { let m = 1e9; for (const p of l) for (const q of k) if (p[0] !== q[0] || p[1] !== q[1]) m = Math.min(m, Math.hypot(p[0] - q[0], p[1] - q[1])); return m; }; expect(near(site, site)).toBeGreaterThanOrEqual(5); expect(near([...site, ...rune], [...site, ...rune])).toBeGreaterThanOrEqual(2);
+      expect(rune.length / site.length).toBeGreaterThan(7.2); expect(rune.length / site.length).toBeLessThan(8.9);
+      const near = (l: number[][], k: number[][]): number => { let m = 1e9; for (const p of l) for (const q of k) if (p[0] !== q[0] || p[1] !== q[1]) m = Math.min(m, Math.hypot(p[0] - q[0], p[1] - q[1])); return m; }; expect(near(site, site)).toBeGreaterThanOrEqual(3); expect(near([...site, ...rune], [...site, ...rune])).toBeGreaterThanOrEqual(2);
     }
     const p = new WorldMap(5), q = new WorldMap(5); expect(p.links.length).toBeGreaterThan(3); q.scan(9000, -4000); q.scan(0, 0); expect(q.links).toEqual(p.links);
   }, 60000);
@@ -54,7 +54,7 @@ describe('封印與解封', () => {
     const r = loadWorld(saveWorld(w)); expect(r.enemies.live.find((x) => x.bossRt?.lg)!.bossRt!.def).toBe(LEGENDS[1]); run(r, 3);
     fell(w, e); expect(w.pickups.live.filter((p) => p.kind === 'chest').length).toBe(3); expect(w.wave.legendsAlive).toBe(0);
     const s = w.map.sites.find((x) => x.state === 2)!; expect(s.i).toBe(1); expect(w.map.chunk(s.cx, s.cy).crates.filter((c) => c.kind === 'shrine').map((c) => [c.x, c.y])).toEqual([[s.x, s.y]]); expect(w.map.chunk(s.cx, s.cy).obstacles.length).toBeGreaterThan(5);
-    const q = quiet(); q.wave.bossOrder = BOSSES.length + 1; const b2 = spawnBoss(q, BOSSES.length, 900, 0)!; e = wake('editor', q).e; expect(e.maxHp / (b2.maxHp / BOSSES[0].hpMul)).toBeCloseTo(3.6, 5);
+    const q = quiet(); q.wave.bossOrder = ROSTER + 1; const b2 = spawnBoss(q, ROSTER, 900, 0)!; e = wake('editor', q).e; expect(e.maxHp / (b2.maxHp / BOSSES[0].hpMul)).toBeCloseTo(3.6, 5);
   });
 });
 describe('紅藍技能', () => {
@@ -72,9 +72,9 @@ describe('紅藍技能', () => {
   }, 60000);
 });
 describe('專屬機制', () => {
-  it('枯藤老樹：不移動；離開兩個畫面脫戰且不回血，回來再戰', () => {
-    const { w, e } = wake('tree'), x = e.x; e.hp *= 0.7; const hp = e.hp; run(w, 3); expect(Math.abs(e.x - x)).toBeLessThan(1); w.player.x = w.player.px = e.x + w.view.hw * 4 + 60; run(w, 1); expect(e.bossRt!.lg!.fight).toBe(false); expect(w.wave.legendsAlive).toBe(0); expect(e.hp).toBe(hp); expect(e.x).toBeCloseTo(x, 0);
-    w.player.x = w.player.px = e.x + 300; run(w, 0.1); expect(e.bossRt!.lg!.fight).toBe(true); expect(w.wave.legendsAlive).toBe(1);
+  it('枯藤老樹：不移動；離開兩個畫面就重新封印，下次解封是滿血的新個體', () => {
+    const { w, e } = wake('tree'), x = e.x; e.hp *= 0.7; const hp = e.hp; run(w, 3); expect(Math.abs(e.x - x)).toBeLessThan(1); w.player.x = w.player.px = e.x + w.view.hw * 4 + 60; run(w, 0.1); expect(w.wave.legendsAlive).toBe(0); expect(w.enemies.live.some((q) => q.alive && q.bossRt?.lg)).toBe(false); const s = w.map.sites.find((q) => q.i === 0)!; expect([s.state, s.mask, s.i]).toEqual([0, 0, 0]); expect(w.stats.fights!.tree[1]).toBe(1);
+    s.state = 3; s.t = 0.01; w.player.x = w.player.px = s.x + 300; run(w, 0.1); const n = w.enemies.live.find((q) => q.alive && q.bossRt?.lg)!; expect(n.hp).toBe(n.maxHp); expect(n.maxHp).toBeGreaterThan(hp); expect(w.wave.legendsAlive).toBe(1); expect(w.stats.called![0]).toBe(1);
   });
   it('瘟疫：每秒 2%、不致死', () => { const w = quiet(); w.cheats.god = false; w.player.plagueT = 10; run(w, 5); expect(w.player.hp / w.player.stats.maxHp).toBeCloseTo(0.9, 1); w.player.hp = 1.5; run(w, 4); expect(w.player.hp).toBeGreaterThan(0.9); run(w, 2); expect(w.player.plagueT).toBe(0); });
   it('錯位棱鏡：半血分裂三個虛影，會被索敵但打不死', () => {
@@ -99,11 +99,11 @@ describe('專屬機制', () => {
     w.player.x = w.player.px = e.x - 60; w.player.y = w.player.py = e.y; w.field.dark = { x: e.x, y: e.y, r: 200 }; w.player.fx = 0; w.player.fy = 1; expect(aimAngle(w, false)).toBeCloseTo(Math.PI / 2); expect(aimAngle(w, true)).toBeCloseTo(Math.PI / 2); expect(lineAim(w, 700, 30)).toBeCloseTo(Math.PI / 2);
     const hp = e.hp; grantWeapon(w, 'executioner_axe'); run(w, 4, still, () => { w.player.x = w.player.px = e.x - 60; w.player.y = w.player.py = e.y; }); expect(e.hp).toBeLessThan(hp);
   });
-  it('枯竭沙漏：每半秒（現實時間）在 0.5～3 倍之間跳動；離手的投擲物釘在原地，倒下後全部放行', () => {
+  it('枯竭沙漏：倍速以現實 2 秒為週期照正弦在 0.5～3 之間平滑變化；離手的投擲物釘在原地，10 秒後或倒下時消失', () => {
     const { w, e } = wake('hourglass'), a = grantWeapon(w, 'throwing_dagger'), b = grantWeapon(w, 'dawn_beam'), g = grantWeapon(w, 'moon_glaive'); let real = 0, n = 0, last = 0; const seen = new Set<number>();
-    run(w, 40, still, () => { e.hp = e.maxHp; const f = w.field; real += 1 / 60 / (last || 1); if (f.speed !== last) { n++; last = f.speed; seen.add(last); expect(last * 4).toBe(Math.round(last * 4)); expect(last).toBeGreaterThanOrEqual(0.5); expect(last).toBeLessThanOrEqual(3); } for (const p of w.projectiles.live) if (p.alive && p.src === a && p.age > LEGEND_FX.sand.flight + 0.05) { expect(p.x).toBe(p.px); expect(p.y).toBe(p.py); } });
-    expect(seen.size).toBe(11); expect(real / n).toBeGreaterThan(0.45); expect(real / n).toBeLessThan(0.6); expect(a.dmgDone).toBe(0); expect(g.dmgDone).toBeGreaterThan(0); void b;
-    const pins = w.projectiles.live.filter((p) => p.alive && p.src === a).length; expect(pins).toBeGreaterThan(20); expect(pins).toBeLessThanOrEqual(LEGEND_FX.sand.maxPins + 10);
+    run(w, 40, still, () => { e.hp = e.maxHp; const f = w.field; real += 1 / 60 / (last || 1); if (last) expect(Math.abs(f.speed - last)).toBeLessThan(0.15); if (last && last < 1.75 && f.speed >= 1.75) n++; last = f.speed; seen.add(Math.round(last * 10)); expect(last).toBeGreaterThanOrEqual(0.5); expect(last).toBeLessThanOrEqual(3); for (const p of w.projectiles.live) if (p.alive && p.src === a && p.age > LEGEND_FX.sand.flight + 0.05) { expect(p.x).toBe(p.px); expect(p.y).toBe(p.py); } });
+    expect(seen.size).toBe(26); expect(real / n).toBeGreaterThan(1.8); expect(real / n).toBeLessThan(2.3); expect(a.dmgDone).toBe(0); expect(g.dmgDone).toBeGreaterThan(0); void b;
+    const pins = w.projectiles.live.filter((p) => p.alive && p.src === a).length; expect(pins).toBeGreaterThan(5); expect(Math.max(...w.projectiles.live.filter((p) => p.alive && p.src === a).map((p) => p.pin))).toBeLessThanOrEqual(LEGEND_FX.sand.hold + 0.02); expect(pins).toBeLessThanOrEqual(LEGEND_FX.sand.maxPins + 10);
     e.armor = 0; e.bossRt!.guardT = 0; fell(w, e); expect(w.field.speed).toBe(0); expect(w.field.stop).toBe(0); w.weapons.length = 0; run(w, 2.5); expect(w.projectiles.live.filter((p) => p.alive && p.src === a).length).toBe(0);
   });
   it('黑潮燈塔：吞噬召喚武器、其他首領倒下化為不死的黑潮型態，燈塔倒下後全部解除', () => {
@@ -125,7 +125,7 @@ describe('狂暴與灰血', () => {
     const s = b.bossRt!.skill, t = w.telegraphs.live.find((x) => x.alive && x.dmg > 0)!; b.hp = b.maxHp * 0.4; run(w, 0.05); expect(b.bossRt!.phase).toBe(1); expect(b.bossRt!.skill).toBe(s); expect(t.alive).toBe(true); run(w, 8); expect(b.bossRt!.phase).toBe(2);
   });
   it('灰血：打完一管後削減上限，時間到回復至剩餘上限，再打完才算擊敗', () => {
-    const w = quiet(), k = BOSSES.findIndex((b) => b.id === GREY.ids[0]), b = spawnBoss(w, k, 300, 0)!, M = b.maxHp; b.armor = 0; hurtEnemy(w, b, M * 9, null, 0, 0, 0, 4); expect(b.alive).toBe(true); expect(b.bossRt!.grey).toBe(GREY.time); expect(b.hp).toBe(M);
+    const w = quiet(), k = BOSSES.findIndex((b) => b.id === GREY.ids[1]), b = spawnBoss(w, k, 300, 0)!, M = b.maxHp; b.armor = 0; hurtEnemy(w, b, M * 9, null, 0, 0, 0, 4); expect(b.alive).toBe(true); expect(b.bossRt!.grey).toBe(GREY.time); expect(b.hp).toBe(M);
     hurtEnemy(w, b, M * 0.4, null, 0, 0, 0, 4); expect(b.hp).toBeCloseTo(M * (1 - 0.4 * GREY.mul), 1); run(w, GREY.time + 0.5); expect(b.maxHp).toBeCloseTo(M * 0.4, 1); expect(b.hp).toBeCloseTo(b.maxHp, 1); hurtEnemy(w, b, M, null, 0, 0, 0, 4); expect(b.alive).toBe(false);
   });
   it('雙生倒數 5 秒，靈魂系最多延長到 10 秒', () => { expect(TWIN.window).toBe(5); expect(TWIN.window + TWIN.holdMax).toBe(10); });

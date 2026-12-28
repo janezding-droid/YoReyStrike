@@ -17,6 +17,7 @@ import * as waves from '../config/waves';
 import * as weapons from '../config/weapons';
 import { WorldMap } from './mapGen';
 import { newCoop } from './coop';
+import { migrateRoster, oldPath } from './migrate';
 import { Pool } from './pool';
 import { SeededRng } from './rng';
 import { refreshStats } from './progression';
@@ -89,13 +90,13 @@ export function loadWorld(text: string): World {
   const root = JSON.parse(text) as { v: number; seed: number; diff: difficulty.DifficultyId; w: Any };
   if (root.v !== SAVE_VERSION) throw new Error('存檔版本不符');
   const fresh = createWorldState(root.seed, difficulty.DIFFICULTY_MAP[root.diff]);
-  const objs: unknown[] = [];
+  const objs: unknown[] = [], old = (root.w.wave as Any | undefined)?.rv !== bosses.ROSTER_VER;
   const dec = (v: unknown, target?: object): unknown => {
     if (v === null || typeof v !== 'object') return v;
     if (Array.isArray(v)) return v.map((x) => dec(x));
     const o = v as Any;
     if ('$n' in o) return Number(o.$n);
-    if ('$c' in o) { const c = cfgByKey!.get(o.$c as string); if (!c) throw new Error('找不到設定：' + o.$c); return c; }
+    if ('$c' in o) { const c = cfgByKey!.get(old ? oldPath(o.$c as string) : (o.$c as string)); if (!c) throw new Error('找不到設定：' + o.$c); return c; }
     if ('$r' in o) return objs[o.$r as number];
     const id = o.$id as number;
     if ('$t' in o) { const u = unb64(o.d as string), T = TYPED[o.$t as string]; const t = new T(u.slice().buffer); objs[id] = t; return t; }
@@ -133,11 +134,11 @@ export function loadWorld(text: string): World {
   for (const e of w.enemies.live) { e.stunCd ??= 0; e.kbFat ??= 0; e.bounty ??= 0; e.group ??= 0; e.phantom ??= false; e.tide ??= false; e.rival ??= -1; e.tgt ??= -1; e.tgtT ??= 0; e.net ??= null; if (e.bossRt) { e.bossRt.volT ??= 2; e.bossRt.grey ??= 0; e.bossRt.foe ??= 0; e.bossRt.lg ??= null; e.bossRt.by ??= {}; } }
   for (const t of w.telegraphs.live) { t.blue ??= false; t.inv ??= false; t.side ??= -1; t.sent ??= true; }
   for (const h of w.hazards.live) { h.blue ??= false; h.cut = Infinity; h.arm ??= 0; h.vx ??= 0; h.vy ??= 0; h.touch ??= false; h.sent ??= true; }
-  for (const p of w.projectiles.live) p.inWall ??= true;
+  for (const p of w.projectiles.live) { p.inWall ??= true; p.pin ??= 0; }
   for (const p of w.pickups.live) { p.pull ??= false; p.nid ??= 0; }
   { const p = w.player; p.blueT ??= 0; p.gasT ??= 0; p.blinkN ??= BLINK.max; p.blinkCd ??= 0; p.blinkT ??= 0; w.input.blink = false; }
   for (const s of w.shots.live) { s.by ??= ''; s.inWall ??= false; s.fuse ??= false; s.port ??= 0; s.hop ??= 0; s.side ??= -1; s.sent ??= true; s.tgt ??= -1; }
-  w.stats.killer ??= ''; w.player.plagueT ??= 0; w.wave.legendsAlive ??= 0; w.field ??= newField(); w.loan ??= null; w.wideT ??= 0; w.offT ??= 0; w.lastTop ??= ''; w.born ??= LEGENDS.map(() => 0); while (w.born.length < LEGENDS.length) w.born.push(0); w.field.lock ??= null; w.field.portals ??= []; w.field.spent ??= []; w.field.portT ??= 0; w.field.splats ??= []; w.map.voids ??= []; w.field.met ??= 0; w.field.runes ??= 0;
+  w.stats.killer ??= ''; w.player.plagueT ??= 0; w.wave.legendsAlive ??= 0; w.field ??= newField(); w.loan ??= null; w.wideT ??= 0; w.offT ??= 0; w.lastTop ??= ''; w.born ??= LEGENDS.map(() => 0); while (w.born.length < LEGENDS.length) w.born.push(0); w.field.lock ??= null; w.field.portals ??= []; w.field.spent ??= []; w.field.portT ??= 0; w.field.splats ??= []; w.map.voids ??= []; w.field.met ??= 0; w.field.runes ??= 0; w.field.root ??= 0; w.field.mercy ??= 0; migrateRoster(w);
   const st = w.player.stats as unknown as Record<string, number>, def = baseStats() as unknown as Record<string, number>, raw = w.raw as unknown as Record<string, number>, raw0 = emptyRaw() as unknown as Record<string, number>;
   for (const k in def) st[k] ??= def[k];
   for (const k in raw0) raw[k] ??= 0;

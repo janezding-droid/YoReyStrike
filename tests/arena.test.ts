@@ -21,13 +21,14 @@ const clear = (w: World): void => { for (let cy = -4; cy < 5; cy++) for (let cx 
 const wall = (w: World, x: number, y: number): void => { w.map.chunk(Math.floor(x / 512), Math.floor(y / 512)).obstacles.push({ x, y, hw: 18, hh: 18, kind: 'pillar', v: 0 }); };
 
 describe('地圖', () => {
-  it('出生點旁必有一顆符文石與一座封印地；連線上沒有石頭與樹', () => {
+  it('出生點旁必有一顆符文石與兩座封印地，連線穿過出生畫面；連線上沒有石頭與樹', () => {
     let cut = 0;
     for (let seed = 1; seed < 80; seed++) {
       const m = new WorldMap(seed), R = 2.2 * MAP.chunk, runes: number[] = [];
       for (let cy = -3; cy < 4; cy++) for (let cx = -3; cx < 4; cx++) for (const k of m.chunk(cx, cy).crates) if (k.kind === 'shrine') runes.push(Math.hypot(k.x, k.y));
       expect(Math.min(...runes)).toBeLessThan(R); expect(Math.min(...m.sites.map((s) => Math.hypot(s.x, s.y)))).toBeLessThan(R);
-      for (const l of m.links.slice(0, 6)) {
+      expect(m.links.some((l) => segHitsBox(l, { x: 0, y: 0, hw: 60, hh: 60 }, 0))).toBe(true);
+      for (const l of m.links.filter((q) => segHitsBox(q, { x: 0, y: 0, hw: 3000, hh: 3000 }, 0))) {
         const n = Math.ceil(Math.hypot(l.bx - l.ax, l.by - l.ay) / 200);
         for (let i = 0; i <= n; i++) { const x = l.ax + ((l.bx - l.ax) * i) / n, y = l.ay + ((l.by - l.ay) * i) / n; if (Math.hypot(x, y) > 4000) continue; for (const o of m.chunk(Math.floor(x / 512), Math.floor(y / 512)).obstacles) expect(segHitsBox(l, o, LEGEND.linkClear - 1)).toBe(false); cut++; }
       }
@@ -58,13 +59,13 @@ describe('瘟疫、符文、寶箱', () => {
     for (let k = 0; k < 9; k++) { w.player.hp = w.player.stats.maxHp; w.player.shotT = 0; spawnShot(w, 'crow', w.player.x, w.player.y, 0, 1, 1, b); run(w, 0.05); top = Math.max(top, w.player.plagueT); if (k === 1) expect(w.player.plagueT).toBeGreaterThan(19); }
     expect(top).toBeGreaterThan(48); expect(top).toBeLessThanOrEqual(LEGEND_FX.plague.max);
   });
-  it('同種符文石只介紹一次', () => {
+  it('同種符文石只有第一次出現戰報', () => {
     const w = quiet(), c = { x: 0, y: 0, r: 20, hp: 1, broken: false, kind: 'shrine' as const, bit: 0, flash: 0, v: RUNE_KINDS.indexOf('circle') }, got: string[] = [];
     for (let k = 0; k < 2; k++) { w.evN = 0; breakRune(w, c); got.push(w.events.slice(0, w.evN).find((e) => e.type === 'shrine')!.s); }
-    expect(got[0]).toContain('30 秒'); expect(got[1]).toBe('紫色符文石');
+    expect(got[0]).toContain('30 秒'); expect(got[1]).toBe('');
   });
-  it('法陣每次跳動打掉雜兵 120% 生命，攻擊速度越快跳得越快', () => {
-    const w = quiet(), e = spawnEnemy(w, 'serf', w.player.x + 60, w.player.y)!; e.armor = 0; expect(circleHit(w) / e.maxHp).toBeCloseTo(1.2, 1);
+  it('法陣每次跳動打掉雜兵 200% 生命，攻擊速度越快跳得越快', () => {
+    const w = quiet(), e = spawnEnemy(w, 'serf', w.player.x + 60, w.player.y)!; e.armor = 0; expect(circleHit(w) / e.maxHp).toBeCloseTo(2, 1);
     const a = circleTick(w); w.player.stats.haste += 1; expect(circleTick(w)).toBeLessThan(a * 0.75);
   });
   it('首領登場當下吸取全圖寶箱，早 3 秒的吸經驗不會動到', () => {

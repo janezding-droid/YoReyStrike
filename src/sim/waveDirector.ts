@@ -1,6 +1,6 @@
 /** 無盡波次導演：預算產怪、軟上限密度轉換、首領節奏、舊王降格生成。 */
 import { CAPS, ENEMY } from '../config/balance';
-import { bossName, TWIN } from '../config/bosses';
+import { bossName, tailOf, TWIN } from '../config/bosses';
 import { ENEMIES, type EnemyId } from '../config/enemies';
 import { WAVES } from '../config/waves';
 import type { EnemyRole } from './contracts';
@@ -58,7 +58,7 @@ function rollKind(w: World, m: number): EnemyId {
 function exPool(w: World, lagMin: number, lagMax: number, out: number[]): number[] {
   const now = w.wave.bossOrder - 1;
   out.length = 0;
-  for (const k of w.wave.defeated) if (now - k >= lagMin && now - k <= lagMax) out.push(k);
+  for (const k of w.wave.defeated) if (now - k >= lagMin && now - k <= lagMax && tailOf(k) < 0) out.push(k); // 輪替傳奇不會降格
   return out;
 }
 const poolBuf: number[] = [];

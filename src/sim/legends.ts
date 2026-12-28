@@ -1,4 +1,5 @@
 /** 地方傳奇的封印地：壓力板、解封、擊敗後的獎勵與符文石陣地。 */
+import { rtOf } from './coop';
 import { announceLegend, coopReward } from './coopHost';
 import { cancelTelegraphs } from './enemyAttacks';
 import { HITSTOP, MAP } from '../config/balance';
@@ -43,14 +44,16 @@ export function wakeSites(w: World, dt: number): void {
   for (let j = 0; j < w.map.sites.length; j++) {
     const s = w.map.sites[j]; if (s.state !== 3 || (s.t -= dt) > 0) continue;
     // 同一位傳奇仍在場時先等牠倒下，專屬機制才不會互相覆蓋
-    if (w.map.sites.some((q) => q !== s && q.i === s.i && q.state === 1)) { s.t = 0.5; continue; }
+    if (w.enemies.live.some((q) => q.alive && !q.phantom && q.bossRt?.lg?.i === s.i)) { s.t = 0.5; continue; }
     if (spawnLegend(w, s.i, j, s.x, s.y)) {
-      s.state = 1;
+      s.state = 1; called(w, s.i);
       // 機制介紹每局每位只出現一次
       const first = w.field.met & (1 << s.i) ? 0 : 1; w.field.met |= 1 << s.i; emit(w, 'bossSpawn', s.x, s.y, LEGEND_BASE + s.i, 2, first, 0, LEGENDS[s.i].name);
     } else s.t = 0.5;
   }
 }
+/** 記下解除封印的次數（重新封印後再解封也算） */
+function called(w: World, i: number): void { const l = (w.stats.called ??= LEGENDS.map(() => 0)); l[i] = (l[i] ?? 0) + 1; }
 export function updateLegends(w: World, dt: number): void { w.map.scan(w.player.x, w.player.y); revealSites(w); wakeSites(w, dt); coolPlague(w, dt); }
 export function coolPlague(w: World, dt: number): void { const p = w.player; if (p.plagueT > 0) p.plagueT = Math.max(0, p.plagueT - dt); }
 /** 除錯用：在玩家附近的空區塊直接解封一位；同一位已在場時不重複。倒下後該處一樣化為符文石陣 */
@@ -74,7 +77,7 @@ export function clearPhantoms(w: World, order: number): void { for (const q of w
 export function legendClear(w: World, e: Enemy): void {
   const f = w.field, id = e.bossRt!.def.id; clearPhantoms(w, e.boss);
   if (id === 'archer') f.dark = null;
-  else if (id === 'hourglass') f.speed = f.stop = 0;
+  else if (id === 'hourglass') { f.speed = f.stop = 0; for (const p of w.projectiles.live) if (p.pin > 0) p.alive = false; }
   else if (id === 'editor') { for (const i of w.weapons) if (!eaten(i)) i.offUntil = 0; for (const q of w.passives) q.offUntil = 0; w.offT = 0; refreshStats(w); }
   else if (id === 'walker') { w.map.seals = []; f.lock = null; f.portals = []; f.spent = []; f.portT = 0; }
   else if (id === 'lighthouse') {
@@ -82,9 +85,23 @@ export function legendClear(w: World, e: Enemy): void {
     for (const q of w.enemies.live) if (q.tide && q.alive) { q.alive = false; cancelTelegraphs(w, q.uid); emit(w, 'tideEnd', q.x, q.y); }
   }
 }
+/** 收掉一位首領還在場上的飛彈與地面傷害 */
+export function dropAttacks(w: World, e: Enemy): void {
+  for (const h of w.hazards.live) if (h.ownerUid === e.uid) h.alive = false;
+  for (const s of w.shots.live) if (s.ownerUid === e.uid) s.alive = false;
+  if (w.coop) rtOf(w).wipe.push([e.uid, 2]);
+}
+/** 記下與一位傳奇的交戰秒數（擊敗、脫戰、玩家倒下都算） */
+export function noteFight(w: World, e: Enemy): void { const f = (w.stats.fights ??= {}), id = e.bossRt!.def.id, c = f[id] ?? [0, 0]; f[id] = [c[0] + Math.max(0, w.time - e.bossRt!.lg!.born), c[1] + 1]; }
+/** 脫戰：傳奇消失，封印地恢復原狀；下次解封以當下的強度滿血重生 */
+export function reseal(w: World, e: Enemy): void {
+  const s = w.map.sites[e.bossRt!.lg!.site], name = e.bossRt!.def.name; w.wave.legendsAlive--; noteFight(w, e);
+  legendClear(w, e); cancelTelegraphs(w, e.uid); dropAttacks(w, e); e.alive = false; s.state = 0; s.mask = 0; s.t = 0;
+  emit(w, 'toast', e.x, e.y, 0, 0, 0, 0, `${name}重新被封印`);
+}
 export function legendDown(w: World, e: Enemy, value: number): void {
   const rt = e.bossRt!, L = rt.lg!, s = w.map.sites[L.site], st = w.stats, name = rt.def.name;
-  if (L.fight) w.wave.legendsAlive--;
+  if (L.fight) w.wave.legendsAlive--; noteFight(w, e);
   legendClear(w, e); st.bossKills++; st.bossLifeSum += w.time - L.born; st.defeated.push(name);
   // 原封印處化為符文石陣
   s.state = 2; w.map.dropChunk(s.cx, s.cy);

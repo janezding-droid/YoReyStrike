@@ -10,10 +10,11 @@ import type { BossRuntime, Enemy, Hazard, LegendRt, PassiveInst, WeaponInst } fr
 import { EState } from './contracts';
 import { cancelTelegraphs } from './enemyAttacks';
 import { isGuest, rtOf } from './coop';
-import { actAs, unact } from './coopHost';
+import { drain } from './combat';
 import { birdAct, walkerAct } from './legendAI2';
 import { portals } from './voidGates';
-import { clearPhantoms, EATEN, eaten } from './legends';
+import { clearPhantoms, dropAttacks, EATEN, eaten, reseal } from './legends';
+import { pickSpawnPos, spawnPos } from './waveDirector';
 import { TAU } from './math';
 import { spawnHazard, spawnPhantom, spawnShot, spawnTelegraph } from './spawn';
 import { eased, press, react } from './threat';
@@ -32,7 +33,7 @@ export function updateLegend(w: World, e: Enemy, rt: BossRuntime, nx: number, ny
   e.face = Math.atan2(ny, nx);
   if (D.id === 'walker') { walkerAct(w, e, rt, L, nx, ny, d, dt, want, slamOf(w, rt)); return; }
   if (D.id === 'bird' && birdAct(w, e, rt, L, nx, ny, d, dt, want, BOSS.shotDmg * rt.foe * 1.6)) return;
-  if (w.coop && PERSONAL.has(D.id)) { const was = w.coop.cur; unact(w); SPECIAL[D.id]?.(w, e, rt, L, dt); actAs(w, was); } else SPECIAL[D.id]?.(w, e, rt, L, dt);
+  if (!PERSONAL.has(D.id)) SPECIAL[D.id]?.(w, e, rt, L, dt);
   if (L.blueT > 0) { L.blueT -= dt; e.state = EState.Cast; if (L.blueT <= 0) { e.state = EState.Chase; rt.gapT = LEGEND.gapRage; } return; }
   if (rt.skill) {
     rt.skillT += dt; rt.stepT += dt;
@@ -42,36 +43,57 @@ export function updateLegend(w: World, e: Enemy, rt: BossRuntime, nx: number, ny
   e.state = EState.Chase;
   if (!D.still && L.split <= 0) {
     if (hunt(w, e, rt, nx, ny, dt, want)) return;
-    const k = d > 210 ? 1 : d < 120 ? -0.5 : 0, sp = e.speed * (rage ? BOSS.rageSpeed : 1); want.x = nx * sp * k; want.y = ny * sp * k;
+    const q = D.id === 'archer' ? shelter(w, e) : null;
+    if (q) { const x = q.x - e.x, y = q.y - e.y, far = Math.hypot(x, y); if (far > e.r) { want.x = (x / far) * e.speed * LEGEND_FX.night.seek; want.y = (y / far) * e.speed * LEGEND_FX.night.seek; } }
+    else { const k = d > 210 ? 1 : d < 120 ? -0.5 : 0, sp = e.speed * (rage ? BOSS.rageSpeed : 1); want.x = nx * sp * k; want.y = ny * sp * k; }
   }
   if ((rt.gapT -= dt) > 0) return;
   const every = rage ? LEGEND.blueEveryRage : LEGEND.blueEvery;
   // 藍技能前先等自己的紅色預警結算完，否則「站定」與「閃避」會互相矛盾
   if (D.blue.length && L.seq % every === every - 1) for (const t of w.telegraphs.live) if (t.alive && !t.blue && t.ownerUid === e.uid) return;
   const k = L.seq++;
-  if (D.blue.length && k % every === every - 1) { L.blueT = castBlue(w, e, rt, D.blue[Math.floor(k / every) % D.blue.length]); return; }
+  if (D.blue.length && k % every === every - 1) { L.blueT = L.split > 0 ? prismBlue(w, e, rt) : castBlue(w, e, rt, D.blue[Math.floor(k / every) % D.blue.length]); return; }
   if (L.split > 0) { rt.gapT = LEGEND_FX.prism.every; mirrorShot(w, e, rt, k); return; }
   const red: readonly SkillSpec[] = rage ? rt.def.p2 : rt.def.p1;
   rt.skill = red[rt.skillIdx++ % red.length]; rt.step = 0; rt.stepT = 0; rt.skillT = 0; rt.ang = e.face; e.state = EState.Cast; e.vx = e.vy = 0;
 }
-/** 不會移動的傳奇：超過兩個畫面脫戰（不回血），回到畫面內再開戰 */
+/** 不會移動的傳奇：玩家離開兩個畫面就脫戰並重新封印；隨時間登場的輪替首領則移到玩家附近繼續打 */
 function engaged(w: World, e: Enemy, rt: BossRuntime, L: LegendRt): boolean {
-  const dx = Math.abs(w.player.x - e.x), dy = Math.abs(w.player.y - e.y), v = w.view, k = 2 * LEGEND.leave;
-  if (L.fight && (dx > v.hw * k || dy > v.hh * k)) {
-    L.fight = false; w.wave.legendsAlive--; rt.skill = null; L.blueT = 0; e.state = EState.Chase;
-    cancelTelegraphs(w, e.uid); for (const h of w.hazards.live) if (h.ownerUid === e.uid) h.alive = false; if (w.coop) rtOf(w).wipe.push([e.uid, 2]);
-  } else if (!L.fight && dx < v.hw && dy < v.hh) { L.fight = true; w.wave.legendsAlive++; rt.gapT = 1; L.a = 0; }
-  return L.fight;
+  const v = w.view, k = 2 * LEGEND.leave;
+  if (Math.abs(w.player.x - e.x) <= v.hw * k && Math.abs(w.player.y - e.y) <= v.hh * k) return true;
+  if (L.site >= 0) { reseal(w, e); return false; }
+  pickSpawnPos(w, e.r); if (!spawnPos.ok) return true;
+  const x0 = e.x, y0 = e.y; L.hx = e.x = e.px = w.player.x + (spawnPos.x - w.player.x) * 0.55; L.hy = e.y = e.py = w.player.y + (spawnPos.y - w.player.y) * 0.55; w.grid.update(e.idx, e.x, e.y, e.r);
+  rt.skill = null; L.blueT = 0; rt.gapT = 1; cancelTelegraphs(w, e.uid); dropAttacks(w, e); emit(w, 'warp', x0, y0, e.x, e.y); return true;
+}
+/** 黑夜射手的掩護對象：場上不會衝刺的其他首領 */
+function shelter(w: World, e: Enemy): Enemy | null {
+  let q: Enemy | null = null, bd = Infinity;
+  for (const o of w.enemies.live) {
+    if (o === e || !o.alive || o.role !== 'boss' || o.phantom || o.tide || o.rival >= 0 || !o.bossRt || o.bossRt.def.p1.some(dashes) || o.bossRt.def.p2.some(dashes)) continue;
+    const d = (o.x - e.x) ** 2 + (o.y - e.y) ** 2; if (d < bd) { bd = d; q = o; }
+  }
+  return q;
+}
+const dashes = (s: SkillSpec): boolean => s.type === 'charge';
+/** 藍技能開始前：殘留的紅色飛彈與地面傷害一併散去，站定才安全 */
+function blueStart(w: World, e: Enemy): void {
+  for (const h of w.hazards.live) if (h.ownerUid === e.uid && !h.blue) h.alive = false;
+  for (const s of w.shots.live) if (s.ownerUid === e.uid) s.alive = false;
+  if (w.coop) rtOf(w).wipe.push([e.uid, 1]);
+  if (!w.field.told) { w.field.told = true; emit(w, 'blueHint', e.x, e.y); }
+}
+/** 錯位棱鏡分裂期間的藍技能：本體是旋轉十字，虛影是向兩邊延伸的旋轉直線 */
+function prismBlue(w: World, e: Enemy, rt: BossRuntime): number {
+  const B = LEGEND_FX.prism.beam, dmg = slamOf(w, rt), life = LEGEND.blueArm + B.dur; blueStart(w, e);
+  const cast = (q: Enemy, n: number): void => { const a = w.rng.angle(), s = w.rng.next() < 0.5 ? -B.spin : B.spin; for (let i = 0; i < n; i++) { const h = spawnHazard(w, 'beam', q.x, q.y, B.w / 2, life, dmg, q); if (h) { h.blue = true; h.arm = LEGEND.blueArm; h.len = B.len; h.ang = a + (i / n) * TAU; h.spin = s; } } };
+  cast(e, 4); for (const q of w.enemies.live) if (q.alive && q.phantom && q.boss === e.boss) cast(q, 2);
+  emit(w, 'sig', e.x, e.y, rt.order, 1, 0x4aa8ff, 0, ''); return life + 0.15;
 }
 /** 施放藍技能，回傳持續秒數；期間不會施放紅技能 */
 function castBlue(w: World, e: Enemy, rt: BossRuntime, s: BlueSpec): number {
   const p = w.player, dmg = slamOf(w, rt), arm = LEGEND.blueArm;
-  // 殘留的紅色飛彈與地面傷害一併散去，站定才安全
-  for (const h of w.hazards.live) if (h.ownerUid === e.uid && !h.blue) h.alive = false;
-  for (const s2 of w.shots.live) if (s2.ownerUid === e.uid) s2.alive = false;
-  if (w.coop) rtOf(w).wipe.push([e.uid, 1]);
-  let dur = 0;
-  if (!w.field.told) { w.field.told = true; emit(w, 'blueHint', e.x, e.y); }
+  blueStart(w, e); let dur = 0;
   const haz = (kind: Hazard['kind'], x: number, y: number, r: number, t: number, delay = 0): Hazard | null => { const h = spawnHazard(w, kind, x, y, r, t, dmg, e); if (h) { h.blue = true; h.arm = arm + delay; } dur = Math.max(dur, t); return h; };
   const a0 = w.rng.angle();
   if (s.kind === 'bars') for (let i = 0; i < s.n; i++) {
@@ -103,7 +125,7 @@ function split(w: World, e: Enemy, rt: BossRuntime, L: LegendRt): void {
     if (i === mine) { L.hx = e.x = e.px = x; L.hy = e.y = e.py = y; w.grid.update(e.idx, x, y, e.r); } else spawnPhantom(w, e, x, y);
   }
   L.split = F.time; L.a = e.hp - e.maxHp * F.dmgOut; rt.skill = null; rt.gapT = 1;
-  emit(w, 'prismSplit', p.x, p.y);
+  const bit = 1 << (16 + L.i), first = w.field.met & bit ? 0 : 1; w.field.met |= bit; emit(w, 'prismSplit', p.x, p.y, first);
 }
 /** 逆編輯者的一次封印：針對一把武器，另外每擁有 per 種武器或被動就隨機多封一個；生存與回復類被動除外 */
 export function sealGear(w: World, best: WeaponInst | null): void {
@@ -139,14 +161,19 @@ const SPECIAL: Partial<Record<LegendId, (w: World, e: Enemy, rt: BossRuntime, L:
     for (const i of w.weapons) i.lgDmg = 0;
     sealGear(w, best);
   },
-  archer(w, e) {
-    // 面積＝畫面的一成，戰鬥期間不散去：裡面的敵人只會被沒有瞄準的攻擊碰巧打到
-    w.field.dark = { x: e.x, y: e.y, r: Math.sqrt((LEGEND_FX.night.area * 4 * w.view.hw * w.view.hh) / Math.PI) };
+  tree(w, e, _rt, _L, dt) {
+    const R = LEGEND_FX.root, p = w.player; if ((p.x - e.x) ** 2 + (p.y - e.y) ** 2 > R.r * R.r) return;
+    w.field.root = w.time + 0.12; if (p.blinkT <= 0) drain(w, R.pct, dt);
   },
-  /** 倍速每半「現實」秒亂跳（以目前倍速換算）；存在期間離手的投擲物一律釘在原地（見 projectileSystem） */
+  archer(w, e, _rt, _L, dt) {
+    // 面積＝畫面的一成，戰鬥期間不散去：裡面的敵人只會被沒有瞄準的攻擊碰巧打到
+    const r = Math.sqrt((LEGEND_FX.night.area * 4 * w.view.hw * w.view.hh) / Math.PI), p = w.player; w.field.dark = { x: e.x, y: e.y, r };
+    if (p.blinkT <= 0 && (p.x - e.x) ** 2 + (p.y - e.y) ** 2 < r * r) drain(w, LEGEND_FX.night.pct, dt);
+  },
+  /** 倍速照正弦平滑變化（週期以現實秒計，以目前倍速換算）；存在期間離手的投擲物一律釘在原地（見 projectileSystem） */
   hourglass(w, e, _rt, L, dt) {
     const F = LEGEND_FX.sand, f = w.field;
-    if (!isGuest(w) && (L.a -= dt / (f.speed || 1)) <= 0) { L.a = F.every; const n = Math.round((F.max - F.min) / F.step) + 1, k = Math.round((f.speed - F.min) / F.step); f.speed = F.min + F.step * (f.speed > 0 ? (k + 1 + w.rng.int(n - 1)) % n : w.rng.int(n)); }
+    if (!isGuest(w)) { L.a = (L.a + dt / (f.speed || 1)) % F.period; f.speed = (F.min + F.max) / 2 + ((F.max - F.min) / 2) * Math.sin((L.a / F.period) * TAU); }
     if (f.stop < EATEN) { f.stop = EATEN; emit(w, 'timeStop', e.x, e.y); }
   },
   /** 存在期間倒下的首領化為黑潮型態（見 loot.ts）；逐一吞噬召喚武器 */
@@ -162,8 +189,10 @@ const SPECIAL: Partial<Record<LegendId, (w: World, e: Enemy, rt: BossRuntime, L:
     pick.offUntil = EATEN; clearWeapon(w, pick); emit(w, 'devour', e.x, e.y, w.player.x, w.player.y, 0, 0, weaponName(pick));
   },
 };
+/** 會影響玩家本人裝備與畫面的機制：與敵人目標是誰無關，暈眩與狂暴演出期間也照常 */
+export function legendAura(w: World, e: Enemy, L: LegendRt, dt: number): void { const id = LEGENDS[L.i].id; if (L.fight && PERSONAL.has(id)) SPECIAL[id]?.(w, e, e.bossRt!, L, dt); }
 /** 合作跟隨端：會影響自己裝備與畫面的專屬機制由自己的裝置處理 */
-const PERSONAL = new Set<LegendId>(['editor', 'archer', 'hourglass', 'lighthouse']);
+const PERSONAL = new Set<LegendId>(['tree', 'editor', 'archer', 'hourglass', 'lighthouse']);
 export function legendPersonal(w: World, e: Enemy, rt: BossRuntime, L: LegendRt, dt: number): void { const id = LEGENDS[L.i].id; if (id === 'walker') { L.a -= dt; portals(w, dt); return; } if (L.fight && PERSONAL.has(id)) SPECIAL[id]?.(w, e, rt, L, dt); }
 /** 瘟疫：每秒流失最大生命的比例，但不會直接致死 */
 export function tickPlague(w: World, dt: number): void {

@@ -95,4 +95,4 @@ describe('傳送時還有升級沒選', () => {
     leaveClash(w); expect(w.phase).toBe('levelup'); expect(w.choices.map((x) => x.id)).toEqual(c); expect(w.pendingLevels).toBe(n); expect(chooseLevelUp(w, 0)).toBe(true); expect(w.phase).toBe('chest'); closeChest(w); expect(w.phase).toBe('levelup');
   });
 });
-describe('除錯面板', () => { it('首領清單：傳奇 → 特殊 → 一般', () => { const k = bossList().map((x) => x.kind); expect(k.length).toBe(39); expect(k.slice(0, 7).every((x) => x === 'legend')).toBe(true); expect(k.lastIndexOf('special')).toBeLessThan(k.indexOf('normal')); expect(k.filter((x) => x === 'special').length).toBe(9); }); });
+describe('除錯面板', () => { it('首領清單：傳奇 → 特殊 → 一般', () => { const k = bossList().map((x) => x.kind); expect(k.length).toBe(39); expect(k.slice(0, 7).every((x) => x === 'legend')).toBe(true); expect(k.lastIndexOf('special')).toBeLessThan(k.indexOf('normal')); expect(k.filter((x) => x === 'special').length).toBe(10); }); });

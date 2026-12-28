@@ -1,9 +1,6 @@
-/** 跨平台輸入：鍵盤、橫屏虛擬搖桿、直屏單手拖曳、滑鼠導向。輸出正規化向量。 */
+/** 跨平台輸入：電腦用鍵盤，手機與平板用虛擬搖桿（按在畫面任何空白處都會出現）。輸出正規化向量；朝向一律自動索敵。 */
 import type { SimInput } from '../sim/contracts';
-import type { Camera } from '../render/camera';
 
-export type ControlMode = 'auto' | 'landscape' | 'portrait';
-export type AimMode = 'auto' | 'mouse';
 const MAX_R = 56, DEAD = 0.14;
 /** 面板關閉後，手指還沒放回搖桿時沿原方向再走多久 */
 const GHOST_MS = 1200;
@@ -24,11 +21,10 @@ export function keyOf(e: KeyboardEvent): string | null {
 }
 
 export class InputManager {
-  mode: ControlMode = 'auto'; aimMode: AimMode = 'auto'; enabled = false;
+  enabled = false;
   private down = new Set<string>(); private seen = new Map<string, number>(); private ox = 0; private oy = 0; private sx = 0; private sy = 0;
   /** 目前拖動來源：touch（手指）、ptr（滑鼠／觸控筆）；pid 為滑鼠的 pointerId、tid 為手指的 identifier */
   private active: '' | 'touch' | 'ptr' = ''; private pid = -1; private tid = -1;
-  private mouseX = 0; private mouseY = 0; private hasMouse = false;
   private base: HTMLElement; private knob: HTMLElement;
   private out: SimInput = { mx: 0, my: 0, aim: false, ax: 1, ay: 0, blink: false };
   /** 觸控診斷：各類事件的累計次數與最後一筆 */
@@ -42,6 +38,8 @@ export class InputManager {
     this.held = true; this.blinkQ = this.out.blink = false; this.gUntil = 0; this.paint(false);
   }
   release(): void { if (!this.held) return; this.held = false; this.gUntil = this.active ? 0 : performance.now() + GHOST_MS; if (this.active) this.paint(true); }
+  /** 搖桿目前的位置（畫面比例）與推動量；沒有在用搖桿回傳 null */
+  stickAt(): number[] | null { return this.active ? [this.ox / innerWidth, this.oy / innerHeight, this.sx, this.sy].map((v) => Math.round(v * 1000) / 1000) : null; }
   /** 要求閃現：下一次 read() 交給模擬 */
   blink(): void { if (this.enabled) this.blinkQ = true; }
   constructor(el: HTMLElement, host: HTMLElement) {
@@ -59,7 +57,8 @@ export class InputManager {
     // 任何可能吞掉 keyup 的情況都清空按鍵：失焦、切分頁、右鍵選單、滑鼠離開視窗後放開
     addEventListener('blur', () => { this.log('blur'); this.clear(); });
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.clear(); });
-    addEventListener('contextmenu', () => this.clear());
+    // 右鍵是閃現：局內不跳選單，也不中斷移動
+    addEventListener('contextmenu', (e) => { if (this.enabled && !typing(e)) e.preventDefault(); else this.clear(); });
     addEventListener('focus', () => this.down.clear());
     // 手指：Touch Events 與 Pointer(touch) 兩條路都能推動同一支搖桿，哪一種訊號先到都可以；
     // 只有手指真的離開（touchend／touchcancel，或裝置不支援 Touch Events 時的 pointerup）才放開。
@@ -68,10 +67,9 @@ export class InputManager {
       // 點遊戲畫面時把焦點從按鈕或輸入框移開，鍵盤才會回到遊戲
       if (document.activeElement instanceof HTMLElement && document.activeElement !== document.body) document.activeElement.blur();
       if (e.pointerType === 'touch') this.start('touch', -1, e.clientX, e.clientY);
-      else this.start('ptr', e.pointerId, e.clientX, e.clientY, e.pointerType === 'mouse');
+      else if (e.pointerType !== 'mouse') this.start('ptr', e.pointerId, e.clientX, e.clientY);
     });
     addEventListener('pointermove', (e) => {
-      if (e.pointerType === 'mouse') { this.mouseX = e.clientX; this.mouseY = e.clientY; this.hasMouse = true; }
       if (e.pointerType === 'touch') { this.log('p→'); if (this.active === 'touch') this.move(e.clientX, e.clientY); }
       else if (this.active === 'ptr' && e.pointerId === this.pid) this.move(e.clientX, e.clientY);
     });
@@ -87,7 +85,7 @@ export class InputManager {
       const t = e.changedTouches[0];
       if (!t) return;
       if (this.active === 'touch' && this.tid < 0) this.tid = t.identifier; // 已由 pointerdown 開始，補記手指 id
-      else this.start('touch', -1, t.clientX, t.clientY, false, t.identifier);
+      else this.start('touch', -1, t.clientX, t.clientY, t.identifier);
     }, { passive: false });
     addEventListener('touchmove', (e) => {
       this.log('t→');
@@ -107,23 +105,19 @@ export class InputManager {
     };
     addEventListener('touchend', tend); addEventListener('touchcancel', tend);
     // 面板開著時，按在面板上並拖動的手指也算搖桿：選牌當下若手指還在，方向直接接續
-    addEventListener('touchstart', (e) => { const t = e.changedTouches[0]; if (this.held && !this.active && t && e.target !== el) this.start('touch', -1, t.clientX, t.clientY, false, t.identifier); }, { capture: true, passive: true });
+    addEventListener('touchstart', (e) => { const t = e.changedTouches[0]; if (this.held && !this.active && t && e.target !== el) this.start('touch', -1, t.clientX, t.clientY, t.identifier); }, { capture: true, passive: true });
     el.addEventListener('contextmenu', (e) => e.preventDefault());
   }
-  get layout(): 'landscape' | 'portrait' { return this.mode === 'auto' ? (innerWidth >= innerHeight ? 'landscape' : 'portrait') : this.mode; }
-  private start(kind: 'touch' | 'ptr', id: number, cx: number, cy: number, mouse = false, tid = -1): void {
+  get layout(): 'landscape' | 'portrait' { return innerWidth >= innerHeight ? 'landscape' : 'portrait'; }
+  private start(kind: 'touch' | 'ptr', id: number, cx: number, cy: number, tid = -1): void {
     if (!this.enabled || this.active) return;
-    const port = this.layout === 'portrait';
-    if (mouse && !port) return;
-    // 橫屏：僅左半邊作為搖桿區；直屏：任意空白處
-    if (!port && cx > innerWidth * 0.55) return;
     this.active = kind; this.pid = id; this.tid = tid; this.ox = cx; this.oy = cy; this.sx = this.sy = 0; this.paint(true);
   }
   private move(cx: number, cy: number): void {
     let dx = cx - this.ox, dy = cy - this.oy; const d = Math.hypot(dx, dy);
     if (d > MAX_R) {
-      // 直屏：圓心跟隨手指，反向時立即變向；橫屏：鉗制在最大半徑
-      if (this.layout === 'portrait') { this.ox += dx - (dx / d) * MAX_R; this.oy += dy - (dy / d) * MAX_R; }
+      // 圓心跟隨手指，反向時立即變向
+      this.ox += dx - (dx / d) * MAX_R; this.oy += dy - (dy / d) * MAX_R;
       dx = (dx / d) * MAX_R; dy = (dy / d) * MAX_R;
     }
     this.sx = dx / MAX_R; this.sy = dy / MAX_R; if (Math.hypot(this.sx, this.sy) > DEAD) this.gUntil = 0; this.paint(true);
@@ -133,15 +127,15 @@ export class InputManager {
   clear(): void { this.held = false; this.gUntil = 0; this.blinkQ = this.out.blink = false; this.down.clear(); this.seen.clear(); this.end(); }
   /** 診斷用：搖桿狀態 */
   get stick(): string { return `${this.active || '無'} ${this.sx.toFixed(2)},${this.sy.toFixed(2)}`; }
-  read(cam: Camera, px: number, py: number): SimInput {
+  read(): SimInput {
     const o = this.out; let x = 0, y = 0;
     for (const k of this.down) { const v = KEYS[k]; if (v) { x += v[0]; y += v[1]; } }
     x = Math.sign(x); y = Math.sign(y);
     if (x === 0 && y === 0 && this.active) { const d = Math.hypot(this.sx, this.sy); if (d > DEAD) { const k = Math.min(1, (d - DEAD) / (0.75 - DEAD)) / d; x = this.sx * k; y = this.sy * k; } }
     if (x === 0 && y === 0 && this.gUntil > performance.now()) { x = this.gx; y = this.gy; }
     const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; }
-    o.mx = x; o.my = y; o.aim = false; if (this.blinkQ) { this.blinkQ = false; o.blink = true; }
-    if (this.aimMode === 'mouse' && this.hasMouse) { const w = cam.toWorld(this.mouseX, this.mouseY), dx = w.x - px, dy = w.y - py, d = Math.hypot(dx, dy); if (d > 6) { o.aim = true; o.ax = dx / d; o.ay = dy / d; } }
+    // 固定到百分之一：觀看端用同樣的數值重播，結果才會完全一致
+    o.mx = Math.round(x * 100) / 100; o.my = Math.round(y * 100) / 100; o.aim = false; if (this.blinkQ) { this.blinkQ = false; o.blink = true; }
     return o;
   }
 }

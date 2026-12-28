@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Crate } from '../src/sim/contracts';
 import { CIRCLE, RUNE_EVERY, RUNE_KINDS, runeKindOf, type RuneKind } from '../src/config/biomes';
-import { BOSSES, TWIN, TWIN_PAIRS } from '../src/config/bosses';
+import { BOSSES, bossName, rosterId, TWIN, TWIN_PAIRS } from '../src/config/bosses';
 import { WAVES } from '../src/config/waves';
 import { WEAPONS } from '../src/config/weapons';
 import { hitCrates, hurtEnemy } from '../src/sim/combat';
@@ -22,29 +22,29 @@ const alive = (w: World, order: number) => w.enemies.live.find((x) => x.alive &&
 const stone = (v: number) => ({ x: 0, y: 0, r: 20, hp: 0, broken: true, kind: 'shrine' as const, bit: 0, flash: 0, v });
 
 describe('雙生首領', () => {
-  it('四組相鄰、名字正確、陰嚎＋鷹橡壓軸', () => {
-    const nm = TWIN_PAIRS.map(([a, b]) => { const i = BOSSES.findIndex((x) => x.id === a); expect(BOSSES[i + 1].id).toBe(b); expect(twinPartner(i)).toBe(i + 1); expect(twinPartner(i + 1)).toBe(-1); return BOSSES[i].name + BOSSES[i + 1].name; });
-    expect(nm).toEqual(['峻欽勁樺', '哨虞哨騎', '郡埕辛符', '陰嚎鷹橡']); expect(BOSSES[BOSSES.length - 1].id).toBe('yingxiang'); expect(BOSSES.length).toBe(30);
+  it('具名四組與輪替兩組相鄰、名字正確', () => {
+    const nm = TWIN_PAIRS.map(([a, b]) => { let i = 0; while (rosterId(i) !== a) i++; expect(rosterId(i + 1)).toBe(b); expect(twinPartner(i)).toBe(i + 1); expect(twinPartner(i + 1)).toBe(-1); return bossName(i) + bossName(i + 1); });
+    expect(nm).toEqual(['峻欽勁樺', '哨虞哨騎', '郡埕辛符', '陰嚎鷹橡', '枯藤老樹廚餘飛鳥', '逆編輯者空間行者']); expect(BOSSES[BOSSES.length - 1].id).toBe('yingxiang'); expect(BOSSES.length).toBe(30);
   });
   it('逾時依序以 50%、25% 復活，兩次後不再復活；獎勵只在真正擊敗時給', () => {
-    const w = quiet(), a = 9; spawnTwins(w, a, 300, 0, -300, 0); expect(w.wave.bossesAlive).toBe(2); const hp = alive(w, a)!.maxHp;
+    const w = quiet(), a = 11; spawnTwins(w, a, 300, 0, -300, 0); expect(w.wave.bossesAlive).toBe(2); const hp = alive(w, a)!.maxHp;
     slay(w, a); expect(w.stats.bossKills).toBe(0); expect(w.twins[0].soul!.total).toBe(TWIN.window); run(w, TWIN.window - 0.5); expect(alive(w, a)).toBeUndefined(); run(w, 1);
     expect(alive(w, a)!.hp).toBeCloseTo(hp * 0.5, 3); expect(alive(w, a)!.maxHp).toBeCloseTo(hp, 3);
     slay(w, a + 1); run(w, TWIN.window + 0.5); expect(alive(w, a + 1)!.hp).toBeCloseTo(hp * 0.25 * (alive(w, a + 1)!.maxHp / hp), 3); expect(w.stats.bossKills).toBe(0);
     slay(w, a); expect(w.stats.bossKills).toBe(1); run(w, 30); expect(alive(w, a)).toBeUndefined(); slay(w, a + 1); expect(w.stats.bossKills).toBe(2); expect(w.twins.length).toBe(0); expect(w.wave.bossesAlive).toBe(0);
   });
   it('限時內擊殺另一位：兩位一起結算；殘魂狀態可存讀', () => {
-    const w = quiet(); spawnTwins(w, 9, 300, 0, -300, 0); slay(w, 9); run(w, 5);
+    const w = quiet(); spawnTwins(w, 11, 300, 0, -300, 0); slay(w, 11); run(w, 5);
     const r = loadWorld(saveWorld(w)); expect(r.twins[0].soul!.left).toBeCloseTo(w.twins[0].soul!.left, 6);
-    slay(r, 10); expect(r.stats.bossKills).toBe(2); expect(r.wave.defeated).toEqual([10, 9]); run(r, 30); expect(r.wave.bossesAlive).toBe(0);
+    slay(r, 12); expect(r.stats.bossKills).toBe(2); expect(r.wave.defeated).toEqual([12, 11]); run(r, 30); expect(r.wave.bossesAlive).toBe(0);
   });
   it('靈魂系武器延長倒數，且有上限', () => {
     const w = quiet(); expect(soulHold(w)).toBe(0); grantWeapon(w, 'soul_lantern'); const one = soulHold(w); expect(one).toBeGreaterThan(0);
-    spawnTwins(w, 9, 300, 0, -300, 0); slay(w, 9); expect(w.twins[0].soul!.total).toBe(TWIN.window + one);
+    spawnTwins(w, 11, 300, 0, -300, 0); slay(w, 11); expect(w.twins[0].soul!.total).toBe(TWIN.window + one);
     for (const d of WEAPONS) if (!d.fusesInto) grantWeapon(w, d.id); for (let k = 0; k < 5; k++) grantPassive(w, 'soul_ember'); expect(soulHold(w)).toBeLessThanOrEqual(TWIN.holdMax); expect(soulHold(w)).toBeGreaterThan(one);
   });
   it('波次會讓雙生同場並一次推進兩個序號', () => {
-    const w = quiet(); w.cheats.noSpawn = false; w.wave.bossOrder = 9; w.wave.nextBoss = 5; run(w, 6); expect(w.wave.bossOrder).toBe(11); expect(w.wave.bossesAlive).toBe(2); expect(w.stats.bossTimes.length).toBe(2);
+    const w = quiet(); w.cheats.noSpawn = false; w.wave.bossOrder = 11; w.wave.nextBoss = 5; run(w, 6); expect(w.wave.bossOrder).toBe(13); expect(w.wave.bossesAlive).toBe(2); expect(w.stats.bossTimes.length).toBe(2);
   });
 });
 describe('出王前吸經驗與提燈', () => {

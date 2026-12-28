@@ -1,4 +1,4 @@
-/** 名詞說明：首頁（收合）與合成圖鑑共用。數值直接讀 config。 */
+/** 名詞說明：首頁（收合）與圖鑑共用。數值直接讀 config。 */
 import { BLINK, OVERLEVEL } from '../config/balance';
 import { GREY, TWIN } from '../config/bosses';
 import { LEGEND } from '../config/legends';
@@ -6,7 +6,7 @@ import { WEAPON_MAX } from '../config/weapons';
 import { el } from './dom';
 
 export const TERMS = (): readonly (readonly [string, string])[] => [
-  ['進化', `武器升到 Lv.${WEAPON_MAX}，並持有配方指定的被動（少數是另一把武器），打開寶箱就會變成更強的超武，外觀與效果都會改變。配方在「暫停 → 合成圖鑑」。`],
+  ['進化', `武器升到 Lv.${WEAPON_MAX}，並持有配方指定的被動（少數是另一把武器），打開寶箱就會變成更強的超武，外觀與效果都會改變。配方在「暫停 → 圖鑑」。`],
   ['超限', `Lv.${WEAPON_MAX} 之後還能繼續升級，超過的等級就叫超限。例如「超限 +3」＝Lv.${WEAPON_MAX + 3}，武器每級傷害約 +${Math.round(OVERLEVEL.dmgPer * 100)}%，越高增加得越慢。沒進化也能超限。`],
   ['MAX', '少數被動有上限，到頂後顯示 MAX，不會再出現在升級選項。'],
   ['流派', '同流派武器湊到 3、5、7 件會啟動額外加成。'],

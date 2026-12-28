@@ -1,15 +1,18 @@
-/** 每位地方傳奇的生成次數與被挑戰（解除封印）次數。 */
+/** 地方傳奇統計：全體數字之後的括號是玩家自己的，沒有紀錄就留白。 */
 import { LEGENDS } from '../config/legends';
-import { fetchLegends, legendCount, type LegendTally } from '../net/board';
-import type { World } from '../sim/world';
-import { el } from './dom';
+import { fetchFights, fetchKills, fetchLegends, fetchOwnKills } from '../net/board';
+import { fetchMine } from '../net/tally';
+import { clock, el } from './dom';
 
-export function legendPanel(w?: World): HTMLElement {
-  const box = el('div', 'lgstat'), now = w ? legendCount(w) : null;
-  const draw = (d: LegendTally | null, note: string): void => {
-    const head = el('div', 'lgrow head'); for (const s of ['傳奇', '生成', '挑戰', '挑戰率', ...(now ? ['本局'] : [])]) head.append(el('span', '', s));
-    box.replaceChildren(head, ...LEGENDS.map((L) => { const r = el('div', 'lgrow'), t = d?.[L.id] ?? { b: 0, o: 0 }, n = el('b', '', L.name); n.style.color = L.color; r.append(n, el('span', '', t.b.toLocaleString()), el('span', '', t.o.toLocaleString()), el('span', '', t.b ? `${Math.round((t.o / t.b) * 100)}%` : '—')); if (now) { const q = now[L.id] ?? [0, 0]; r.append(el('span', '', `${q[0]}／${q[1]}`)); } return r; }), el('p', 'hint', note));
-  };
-  draw(null, '讀取中…');
-  void fetchLegends().then((d) => draw(d, `${d ? '' : '目前還沒有累計資料，或暫時連不上雲端。'}全體玩家的單機與合作局合計，每局結束時累加，從這一版開始統計。生成＝玩家走近、傳奇身分確定；挑戰＝踩滿壓力板解除封印。${now ? '本局為生成／挑戰。' : ''}`)); return box;
+const own = (v: string | number | false | undefined): string => (v ? `(${typeof v === 'number' ? v.toLocaleString() : v})` : '');
+export function legendPanel(): HTMLElement {
+  const box = el('div', 'lgstat'); box.append(el('p', 'note', '讀取中…'));
+  void Promise.all([fetchLegends(), fetchFights(), fetchKills(), fetchOwnKills(), fetchMine()]).then(([d, f, kills, mk, mine]) => {
+    const head = el('div', 'lgrow head'), K = new Map(kills ?? []); for (const s of ['傳奇', '生成', '挑戰', '擊殺玩家', '挑戰率', '平均戰鬥時間']) head.append(el('span', '', s));
+    const cell = (v: string, me: string): HTMLElement => { const c = el('span', '', v); if (me) c.append(el('em', '', me)); return c; }, rate = (o: number, b: number): string => (b ? `${Math.round((o / b) * 100)}%` : '—');
+    box.replaceChildren(head, ...LEGENDS.map((L) => {
+      const r = el('div', 'lgrow'), t = d?.[L.id] ?? { b: 0, o: 0 }, m = mine?.lg?.[L.id], q = f?.[L.id], n = el('b', '', L.name); n.style.color = L.color;
+      r.append(n, cell(t.b.toLocaleString(), own(m?.b)), cell(t.o.toLocaleString(), own(m?.o)), cell((K.get(L.name) ?? 0).toLocaleString(), own(mk[L.name])), cell(rate(t.o, t.b), m?.b && m.o ? own(rate(m.o, m.b)) : ''), cell(q?.n ? clock(q.s / q.n) : '—', m?.n ? own(clock(m.s / m.n)) : '')); return r;
+    }), el('p', 'hint', `${d ? '' : '目前還沒有累計資料，或暫時連不上雲端。'}括號內是你自己的數字。生成＝走近後確定身分；挑戰＝踩滿壓力板解除封印；擊殺玩家只計單機三個難度；平均戰鬥時間包含擊敗、倒下與脫戰，從這次更新後開始計算。`));
+  }); return box;
 }

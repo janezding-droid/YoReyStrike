@@ -5,7 +5,7 @@ import { isLegend } from '../config/legends';
 import { drawLegend, drawTideBack, drawTideFront } from './legendRenderer';
 import { RUNES, runeKindOf } from '../config/biomes';
 import { BOSS_SIGS } from '../config/bossSigs';
-import { BOSSES } from '../config/bosses';
+import { BOSSES, ROSTER } from '../config/bosses';
 import { CYCLE_COLORS, PAL } from '../config/palette';
 import { EX_BOSS } from '../config/enemies';
 import { MAP } from '../config/balance';
@@ -84,13 +84,13 @@ export class EntityRenderer {
     if (isLegend(e.boss)) { drawLegend(c, this.sp, e, x, y, t); return; }
     const feet = y + e.r * 0.75;
     let s: Sprite, key: string, k: number;
-    if (e.boss >= 0) { const bi = e.boss % BOSSES.length; s = this.sp.boss(bi, f, mirror); key = `boss:${bi}:${f}${mirror ? 'm' : ''}`; k = boss ? (e.r / BOSSES[bi].look.bulk / 38) * 1.75 : e.role === 'exElite' ? 1.75 * EX_BOSS.elite.scale : 1.75 * EX_BOSS.grunt.scale * 1.08; }
+    if (e.boss >= 0) { const bi = e.boss % ROSTER; s = this.sp.boss(bi, f, mirror); key = `boss:${bi}:${f}${mirror ? 'm' : ''}`; k = boss ? (e.r / BOSSES[bi].look.bulk / 38) * 1.75 : e.role === 'exElite' ? 1.75 * EX_BOSS.elite.scale : 1.75 * EX_BOSS.grunt.scale * 1.08; }
     else { s = this.sp.enemy(e.def.id, f, mirror); key = `enemy:${e.def.id}:${f}${mirror ? 'm' : ''}`; k = (e.r / e.def.r) * (e.def.id === 'heavy' ? 1.12 : e.def.id === 'cavalry' ? 0.8 : e.def.id === 'shield' ? 0.82 : 0.74); }
     if (e.tide) { drawTideBack(c, this.sp, e, x, y, t); blit(c, this.sp.white(key, s, true), x, feet, k); drawTideFront(c, e, x, y, t); return; }
     if (boss) {
       const rt = e.bossRt, col = CYCLE_COLORS[Math.min(CYCLE_COLORS.length - 1, rt?.cycle ?? 0)];
       c.globalAlpha = 0.75; blitRot(c, this.sp.runeRing(rt?.phase === 2 ? PAL.danger : col), x, feet - 4, (e.r * 3.1) / 128, t * (rt?.phase === 2 ? 1.6 : 0.6));
-      const th = BOSS_SIGS[BOSSES[e.boss % BOSSES.length].id].color, hot = rt?.phase === 2; c.globalAlpha = hot ? 0.55 : 0.32; blit(c, this.sp.disc('aura' + th, th, 0.75, 0), x, y - e.r * 0.4, (e.r * (hot ? 5 : 3.8)) / 128); if (hot) { c.globalAlpha = 0.7; blitRot(c, this.sp.runeRing(th), x, feet - 4, (e.r * 4.3) / 128, -t * 1.1); } if (rt?.skill?.type === 'sig') { c.globalAlpha = 0.85; for (let q = 0; q < 6; q++) { const a = t * 3 + (q / 6) * TAU, R = e.r * 1.9; c.save(); c.translate(x + Math.cos(a) * R, y - e.r * 0.5 + Math.sin(a) * R * 0.55); c.rotate(a + 1.57); poly(c, [0, -11, 4, 0, 0, 11, -4, 0], th, '#0c0a0c', 2); c.restore(); } }
+      const th = BOSS_SIGS[BOSSES[e.boss % ROSTER].id].color, hot = rt?.phase === 2; c.globalAlpha = hot ? 0.55 : 0.32; blit(c, this.sp.disc('aura' + th, th, 0.75, 0), x, y - e.r * 0.4, (e.r * (hot ? 5 : 3.8)) / 128); if (hot) { c.globalAlpha = 0.7; blitRot(c, this.sp.runeRing(th), x, feet - 4, (e.r * 4.3) / 128, -t * 1.1); } if (rt?.skill?.type === 'sig') { c.globalAlpha = 0.85; for (let q = 0; q < 6; q++) { const a = t * 3 + (q / 6) * TAU, R = e.r * 1.9; c.save(); c.translate(x + Math.cos(a) * R, y - e.r * 0.5 + Math.sin(a) * R * 0.55); c.rotate(a + 1.57); poly(c, [0, -11, 4, 0, 0, 11, -4, 0], th, '#0c0a0c', 2); c.restore(); } }
       c.globalAlpha = 1;
     } else if (e.role === 'elite') { c.globalAlpha = 0.55; arcLine(c, x, feet - 2, e.r * 1.25, 0, TAU, PAL.gold, 2.5); c.globalAlpha = 1; }
     else if (e.role === 'exElite') { c.globalAlpha = 0.6; arcLine(c, x, feet - 2, e.r * 1.2, 0, TAU, '#a07a4a', 3); c.globalAlpha = 1; }
@@ -106,7 +106,7 @@ export class EntityRenderer {
     if (e.burnT > 0) dot(PAL.fire); if (e.poisonT > 0) dot(PAL.venom); if (e.bleedT > 0) dot(PAL.blood); if (e.markT > 0 || e.vulnT > 0) dot(PAL.soul);
     if (boss) { const col = CYCLE_COLORS[Math.min(CYCLE_COLORS.length - 1, e.bossRt?.cycle ?? 0)]; blit(c, this.sp.crown(col), x, top - 6 + Math.sin(t * 2.5) * 2, 1.05); if ((e.bossRt?.guardT ?? 0) > 0) { c.globalAlpha = 0.55; arcLine(c, x, y - e.r * 0.5, e.r * 1.6, 0, TAU, '#bcd0ff', 4); c.globalAlpha = 1; } }
     if (e.role === 'exElite' || e.role === 'elite' || (e.def.ai === 'heavy' && !boss && !ex)) this.bar(c, x, top - 2, Math.max(30, e.r * 2), e.hp / e.maxHp);
-    if (ex) this.tag(c, e.boss % BOSSES.length, x, top - (e.role === 'exElite' ? 9 : 1), e.role === 'exElite');
+    if (ex) this.tag(c, e.boss % ROSTER, x, top - (e.role === 'exElite' ? 9 : 1), e.role === 'exElite');
   }
   /** 對戰模式的對手：與主角同款造型，以座位顏色區分 */
   private rival(c: Ctx, e: Enemy, x: number, y: number, t: number): void {

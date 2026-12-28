@@ -1,8 +1,8 @@
-/** 對戰大廳：選人數、隨機配對、開房與加入、練習場；段位排行與規則說明。 */
+/** 對戰大廳：選人數、開房與加入、練習場；段位排行與規則說明。 */
 import { ELO, MODE_NAME, PVP, SHOP, SIDE_COLORS, TIERS, type PvpMode } from '../config/pvp';
 import { WEAPON_MAP, type WeaponId } from '../config/weapons';
 import { cleanName, profile, pvpName, setPvpName } from '../net/cloud';
-import { createPvp, fetchLadder, joinPvp, keyName, myRecord, quickPvp, type PvpLink, type LadderRow, type PvpNet, type PvpRecord } from '../net/pvp';
+import { createPvp, fetchLadder, joinPvp, keyName, myRecord, type PvpLink, type LadderRow, type PvpNet, type PvpRecord } from '../net/pvp';
 import { PvpBots } from '../net/pvpBots';
 import { sidesOf, teamOf, tierOf, tierText } from '../sim/pvpRules';
 import { btn, editable, el, Modal } from './dom';
@@ -42,7 +42,7 @@ export class PvpLobby extends Modal {
     const run = (t: string, f: () => Promise<PvpNet | string>): void => { if (!need()) return; note.textContent = t; for (const x of b.querySelectorAll('button')) (x as HTMLButtonElement).disabled = true; const gen = this.gen; this.busy = true; void f().then((x) => { this.busy = false; if (gen !== this.gen || !this.open) { if (typeof x !== 'string') void x.leaveLobby(); return; } if (typeof x === 'string') { this.msg = x; this.render(); return; } this.msg = ''; this.room = x; this.render(); this.timer = window.setInterval(() => this.tick(), 300); }); };
     const code = el('input', 'namein'); code.placeholder = '三位數房號'; code.maxLength = 3; code.inputMode = 'numeric'; code.setAttribute('aria-label', '房號'); code.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') join.click(); });
     const join = btn('加入', 'btn', () => run('加入中…', () => joinPvp(code.value, this.starter()))), r1 = el('div', 'bar'), r2 = el('div', 'bar');
-    r1.append(btn('隨機配對', 'btn primary', () => run('尋找對手中…', () => quickPvp(mode, size(), this.starter()))), btn('建立房間', 'btn', () => run('建立中…', () => createPvp(mode, size(), this.starter(), false))), btn('練習場（對電腦）', 'btn', () => { this.hide(); this.go(new PvpBots(mode, size(), this.starter())); })); r2.append(code, join);
+    r1.append(btn('建立房間', 'btn primary', () => run('建立中…', () => createPvp(mode, size(), this.starter()))), btn('練習場（對電腦）', 'btn', () => { this.hide(); this.go(new PvpBots(mode, size(), this.starter())); })); r2.append(code, join);
     b.replaceChildren(card, g, g2, el('p', 'note', `超地獄難度。起始武器：${WEAPON_MAP[this.starter()].name}（在標題畫面更換）。最多五輪「清怪 → 決鬥」，約 6～9 分鐘。`), r1, r2, note);
   }
   private tick(): void {

@@ -1,6 +1,6 @@
 /** 合作模式的跟隨端：敵人是帶隊者送來的副本；自己的命中立即見效並回報，敵方攻擊由自己的裝置判定。 */
 import { ENEMY, PLAYER } from '../config/balance';
-import { BOSSES } from '../config/bosses';
+import { bossDefAt } from '../config/bosses';
 import { COOP } from '../config/coop';
 import { ENEMIES, type EnemyId } from '../config/enemies';
 import { LEGEND_BASE, LEGENDS } from '../config/legends';
@@ -23,8 +23,8 @@ export function addReplica(w: World, s: Row): void {
   const uid = N(s[0]); if (rtOf(w).dead.has(uid) || findUid(w, uid)) return; const e = w.enemies.acquire(); if (!e) return; const u0 = w.uid; resetEnemy(w, e, 0, 0); w.uid = Math.max(u0, uid + 1);
   e.uid = uid; e.def = ENEMIES[s[1] as EnemyId]; e.role = s[2] as EnemyRole; e.boss = N(s[3]); e.hp = e.maxHp = N(s[4]); e.r = N(s[5]); e.dmg = N(s[6]); e.armor = N(s[7]); e.speed = N(s[8]); e.xp = N(s[9]); e.density = N(s[10]); e.kbResist = N(s[11]); e.mass = N(s[12]); e.ten = N(s[13]); e.bounty = N(s[14]); e.group = N(s[15]); e.phantom = (N(s[16]) & 1) > 0; e.tide = (N(s[16]) & 2) > 0;
   const order = N(s[17]); if (order >= 0 && e.role === 'boss' && !e.phantom) {
-    const lg = e.boss >= LEGEND_BASE ? e.boss - LEGEND_BASE : -1, rt = (e.bossRt = newBossRt(w, lg >= 0 ? LEGENDS[lg] : BOSSES[order % BOSSES.length], N(s[18]), order)); rt.foe = N(s[19]); rt.grey = 0;
-    if (lg >= 0) { const site = w.map.sites.findIndex((q) => q.cx === N(s[20]) && q.cy === N(s[21])); rt.lg = { i: lg, site: Math.max(0, site), born: w.time, fight: true, seq: 0, blueT: 0, cd: 0, a: 0, b: 0, split: 0, hx: N(s[22]), hy: N(s[23]), gate: 0 }; }
+    const lg = e.boss >= LEGEND_BASE ? e.boss - LEGEND_BASE : -1, rt = (e.bossRt = newBossRt(w, lg >= 0 ? LEGENDS[lg] : bossDefAt(order), N(s[18]), order)); rt.foe = N(s[19]); rt.grey = 0;
+    if (lg >= 0) { const site = w.map.sites.findIndex((q) => q.cx === N(s[20]) && q.cy === N(s[21])); rt.lg = { i: lg, site: order >= LEGEND_BASE ? site : -1, born: w.time, fight: true, seq: 0, blueT: 0, cd: 0, a: 0, b: 0, split: 0, hx: N(s[22]), hy: N(s[23]), gate: 0 }; }
   }
   e.net = { x: 0, y: 0, vx: 0, vy: 0, hp: 1, seen: -1, st: 0, sl: 0 }; e.x = e.px = 1e7; e.y = e.py = 1e7; w.grid.insert(e.idx, e.x, e.y, e.r);
 }

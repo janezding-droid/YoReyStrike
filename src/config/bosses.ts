@@ -1,5 +1,5 @@
 /** 30 位具名首領。注意：前 9 位名單字形由需求方指定，「右鋭」之「鋭」不可替換。 */
-import { isLegend, LEGENDS, LEGEND_BASE } from './legends';
+import { isLegend, LEGENDS, LEGEND_BASE, type LegendId } from './legends';
 export type SkillType =
   | 'charge' | 'slam' | 'cross' | 'fan' | 'ring' | 'spiral' | 'sweep' | 'snipe' | 'quake' | 'summon'
   | 'mortar' | 'pull' | 'array' | 'beam' | 'gapwall' | 'guard' | 'blades' | 'push' | 'orbit' | 'pools'
@@ -50,12 +50,12 @@ export const BOSS = {
 };
 
 /** 雙生首領：每組在 BOSSES 內必須相鄰，第一位輪到時兩位同場登場；最後一組為整輪壓軸 */
-export const TWIN_PAIRS: readonly (readonly [string, string])[] = [['junqin', 'jinhua'], ['shaoyu', 'shaoqi'], ['juncheng', 'xinfu'], ['yinhao', 'yingxiang']];
+export const TWIN_PAIRS: readonly (readonly [string, string])[] = [['junqin', 'jinhua'], ['shaoyu', 'shaoqi'], ['juncheng', 'xinfu'], ['yinhao', 'yingxiang'], ['tree', 'bird'], ['editor', 'walker']];
 /** window：限時擊殺秒數；revive：第一、二次復活的生命比例（次數由兩位共用）；hold：靈魂系裝備延長秒數 */
 export const TWIN = { window: 5, revive: [0.5, 0.25], hpMul: 0.65, holdMax: 5, emberHold: 3, gapMul: 1.35 };
 
 /** 灰血首領：打完一管後進入灰血條，期間受傷直接削減生命上限；time 秒後回復到剩餘上限，再打完才算擊敗。要增減首領改 ids 即可 */
-export const GREY = { ids: ['huiling', 'jinhua', 'yinhao', 'yingxiang'] as readonly string[], time: 10, mul: 1.5, /** 出場序號小於 early 的（前期首領）灰血只有 earlySize 管 */ early: 15, earlySize: 0.4 };
+export const GREY = { ids: ['yuhuai', 'huiling', 'jinhua', 'yinhao', 'yingxiang'] as readonly string[], time: 10, mul: 1.5, /** 出場序號小於 early 的（前期首領）灰血只有 earlySize 管 */ early: 15, earlySize: 0.4 };
 
 export const BOSSES: readonly BossDef[] = [
   D('yourui', '右鋭', '裂甲先鋒', L('#7a2f33', '#d8b26a', '#4a1418', 'greatsword', 'horned'), 1, 92, 1, 'charge',
@@ -67,6 +67,12 @@ export const BOSSES: readonly BossDef[] = [
   D('xinkai', '鑫鎧', '鐵壁督軍', L('#4a5668', '#c8ccd6', '#23303f', 'tower', 'great', 1.15), 1.35, 58, 1, 'slam',
     [{ type: 'quake', n: 2, w: 90, tele: 1.1 }, { type: 'push', tele: 0.8, r: 220, stun: 0.4 }],
     [{ type: 'summon', who: 'shield', n: 6 }, { type: 'gapwall', n: 18, gap: 3, speed: 190, waves: 2, tele: 0.8 }, { type: 'quake', n: 3, w: 85, tele: 0.95 }]),
+  D('shaoyu', '哨虞', '邊塞獵哨', L('#4a3a24', '#e0c890', '#261c10', 'bow', 'plume', 1.05, true), 0.85, 100, 0.9, 'shot',
+    [{ type: 'lead', n: 3, r: 66, tele: 0.95, gap: 0.35 }, { type: 'summon', who: 'archer', n: 4 }, { type: 'snipe', n: 2, tele: 0.85, w: 26, len: 900, gap: 0.35, slow: 0.6 }],
+    [{ type: 'frost', n: 4, r: 250, tele: 0.9, slow: 0.6, gap: 0.5 }, { type: 'array', n: 5, gap: 96, len: 900, w: 34, tele: 0.95, zig: 1 }, { type: 'snipe', n: 4, tele: 0.75, w: 26, len: 900, gap: 0.28, stun: 0.4 }]),
+  D('shaoqi', '哨騎', '戍堡長官', L('#4a4430', '#c8b878', '#28241a', 'horn', 'plume', 1.05, true), 0.85, 88, 0.9, 'shot',
+    [{ type: 'summon', who: 'archer', n: 4 }, { type: 'summon', who: 'shield', n: 5 }, { type: 'fan', n: 5, arc: 0.8, speed: 230, waves: 1, vis: 'bolt', tele: 0.6 }],
+    [{ type: 'array', n: 6, gap: 82, len: 900, w: 34, tele: 1.1 }, { type: 'charge', n: 1, tele: 0.85, speed: 720, len: 560 }, { type: 'summon', who: 'heavy', n: 1 }]),
   D('chengli', '城礫', '碎城投石者', L('#6a6256', '#b8a888', '#3a342c', 'rock', 'beast', 1.2), 1.15, 62, 1.1, 'slam',
     [{ type: 'mortar', n: 7, r: 62, tele: 1.15, spread: 260 }, { type: 'fan', n: 3, arc: 0.6, speed: 230, waves: 1, vis: 'stone', tele: 0.6 }],
     [{ type: 'mortar', n: 12, r: 64, tele: 1.0, spread: 320 }, { type: 'ring', n: 20, speed: 180, waves: 3, vis: 'stone', tele: 0.6 }]),
@@ -76,7 +82,7 @@ export const BOSSES: readonly BossDef[] = [
   D('yongzhi', '勇志', '孤狼騎將', L('#3f4a5c', '#9fb4d8', '#1e2836', 'lance', 'beast', 1.1, true), 1.05, 110, 1.1, 'charge',
     [{ type: 'charge', n: 1, tele: 0.85, speed: 760, len: 620 }, { type: 'summon', who: 'cavalry', n: 3 }],
     [{ type: 'charge', n: 3, tele: 0.65, speed: 820, len: 480, zig: 0.6 }, { type: 'mortar', n: 8, r: 46, tele: 0.9, spread: 240 }]),
-  D('yuhuai', '雨槐', '陰林遊俠', L('#2f4a38', '#8ab87a', '#1a2c20', 'crossbow', 'hood', 0.95), 0.95, 96, 1, 'shot',
+  D('yuhuai', '雨槐', '陰林遊俠', L('#2f4a38', '#8ab87a', '#1a2c20', 'crossbow', 'hood', 0.95), 0.81, 96, 1, 'shot',
     [{ type: 'fan', n: 3, arc: 0.5, speed: 260, waves: 3, vis: 'bolt', tele: 0.55 }, { type: 'snipe', n: 1, tele: 1.0, w: 26, len: 900 }],
     [{ type: 'ring', n: 24, speed: 210, waves: 2, vis: 'bolt', tele: 0.6 }, { type: 'mortar', n: 9, r: 50, tele: 0.95, spread: 200 }, { type: 'snipe', n: 3, tele: 0.8, w: 26, len: 900, gap: 0.3 }]),
   D('yanbo', '硯帛', '澤國戟衛', L('#2c4a5a', '#7ac0c8', '#162a36', 'halberd', 'plume'), 1.1, 88, 1.05, 'charge',
@@ -109,12 +115,6 @@ export const BOSSES: readonly BossDef[] = [
   D('shangting', '裳婷', '綾羅刺客', L('#5a1e3a', '#ffa8c8', '#2e0e1e', 'saber', 'hood', 0.9), 0.95, 124, 1.15, 'charge',
     [{ type: 'charge', n: 3, tele: 0.6, speed: 1000, len: 340, zig: 0.7 }, { type: 'lead', n: 2, r: 64, tele: 0.85, gap: 0.3, spread: 1.1 }],
     [{ type: 'chain', n: 7, r: 52, gap: 0.18, tele: 0.75, stun: 0.5 }, { type: 'fan', n: 4, arc: 0.7, speed: 240, waves: 3, vis: 'bolt', homing: 1.2, tele: 0.55, slow: 0.65 }, { type: 'charge', n: 4, tele: 0.5, speed: 1050, len: 320, zig: 0.8 }]),
-  D('shaoyu', '哨虞', '邊塞獵哨', L('#4a3a24', '#e0c890', '#261c10', 'bow', 'plume', 1.05, true), 1.1, 100, 1.15, 'shot',
-    [{ type: 'lead', n: 3, r: 66, tele: 0.95, gap: 0.35 }, { type: 'summon', who: 'archer', n: 4 }, { type: 'snipe', n: 2, tele: 0.85, w: 26, len: 900, gap: 0.35, slow: 0.6 }],
-    [{ type: 'frost', n: 4, r: 250, tele: 0.9, slow: 0.6, gap: 0.5 }, { type: 'array', n: 5, gap: 96, len: 900, w: 34, tele: 0.95, zig: 1 }, { type: 'snipe', n: 4, tele: 0.75, w: 26, len: 900, gap: 0.28, stun: 0.4 }]),
-  D('shaoqi', '哨騎', '戍堡長官', L('#4a4430', '#c8b878', '#28241a', 'horn', 'plume', 1.05, true), 1.1, 88, 1.1, 'shot',
-    [{ type: 'summon', who: 'archer', n: 4 }, { type: 'summon', who: 'shield', n: 5 }, { type: 'fan', n: 5, arc: 0.8, speed: 230, waves: 1, vis: 'bolt', tele: 0.6 }],
-    [{ type: 'array', n: 6, gap: 82, len: 900, w: 34, tele: 1.1 }, { type: 'charge', n: 1, tele: 0.85, speed: 720, len: 560 }, { type: 'summon', who: 'heavy', n: 1 }]),
   D('guanyi', '官儀', '八卦道士', L('#5a5a2c', '#e0d068', '#2e2e16', 'talisman', 'topknot'), 1.1, 82, 1.1, 'slam',
     [{ type: 'pools', n: 5, r: 66, dur: 4.5, tele: 1.0, spread: 220, slow: 0.6 }, { type: 'cross', n: 4, len: 420, w: 50, tele: 1.0 }],
     [{ type: 'cage', n: 8, r: 150, tele: 0.95, stun: 0.6 }, { type: 'mortar', n: 16, r: 56, tele: 1.0, spread: 340, gap: 0.08 }, { type: 'ring', n: 8, speed: 150, waves: 2, vis: 'fire', homing: 0.9, tele: 0.7 }]),
@@ -149,14 +149,27 @@ export const BOSSES: readonly BossDef[] = [
     [{ type: 'lead', n: 3, r: 62, tele: 0.9, gap: 0.35 }, { type: 'fan', n: 2, arc: 0.5, speed: 210, waves: 3, vis: 'bolt', homing: 1.1, tele: 0.6, slow: 0.7 }, { type: 'pools', n: 4, r: 54, dur: 3.5, tele: 0.95, spread: 200 }],
     [{ type: 'ring', n: 28, speed: 220, waves: 2, vis: 'bolt', tele: 0.65 }, { type: 'orbit', dur: 3, r: 0, speed: 260, n: 6, tele: 0.6 }]),
 ];
+/** 鷹橡之後、進入下一輪之前，依序以普通首領身分登場的傳奇；grey＝附加灰血。雙生組見 TWIN_PAIRS（只在這裡成對） */
+export const TAIL: readonly { id: LegendId; grey?: boolean }[] = [{ id: 'hourglass', grey: true }, { id: 'archer', grey: true }, { id: 'tree' }, { id: 'bird' }, { id: 'lighthouse', grey: true }, { id: 'prism', grey: true }, { id: 'editor' }, { id: 'walker' }];
+/** 輪替登場的傳奇：生命為同序號一般首領的幾倍 */
+export const TAIL_HP = 1.8;
+/** 一整輪的首領數：具名首領＋輪替傳奇 */
+export const ROSTER = BOSSES.length + TAIL.length;
+/** 名單順序的版本：改動 BOSSES 或 TAIL 的順序時加 1，舊存檔載入時會重排（見 saveState.ts） */
+export const ROSTER_VER = 2;
+/** 這個序號若是輪替傳奇，回傳 LEGENDS 的索引；否則 -1 */
+export function tailOf(order: number): number { const k = (order % ROSTER) - BOSSES.length; return isLegend(order) || k < 0 ? -1 : LEGENDS.findIndex((l) => l.id === TAIL[k].id); }
+/** 計算生命時用的順位：哨虞、哨騎提前後，原本在牠們之前的首領只晚一個登場時段，生命也只多算一位 */
+export function rankOf(order: number): number { const k = order % ROSTER; return isLegend(order) || k < 5 || k > 18 ? order : order - 1; }
+/** 該序號的首領代號 */
+export const rosterId = (order: number): string => bossDefAt(order).id;
+export const cycleOf = (order: number): number => Math.floor(order / ROSTER);
 export const CYCLE_NAMES = ['', '貳階', '參階', '肆階', '伍階', '陸階', '柒階', '捌階', '玖階', '拾階'];
 /** 序號 → 首領資料（含地方傳奇） */
-export const bossDefAt = (order: number): BossDef => (isLegend(order) ? LEGENDS[order - LEGEND_BASE] : BOSSES[order % BOSSES.length]);
+export const bossDefAt = (order: number): BossDef => { if (isLegend(order)) return LEGENDS[order - LEGEND_BASE]; const t = tailOf(order); return t >= 0 ? LEGENDS[t] : BOSSES[order % ROSTER]; };
 export function bossName(order: number): string {
   if (isLegend(order)) return bossDefAt(order).name;
-  const n = BOSSES.length;
-  const cycle = Math.floor(order / n);
-  const base = BOSSES[order % n].name;
+  const cycle = cycleOf(order), base = bossDefAt(order).name;
   if (cycle === 0) return base;
   return `${base}・${CYCLE_NAMES[cycle] ?? `${cycle + 1}階`}`;
 }

@@ -8,7 +8,7 @@ import { dying, startDive } from './legendAI2';
 import { pvpDown, pvpHurt } from './pvp';
 import { OATH_COST, OATH_FULL } from '../config/passives';
 import { BOSS, GREY } from '../config/bosses';
-import { LEGEND } from '../config/legends';
+import { LEGEND, LEGEND_FX } from '../config/legends';
 import type { Enemy, WeaponInst } from './contracts';
 import { EState } from './contracts';
 import { crateBroken, onEnemyKilled } from './loot';
@@ -114,6 +114,17 @@ export function saved(w: World, e: Enemy): boolean {
   // 廚餘飛鳥：倒下前先撲向玩家自爆，之後才結算
   if (e.bossRt?.lg && e.bossRt.def.id === 'bird' && startDive(w, e)) return true;
   return false;
+}
+/** 持續失血（毒霧、樹根、黑暗）：每秒扣最大生命的比例，不會直接致死 */
+export function drain(w: World, pct: number, dt: number): void {
+  const p = w.player; if (w.cheats.god || w.phase !== 'playing' || (w.coop && idle(w))) return;
+  const v = Math.min(p.hp - 1, p.stats.maxHp * pct * dt); if (v > 0) { p.hp -= v; w.stats.damageTaken += v; }
+}
+/** 死前鎖血結束：直接倒下（廚餘飛鳥先撲擊自爆）。回傳是否已經倒下 */
+export function lockOver(w: World, e: Enemy): boolean {
+  if (w.cheats.bossLock) return false;
+  if (e.bossRt!.def.id === 'bird' && startDive(w, e)) return false;
+  killEnemy(w, e, null); return true;
 }
 /** 記錄對首領傷害（含最近 60 秒分格） */
 export function addBossDmg(w: World, src: WeaponInst, v: number): void {
@@ -313,7 +324,7 @@ export function clearShots(w: World, x: number, y: number, r: number, canHeavy: 
 // ── 玩家受傷 ──────────────────────────────────────────────
 /** heavy：首領飛行物走獨立命中間隔，不會被雜兵接觸的無敵時間吃掉 */
 /** blue：地方傳奇的藍色攻擊，閃避被動無效，也不吃其他攻擊（含閃避）留下的無敵時間 */
-export function hurtPlayer(w: World, raw: number, fromX: number, fromY: number, heavy = false, by = '', blue = false): boolean {
+export function hurtPlayer(w: World, raw: number, fromX: number, fromY: number, heavy = false, by = '', blue = false, own: Enemy | null = null): boolean {
   const p = w.player;
   if (w.coop && (w.coop.me || idle(w))) return false; // 隊友的命中由他自己的裝置判定；暫停、選牌、倒下時無敵
   if (w.pvp?.on) return pvpHurt(w, raw, blue);
@@ -321,7 +332,9 @@ export function hurtPlayer(w: World, raw: number, fromX: number, fromY: number, 
   // 閃現時碰上藍色攻擊：無敵無效，所有閃現次數一起進入冷卻
   if (blue && p.blinkT > 0) { p.blinkN = 0; p.blinkCd = 0; emit(w, 'blinkLost', p.x, p.y); }
   if (!blue && p.stats.dodge > 0 && w.rng.next() < p.stats.dodge) { if (heavy) p.shotT = TRAITS.dodgeIframe; else p.iframe = TRAITS.dodgeIframe; emit(w, 'dodge', p.x, p.y); return false; }
-  const d = absorb(w, mitigate(raw, p.stats.armor) * (1 - p.stats.cut));
+  let d = absorb(w, mitigate(raw, p.stats.armor) * (1 - p.stats.cut));
+  // 空間行者的藍色攻擊：同一位只會手下留情一次，留下 1 滴
+  if (blue && own?.bossRt?.def.id === 'walker' && d >= p.hp && p.hp > LEGEND_FX.walker.mercy && w.field.mercy !== own.uid) { w.field.mercy = own.uid; d = p.hp - 1; }
   p.hp -= d; if (heavy) p.shotT = BOSS_SHOT.icd; else p.iframe = p.stats.iframe; if (blue) p.blueT = p.stats.iframe; p.hurtFlash = 0.25;
   w.stats.damageTaken += d;
   if (d > 0) emit(w, 'playerHurt', p.x, p.y, d, fromX, fromY); else emit(w, 'block', p.x, p.y, 1);

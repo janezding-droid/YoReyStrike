@@ -57,7 +57,7 @@ describe('首領飛行物與擋彈', () => {
     expect(w.player.hp).toBeLessThan(h); expect(w.stats.shotHits).toBe(1); expect(w.player.shotT).toBe(BOSS_SHOT.icd);
   });
   it('站著不動會被首領飛行物打中', () => {
-    const w = quiet(); w.weapons.length = 0; spawnBoss(w, 6, 420, 0);
+    const w = quiet(); w.weapons.length = 0; spawnBoss(w, 8, 420, 0);
     for (let k = 0; k < 60 * 25; k++) { w.evN = 0; w.player.hp = 100; step(w, still); w.phase = 'playing'; }
     expect(w.stats.shotHits).toBeGreaterThan(5);
   });

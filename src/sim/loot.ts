@@ -2,18 +2,19 @@
 import { HITSTOP } from '../config/balance';
 import { PICKUPS, GEM_VALUES } from '../config/pickups';
 import { bossName } from '../config/bosses';
+import { LEGEND_FX } from '../config/legends';
 import type { Crate, Enemy, Pickup, PickupKind, WeaponInst } from './contracts';
-import { rtOf, say } from './coop';
+import { isGuest, rtOf, say } from './coop';
 import { coopReward } from './coopHost';
 import { addXp } from './progression';
-import { legendDown } from './legends';
+import { legendClear, legendDown, noteFight } from './legends';
 import { mergeCell, dropIntoExisting } from './pickupsSystem';
 import { PVP } from '../config/pvp';
 import { isBig } from './combat';
 import { gainWill } from './pvp';
 import { bountyDown, breakRune } from './runes';
 import { twinFell, twinSettle } from './twins';
-import { spawnZone, spawnProjectile, spawnTide } from './spawn';
+import { spawnZone, spawnProjectile, spawnTide, spawnTideMob } from './spawn';
 import { emit, minutes, type World } from './world';
 import { xpValueMult } from './math';
 import { Motion } from './contracts';
@@ -36,6 +37,7 @@ export function dropGem(w: World, x: number, y: number, value: number): void {
 }
 /** nid：合作時別人掉的（已有全隊編號） */
 export function dropPickup(w: World, kind: PickupKind, x: number, y: number, value = 0, nid = 0): void {
+  if (w.cheats.noXp) return; // 測試身分：不掉任何物資
   // 場上道具滿了：汰換離玩家最遠的一般道具，確保寶箱與新掉落一定看得到
   const p = w.pickups.acquire() ?? recyclePickup(w);
   if (!p) { if (kind === 'chest') w.chestQueue++; return; }
@@ -59,6 +61,8 @@ function clearOwned(w: World, e: Enemy): void {
   for (const h of w.hazards.live) if (h.ownerUid === e.uid) h.alive = false;
   for (const s of w.shots.live) if (s.ownerUid === e.uid) s.alive = false;
 }
+/** 黑潮燈塔存在時：菁英與部分雜兵倒下後化為不死的黑潮型態（獎勵照給） */
+export function tideTurn(w: World, e: Enemy): void { if (w.field.tide && !isGuest(w) && !e.tide && e.role !== 'boss' && (e.role === 'elite' || e.role === 'exElite' || w.rng.next() < LEGEND_FX.tide.mob)) spawnTideMob(w, e); }
 /** 首領真正被擊敗：計入戰績並掉落經驗與寶箱 */
 function bossDown(w: World, k: number, x: number, y: number, value: number, uid = 0): void {
   const st = w.stats;
@@ -77,22 +81,22 @@ const chestReady = (w: World): boolean => w.time >= w.wave.nextChest;
 export function onEnemyKilled(w: World, e: Enemy, src: WeaponInst | null): void {
   if (e.phantom) { emit(w, 'prismHit', e.x, e.y - e.r, 24); return; }
   const st = w.stats, P = PICKUPS, m = minutes(w), luck = w.player.stats.luck;
-  st.kills++;
+  st.kills++; tideTurn(w, e);
   if (w.pvp) gainWill(w, e.role === 'boss' ? PVP.will.boss : isBig(e) ? PVP.will.elite : PVP.will.kill);
   const kindCode = e.role === 'boss' ? 2 : e.role === 'normal' || e.role === 'exGrunt' ? 0 : 1;
   emit(w, 'kill', e.x, e.y, kindCode, e.r, e.boss, 0, e.def.id);
   const value = e.xp * w.diff.xp * xpValueMult(m) * (1 + e.density);
   if (e.bossRt) { let top = 0; for (const id in e.bossRt.by) if (e.bossRt.by[id] > top) { top = e.bossRt.by[id]; w.lastTop = id; } }
   if (e.role === 'boss' && e.bossRt) w.lastBoss = fightOf(w, e);
-  if (e.bossRt?.lg) { legendDown(w, e, value); clearOwned(w, e); }
+  if (e.bossRt?.lg && e.bossRt.lg.site >= 0) { legendDown(w, e, value); clearOwned(w, e); }
   else if (e.role === 'boss') {
     const k = e.bossRt?.order ?? 0;
-    w.wave.bossesAlive--;
+    w.wave.bossesAlive--; if (e.bossRt?.lg) { noteFight(w, e); legendClear(w, e); } // 輪替傳奇
     // 雙生首領：先倒下的只化為殘魂，兩位都倒下才一起結算
     if (!twinFell(w, e, value)) { bossDown(w, k, e.x, e.y, value, e.uid); const s = twinSettle(w, k); if (s) bossDown(w, s.order, s.x, s.y, s.xp); }
     clearOwned(w, e);
     // 黑潮燈塔存在時：獎勵照給、雙生倒數照算，但倒下的首領化為不死的黑潮型態
-    if (w.field.tide && spawnTide(w, k, e.x, e.y)) emit(w, 'tideRise', e.x, e.y, k, 0, 0, 0, bossName(k));
+    if (w.field.tide && !e.bossRt?.lg && spawnTide(w, k, e.x, e.y)) emit(w, 'tideRise', e.x, e.y, k, 0, 0, 0, bossName(k));
   } else {
     dropGem(w, e.x, e.y, value);
     if (e.bounty) bountyDown(w, e);

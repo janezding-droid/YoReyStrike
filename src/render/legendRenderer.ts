@@ -1,4 +1,5 @@
 /** 地方傳奇的繪製：封印陣、壓力板、本體、黑暗、黑潮、沙粒與方向提示。 */
+import { ROOTS } from './rootArt';
 import { LEGEND, LEGEND_BASE, LEGEND_FX, LEGENDS } from '../config/legends';
 import type { Enemy } from '../sim/contracts';
 import { dying } from '../sim/legendAI2';
@@ -53,6 +54,7 @@ function drawLinks(c: Ctx, w: World, cam: Camera): void {
 /** 封印陣（單位腳下） */
 export function drawSites(c: Ctx, w: World, cam: Camera, sp: SpriteCache, t: number): void {
   drawLinks(c, w, cam); drawRealm(c, w, sp, t);
+  for (const e of w.enemies.live) if (e.alive && !e.tide && e.bossRt?.def.id === 'tree' && cam.visible(e.x, e.y, LEGEND_FX.root.r)) ROOTS(c, sp, e.x, e.y, t);
   for (const s of w.map.sites) {
     if (!cam.visible(s.x, s.y, LEGEND.plateR + 120)) continue;
     if (s.i < 0 || s.state === 2) continue; // 尚未決定身分；或已化為符文石陣

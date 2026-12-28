@@ -1,4 +1,5 @@
 /** 單局世界狀態容器。所有執行期狀態都在這裡；重開 = 重新 createWorld，保證零殘留。 */
+import { ROSTER_VER } from '../config/bosses';
 import { LEGENDS } from '../config/legends';
 import { BLINK, GRID, PARRY, PLAYER, POOL, LEVELUP } from '../config/balance';
 import { EX_KEYS, type ExKey, type RawBonus } from '../config/passives';
@@ -23,8 +24,8 @@ import { Pool } from './pool';
 import { SeededRng } from './rng';
 import { SpatialGrid } from './spatialGrid';
 
-export interface LegendField { dark: { x: number; y: number; r: number } | null; /** 枯竭沙漏指定的遊戲倍速；0＝未受影響 */ speed: number; /** 大於目前時間＝投擲物會被釘在原地 */ stop: number; /** 黑潮燈塔存在中 */ tide: boolean; told: boolean; /** 本局已介紹過機制的傳奇（位元） */ met: number; /** 本局已介紹過功能的符文石（位元） */ runes: number; /** 空間行者的結界（鎖住視角）、兩座傳送門與玩家的傳送冷卻 */ lock: { x: number; y: number; hw: number; hh: number } | null; portals: { x: number; y: number }[]; /** 用過、等人離開後變成禁制的傳送門 */ spent: { x: number; y: number }[]; portT: number; /** 廚餘飛鳥自爆的痕跡 */ splats: { x: number; y: number }[] }
-export const newField = (): LegendField => ({ dark: null, speed: 0, stop: 0, tide: false, told: false, met: 0, runes: 0, lock: null, portals: [], spent: [], portT: 0, splats: [] });
+export interface LegendField { dark: { x: number; y: number; r: number } | null; /** 枯竭沙漏指定的遊戲倍速；0＝未受影響 */ speed: number; /** 大於目前時間＝投擲物會被釘在原地 */ stop: number; /** 黑潮燈塔存在中 */ tide: boolean; told: boolean; /** 本局已介紹過機制的傳奇（位元） */ met: number; /** 本局已介紹過功能的符文石（位元） */ runes: number; /** 空間行者的結界（鎖住視角）、兩座傳送門與玩家的傳送冷卻 */ lock: { x: number; y: number; hw: number; hh: number } | null; portals: { x: number; y: number }[]; /** 用過、等人離開後變成禁制的傳送門 */ spent: { x: number; y: number }[]; portT: number; /** 廚餘飛鳥自爆的痕跡 */ splats: { x: number; y: number }[]; /** 踩在枯藤老樹的樹根上（到何時為止） */ root: number; /** 已手下留情過一次的空間行者 */ mercy: number }
+export const newField = (): LegendField => ({ dark: null, speed: 0, stop: 0, tide: false, told: false, met: 0, runes: 0, lock: null, portals: [], spent: [], portT: 0, splats: [], root: 0, mercy: 0 });
 /** 場上首領總數（含交戰中的地方傳奇） */
 export const bossCount = (w: World): number => w.wave.bossesAlive + w.wave.legendsAlive;
 export interface ChestPrize { choice: Choice }
@@ -51,6 +52,7 @@ export interface WaveState {
   archers: number; cavalry: number; bossesAlive: number;
   /** 交戰中的地方傳奇：不佔一般首領名額 */
   legendsAlive: number; lastBossAt: number; nextChest: number;
+  /** 首領名單順序的版本（舊存檔載入時重排） */ rv: number;
   /** 本次首領登場前已自動吸取經驗的時間；0＝尚未 */
   vacT: number;
 }
@@ -124,7 +126,7 @@ const NO_SRC = null as unknown as WeaponInst;
 const newProjectile = (): Projectile => ({
   ...base, vis: '', evolved: false, motion: Motion.Linear, x: 0, y: 0, px: 0, py: 0, vx: 0, vy: 0, ox: 0, oy: 0, tx: 0, ty: 0,
   ang: 0, angV: 0, spin: 0, r: 0, z: 0, dmg: 0, kb: 0, flags: 0, pierce: 0, bounces: 0, life: 0, age: 0, rehit: 0, rehitT: 0,
-  a: 0, b: 0, c: 0, targetUid: 0, targetIdx: -1, src: NO_SRC, hits: new Int32Array(40), hitN: 0, inWall: false,
+  a: 0, b: 0, c: 0, targetUid: 0, targetIdx: -1, src: NO_SRC, hits: new Int32Array(40), hitN: 0, inWall: false, pin: 0,
 });
 const newZone = (): Zone => ({
   ...base, kind: 'fire', evolved: false, x: 0, y: 0, r: 0, r0: 0, r1: 0, age: 0, life: 0, delay: 0, tick: 0, tickT: 0,
@@ -170,7 +172,7 @@ export function createWorldState(seed: number, diff: DifficultyDef = DIFFICULTY_
     companions: [],
     grid: new SpatialGrid(GRID.enemyCell, N.enemies, B), gemGrid: new SpatialGrid(GRID.gemCell, N.gems, B),
     shotGrid: new SpatialGrid(GRID.shotCell, N.shots, lite ? 128 : 1024),
-    wave: { budget: 0, overflow: 0, density: 0, nextBoss: 0, bossOrder: 0, nextHeavy: 0, nextSurge: 0, nextExElite: 0, defeated: [], announced: new Set(), archers: 0, cavalry: 0, bossesAlive: 0, legendsAlive: 0, lastBossAt: 0, nextChest: 0, vacT: 0 },
+    wave: { budget: 0, overflow: 0, density: 0, nextBoss: 0, bossOrder: 0, nextHeavy: 0, nextSurge: 0, nextExElite: 0, defeated: [], announced: new Set(), archers: 0, cavalry: 0, bossesAlive: 0, legendsAlive: 0, lastBossAt: 0, nextChest: 0, vacT: 0, rv: ROSTER_VER },
     stats: {
       kills: 0, bossKills: 0, defeated: [], topEx: -1, damageTaken: 0, healed: 0,
       gemMerges: 0, xpGained: 0, chests: 0, bossTimes: [], peakBosses: 0, bossLifeSum: 0, tainted: false, bossTime: 0, shotHits: 0, parried: 0, offers: {}, picks: {}, exEliteSpawned: 0, exGruntSpawned: 0, evolutions: 0, endedEarly: false, killer: '',

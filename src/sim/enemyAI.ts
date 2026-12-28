@@ -1,11 +1,12 @@
 /** 敵群主迴圈：狀態、兵種 AI、軟分離、防卡牆滑動、接觸傷害。 */
 import { ENEMY, PLAYER } from '../config/balance';
-import { BOSS, BOSSES } from '../config/bosses';
+import { BOSS, bossDefAt } from '../config/bosses';
 import { ENEMIES, EX_BOSS } from '../config/enemies';
 import { updateBoss } from './bossAI';
 import type { Enemy } from './contracts';
 import { EState } from './contracts';
-import { F_NOCRIT, hurtEnemy, hurtPlayer, tickStatus } from './combat';
+import { F_NOCRIT, hurtEnemy, hurtPlayer, lockOver, tickStatus } from './combat';
+import { legendAura } from './legendAI';
 import { cancelTelegraphs, foeMul } from './enemyAttacks';
 import { angDiff, clamp } from './math';
 import { kbDecay, resolveMap, sep } from './movement';
@@ -30,6 +31,8 @@ export function updateEnemies(w: World, dt: number): void {
     e.px = e.x; e.py = e.y;
     // 空間行者的結界外：整個時停
     if (K && e.role !== 'boss' && (Math.abs(e.x - K.x) > K.hw || Math.abs(e.y - K.y) > K.hh)) { e.vx = e.vy = 0; continue; }
+    // 死前鎖血：倒數不受暈眩與距離影響，時間一到就真正倒下
+    { const L = e.bossRt?.lg; if (L && !e.tide) legendAura(w, e, L, dt); if (L?.lockT && (L.lockT = Math.max(0, L.lockT - dt)) === 0 && lockOver(w, e)) continue; }
     if (dying(e)) { e.stunT = 0; e.frozen = false; }
     tickStatus(w, e, dt);
     if (!e.alive) continue;
@@ -51,7 +54,8 @@ export function updateEnemies(w: World, dt: number): void {
     } else if (e.phantom) e.vx = e.vy = 0;
     else if (e.role === 'boss') updateBoss(w, e, dx / d, dy / d, d, dt, want);
     else think(w, e, dx / d, dy / d, d, dt);
-    if (C) { unact(w); if (!e.alive) continue; }
+    if (C) unact(w);
+    if (!e.alive) continue;
 
     const dashing = e.state === EState.Dash && e.stunT <= 0;
     if (dashing) { e.vx = e.dashX * e.dashSpd; e.vy = e.dashY * e.dashSpd; }
@@ -173,7 +177,7 @@ function chargeStates(e: Enemy, speed: number, len: number, recover: number, cd:
 }
 /** 降格舊王：保留代表性小招（縮水版紅線／紅圈／環彈），仍有完整預警 */
 function exThink(w: World, e: Enemy, nx: number, ny: number, d: number, ang: number): void {
-  const S = EX_BOSS.skill, mini = BOSSES[e.boss % BOSSES.length].mini;
+  const S = EX_BOSS.skill, mini = bossDefAt(e.boss).mini;
   if (e.state === EState.Chase) {
     e.face = ang; want.x = nx * e.speed; want.y = ny * e.speed;
     if (e.atkCd > 0 || d > S.trigger) return;

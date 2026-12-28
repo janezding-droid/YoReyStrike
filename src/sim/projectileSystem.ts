@@ -194,8 +194,8 @@ export function updateProjectiles(w: World, dt: number): void {
     const p = w.projectiles.live[k];
     if (!p.alive) continue;
     const pin = halt && PINNED.has(p.vis);
-    // 時停：離手的投擲物釘在原地，直到沙漏倒下
-    if (pin && p.age >= LEGEND_FX.sand.flight) { p.px = p.x; p.py = p.y; if (extra-- > 0) p.alive = false; continue; }
+    // 時停：離手的投擲物釘在原地，10 秒後或沙漏倒下時消失
+    if (pin && p.age >= LEGEND_FX.sand.flight) { p.px = p.x; p.py = p.y; if ((p.pin += dt) > LEGEND_FX.sand.hold || extra-- > 0) p.alive = false; continue; }
     p.px = p.x; p.py = p.y; p.age += dt;
     if (p.rehit > 0 && (p.rehitT -= dt) <= 0) { p.rehitT = p.rehit; p.hitN = 0; }
     let hits = true;

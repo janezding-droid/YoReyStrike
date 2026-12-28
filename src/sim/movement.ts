@@ -44,7 +44,7 @@ export function resolveMap(map: WorldMap, x: number, y: number, r: number): bool
 }
 
 /** 目前移動速度（不含緩速） */
-export const moveSpeed = (w: World): number => w.player.stats.moveSpeed;
+export const moveSpeed = (w: World): number => w.player.stats.moveSpeed * (w.field.root > w.time ? LEGEND_FX.root.slow : 1);
 /** 空間行者的結界：不能離開鎖定的畫面 */
 export function confine(w: World): void {
   const L = w.field.lock, p = w.player, m = LEGEND_FX.walker.pad; if (!L) return;

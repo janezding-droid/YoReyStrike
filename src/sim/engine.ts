@@ -83,6 +83,8 @@ export class Engine {
   acc = 0;
   simMs = 0;
   ticks = 0;
+  /** 每個 tick 執行前呼叫（觀看功能記錄操作用） */
+  onStep: ((i: SimInput) => void) | null = null;
   constructor(public world: World) {}
   /** 渲染內插係數 0..1 */
   get alpha(): number { return Math.min(1, this.acc / FIXED_DT); }
@@ -95,7 +97,7 @@ export class Engine {
     let dt = Math.min(MAX_FRAME_DT, Math.max(0, Number.isFinite(frameDt) ? frameDt : 0));
     if (w.hitStop > 0) { const u = Math.min(w.hitStop, dt); w.hitStop -= u; dt -= u; }
     this.acc += dt * scale;
-    while (this.acc >= FIXED_DT && run()) { step(w, input); this.acc -= FIXED_DT; this.ticks++; if (w.hitStop > 0 && scale <= 1) break; }
+    while (this.acc >= FIXED_DT && run()) { this.onStep?.(input); step(w, input); this.acc -= FIXED_DT; this.ticks++; if (w.hitStop > 0 && scale <= 1) break; }
     if (!run()) this.acc = 0;
   }
 }

@@ -75,7 +75,7 @@ export class TitleModal extends Modal {
     const net = el('div', 'netrow'); net.append(btn('封神榜', 'btn small', () => this.cloud('board')), btn('數據總覽', 'btn small', () => this.cloud('stats')), btn('新手導引', 'btn small', () => this.guide()), btn('意見反饋', 'btn small', () => this.feedback()));
     const tm = el('details', 'hist'); tm.append(el('summary', '', '名詞說明：進化、超限、地方傳奇…'), glossary());
     p.append(h, promo, net, who, ...back, cards, dd, launch, best, tm, seed);
-    const ver = el('div', 'ver'); ver.append(el('span', '', `版本 ${__BUILD__}`), btn('觸控診斷', 'linkbtn', () => this.diag())); p.append(ver);
+    const ver = el('div', 'ver'); ver.append(el('span', '', `版本 ${__BUILD__}`), btn('觸控診斷', 'linkbtn', () => this.diag())); p.append(ver, el('p', 'hint privacy', '遊玩時間會記錄在雲端。遊玩畫面可能被觀看，觀看期間畫面上會顯示「觀戰中」。'));
     const hs = this.store.history; if (hs.length > 1) { const d = el('details', 'hist'); d.append(el('summary', '', '歷史紀錄')); for (const r of hs) d.append(el('div', '', `${DIFFICULTY_MAP[r.diff ?? 'ultra'].name}　${clock(r.time)}　Lv.${r.level}　擊殺 ${r.kills.toLocaleString()}　首領 ${r.bosses}`)); p.append(d); }
     this.root.replaceChildren(p); this.show(); this.root.scrollTop = 0;
   }

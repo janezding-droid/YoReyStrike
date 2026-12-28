@@ -1,7 +1,7 @@
 /** 局內 HUD：僅在數值變動時寫入 DOM。 */
 import { bossDefAt, bossName } from '../config/bosses';
 import { bySchool } from '../config/schools';
-import { LEGEND, gearPinned, LEGEND_BASE, LEGEND_FX, LEGENDS } from '../config/legends';
+import { LEGEND, gearPinned, LEGEND_BASE, LEGENDS } from '../config/legends';
 import { PASSIVE_MAX, passiveCap } from '../config/passives';
 import { WEAPON_MAX } from '../config/weapons';
 import { SCHOOLS, SET, type SchoolId } from '../config/schools';
@@ -24,7 +24,8 @@ export class Hud {
   readonly root: HTMLElement;
   private xp = el('i'); private lv = el('b', 'lv'); private time = el('div', 'time'); private diff = el('div', 'diff'); private kills = el('div', 'kills'); private next = el('div', 'nextboss');
   private hp = el('i'); private hpT = el('span'); private ws = el('div', 'slots'); private ps = el('div', 'slots p'); private sch = el('div', 'schbar'); private tiers: Record<string, number> = {}; private bosses = el('div', 'bosses'); private banners = el('div', 'banners');
-  private bars: BossBar[] = []; private memo: Record<string, string> = {}; private sig = ''; private busy = 0; private hold = 0;
+  private nextB = el('div', 'nextb'); private hl!: HTMLElement; private hr!: HTMLElement; private fitT = 0;
+  private bars: BossBar[] = []; private memo: Record<string, string> = {}; private sig = ''; private busy = 0; private hold = 0; private pin = 0; private eye = el('div', 'eye', '觀戰中'); private rates = el('div', 'rates');
   private lootEl = el('div', 'lootwrap'); private lootT = 0; private autoEl = el('div', 'autowrap'); private autoN: { t: number; e: HTMLElement }[] = [];
   private speed = el('button', 'speedbtn', '1×');
   constructor(host: HTMLElement, onPause: () => void, onSpeed: () => void, private onFx: (id: SchoolId) => void) {
@@ -34,22 +35,29 @@ export class Hud {
     const hp = el('div', 'hpbar'); hp.append(this.hp, this.hpT);
     const left = el('div', 'hud-l'); const row = el('div', 'hud-row'); row.append(this.lv, hp); left.append(row, this.ws, this.ps, this.sch);
     const right = el('div', 'hud-r'); const tr = el('div', 'hud-btns'); tr.append(this.speed, btn('暫停', 'pausebtn', onPause)); const dk = el('div', 'dk'); dk.append(this.diff, this.kills); right.append(tr, this.time, dk, this.next);
-    this.root.append(xp, left, right, this.bosses, this.banners, this.lootEl, this.autoEl); host.append(this.root);
+    this.hl = left; this.hr = right; this.bosses.append(this.nextB); this.root.append(xp, left, right, this.bosses, this.banners, this.lootEl, this.autoEl, this.eye, this.rates); this.eye.hidden = this.rates.hidden = true; host.append(this.root);
+  }
+  /** 測試身分的倍速列：直接在戰鬥畫面點選；null＝不顯示 */
+  speeds(cur: number | null, set: (v: number) => void = () => undefined): void {
+    this.rates.hidden = cur === null; this.speed.hidden = cur !== null; if (cur === null) return;
+    this.rates.replaceChildren(...[0.5, 1, 3, 5, 10].map((v) => { const b = btn(`${v}×`, v === cur ? 'on' : '', () => { b.blur(); set(v); }); return b; }));
   }
   private set(k: string, e: HTMLElement, v: string): void { if (this.memo[k] !== v) { this.memo[k] = v; e.textContent = v; } }
   private style(k: string, e: HTMLElement, v: string): void { if (this.memo[k] !== v) { this.memo[k] = v; e.style.transform = v; } }
-  reset(): void { this.memo = {}; this.sig = ''; this.busy = this.hold = 0; this.banners.replaceChildren(); this.tiers = {}; this.sch.replaceChildren(); this.lootEl.replaceChildren(); this.lootT = 0; this.autoN = []; this.autoEl.replaceChildren(); this.ws.replaceChildren(); this.ps.replaceChildren(); }
+  reset(): void { this.memo = {}; this.sig = ''; this.busy = this.hold = this.pin = 0; this.banners.replaceChildren(); this.tiers = {}; this.sch.replaceChildren(); this.lootEl.replaceChildren(); this.lootT = 0; this.autoN = []; this.autoEl.replaceChildren(); this.ws.replaceChildren(); this.ps.replaceChildren(); }
   update(w: World, dt: number): void {
     const p = w.player, s = w.stats;
     this.style('xp', this.xp, `scaleX(${Math.min(1, w.xp / w.xpNext).toFixed(3)})`); this.set('lv', this.lv, `Lv.${w.level}`);
     this.set('d', this.diff, w.diff.name); this.set('t', this.time, clock(w.time)); this.set('k', this.kills, `擊殺 ${s.kills.toLocaleString()}`);
-    { const v = w.wave, k = v.bossOrder, t = twinPartner(k), left = Math.ceil(Math.max(v.nextBoss, v.vacT ? v.vacT + WAVES.vacuum : 0) - w.time); this.set('nb', this.next, w.pvp?.on || (w.cheats.noSpawn && !document.body.dataset.guide) ? '' : w.cheats.noBoss ? '首領倒數已停止' : `${bossName(k)}${t >= 0 ? `＆${bossName(t)}` : ''}　${left > 0 ? clock(left) : '即將登場'}`); }
+    { const v = w.wave, k = v.bossOrder, t = twinPartner(k), left = Math.ceil(Math.max(v.nextBoss, v.vacT ? v.vacT + WAVES.vacuum : 0) - w.time); const has = v.bossesAlive + v.legendsAlive > 0 || w.twins.some((x) => x.soul), s0 = w.pvp?.on || (w.cheats.noSpawn && !document.body.dataset.guide) ? '' : w.cheats.noBoss ? '首領倒數已停止' : `${bossName(k)}${t >= 0 ? `＆${bossName(t)}` : ''}　${left > 0 ? clock(left) : '即將登場'}`; this.set('nb', this.next, has ? '' : s0); this.set('nb2', this.nextB, has && !w.cheats.noBoss && left <= 30 ? s0 : ''); }
     this.style('hp', this.hp, `scaleX(${Math.max(0, p.hp / p.stats.maxHp).toFixed(3)})`); { const pl = p.plagueT > 0 ? 'hpbar plague' : 'hpbar'; if (this.memo.pl !== pl) { this.memo.pl = pl; this.hp.parentElement!.className = pl; } } this.set('hpt', this.hpT, p.plagueT > 0 ? `瘟疫 ${Math.ceil(p.plagueT)}` : `${Math.min(Math.ceil(p.hp), Math.round(p.stats.maxHp))} / ${Math.round(p.stats.maxHp)}${w.ward >= 1 ? `　護壁 ${Math.ceil(w.ward)}` : ''}`);
-    this.slots(w); this.bossBars(w);
+    this.slots(w); this.bossBars(w); if ((this.fitT -= dt) <= 0) { this.fitT = 0.4; this.fit(); }
     if (this.lootT > 0 && w.phase === 'playing' && (this.lootT -= dt) <= 0) this.lootEl.replaceChildren();
     if (this.autoN.length) { for (const n of this.autoN) n.t -= dt; while (this.autoN.length && (this.autoN[0].t <= 0 || this.autoN.length > 4)) this.autoN.shift()!.e.remove(); }
-    if (this.busy > 0) this.busy -= dt; if (this.hold > 0) this.hold -= dt;
+    if (this.busy > 0) this.busy -= dt; if (this.hold > 0) this.hold -= dt; if (this.pin > 0) this.pin -= dt;
   }
+  /** 直向：血條緊貼上方介面的下緣，裝備圖示換行時跟著下移 */
+  private fit(): void { const d = document.body.dataset, on = d.layout === 'portrait' && !d.pvp && !d.guide; const v = on ? `${Math.round(Math.max(this.hl.getBoundingClientRect().bottom, this.hr.getBoundingClientRect().bottom) + 6)}px` : ''; if (this.memo.fit !== v) { this.memo.fit = v; this.bosses.style.top = v; } }
   private slots(w: World): void {
     const sig = w.weapons.map((i) => i.id + i.level + i.evolved).join() + '|' + w.passives.map((i) => i.id + i.level).join() + activeFx(w) + w.weapons.map((i) => ((i.offUntil ?? 0) > w.time || (w.field.stop > w.time && gearPinned(i.id, i.evolved)) ? 'x' : i.temp ? 't' : '')).join('.') + w.passives.map((i) => ((i.offUntil ?? 0) > w.time ? 'x' : '')).join('.');
     if (sig === this.sig) return; const first = this.sig === ''; this.sig = sig;
@@ -86,8 +94,8 @@ export class Hud {
       if (!e) break;
       below = e.boss;
       const b = this.bar(n);
-      const k = `b${n}`, rage = e.bossRt?.phase === 2, grey = e.bossRt?.grey ?? 0, lock = e.bossRt?.lg?.lockT ?? 0, lg = !!e.bossRt?.lg;
-      this.set(k + 'n', b.name, bossName(e.boss)); this.set(k + 't', b.tag, `${lg ? '地方傳奇｜' : ''}${bossDefAt(e.boss).title}${lock > 0 ? `｜鎖血 ${Math.ceil(lock)} 秒` : grey > 0 ? `｜灰血 ${Math.ceil(grey)} 秒` : rage ? '｜狂暴' : ''}`); this.style(k + 'f', b.fill, `scaleX(${(lock > 0 ? lock / LEGEND.deathLock : e.hp / e.maxHp).toFixed(3)})`);
+      const k = `b${n}`, rage = e.bossRt?.phase === 2, grey = e.bossRt?.grey ?? 0, lock = e.bossRt?.lg?.lockT ?? 0, lg = (e.bossRt?.lg?.site ?? -1) >= 0;
+      this.set(k + 'n', b.name, `${lg ? '地方傳奇' : bossDefAt(e.boss).title}•${bossName(e.boss)}`); this.set(k + 't', b.tag, lock > 0 ? `鎖血 ${Math.ceil(lock)} 秒` : grey > 0 ? `灰血 ${Math.ceil(grey)} 秒` : rage ? '狂暴' : ''); this.style(k + 'f', b.fill, `scaleX(${(lock > 0 ? lock / LEGEND.deathLock : e.hp / e.maxHp).toFixed(3)})`);
       const c = lock > 0 ? 'boss lock lg' : grey > 0 ? 'boss grey' : (rage ? 'boss rage' : 'boss') + (lg ? ' lg' : ''); if (b.root.className !== c) b.root.className = c;
       if (b.root.hidden) b.root.hidden = false; n++;
     }
@@ -103,7 +111,7 @@ export class Hud {
   /** wish：被自動降速時玩家原本的倍速 */
   /** locked：枯竭沙漏在場，倍速亂跳且不能調整 */
   setSpeed(n: number, wish = n, locked = false): void {
-    this.speed.disabled = locked; if (locked) { this.speed.textContent = `${n}×`; this.speed.className = 'speedbtn sand'; return; }
+    this.speed.disabled = locked; if (locked) { this.speed.textContent = `${n.toFixed(1)}×`; this.speed.className = 'speedbtn sand'; return; }
     this.speed.textContent = wish > n ? `${n}×（自動）` : `${n}×`; this.speed.className = 'speedbtn' + (n > 1 ? ' fast' : wish > n ? ' held' : ''); }
   /** 自動升級提示：角落小字條，數秒後自行消失 */
   private autoNote(id: string, name: string, tag: string): void {
@@ -119,34 +127,36 @@ export class Hud {
   /** hold：傳奇首次介紹顯示期間，牠自己的招式提示先不蓋掉介紹 */
   /** 戰報：新的一則立刻取代舊的，不排隊。minor 為次要提示，不蓋掉正在顯示的戰報 */
   banner(t: string, c = '', minor = false, dur = 0): void {
-    if (minor && this.busy > 0) return;
+    if (this.pin > 0 || (minor && this.busy > 0)) return;
     const b = el('div', `banner ${c}`, t); this.busy = dur || (c === 'ex' ? 3.6 : 2.4); b.style.animationDuration = `${this.busy}s`; b.addEventListener('animationend', () => b.remove()); this.banners.replaceChildren(b);
   }
+  /** 固定顯示：這段時間內不會被其他戰報取代 */
+  fixed(t: string, sec: number): void { this.pin = 0; this.banner(t, 'pin', false, sec); this.pin = sec; }
+  /** 有人在觀看這一局 */
+  watched(on: boolean): void { this.eye.hidden = !on; }
   consume(w: World): void {
     for (let i = 0; i < w.evN; i++) {
       const e = w.events[i];
-      if (e.type === 'bossSpawn') this.banner(e.b === 2 ? (e.c ? `${e.s}：${LEGENDS[e.a - LEGEND_BASE].hint}` : `地方傳奇　${e.s}　解封`) : e.b ? `雙生首領　${e.s}　降臨：須接連擊殺` : `${bossDefAt(e.a).title}　${e.s}　降臨`, 'boss-in', false, e.b === 2 && e.c ? 4.5 : 0), this.hold = e.b === 2 && e.c ? 4.5 : this.hold;
+      if (e.type === 'bossSpawn') { const h = e.b === 2 && e.c ? LEGENDS[e.a - LEGEND_BASE].hint : ''; this.banner(h || (e.b === 2 ? `地方傳奇　${e.s}　解封` : e.b ? `雙生首領　${e.s}　降臨：須接連擊殺` : `${bossDefAt(e.a).title}　${e.s}　降臨`), 'boss-in', false, h ? 4 : 0); if (h) this.hold = 4; }
       else if (e.type === 'twinFall') this.banner(`${e.s} 化為殘魂！${Math.round(e.b)} 秒內擊殺另一位${e.c > 0 ? `（囚魂 +${Math.round(e.c)} 秒）` : ''}`, 'boss-in');
       else if (e.type === 'twinRise') this.banner(`${e.s} 復活（${e.b}／${e.c}）`, 'boss-in');
       else if (e.type === 'plate') { if (e.a < e.b) this.banner(`${e.s}　封印 ${e.a}／${e.b}`, 'ex'); }
       else if (e.type === 'legendWake') this.banner(`${e.s} 的封印正在崩解`, 'boss-in');
       else if (e.type === 'blueHint') this.banner('藍色攻擊：站著不動就不會受傷', 'blue');
       else if (e.type === 'ban') this.banner(`逆編輯者封印了【${e.s}】${e.b > 1 ? `等 ${e.b} 件` : ''}`, 'boss-in', this.hold > 0);
-      else if (e.type === 'timeStop') this.banner('枯竭沙漏：離手的投擲物會被釘在原地', 'boss-in', this.hold > 0);
       else if (e.type === 'devour') this.banner(`黑潮吞噬了【${e.s}】`, 'boss-in', this.hold > 0);
       else if (e.type === 'tideRise') this.banner(`${e.s} 化為黑潮型態`, 'boss-in');
       else if (e.type === 'plague') this.banner('染上瘟疫', 'boss-in');
-      else if (e.type === 'prismSplit') this.banner(`錯位棱鏡分裂：${LEGEND_FX.prism.images} 個虛影與 1 個本體`, 'boss-in');
+      else if (e.type === 'prismSplit') { if (e.a) this.banner('錯位棱鏡分裂：虛影打不死，旋轉十字的才是本體', 'boss-in', false, 4); }
       else if (e.type === 'greyBlood') this.banner(`${e.s} 進入灰血：${e.b} 秒內盡量削減生命上限`, 'boss-in');
       else if (e.type === 'greyEnd') this.banner(`${e.s} 回復至剩餘的生命上限`, 'boss-in');
       else if (e.type === 'bossRage') this.banner(`${e.s} 進入狂暴`, 'boss-in');
-      else if (e.type === 'bossKill') this.banner(e.b ? `地方傳奇　${e.s}　已被討伐，封印地化為符文石陣` : `${e.s} 已伏誅`, 'good');
+      else if (e.type === 'bossKill') this.banner(e.b ? `${e.s}已被討伐` : `${e.s} 已伏誅`, 'good');
       else if (e.type === 'exBoss') { if (w.level < EX_NOTICE_LV) this.banner(e.s, 'ex'); }
       else if (e.type === 'evolve') this.banner(`超武覺醒：${e.s}`, 'good');
       else if (e.type === 'revive') this.banner('不滅誓約：再起！誓約退回 Lv.1', 'good');
-      else if (e.type === 'shrine') this.banner(e.s, 'good', !e.b, e.b ? 0 : 1.4);
+      else if (e.type === 'shrine') { if (e.b) this.banner(e.s, 'good'); }
       else if (e.type === 'coop') this.banner(coopText(e.a, e.s), e.a === 1 || e.a === 2 ? 'good' : 'boss-in');
-      else if (e.type === 'deathLock') this.banner(`${e.s} 鎖血 ${e.b} 秒！`, 'boss-in');
       else if (e.type === 'rift') this.banner('空間裂隙：首領闖進結界', 'boss-in');
       else if (e.type === 'blinkLost') this.banner('閃現碰到藍色攻擊：次數全部進入冷卻', 'boss-in');
       else if (e.type === 'toast') this.banner(e.s, 'boss-in');

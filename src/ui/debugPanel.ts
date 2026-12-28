@@ -12,12 +12,11 @@ import { spawnTwins } from '../sim/twins';
 import { jumpToMinute, pickSpawnPos, spawnPos } from '../sim/waveDirector';
 import type { World } from '../sim/world';
 import { btn, el, iconEl } from './dom';
-import { mob, onlinePanel } from './gm';
-import { legendPanel } from './legendStats';
+import { mob, onlinePanel, playPanel } from './gm';
 import { schoolGroups } from './schoolUi';
 
-export interface DebugState { scale: number; auto: boolean; perf: boolean; lod: number }
-export interface DebugHooks { state: DebugState; /** 回到戰鬥並處理開箱、升級等面板 */ resume(): void }
+export interface DebugState { scale: number; /** 只供自動化測試使用，面板上沒有開關 */ auto: boolean; perf: boolean; lod: number }
+export interface DebugHooks { state: DebugState; /** 回到戰鬥並處理開箱、升級等面板 */ resume(): void; watch(pid: string, name: string): void }
 const TWINS = new Set(TWIN_PAIRS.flat());
 let weapon: WeaponId = 'knight_sword', passive: PassiveId = PASSIVES[0].id, note = '';
 
@@ -50,12 +49,12 @@ export function debugPanel(w: World, h: DebugHooks): HTMLElement {
   const seg = <T>(cur: T, opts: [T, string][], set: (v: T) => void): HTMLElement => { const g = el('div', 'seg'); for (const [v, n] of opts) g.append(btn(n, v === cur ? 'on' : '', act(() => set(v)))); return g; };
   box.append(el('p', 'note', note || '不掉經驗，請用下方的按鈕升級。'));
 
-  sec('地方傳奇統計', legendPanel(w)); sec('線上玩家', onlinePanel());
-  sec('遊戲速度與狀態', seg(S.scale, [[0.25, '0.25×'], [1, '1×'], [2, '2×'], [5, '5×'], [10, '10×']], (v) => { S.scale = v; }),
-    row(btn('無敵', 'btn small' + (w.cheats.god ? ' on' : ''), act(() => { w.cheats.god = !w.cheats.god; })), btn('停止產怪', 'btn small' + (w.cheats.noSpawn ? ' on' : ''), act(() => { w.cheats.noSpawn = !w.cheats.noSpawn; })), btn('停止隨時間出王', 'btn small' + (w.cheats.noBoss ? ' on' : ''), act(() => { w.cheats.noBoss = !w.cheats.noBoss; return w.cheats.noBoss ? '首領不再隨時間登場，倒數已暫停；下方仍可手動生成' : '首領恢復隨時間登場'; })), btn('自動遊玩', 'btn small' + (S.auto ? ' on' : ''), act(() => { S.auto = !S.auto; })), btn('效能資訊', 'btn small' + (S.perf ? ' on' : ''), () => { S.perf = !S.perf; redraw(); })));
+  sec('線上玩家', onlinePanel(h.watch)); sec('最近 48 小時在線時間', playPanel());
+  sec('遊戲速度與狀態', seg(S.scale, [[0.5, '0.5×'], [1, '1×'], [3, '3×'], [5, '5×'], [10, '10×']], (v) => { S.scale = v; }),
+    row(btn('無敵', 'btn small' + (w.cheats.god ? ' on' : ''), act(() => { w.cheats.god = !w.cheats.god; })), btn('停止產怪', 'btn small' + (w.cheats.noSpawn ? ' on' : ''), act(() => { w.cheats.noSpawn = !w.cheats.noSpawn; })), btn('停止隨時間出王', 'btn small' + (w.cheats.noBoss ? ' on' : ''), act(() => { w.cheats.noBoss = !w.cheats.noBoss; return w.cheats.noBoss ? '首領不再隨時間登場，倒數已暫停；下方仍可手動生成' : '首領恢復隨時間登場'; })), btn('效能資訊', 'btn small' + (S.perf ? ' on' : ''), () => { S.perf = !S.perf; redraw(); })));
 
   const min = el('input', 'namein'); min.type = 'number'; min.min = '0'; min.value = String(Math.floor(w.time / 60) + 1); min.setAttribute('aria-label', '分鐘'); min.addEventListener('keydown', (e) => e.stopPropagation());
-  sec('時間與成長', row(min, btn('跳到這一分鐘', 'btn small', act(() => { jumpToMinute(w, Number(min.value) || 0); return `已跳到 ${Number(min.value) || 0} 分`; })), btn('升 1 級', 'btn small', go(() => addXp(w, w.xpNext - w.xp))), ...([1, 3, 5] as const).map((n) => btn(`${n} 獎寶箱`, 'btn small', go(() => openChest(w, n))))));
+  sec('時間與成長', row(min, btn('跳到這一分鐘', 'btn small', act(() => { jumpToMinute(w, Number(min.value) || 0); return `已跳到 ${Number(min.value) || 0} 分`; })), btn('升 1 級', 'btn small', go(() => addXp(w, w.xpNext - w.xp)))));
 
   const cell = (id: string, name: string, on: boolean, lv: string, pick: () => void): HTMLElement => { const c = btn('', 'starter' + (on ? ' on' : ''), () => { pick(); redraw(); }); c.title = name; c.append(iconEl(id), el('b', '', name)); if (lv) c.append(el('em', '', lv)); return c; };
   // 武器：與開局選武相同的介面

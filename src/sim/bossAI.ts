@@ -1,6 +1,7 @@
 /** 首領雙階段狀態機：招式由 config/bosses.ts 的 SkillSpec 資料驅動。 */
 import { CAPS } from '../config/balance';
-import { BOSS, BOSSES, type SkillSpec } from '../config/bosses';
+import { BOSS, ROSTER, type SkillSpec, tailOf } from '../config/bosses';
+import { LEGEND_FX } from '../config/legends';
 import type { BossRuntime, Enemy } from './contracts';
 import { EState } from './contracts';
 import { capOf } from './coop';
@@ -20,7 +21,6 @@ interface Vec { x: number; y: number }
 export function updateBoss(w: World, e: Enemy, nx: number, ny: number, d: number, dt: number, want: Vec): void {
   const rt = e.bossRt as BossRuntime;
   if (rt.guardT > 0) rt.guardT -= dt;
-  if (rt.lg?.lockT) rt.lg.lockT = Math.max(0, rt.lg.lockT - dt);
   if (rt.grey > 0 && (rt.grey -= dt) <= 0) { rt.grey = 0; e.maxHp = Math.max(1, e.hp); emit(w, 'greyEnd', e.x, e.y, e.boss, 0, 0, 0, rt.def.name); }
   // 狂暴不打斷出招：等手上的招式（含藍技能）放完才轉階段，已亮出的預警照常結算
   if (rt.phase === 1 && e.hp <= e.maxHp * BOSS.enrageAt && !rt.skill && !(rt.lg && rt.lg.blueT > 0)) {
@@ -129,7 +129,9 @@ function runSkill(w: World, e: Enemy, rt: BossRuntime, s: SkillSpec, nx: number,
       if (i >= n) return true;
       if (sub === 0) {
         const zig = s.zig ? (i % 2 ? -s.zig : s.zig) : 0;
-        rt.ang = (zig ? ang : aimAhead(w, e, tele * BOSS_PRESS.lead * bossRamp(w))) + zig; e.face = rt.ang; e.state = EState.Windup;
+        rt.ang = (zig ? ang : aimAhead(w, e, tele * BOSS_PRESS.lead * bossRamp(w))) + zig;
+        // 廚餘飛鳥：第三次衝刺往背離前兩次轉折點的一側偏，讓三道毒霧把玩家圍在三角形裡
+        if (rt.def.id === 'bird') { if (i % 3 === 1) { rt.memX = e.x; rt.memY = e.y; } else if (i % 3 === 2) rt.ang = ang + LEGEND_FX.bird.trap * (Math.cos(ang) * (rt.memY - e.y) - Math.sin(ang) * (rt.memX - e.x) > 0 ? -1 : 1); } e.face = rt.ang; e.state = EState.Windup;
         const t = tgC(w, 'line', e.x, e.y, rt.ang, len + e.r, s.w ?? e.r * 1.7, tele, 0, e);
         if (t) t.arrow = true;
         fire(enter + 1);
@@ -290,7 +292,7 @@ function runSkill(w: World, e: Enemy, rt: BossRuntime, s: SkillSpec, nx: number,
         const pool = w.wave.defeated;
         for (let i = 0; i < n && w.enemies.count < capOf(w) + CAPS.eventSlack; i++) {
           const a = ang + Math.PI / 2 + (i / n) * TAU, x = e.x + Math.cos(a) * 90, y = e.y + Math.sin(a) * 90;
-          if (s.who === 'exBoss') spawnEnemy(w, 'heavy', x, y, 'exElite', 0, (pool.length ? pool[w.rng.int(pool.length)] : w.rng.int(Math.max(1, rt.order))) % BOSSES.length);
+          if (s.who === 'exBoss') { let q = (pool.length ? pool[w.rng.int(pool.length)] : w.rng.int(Math.max(1, rt.order))) % ROSTER; while (tailOf(q) >= 0) q--; spawnEnemy(w, 'heavy', x, y, 'exElite', 0, q); }
           else spawnEnemy(w, s.who ?? 'shield', x, y, 'normal', 0);
         }
         fire(2);

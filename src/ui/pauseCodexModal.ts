@@ -1,4 +1,4 @@
-/** 暫停選單：戰況、完整合成圖鑑、設定。 */
+/** 暫停選單：出傷、流派、志願、戰況、圖鑑、設定。 */
 import { BLESSING_MAP, PASSIVES, PASSIVE_MAP } from '../config/passives';
 import { WEAPONS, WEAPON_MAP, WEAPON_MAX } from '../config/weapons';
 import { canEvolve, damageRows, describeDelta, findPassive, findWeapon, weaponName } from '../sim/progression';
@@ -18,10 +18,9 @@ import { gmTarget } from '../net/online';
 import { mitigate } from '../sim/math';
 import { moveSpeed } from '../sim/movement';
 import { AUTO_SPEED } from './autoSpeed';
-import type { AimMode, ControlMode } from '../input/inputManager';
 import { btn, clock, el, iconEl, Modal } from './dom';
 
-export interface Settings { mode: ControlMode; aim: AimMode; muted: boolean; shake: boolean; fx: 'full' | 'clear'; dmgText: 'all' | 'crit' | 'off'; detail: boolean; 
+export interface Settings { shake: boolean; dmgText: 'all' | 'crit' | 'off'; detail: boolean; 
   /** 首領在場或低血量時自動回到 1 倍速 */
   autoSlow: boolean;
   /** 本人同意後才生效；只有特定名字會看到這個選項 */
@@ -29,7 +28,7 @@ export interface Settings { mode: ControlMode; aim: AimMode; muted: boolean; sha
   /** 降低我方擊退的百分比（0＝原值） */
   kbCut: number;
   auto: AutoPlan }
-export interface PauseHooks { resume(): void; quit(): void; endRun(): void; settings: Settings; apply(): void; debug: DebugHooks; diag(): void; feedback(): void }
+export interface PauseHooks { resume(): void; quit(): void; endRun(): void; settings: Settings; apply(): void; debug: DebugHooks; diag(): void }
 type Tab = 'state' | 'dmg' | 'school' | 'wish' | 'codex' | 'set' | 'debug';
 type DmgTab = 'all' | 'boss' | 'boss60';
 type CodexTab = 'recipe' | 'weapons' | 'passives';
@@ -38,13 +37,16 @@ export function subTabs<T extends string>(cur: T, opts: readonly (readonly [T, s
 /** 特殊權限只在單機有效 */
 const power = (w: World): boolean => isAdmin() && !w.pvp && !w.coop;
 export class PauseModal extends Modal {
-  private tab: Tab = 'state'; private dtab: DmgTab = 'all'; private ctab: CodexTab = 'recipe'; private w: World | null = null;
+  private tab: Tab = 'dmg'; private dtab: DmgTab = 'all'; private ctab: CodexTab = 'recipe'; private w: World | null = null;
   constructor(host: HTMLElement, private h: PauseHooks) { super(host, 'pause'); }
-  present(w: World, tab?: Tab): void { this.w = w; if (tab) this.tab = tab; if (this.tab === 'debug' && !power(w)) this.tab = 'state'; this.render(); this.show(); }
+  /** peek：觀看別人時只看資訊，不能操作 */
+  private peek: { resume(): void; quit(): void } | null = null;
+  present(w: World, tab?: Tab, peek: { resume(): void; quit(): void } | null = null): void { this.w = w; this.peek = peek; if (tab) this.tab = tab; if (this.tab === 'debug' && !power(w)) this.tab = 'dmg'; this.render(); this.show(); }
   private render(): void {
-    const tabs = el('nav', 'tabs'); for (const [t, n] of [['state', '戰況'], ['dmg', '出傷'], ['school', '流派'], ['wish', '志願'], ['codex', '合成圖鑑'], ['set', '設定'], ...(this.w && power(this.w) ? [['debug', '除錯'] as const] : [])] as const) tabs.append(btn(n, 'tab' + (this.tab === t ? ' on' : ''), () => { this.tab = t; this.render(); }));
-    const body = el('div', 'body'); body.append(this.tab === 'debug' ? debugPanel(this.w!, this.h.debug) : this.tab === 'state' ? this.state() : this.tab === 'dmg' ? this.dmg() : this.tab === 'school' ? schoolPanel(this.w!, () => this.render()) : this.tab === 'wish' ? wishPanel(this.w!, this.h.settings.auto, () => this.h.apply()) : this.tab === 'codex' ? this.codex() : this.sets());
-    const bar = el('div', 'bar four'); bar.append(btn('繼續戰鬥', 'btn primary', () => this.h.resume()), btn('提早結算', 'btn', () => this.h.endRun()), btn('回到標題', 'btn', () => this.h.quit()), btn('意見反饋', 'btn', () => this.h.feedback()));
+    const tabs = el('nav', 'tabs'); for (const [t, n] of [['dmg', '出傷'], ['school', '流派'], ['wish', '志願'], ['state', '戰況'], ...(this.peek ? [] : [['codex', '圖鑑'], ['set', '設定']] as const), ...(this.w && !this.peek && power(this.w) ? [['debug', '除錯'] as const] : [])] as const) tabs.append(btn(n, 'tab' + (this.tab === t ? ' on' : ''), () => { this.tab = t; this.render(); }));
+    const body = el('div', 'body'); body.append(this.tab === 'debug' ? debugPanel(this.w!, this.h.debug) : this.tab === 'state' ? this.state() : this.tab === 'dmg' ? this.dmg() : this.tab === 'school' ? schoolPanel(this.w!, () => this.render()) : this.tab === 'wish' ? wishPanel(this.w!, this.peek ? this.w!.auto ?? this.h.settings.auto : this.h.settings.auto, () => { if (!this.peek) this.h.apply(); }) : this.tab === 'codex' ? this.codex() : this.sets());
+    const K = this.peek; if (K) { const b2 = el('div', 'bar two'), q = el('div', 'panel wide peek'); if (this.tab === 'wish' || this.tab === 'school') body.classList.add('lock'); b2.append(btn('繼續觀看', 'btn primary', () => K.resume()), btn('退出觀看', 'btn', () => K.quit())); q.append(tabs, body, b2); this.root.replaceChildren(q); return; }
+    const bar = el('div', 'bar three'); bar.append(btn('繼續遊戲', 'btn primary', () => this.h.resume()), btn('提早結算', 'btn', () => this.h.endRun()), btn('回到標題', 'btn', () => this.h.quit()));
     const p = el('div', 'panel wide'); p.append(tabs, body, bar); this.root.replaceChildren(p);
   }
   private state(): HTMLElement {
@@ -109,10 +111,6 @@ export class PauseModal extends Modal {
   private sets(): HTMLElement {
     const S = this.h.settings, d = el('div', 'sets');
     const grp = <T extends string>(label: string, cur: T, opts: [T, string][], set: (v: T) => void): void => { const r = el('div', 'set'); r.append(el('b', '', label)); const g = el('div', 'seg'); for (const [v, n] of opts) g.append(btn(n, v === cur ? 'on' : '', () => { set(v); this.h.apply(); this.render(); })); r.append(g); d.append(r); };
-    grp('操作模式', S.mode, [['auto', '自動'], ['landscape', '橫屏搖桿'], ['portrait', '直屏拖曳']], (v) => (S.mode = v));
-    grp('攻擊朝向', S.aim, [['auto', '自動鎖敵'], ['mouse', '滑鼠導向']], (v) => (S.aim = v));
-    grp('音效', S.muted ? 'off' : 'on', [['on', '開啟'], ['off', '靜音']], (v) => (S.muted = v === 'off'));
-    grp('我方特效', S.fx, [['clear', '清晰（淡化）'], ['full', '標準']], (v) => (S.fx = v));
     grp('傷害數字', S.dmgText, [['all', '全部'], ['crit', '只看暴擊'], ['off', '關閉']], (v) => (S.dmgText = v));
     if (gmTarget()) grp('接受惡整', S.gm ? 'on' : 'off', [['on', '開啟'], ['off', '關閉']], (v) => (S.gm = v === 'on'));
     grp('自動回到 1 倍速', S.autoSlow ? 'on' : 'off', [['on', '開啟'], ['off', '關閉']], (v) => (S.autoSlow = v === 'on'));
@@ -121,8 +119,8 @@ export class PauseModal extends Modal {
     d.append(el('p', 'hint', `你的武器把敵人推開的力道${S.kbCut ? `目前為原本的 ${100 - S.kbCut}%` : '目前為原值'}。覺得敵人被推出攻擊範圍時可以調低。`));
     grp('升級計算方式', S.detail ? 'on' : 'off', [['off', '收起'], ['on', '展開']], (v) => (S.detail = v === 'on'));
     grp('畫面震動', S.shake ? 'on' : 'off', [['on', '開啟'], ['off', '關閉']], (v) => (S.shake = v === 'on'));
-    const r = el('div', 'set'); r.append(el('b', '', '測試工具'), ...(this.w && power(this.w) ? [btn('開啟除錯面板', 'btn', () => { this.tab = 'debug'; this.render(); })] : []), btn('觸控診斷', 'btn', () => this.h.diag())); d.append(r);
-    d.append(el('p', 'hint', 'WASD／方向鍵移動。Esc 或 P 暫停。升級時按 1、2、3 選牌，R 重抽、X 排除、C 跳過、V 計算方式。戰鬥中按空白鍵或 Shift 閃現。湊齊兩個以上流派時，按 G 或點左上角的流派標籤切換額外效果。遊戲速度：畫面右上角的倍速鈕或按 F 切換 1×／2×／3×。'));
+    const r = el('div', 'set'); r.append(el('b', '', '測試工具'), btn('觸控診斷', 'btn', () => this.h.diag())); d.append(r);
+    d.append(el('p', 'hint', 'WASD／方向鍵移動。Esc 或 P 暫停。升級時按 1、2、3 選牌，R 重抽、X 排除、C 跳過、V 計算方式。戰鬥中按 Shift、空白鍵或滑鼠右鍵閃現。湊齊兩個以上流派時，按 G 或點左上角的流派標籤切換額外效果。遊戲速度：畫面右上角的倍速鈕或按 F 切換 1×／2×／3×。'));
     return d;
   }
 }

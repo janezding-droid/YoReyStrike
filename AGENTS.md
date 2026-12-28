@@ -28,6 +28,9 @@
 - 發布：`npm run release`（登記新版本號並 build，舊版玩家才會收到更新提示）更新 `docs/` 後一起提交，GitHub Pages 從 main 分支的 `/docs` 發布。
 - 有上限的被動：`max: CAP_LEVEL`，並在 `balance.ts` 設 `[最大值, 每級量×20, 指數]`。
 - 新雙生組：`config/bosses.ts` 的 `TWIN_PAIRS`，兩位在 BOSSES 內必須相鄰。靈魂系武器加 `p.soulHold`。
+- 首領序號一律經 `bossDefAt`／`tailOf`／`cycleOf`，不可寫 `% BOSSES.length`；改動 `BOSSES` 或 `TAIL` 的順序要把 `ROSTER_VER` 加 1，並在 `sim/migrate.ts` 補對照。
+- 會影響模擬但不是操作的變動（選牌、改設定、改裝備）要呼叫 `watched.dirty()`，觀看端才會同步；`sim` 裡不可有任何不確定的來源。被觀看時的「觀戰中」標記不可移除。
+- 休息時段在 `config/rest.ts`；開局、讀檔、對戰、合作的新入口都要先過 `main.ts` 的 `closed()`。
 - 新地方傳奇：`config/legends.ts` 加資料、`render/legendFigures.ts` 加造型，專屬機制寫在 `sim/legendAI.ts` 的 `SPECIAL`。首領序號 ≥1000，取資料用 `bossDefAt`。
 - 灰血首領名單：`config/bosses.ts` 的 `GREY.ids`。
 - 地形攔截：我方飛行物是否被擋由 `projectileSystem.ts` 的 `flies()` 決定；新增投射物若離手後不回來，要把外觀代號加進 `config/legends.ts` 的 `PINNED`（枯竭沙漏會釘住），整把武器都靠它輸出就再加進 `PINNED_GEAR`。

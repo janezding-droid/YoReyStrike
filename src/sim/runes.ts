@@ -34,9 +34,9 @@ export function breakRune(w: World, c: Crate): void {
   if (k === 'range') { w.wideT = w.time + SHRINE.dur; refreshStats(w); }
   else if (k === 'circle') { w.circles.length = 0; w.circles.push({ x: w.player.x, y: w.player.y, r: CIRCLE.r * w.player.stats.areaMult, t: 0, tickT: 0 }); }
   else if (k === 'bounty') { if (isGuest(w)) say(w, { k: 'bounty', x: c.x, y: c.y }, w.coop!.leadSide); else bounty(w, c); }
-  // 同種類只在本局第一次說明功能，之後只報名稱（借武仍要說借到什麼）
+  // 同種類拾取後，本局與接下來 3 局都不再出現相關戰報（跨局計數由介面層保存，開局時寫入 field.runes）
   const i = RUNE_KINDS.indexOf(k), first = !(w.field.runes & (1 << i)); w.field.runes |= 1 << i;
-  emit(w, 'shrine', c.x, c.y, i, first ? 1 : 0, 0, 0, first ? txt : got ?? RUNES[k].name);
+  emit(w, 'shrine', c.x, c.y, i, first ? 1 : 0, 0, 0, first ? got ?? txt : '');
 }
 /** 懸賞敵群的成員倒下：整群都倒下時掉寶箱與大額經驗 */
 export function bountyDown(w: World, e: Enemy): void {
@@ -53,7 +53,7 @@ function touchRunes(w: World): void {
     for (const k of ch.crates) if (k.kind === 'shrine' && !k.broken && (k.x - p.x) ** 2 + (k.y - p.y) ** 2 < R * R) { w.map.breakCrate(ch, k); if (w.coop) say(w, { k: 'crate', x: ch.cx, y: ch.cy, b: k.bit, s: k.v ?? 0 }); breakRune(w, k); return; }
   }
 }
-/** 法陣每次跳動對每個敵人的傷害：當前雜兵（農兵）生命的 120% */
+/** 法陣每次跳動對每個敵人的傷害：當前雜兵（農兵）生命的 200% */
 export const circleHit = (w: World): number => ENEMIES.serf.hp * foeHp(w) * CIRCLE.foeHp;
 /** 法陣跳動間隔：與武器相同，隨攻擊速度縮短 */
 export const circleTick = (w: World): number => calcCooldown(CIRCLE.tick, w.player.stats.haste + w.buffHaste);

@@ -1,6 +1,6 @@
 /** 實體生成工廠：集中重設所有欄位，避免物件池殘留狀態。 */
 import { BOSS_PRESS, BOSS_SHOT, ENEMY, PLAYER, SCALING, TERRAIN } from '../config/balance';
-import { BOSS, bossName, BOSSES, type BossDef, GREY, TIER1 } from '../config/bosses';
+import { BOSS, bossDefAt, bossName, type BossDef, cycleOf, GREY, TAIL, TAIL_HP, tailOf, TIER1 } from '../config/bosses';
 import { LEGEND, LEGEND_BASE, LEGEND_FX, LEGENDS } from '../config/legends';
 import { ELITE, ENEMIES, EX_BOSS, type EnemyId } from '../config/enemies';
 import type { BossRuntime, Enemy, EnemyRole, EnemyShot, Hazard, Motion, Projectile, Telegraph, TeleShape, WeaponInst, Zone, ZoneKind } from './contracts';
@@ -20,7 +20,7 @@ export function spawnProjectile(w: World, vis: string, motion: Motion, x: number
   p.ang = Math.atan2(vy, vx); p.angV = 0; p.spin = 0; p.r = src.s.radius; p.z = 0;
   p.dmg = src.s.dmg; p.kb = src.s.kb; p.flags = 1; p.pierce = src.s.pierce; p.bounces = 0;
   p.life = 1; p.age = 0; p.rehit = 0; p.rehitT = 0; p.a = p.b = p.c = 0;
-  p.targetUid = 0; p.targetIdx = -1; p.src = src; p.hitN = 0; p.inWall = w.map.hitsObstacle(x, y, Math.min(TERRAIN.shotR, p.r * 0.5)) !== null;
+  p.targetUid = 0; p.targetIdx = -1; p.pin = 0; p.src = src; p.hitN = 0; p.inWall = w.map.hitsObstacle(x, y, Math.min(TERRAIN.shotR, p.r * 0.5)) !== null;
   return p;
 }
 export function spawnZone(w: World, kind: ZoneKind, x: number, y: number, r: number, life: number, dmg: number, src: WeaponInst): Zone | null {
@@ -52,7 +52,7 @@ export function spawnEnemy(w: World, id: EnemyId, x: number, y: number, role: En
     e.hp *= ELITE.hp; e.dmg *= ELITE.dmg; e.r *= ELITE.size; e.xp *= ELITE.xp; e.mass *= 2; e.speed *= ELITE.speed;
     e.kbResist = Math.max(e.kbResist, ELITE.kbResist);
   } else if (role === 'exElite' || role === 'exGrunt') {
-    const X = role === 'exElite' ? EX_BOSS.elite : EX_BOSS.grunt, B = BOSSES[boss % BOSSES.length];
+    const X = role === 'exElite' ? EX_BOSS.elite : EX_BOSS.grunt, B = bossDefAt(boss);
     const baseHp = role === 'exElite' ? ENEMIES.heavy.hp * SCALING.exEliteHp : ENEMIES.serf.hp * SCALING.exGruntHp;
     e.hp = baseHp * HP * (1 + density); e.dmg = ENEMIES.serf.dmg * X.dmg * DM; e.r = Math.max(13, B.r * X.scale);
     e.mass = X.mass; e.kbResist = X.kbResist; e.armor = X.armor; e.xp = X.xp; e.speed = X.speed * SP;
@@ -68,27 +68,33 @@ export function spawnBoss(w: World, order: number, x: number, y: number): Enemy 
   const e = w.enemies.acquire();
   if (!e) return null;
   resetEnemy(w, e, x, y);
-  const n = BOSSES.length, B = BOSSES[order % n], cycle = Math.floor(order / n);
+  const B = bossDefAt(order), cycle = cycleOf(order), tail = tailOf(order);
   e.def = ENEMIES.heavy; e.role = 'boss'; e.boss = order; e.density = 0;
-  e.hp = e.maxHp = foeBossHp(w, order) * B.hpMul * (1 + cycle * BOSS.cyclePower) * (cycle === 0 ? TIER1.hp : 1) * bossScale(w);
+  e.hp = e.maxHp = foeBossHp(w, order) * (tail >= 0 ? TAIL_HP : B.hpMul) * (1 + cycle * BOSS.cyclePower) * (cycle === 0 ? TIER1.hp : 1) * bossScale(w);
   e.dmg = BOSS.touchDmg * B.dmg * foeDmg(w); e.r = B.r; e.mass = BOSS.mass; e.kbResist = Math.min(0.97, BOSS.kbResist + kbResistBonus(w) * 0.2); e.ten = tenacity(w); e.armor = BOSS.armor + cycle * 10;
   e.xp = 90 + order * 22; e.speed = B.speed * Math.min(1.35, foeSpeed(w));
   e.bossRt = newBossRt(w, B, cycle, order);
+  // 鷹橡之後的輪替傳奇：保留全部機制，但身分是一般首領（沒有封印地）
+  if (tail >= 0) { e.boss = LEGEND_BASE + tail; asLegend(w, e, tail, -1); if (TAIL.some((q) => q.id === B.id && q.grey)) e.bossRt.grey = -1; }
   w.grid.insert(e.idx, x, y, e.r);
   w.wave.bossesAlive++;
   w.stats.peakBosses = Math.max(w.stats.peakBosses, bossCount(w));
   return e;
 }
 
+/** 掛上傳奇的專屬狀態；site＝封印地索引，-1＝隨時間登場的輪替首領 */
+function asLegend(w: World, e: Enemy, i: number, site: number): void {
+  const D = LEGENDS[i], rt = e.bossRt!; if (D.still) e.mass = 1e6; rt.foe = foeDmg(w); rt.gapT = 1.5;
+  rt.lg = { i, site, born: w.time, fight: true, seq: 0, blueT: 0, cd: 0, a: 0, b: 0, split: 0, hx: e.x, hy: e.y, gate: 0 };
+}
 /** 地方傳奇：以解封當下最近一位一般首領的強度為基準，之後不再隨時間成長 */
 export function spawnLegend(w: World, i: number, site: number, x: number, y: number): Enemy | null {
-  const D = LEGENDS[i], ref = Math.max(0, w.wave.bossOrder - 1), e = spawnBoss(w, ref, x, y);
+  const D = LEGENDS[i]; let ref = Math.max(0, w.wave.bossOrder - 1); while (tailOf(ref) >= 0) ref--; const e = spawnBoss(w, ref, x, y); // 輪替傳奇的階段以最後一位具名首領為基準
   if (!e) return null;
   w.wave.bossesAlive--; w.wave.legendsAlive++;
-  e.boss = LEGEND_BASE + i; e.hp = e.maxHp = foeBossHp(w, ref) * LEGEND.hp * (1 + Math.floor(ref / BOSSES.length) * BOSS.cyclePower);
-  e.r = D.r; e.speed = D.speed * Math.min(1.35, foeSpeed(w)); e.dmg = BOSS.touchDmg * D.dmg * foeDmg(w); e.xp *= LEGEND.xp; if (D.still) e.mass = 1e6;
-  const rt = e.bossRt!; rt.def = D; rt.cycle = 0; rt.order = e.boss; rt.grey = 0; rt.foe = foeDmg(w); rt.gapT = 1.5;
-  rt.lg = { i, site, born: w.time, fight: true, seq: 0, blueT: 0, cd: 0, a: 0, b: 0, split: 0, hx: x, hy: y, gate: 0 };
+  e.boss = LEGEND_BASE + i; e.hp = e.maxHp = foeBossHp(w, ref) * LEGEND.hp * (1 + cycleOf(ref) * BOSS.cyclePower);
+  e.r = D.r; e.speed = D.speed * Math.min(1.35, foeSpeed(w)); e.dmg = BOSS.touchDmg * D.dmg * foeDmg(w); e.xp *= LEGEND.xp;
+  const rt = e.bossRt!; rt.def = D; rt.cycle = 0; rt.order = e.boss; rt.grey = 0; asLegend(w, e, i, site);
   w.stats.peakBosses = Math.max(w.stats.peakBosses, bossCount(w));
   w.grid.update(e.idx, x, y, e.r);
   return e;
@@ -100,6 +106,12 @@ export function spawnTide(w: World, order: number, x: number, y: number): Enemy 
   const e = spawnBoss(w, order, x, y); if (!e) return null;
   w.wave.bossesAlive--; e.tide = true; e.dmg *= LEGEND_FX.tide.dmg; e.bossRt!.grey = 0; e.bossRt!.gapT = 2;
   return e;
+}
+/** 菁英與雜兵的黑潮型態：滿了先收掉最早的 */
+export function spawnTideMob(w: World, src: Enemy): void {
+  let n = 0, old: Enemy | null = null; for (const q of w.enemies.live) if (q.alive && q.tide && q.role !== 'boss') { n++; if (!old || q.uid < old.uid) old = q; }
+  if (n >= LEGEND_FX.tide.mobs && old) old.alive = false;
+  const e = spawnEnemy(w, src.def.id, src.x, src.y, src.role, 0, src.boss); if (e) { e.tide = true; e.dmg *= LEGEND_FX.tide.dmg; e.xp = 0; }
 }
 /** 錯位棱鏡的虛影：外觀與本體相同，沒有 AI */
 export function spawnPhantom(w: World, src: Enemy, x: number, y: number): Enemy | null {

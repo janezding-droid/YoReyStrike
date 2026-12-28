@@ -27,7 +27,6 @@ export class Renderer {
   restores = 0; drawErrors = 0;
   private probe = newProbe(); private probeT = 0; private lost = false; private sizeArgs: [number, number, number] = [1, 1, 1];
   /** clear：我方特效整體淡化，戰況優先 */
-  fxMode: 'full' | 'clear' = 'clear';
   constructor(private canvas: HTMLCanvasElement, provider: SpriteProvider | null = null) {
     this.c = canvas.getContext('2d', { alpha: false }) as Ctx;
     this.sprites = new SpriteCache(provider); this.fx = new FxRenderer(this.lod);
@@ -40,7 +39,7 @@ export class Renderer {
     this.lost = false; this.restores++;
     this.sprites.clear(); this.map.purge(); this.fx.purge(); this.zones.purge();
     this.probe = newProbe(); this.probe.canvas.addEventListener('contextlost', () => (this.lost = true)); this.probe.canvas.addEventListener('contextrestored', () => this.rebuild());
-    this.resize(...this.sizeArgs);
+    this.resize(...this.sizeArgs, this.box.x, this.box.y);
   }
   private checkLost(): boolean {
     const isLost = (x: Ctx): boolean => (x as Ctx & { isContextLost?: () => boolean }).isContextLost?.() ?? false;
@@ -54,7 +53,10 @@ export class Renderer {
     }
     return false;
   }
-  resize(w: number, h: number, dpr: number): void {
+  /** 畫布在視窗中的位置與大小（觀看別人時會照對方的比例留邊） */
+  box = { x: 0, y: 0, w: 1, h: 1 };
+  resize(w: number, h: number, dpr: number, x = 0, y = 0): void {
+    this.box = { x, y, w, h };
     this.sizeArgs = [w, h, dpr];
     this.cam.resize(w, h, dpr);
     this.canvas.width = Math.round(w * this.cam.dpr); this.canvas.height = Math.round(h * this.cam.dpr);
@@ -81,7 +83,7 @@ export class Renderer {
   }
   private layers(w: World, alpha: number): void {
     const c = this.c, cam = this.cam, p = w.player;
-    const t = this.time, load = Math.min(1, (w.projectiles.count + w.zones.count * 1.5) / 260), dense = Math.max(0.38, 1 - load * 0.6) * (this.fxMode === 'clear' ? 0.62 : 1);
+    const t = this.time, load = Math.min(1, (w.projectiles.count + w.zones.count * 1.5) / 260), dense = Math.max(0.38, 1 - load * 0.6);
     this.map.draw(c, w, cam);
     if (this.lod.glow) { c.globalCompositeOperation = 'lighter'; blit(c, this.sprites.disc('torch', '#6a5236', 0.34, 0), cam.x, cam.y, 4.6); c.globalCompositeOperation = 'source-over'; }
     this.zones.draw(w, cam, t, (x, y, col) => this.fx.particle(x, y, 0, -40 - Math.random() * 40, 0.6, 4, col, -30, 1), this.lod.particleRate, dense);

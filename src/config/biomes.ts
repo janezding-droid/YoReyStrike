@@ -35,6 +35,6 @@ export const runeKindOf = (v: number): RuneKind => RUNE_KINDS[v] ?? RUNE_KINDS[0
 /** dur：增益秒數；range：綠色符文的範圍倍率（與其他範圍加成相乘）；hit：碰觸半徑 */
 export const SHRINE = { dur: 30, range: 1.5, hit: 40 };
 /** 隨身法陣：每次跳動的傷害＝當前雜兵生命 × foeHp；跳動間隔吃攻擊速度 */
-export const CIRCLE = { r: 240, dur: 30, tick: 0.5, foeHp: 1.2 };
+export const CIRCLE = { r: 240, dur: 30, tick: 0.5, foeHp: 2 };
 /** 懸賞敵群：小怪圈＋一名首腦；全數擊敗後掉寶箱與 xpLevels 級份的經驗 */
 export const BOUNTY = { minions: 10, ringR: 330, leadR: 300, leadHp: 1.8, minionXp: 3, xpLevels: 0.9 };

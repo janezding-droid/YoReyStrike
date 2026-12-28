@@ -133,6 +133,6 @@ export function choiceDetail(w: World, c: Choice): HTMLElement {
     if (c.kind === 'passive' && PASSIVE_MAP[c.id as PassiveId].at) note('另有指定等級的額外獎勵，見上方說明。');
     return box;
   }
-  note('進化後武器數值見暫停 → 合成圖鑑 → 武器數值。');
+  note('進化後武器數值見暫停 → 圖鑑 → 武器數值。');
   return box;
 }

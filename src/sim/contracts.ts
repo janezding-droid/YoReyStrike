@@ -141,7 +141,7 @@ export interface Projectile extends Poolable {
   r: number; z: number;
   dmg: number; kb: number; flags: number;
   pierce: number; bounces: number;
-  life: number; age: number;
+  life: number; age: number; /** 已被枯竭沙漏釘住幾秒 */ pin: number;
   /** 生成時就在障礙裡：離開前不受地形攔截 */
   inWall: boolean;
   rehit: number; rehitT: number;
@@ -288,7 +288,7 @@ export interface Obstacle { x: number; y: number; hw: number; hh: number; kind: 
 export interface Crate { /** 符文石類型索引 */ v?: number; x: number; y: number; r: number; hp: number; broken: boolean; kind: 'crate' | 'jar' | 'shrine'; bit: number; flash: number }
 export interface Chunk { cx: number; cy: number; key: number; biome: number; seed: number; obstacles: Obstacle[]; crates: Crate[] }
 
-// ── 事件（模擬 → 渲染／音效／UI） ─────────────────────────
+// ── 事件（模擬 → 渲染／UI） ─────────────────────────
 export type SimEventType =
   | 'dmg' | 'kill' | 'bossKill' | 'playerHurt' | 'playerCC' | 'heal' | 'gem' | 'levelup' | 'pickup' | 'shot'
   | 'arc' | 'line' | 'burst' | 'ring' | 'chain' | 'crate' | 'bomb' | 'bossSpawn' | 'bossRage'
@@ -323,6 +323,8 @@ export interface RunStats {
   shotHits: number; parried: number;
   /** 升級選項中「新取得」武器／被動出現與被選的次數（雲端統計選取率） */
   offers: Record<string, number>; picks: Record<string, number>;
+  /** 各地方傳奇被解除封印的次數（重新封印後再解封也算） */ called?: number[];
+  /** 與各傳奇的交戰：[總秒數, 次數] */ fights?: Record<string, [number, number]>;
   exEliteSpawned: number; exGruntSpawned: number; evolutions: number;
   /** 玩家主動提早結算 */
   endedEarly: boolean;

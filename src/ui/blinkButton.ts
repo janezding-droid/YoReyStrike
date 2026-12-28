@@ -15,9 +15,11 @@ export class BlinkButton {
     for (const t of ['pointermove', 'pointerup', 'click', 'touchstart', 'contextmenu'] as const) this.root.addEventListener(t, (e) => { e.stopPropagation(); if (t === 'contextmenu') e.preventDefault(); });
     this.root.tabIndex = -1; host.append(this.root);
   }
+  /** 觀看時：對方閃現的那一刻亮一下 */
+  flash(): void { this.root.classList.add('hit'); setTimeout(() => this.root.classList.remove('hit'), 160); }
   update(w: World | null): void {
     const on = !!w && w.phase === 'playing'; if (this.root.hidden === on) this.root.hidden = !on; if (!w || !on) return;
-    const p = w.player, k = p.blinkN >= BLINK.max ? 1 : p.blinkCd / BLINK.cd, off = w.field.lock !== null, sig = `${off}|${p.blinkN}|${Math.floor(k * 60)}`; if (sig === this.sig) return; this.sig = sig;
+    const p = w.player, k = p.blinkN >= BLINK.max ? 1 : p.blinkCd / BLINK.cd, off = w.field.lock !== null, sig = `${off}|${w.cheats.blink}|${p.blinkN}|${Math.floor(k * 60)}`; if (sig === this.sig) return; this.sig = sig;
     this.n.textContent = w.cheats.blink ? '∞' : String(p.blinkN); this.root.classList.toggle('empty', p.blinkN === 0 && !w.cheats.blink); this.root.classList.toggle('ban', off); this.root.style.setProperty('--k', `${(k * 360).toFixed(0)}deg`);
   }
 }

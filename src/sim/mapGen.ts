@@ -14,18 +14,23 @@ export interface SealSite { i: number; cx: number; cy: number; x: number; y: num
 export interface SealLink { ax: number; ay: number; bx: number; by: number }
 interface Special { cx: number; cy: number; site: boolean }
 const mod = (a: number, n: number): number => ((a % n) + n) % n;
+/** 出生點旁的兩種排法：at＝其中一座封印地的區塊（另一座與它對稱）、cells＝兩座所在的地標格、rune＝符文石的區塊 */
+const HOME: readonly { at: readonly (readonly [number, number])[]; cells: readonly (readonly [number, number])[]; rune: readonly (readonly [number, number])[] }[] = [
+  { at: [[-2, 0], [-2, 1], [-1, 1]], cells: [[-1, 0], [0, -1]], rune: [[1, 0], [0, 1], [1, 1]] },
+  { at: [[-2, -1], [-2, -2], [-1, -2]], cells: [[-1, -1], [0, 0]], rune: [[1, -1], [0, -2], [1, -2]] },
+];
 /**
  * 地標格 (gx, gy) 的內容：每格恰有一個地標，因此符文石與封印地彼此都保有間距。
  * 封印地落在斜格點上（每 perRune+1 格一座），再向右、向下各隨機偏移 0–1 格，密度固定又不會排成直線。
  */
 function specialAt(gx: number, gy: number, seed: number): Special {
-  const h = hash2(gx, gy, seed ^ 0x1a4d) >>> 0, C = LANDMARK.cell, J = LANDMARK.jitter, M = LEGEND.perRune + 1, k = seed & 1 ? 4 : M - 4, o = (hash2(7, 11, seed ^ 0x6b5f) >>> 0) % M;
+  const h = hash2(gx, gy, seed ^ 0x1a4d) >>> 0, C = LANDMARK.cell, J = LANDMARK.jitter, M = LEGEND.perRune + 1, k = seed & 1 ? 3 : M - 3, o = (hash2(7, 11, seed ^ 0x6b5f) >>> 0) % M;
   let cx = gx * C + (h % J), cy = gy * C + ((h >>> 8) % J), site = false;
-  // 出生點旁：正中央那格必為符文石，左方或上方那格必為封印地
-  const q = hash2(3, 5, seed ^ 0x77a1) >>> 0, hx = q % 3 === 1 ? 0 : -1, hy = q % 3 === 0 ? 0 : -1;
-  if (gx === 0 && gy === 0) { const r = (q >>> 8) % 3; return { cx: r === 1 ? 0 : 1, cy: r === 0 ? 0 : 1, site: false }; }
-  if (gx === hx && gy === hy) { if (hx) cx = -2; if (hy) cy = -2; return { cx, cy, site: true }; }
-  if (Math.max(Math.abs(gx - hx), Math.abs(gy - hy)) <= LEGEND.homeGap) return { cx, cy, site };
+  // 出生點旁：兩座封印地以出生點為中心互相對稱，連線必定穿過出生時的畫面；另有一顆符文石
+  const q = hash2(3, 5, seed ^ 0x77a1) >>> 0, H = HOME[q % 2], [ax, ay] = H.at[(q >>> 4) % H.at.length], near = (x: number, y: number): boolean => (Math.abs(x - ax) < 2 && Math.abs(y - ay) < 2) || (Math.abs(x + ax + 1) < 2 && Math.abs(y + ay + 1) < 2), rune = H.rune.filter(([x, y]) => !near(x, y));
+  for (const [x, y, is] of [[ax, ay, true], [-ax - 1, -ay - 1, true], [...rune[(q >>> 8) % rune.length], false]] as const) if (gx === Math.floor(x / C) && gy === Math.floor(y / C)) return { cx: x, cy: y, site: is };
+  if (near(cx, cy)) { if (h % J === 0) cx++; if ((h >>> 8) % J === 0) cy++; } // 緊貼出生點封印地的讓開一格
+  if (H.cells.some(([x, y]) => Math.max(Math.abs(gx - x), Math.abs(gy - y)) <= LEGEND.homeGap)) return { cx, cy, site };
   if (Math.max(Math.abs(cx), Math.abs(cy)) >= LEGEND.away) for (let j = 0; j < 4 && !site; j++) {
     const bx = gx - (j & 1), by = gy - (j >> 1);
     site = mod(bx + k * by + o, M) === 0 && (hash2(bx, by, seed ^ 0x3c6ef372) >>> 0) % 4 === j;
@@ -52,7 +57,7 @@ export class WorldMap {
   links: SealLink[] = [];
   private scanned = '';
   /** 地標生成規則的版本：舊存檔沒有或不同時重算 */
-  gen = 4;
+  gen = 5;
   /** 被空間行者清空的範圍：不再生成石頭、樹與符文石（傳奇倒下後形成的符文石陣除外） */
   voids: Box[] = [];
   /** 空間禁制（空間行者在場時才有） */
@@ -120,10 +125,10 @@ export class WorldMap {
    * keep＝場上傳奇仍在使用的封印地索引；回傳舊索引 → 新索引，不需處理時為 null
    */
   migrate(keep: ReadonlySet<number>): Map<number, number> | null {
-    if (this.gen === 4) return null;
+    if (this.gen === 5) return null;
     const old = this.sites ?? [], to = new Map<number, number>(); this.sites = [];
     old.forEach((s, k) => { if (keep.has(k)) { to.set(k, this.sites.length); this.sites.push(s); } });
-    this.gen = 4; this.runeGone = new Set(); this.runeHist = []; this.runeTurn = 0; this.epoch = -1; this.links = []; this.scanned = ''; this.chunks.clear(); this.last = null;
+    this.gen = 5; this.runeGone = new Set(); this.runeHist = []; this.runeTurn = 0; this.epoch = -1; this.links = []; this.scanned = ''; this.chunks.clear(); this.last = null;
     return to;
   }
   /** 清空一塊範圍（含已生成的區塊） */

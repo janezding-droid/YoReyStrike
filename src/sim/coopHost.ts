@@ -8,6 +8,7 @@ import { canAct, findUid, idle, mateOf, moveSelf, nameOf, rtOf, say, type CoopEv
 import { coopGrant } from './coopGuest';
 import { dying } from './legendAI2';
 import { revealSites, wakeSites } from './legends';
+import { tideTurn } from './loot';
 import type { Mate } from './mates';
 import { TAU } from './math';
 import { rollChestTier } from './progression';
@@ -68,7 +69,7 @@ function hit(w: World, e: Enemy, dmg: number, side: number): void {
   e.hp -= dmg; if (e.hp > 0) return; if (saved(w, e)) return; fall(w, e, side);
 }
 /** 由隊友擊倒：雜兵的經驗與掉落由那位隊友自己處理 */
-function fall(w: World, e: Enemy, side: number): void { if (e.role === 'boss') { killEnemy(w, e, null); return; } e.hp = 0; e.alive = false; rtOf(w).kills.push(e.uid, side); emit(w, 'kill', e.x, e.y, 0, e.r, e.boss, 0, e.def.id); }
+function fall(w: World, e: Enemy, side: number): void { if (e.role === 'boss') { killEnemy(w, e, null); return; } e.hp = 0; e.alive = false; rtOf(w).kills.push(e.uid, side); tideTurn(w, e); emit(w, 'kill', e.x, e.y, 0, e.r, e.boss, 0, e.def.id); }
 /** 各跟隨者已處理到第幾批傷害 */
 const acks = new WeakMap<World, number[]>();
 export const ackOf = (w: World): number[] => { let a = acks.get(w); if (!a) acks.set(w, (a = [0, 0, 0, 0])); return a; };

@@ -1,7 +1,10 @@
 /** 跨裝置封神榜與全體數據總覽。上傳失敗的成績留在離線佇列，下次開啟時補傳。 */
+import { MIN_RUN } from '../config/balance';
 import type { DifficultyId } from '../config/difficulty';
 import { LEGACY_PASSIVES, PASSIVES } from '../config/passives';
+import { BOSSES } from '../config/bosses';
 import { LEGENDS } from '../config/legends';
+import { addPlay, fetchMine, type StatTab } from './tally';
 import { damageRows } from '../sim/progression';
 import type { World } from '../sim/world';
 import { expired, releases } from './version';
@@ -19,13 +22,13 @@ export interface RunUpload {
   /** 本局持有的被動 */ pas: string[];
   /** 武器組合與 DPS（封神榜詳情用） */ ld?: LoadoutItem[]; pl?: { id: string; lv: number }[]; dps?: number; bdps?: number;
   offers: Record<string, number>; picks: Record<string, number>;
-  /** 地方傳奇：[生成次數, 被解除封印次數] */ lg?: Record<string, [number, number]>;
+  /** 地方傳奇：[生成次數, 被解除封印次數] */ lg?: Record<string, [number, number]>; /** 與各傳奇的交戰：[總秒數, 次數] */ lf?: Record<string, [number, number]>;
 }
 const OUTBOX = 'yourui-tegong-outbox';
 const PASSIVE_IDS = new Set<string>([...PASSIVES.map((p) => p.id), ...Object.keys(LEGACY_PASSIVES)]);
 
 /** 開局這麼多秒內就結束的局，不以任何形式計入 */
-export const MIN_RUN = 60;
+export { MIN_RUN };
 /** 由結束的世界整理出上傳資料；用過除錯功能的局回傳 null */
 export function runUpload(w: World): RunUpload | null {
   if (w.stats.tainted || w.time < MIN_RUN || isAdmin()) return null;
@@ -42,17 +45,34 @@ export function runUpload(w: World): RunUpload | null {
     pid: me.pid, name: me.name || '無名騎士', diff: w.diff.id, time: Math.round(w.time * 10) / 10, level: w.level, kills: w.stats.kills, bosses: w.stats.bossKills,
     early: w.stats.endedEarly, seed: w.seed, build: __BUILD__, kb: w.stats.endedEarly ? '提早結算' : w.stats.killer, at: Date.now(), dmg, evo, pas: w.passives.filter((p) => !p.temp).map((p) => p.id),
     offers: { ...w.stats.offers }, picks: { ...w.stats.picks },
-    lg: legendCount(w), ld, pl: w.passives.filter((p) => !p.temp).map((p) => ({ id: p.id, lv: p.level })), dps: r1(tot / Math.max(1, w.time)), bdps: r1(btot / Math.max(1, w.stats.bossTime)),
+    lg: legendCount(w), lf: legendFights(w), ld, pl: w.passives.filter((p) => !p.temp).map((p) => ({ id: p.id, lv: p.level })), dps: r1(tot / Math.max(1, w.time)), bdps: r1(btot / Math.max(1, w.stats.bossTime)),
   };
 }
 // ── 地方傳奇：全體玩家累計的生成與挑戰次數 ──
 export type LegendTally = Record<string, { b: number; o: number }>;
 /** 本局各傳奇的生成次數（玩家走近、身分確定）與解除封印次數；都是 0 的不列 */
-export function legendCount(w: World): Record<string, [number, number]> { const t: Record<string, [number, number]> = {}; LEGENDS.forEach((L, i) => { const o = w.map.sites.filter((s) => s.i === i && s.state !== 0).length, b = Math.max(o, w.born[i] ?? 0); if (b) t[L.id] = [b, o]; }); return t; }
+export function legendCount(w: World): Record<string, [number, number]> { const t: Record<string, [number, number]> = {}; LEGENDS.forEach((L, i) => { const o = Math.max(w.stats.called?.[i] ?? 0, w.map.sites.filter((s) => s.i === i && s.state !== 0).length), b = Math.max(o, w.born[i] ?? 0); if (b) t[L.id] = [b, o]; }); return t; }
 export function addLegends(cur: LegendTally | null, l: Record<string, [number, number]>): LegendTally { const t: LegendTally = { ...(cur ?? {}) }; for (const [id, [b, o]] of Object.entries(l)) t[id] = { b: (t[id]?.b ?? 0) + b, o: (t[id]?.o ?? 0) + o }; return t; }
+/** 本局與各傳奇的交戰：擊敗、脫戰，加上結束當下仍在打的 */
+export function legendFights(w: World): Record<string, [number, number]> {
+  const t: Record<string, [number, number]> = {}; for (const [id, [s, n]] of Object.entries(w.stats.fights ?? {})) t[id] = [Math.round(s), n];
+  for (const e of w.enemies.live) { const L = e.alive && !e.phantom ? e.bossRt?.lg : null; if (L?.fight) { const id = LEGENDS[L.i].id, c = t[id] ?? [0, 0]; t[id] = [c[0] + Math.round(w.time - L.born), c[1] + 1]; } }
+  return t;
+}
+/** 全體的交戰秒數與次數；與生成次數分開存，舊版寫入時才不會洗掉 */
+export type FightTally = Record<string, { s: number; n: number }>;
+export function addFights(cur: FightTally | null, l: Record<string, [number, number]>): FightTally { const t: FightTally = { ...(cur ?? {}) }; for (const [id, [s, n]] of Object.entries(l)) t[id] = { s: (t[id]?.s ?? 0) + s, n: (t[id]?.n ?? 0) + n }; return t; }
+export const fetchFights = (): Promise<FightTally | null> => get<FightTally>('stats/lgFight');
+const sendFights = async (l: Record<string, [number, number]> | undefined): Promise<void> => { if (l && Object.keys(l).length) await transact<FightTally>('stats/lgFight', (cur) => addFights(cur, l)); };
 export const fetchLegends = (): Promise<LegendTally | null> => get<LegendTally>('stats/legends');
-/** 合作局不上封神榜，只由帶隊者補記傳奇次數 */
-export async function submitCoopLegends(w: World): Promise<void> { if (isAdmin() || !w.coop?.lead || w.time < MIN_RUN) return; const l = legendCount(w); if (Object.keys(l).length) await transact<LegendTally>('stats/legends', (cur) => addLegends(cur, l)); }
+/** 合作局不上封神榜：每人各自併入數據總覽的合作分頁；傳奇次數只由帶隊者記，才不會重複 */
+export async function submitCoopRun(w: World): Promise<void> {
+  const r = modeRun(w); if (!r) return; const lead = !!w.coop?.lead; if (!lead) { r.lg = {}; r.lf = {}; }
+  await fetchMine(); await transact<DiffStats>('stats/coopAll', (cur) => mergeStats(cur, r)); await addPlay('coopAll', r); if (!lead) return;
+  const l = r.lg ?? {}; if (Object.keys(l).length) await transact<LegendTally>('stats/legends', (cur) => addLegends(cur, l)); await sendFights(r.lf);
+}
+/** 對戰與合作局平常標記為不上榜，這裡只借用整理資料的流程 */
+function modeRun(w: World): RunUpload | null { const was = w.stats.tainted; w.stats.tainted = false; const r = runUpload(w); w.stats.tainted = was; return r; }
 const blank = (): ItemStat => ({ offer: 0, pick: 0, own: 0, dmg: 0, evo: 0 });
 /** 把一局併入總表（純函式，方便測試） */
 export function mergeStats(cur: DiffStats | null, r: RunUpload): DiffStats {
@@ -69,11 +89,12 @@ export function mergeStats(cur: DiffStats | null, r: RunUpload): DiffStats {
 }
 /** 對戰結束：併入數據總覽的對戰分頁（不進存活封神榜） */
 export async function submitPvpRun(w: World): Promise<void> {
-  if (isAdmin() || w.time < MIN_RUN) return; const was = w.stats.tainted; w.stats.tainted = false; const r = runUpload(w); w.stats.tainted = was; if (r) await transact<DiffStats>('stats/pvpAll', (cur) => mergeStats(cur, r));
+  const r = modeRun(w); if (!r) return; r.lg = {}; r.lf = {}; await fetchMine(); await transact<DiffStats>('stats/pvpAll', (cur) => mergeStats(cur, r)); await addPlay('pvpAll', r);
 }
 async function send(r: RunUpload): Promise<boolean> {
   if (r.name === ADMIN || r.time < MIN_RUN) return true;
   const me: BoardRow = { pid: r.pid, name: r.name, time: r.time, level: r.level, kills: r.kills, bosses: r.bosses, ts: 0, dps: r.dps, bdps: r.bdps, build: r.build, kb: r.kb ?? '', ld: r.ld, pas: r.pl };
+  await fetchMine(); // 先把以前的局補算好，再寫入這一局
   const id = await post('runs', { ...r, ts: SERVER_TIME });
   if (!id) return false;
   // 新版推出超過 2 天仍用舊版打的局：只留明細，不列入封神榜與總覽
@@ -82,6 +103,7 @@ async function send(r: RunUpload): Promise<boolean> {
   const prev = await get<BoardRow>(`board/${r.diff}/${r.pid}`);
   if (!prev || prev.time <= r.time) await put(`board/${r.diff}/${r.pid}`, { ...me, ts: SERVER_TIME });
   await transact<DiffStats>(`stats/${r.diff}`, (cur) => mergeStats(cur, r));
+  await addPlay(r.diff, r, r.at); await sendFights(r.lf);
   if (killerKey(r.kb) && r.build !== EARLY_KB.build) await transact<KillTally>('stats/killers', (cur) => addKill(cur, r.kb));
   if (r.lg && Object.keys(r.lg).length) await transact<LegendTally>('stats/legends', (cur) => addLegends(cur, r.lg!));
   if (killerKey(r.kb)) await addOwn(r);
@@ -96,17 +118,22 @@ export function killerKey(kb: string | undefined): string | null {
 }
 export type KillTally = Record<string, number>;
 export function addKill(cur: KillTally | null, kb: string | undefined): KillTally { const t = { ...(cur ?? {}) }, k = killerKey(kb); if (k) t[k] = (t[k] ?? 0) + 1; return t; }
+/** 擊殺總榜排序：擊殺數優先；同分時地方傳奇 ＞ 隨時間登場的首領（越晚登場越前面）＞ 雜兵，傳奇之間比全體召喚總數 */
+export function rankKills(rows: [string, number][], lg: LegendTally | null): [string, number][] {
+  const key = (n: string): [number, number] => { const l = LEGENDS.find((x) => x.name === n); if (l) return [2, lg?.[l.id]?.o ?? 0]; return n === '精英' || n === '雜兵' ? [0, n === '精英' ? 1 : 0] : [1, BOSSES.findIndex((b) => b.name === n)]; };
+  return rows.slice().sort((a, b) => { const p = key(a[0]), q = key(b[0]); return b[1] - a[1] || q[0] - p[0] || q[1] - p[1] || a[0].localeCompare(b[0], 'zh-Hant'); });
+}
 export async function fetchKills(): Promise<[string, number][] | null> {
-  const [now, runs] = await Promise.all([get<KillTally>('stats/killers'), get<Record<string, RunUpload>>('runs', `?orderBy=%22ts%22&startAt=${EARLY_KB.from}&endAt=${EARLY_KB.from + EARLY_KB.days * 86_400_000}`)]);
+  const [lg, now, runs] = await Promise.all([fetchLegends(), get<KillTally>('stats/killers'), get<Record<string, RunUpload>>('runs', `?orderBy=%22ts%22&startAt=${EARLY_KB.from}&endAt=${EARLY_KB.from + EARLY_KB.days * 86_400_000}`)]);
   if (now === null && runs === null) return null;
-  let t: KillTally = {}; for (const [k, n] of Object.entries(now ?? {})) { const q = killerKey(k); if (q) t[q] = (t[q] ?? 0) + n; } for (const r of Object.values(runs ?? {})) if (r?.build === EARLY_KB.build && r.name !== ADMIN) t = addKill(t, r.kb);
-  return Object.entries(t).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'zh-Hant'));
+  let t: KillTally = {}; for (const [k, n] of Object.entries(now ?? {})) { const q = killerKey(k); if (q) t[q] = (t[q] ?? 0) + n; } for (const r of Object.values(runs ?? {})) if (r?.build === EARLY_KB.build && r.name !== ADMIN && r.time >= MIN_RUN) t = addKill(t, r.kb);
+  return rankKills(Object.entries(t).filter(([, n]) => n > 0), lg);
 }
 /** 本人被各敵人擊殺的次數。第一次由逐局明細補算（只取能計入總榜的局），之後每局累加 */
 interface OwnTally { t: KillTally; at: number }
 async function scanOwn(pid: string): Promise<KillTally | null> {
   const [runs, list] = await Promise.all([get<Record<string, RunUpload & { ts?: number }>>('runs', `?orderBy=%22ts%22&startAt=${EARLY_KB.from}`), releases()]); if (!runs) return null;
-  let t: KillTally = {}; for (const r of Object.values(runs)) if (r?.pid === pid && r.name !== ADMIN && !expired(r.build, r.ts ?? 0, list)) t = addKill(t, r.kb);
+  let t: KillTally = {}; for (const r of Object.values(runs)) if (r?.pid === pid && r.name !== ADMIN && r.time >= MIN_RUN && !expired(r.build, r.ts ?? 0, list)) t = addKill(t, r.kb);
   return t;
 }
 /** 上傳一局之後呼叫：這局的明細已寫入，所以首次補算已包含它 */
@@ -144,7 +171,7 @@ export async function renameBoard(name: string): Promise<{ ok: number; bad: numb
 /** 去掉過期舊版寫入的列；更新前就存在的紀錄不受影響 */
 export async function fetchBoard(diff: DifficultyId, n = 50): Promise<BoardRow[] | null> {
   const rows = await fetchRows(diff, n + 30); if (!rows) return null;
-  const list = await releases(); return rows.filter((r) => r.name !== ADMIN && !expired(r.build ?? '', r.ts, list)).slice(0, n);
+  const list = await releases(); return rows.filter((r) => r.name !== ADMIN && r.time >= MIN_RUN && !expired(r.build ?? '', r.ts, list)).slice(0, n);
 }
 async function fetchRows(diff: DifficultyId, n: number): Promise<BoardRow[] | null> {
   const d = await get<Record<string, BoardRow>>(`board/${diff}`, `?orderBy=%22time%22&limitToLast=${n}`);
@@ -152,4 +179,4 @@ async function fetchRows(diff: DifficultyId, n: number): Promise<BoardRow[] | nu
   return sortRows(d);
 }
 const sortRows = (d: Record<string, BoardRow>): BoardRow[] => Object.entries(d ?? {}).map(([pid, r]) => ({ ...r, pid })).sort((a, b) => b.time - a.time || b.kills - a.kills);
-export const fetchStats = (diff: DifficultyId | 'pvpAll'): Promise<DiffStats | null> => get<DiffStats>(`stats/${diff}`);
+export const fetchStats = (diff: StatTab): Promise<DiffStats | null> => get<DiffStats>(`stats/${diff}`);
