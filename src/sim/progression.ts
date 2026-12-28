@@ -106,7 +106,7 @@ export function grantWeapon(w: World, id: WeaponId): WeaponInst {
   let i = findWeapon(w, id);
   if (i) i.level++;
   else {
-    i = newWeapon(w, id); returnWeapon2(w, id); w.weapons.push(i);
+    i = newWeapon(w, id); if (w.pvp) i.level = PVP.newLv; returnWeapon2(w, id); w.weapons.push(i);
   }
   refreshStats(w);
   return i;
@@ -178,7 +178,7 @@ export function describeDelta(d: StatDelta): string {
 }
 
 export function weaponChoice(w: World, id: WeaponId): Choice {
-  const d = WEAPON_MAP[id], o = findWeapon(w, id), to = (o?.level ?? 0) + 1;
+  const d = WEAPON_MAP[id], o = findWeapon(w, id), to = o ? o.level + 1 : w.pvp ? PVP.newLv : 1;
   let desc: string;
   if (!o) desc = d.desc;
   else if (to <= WEAPON_MAX) desc = describeDelta(d.levels[to - 2]);
@@ -190,7 +190,7 @@ export function weaponChoice(w: World, id: WeaponId): Choice {
   const pair = d.evo.partner ? !!partner && partner.level >= WEAPON_MAX : !!findPassive(w, d.evo.passive as string);
   return {
     kind: 'weapon', id, name: o ? weaponName(o) : d.name, desc, isNew: !o, toLevel: to,
-    tag: !o ? '新武器' : to > WEAPON_MAX ? `超限 +${to - WEAPON_MAX}` : `Lv.${to}`,
+    tag: !o ? (to > 1 ? `新武器 Lv.${to}` : '新武器') : to > WEAPON_MAX ? `超限 +${to - WEAPON_MAX}` : `Lv.${to}`,
     enablesEvo: to === WEAPON_MAX && pair && !o?.evolved ? d.evo.name : null,
   };
 }

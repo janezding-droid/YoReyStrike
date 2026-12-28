@@ -6,7 +6,7 @@ import { WEAPONS, WEAPON_MAP, WEAPON_MAX } from '../config/weapons';
 import { findPassive, findWeapon, itemLevel, ratioGoal, ratioItems, ratioOf, weaponName } from '../sim/progression';
 import type { AutoPlan, World } from '../sim/world';
 import { bySchool } from '../config/schools';
-import { schoolBadge } from './schoolUi';
+import { schoolBadge, schoolGroups } from './schoolUi';
 import { btn, el, iconEl } from './dom';
 
 export const defaultPlan = (): AutoPlan => ({ on: true, list: [], healAt: 0.5, takeNew: true, others: true, reroll: true, banish: false, byRatio: false, ratio: {} });
@@ -49,7 +49,7 @@ export function wishItems(w: World): WishItem[] {
 
 export function wishPanel(w: World, a: AutoPlan, changed: () => void): HTMLElement {
   const box = el('div', 'wish');
-  const redraw = (): void => { const top = box.parentElement?.scrollTop ?? 0; const n = wishPanel(w, a, changed); box.replaceWith(n); if (n.parentElement) n.parentElement.scrollTop = top; };
+  const redraw = (): void => { const top = box.closest('.body')?.scrollTop ?? 0; const n = wishPanel(w, a, changed); box.replaceWith(n); const b = n.closest('.body'); if (b) b.scrollTop = top; };
   const save = (): void => { changed(); redraw(); };
   const seg = <T>(label: string, cur: T, opts: [T, string][], set: (v: T) => void): void => { const r = el('div', 'set'), g = el('div', 'seg'); r.append(el('b', '', label)); for (const [v, n] of opts) g.append(btn(n, v === cur ? 'on' : '', () => { set(v); save(); })); r.append(g); box.append(r); };
   box.append(el('p', 'note', `Lv.${LEVELUP.autoLevel} 起生效：每次升級抽出 ${LEVELUP.autoChoices} 個選項，${a.byRatio ? '自動拿離目標比例最遠的志願' : '自動拿志願最前面的那一項'}，不中斷戰鬥。目前 Lv.${w.level}${w.level >= LEVELUP.autoLevel ? (a.on ? '，自動升級中。' : '，手動選牌中。') : '。'}`));
@@ -93,4 +93,13 @@ export function wishPanel(w: World, a: AutoPlan, changed: () => void): HTMLEleme
   };
   section('已獲得', items.filter((x) => x.owned)); section('未獲得', items.filter((x) => !x.owned));
   return box;
+}
+
+/** 對戰剔除池：點一下就不會在對戰中抽到，再點一次放回來。一般模式不受影響 */
+export function poolPanel(get: () => string[], set: (v: string[]) => void): HTMLElement {
+  const box = el('div', 'pool'), n = el('p', 'note'), all = [...WEAPONS, ...PASSIVES].map((x) => x.id as string);
+  const cells = new Map<string, HTMLElement>(), sync = (): void => { const on = new Set(get()); for (const [id, c] of cells) { c.classList.toggle('cut', on.has(id)); c.setAttribute('aria-pressed', String(on.has(id))); } n.textContent = `只對對戰生效，會一直保留到你更改。已剔除 ${all.filter((id) => on.has(id)).length} 件，還會抽到 ${all.filter((id) => !on.has(id)).length} 件。`; };
+  const cell = (x: { id: string; name: string }): HTMLElement => { const c = btn('', 'starter', () => { const l = get(); set(l.includes(x.id) ? l.filter((q) => q !== x.id) : [...l, x.id]); sync(); }); c.title = x.name; c.append(iconEl(x.id), el('b', '', x.name)); cells.set(x.id, c); return c; };
+  const part = (t: string, l: HTMLElement[]): HTMLElement[] => { const g = el('div', 'starters all'); g.append(...l); return [el('h3', '', t), g]; }, bar = el('div', 'bar'); bar.append(btn('全部放回', 'btn small', () => { set([]); sync(); }));
+  box.append(n, el('p', 'hint', '點一下剔除，再點一次放回。起始武器與它的進化材料不受影響；已經持有的也照常升級。'), bar, ...part('武器', schoolGroups(WEAPONS, (x) => x.id, cell)), ...part('被動', schoolGroups(PASSIVES, (x) => x.id, cell))); sync(); return box;
 }

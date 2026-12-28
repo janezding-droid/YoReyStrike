@@ -10,7 +10,7 @@ import { glossary } from './glossary';
 import { fxSheet, schoolBadge, schoolGroups, schoolPanel } from './schoolUi';
 import { affinityText } from '../sim/schools';
 import { baseStats } from '../sim/world';
-import { passiveLv, wishPanel } from './wishPanel';
+import { passiveLv, poolPanel, wishPanel } from './wishPanel';
 import { debugPanel, type DebugHooks } from './debugPanel';
 import { PLAYER } from '../config/balance';
 import { isAdmin } from '../net/cloud';
@@ -27,35 +27,43 @@ export interface Settings { shake: boolean; dmgText: 'all' | 'crit' | 'off'; det
   gm?: boolean;
   /** 降低我方擊退的百分比（0＝原值） */
   kbCut: number;
-  auto: AutoPlan }
-export interface PauseHooks { resume(): void; quit(): void; endRun(): void; settings: Settings; apply(): void; debug: DebugHooks; diag(): void }
+  auto: AutoPlan;
+  /** 對戰剔除池 */ pool?: string[] }
+export interface PauseHooks { resume(): void; quit(): void; endRun(): void; settings: Settings; apply(): void; debug: DebugHooks; diag(): void; /** 正在被觀看 */ watched?(): boolean; /** 對戰中：對手目前的裝備 */ rivals?(): HTMLElement[] }
 type Tab = 'state' | 'dmg' | 'school' | 'wish' | 'codex' | 'set' | 'debug' | 'report';
 /** 目前開著哪些分頁（觀看端據此重現） */
-export interface PauseState { tab: Tab; dtab: DmgTab; ctab: CodexTab }
+export interface PauseState { tab: Tab; dtab: DmgTab; ctab: CodexTab; wtab?: WishTab }
 /** 觀看端自己的選單：只看資訊，另有發送戰報分頁 */
 export interface Peek { resume(): void; quit(): void; report: HTMLElement }
 type DmgTab = 'all' | 'boss' | 'boss60';
+type WishTab = 'plan' | 'pool';
 type CodexTab = 'recipe' | 'weapons' | 'passives';
 /** 分頁標籤列 */
 export function subTabs<T extends string>(cur: T, opts: readonly (readonly [T, string])[], set: (v: T) => void): HTMLElement { const n = el('nav', 'subtabs'); for (const [v, t] of opts) n.append(btn(t, 'stab' + (v === cur ? ' on' : ''), () => set(v))); return n; }
 /** 特殊權限只在單機有效 */
 const power = (w: World): boolean => isAdmin() && !w.pvp && !w.coop;
 export class PauseModal extends Modal {
-  private tab: Tab = 'dmg'; private dtab: DmgTab = 'all'; private ctab: CodexTab = 'recipe'; private w: World | null = null;
+  private tab: Tab = 'dmg'; private dtab: DmgTab = 'all'; private ctab: CodexTab = 'recipe'; private wtab: WishTab = 'plan'; private w: World | null = null;
   constructor(host: HTMLElement, private h: PauseHooks) { super(host, 'pause'); }
   /** peek：觀看別人時只看資訊，不能操作 */
   private peek: Peek | null = null;
   /** 重現別人的選單；gt＝對方看得到「接受惡整」 */
   private as: { gt: boolean } | null = null;
-  get state(): PauseState { return { tab: this.tab, dtab: this.dtab, ctab: this.ctab }; }
-  mirror(w: World, s: PauseState, gt: boolean): void { this.w = w; this.peek = null; this.as = { gt }; this.tab = s.tab === 'debug' || s.tab === 'report' ? 'dmg' : s.tab; this.dtab = s.dtab; this.ctab = s.ctab; this.render(); this.show(); }
+  get state(): PauseState { return { tab: this.tab, dtab: this.dtab, ctab: this.ctab, wtab: this.wtab }; }
+  mirror(w: World, s: PauseState, gt: boolean): void { this.w = w; this.peek = null; this.as = { gt }; this.tab = s.tab === 'debug' || s.tab === 'report' ? 'dmg' : s.tab; this.dtab = s.dtab; this.ctab = s.ctab; this.wtab = s.wtab ?? 'plan'; this.render(); this.show(); }
   present(w: World, tab?: Tab, peek: Peek | null = null): void { this.w = w; this.peek = peek; if (tab) this.tab = tab; if ((this.tab === 'debug' && !power(w)) || (this.tab === 'report' && !peek)) this.tab = 'dmg'; this.render(); this.show(); }
   private render(): void {
     const tabs = el('nav', 'tabs'); for (const [t, n] of [['dmg', '出傷'], ['school', '流派'], ['wish', '志願'], ['state', '戰況'], ...(this.peek ? [['report', '發送戰報']] as const : [['codex', '圖鑑'], ['set', '設定']] as const), ...(this.w && !this.peek && !this.as && power(this.w) ? [['debug', '除錯'] as const] : [])] as const) tabs.append(btn(n, 'tab' + (this.tab === t ? ' on' : ''), () => { this.tab = t; this.render(); }));
-    const body = el('div', 'body'); body.append(this.tab === 'report' && this.peek ? this.peek.report : this.tab === 'debug' ? debugPanel(this.w!, this.h.debug) : this.tab === 'state' ? this.status() : this.tab === 'dmg' ? this.dmg() : this.tab === 'school' ? schoolPanel(this.w!, () => this.render()) : this.tab === 'wish' ? wishPanel(this.w!, this.peek ? this.w!.auto ?? this.h.settings.auto : this.h.settings.auto, () => { if (!this.peek) this.h.apply(); }) : this.tab === 'codex' ? this.codex() : this.sets());
+    const body = el('div', 'body'); body.append(this.tab === 'report' && this.peek ? this.peek.report : this.tab === 'debug' ? debugPanel(this.w!, this.h.debug) : this.tab === 'state' ? this.status() : this.tab === 'dmg' ? this.dmg() : this.tab === 'school' ? schoolPanel(this.w!, () => this.render()) : this.tab === 'wish' ? this.wish() : this.tab === 'codex' ? this.codex() : this.sets());
     const K = this.peek; if (K) { const b2 = el('div', 'bar two'), q = el('div', 'panel wide peek'); if (this.tab === 'wish' || this.tab === 'school') body.classList.add('lock'); b2.append(btn('繼續觀看', 'btn primary', () => K.resume()), btn('退出觀看', 'btn', () => K.quit())); q.append(tabs, body, b2); this.root.replaceChildren(q); return; }
     const bar = el('div', 'bar three'); bar.append(btn('繼續遊戲', 'btn primary', () => this.h.resume()), btn('提早結算', 'btn', () => this.h.endRun()), btn('回到標題', 'btn', () => this.h.quit()));
     const p = el('div', 'panel wide'); p.append(tabs, body, bar); this.root.replaceChildren(p);
+  }
+  /** 觀戰狀態改變時更新設定分頁 */
+  refresh(): void { if (this.open && this.tab === 'set') this.render(); }
+  private wish(): HTMLElement {
+    const S = this.h.settings, plan = (): HTMLElement => wishPanel(this.w!, (this.peek || this.as ? this.w!.auto : null) ?? S.auto, () => { if (!this.peek) this.h.apply(); }); if (this.peek) return plan();
+    const box = el('div'); box.append(subTabs(this.wtab, [['plan', '升級志願'], ['pool', '對戰剔除池']], (v) => { this.wtab = v; this.render(); }), this.wtab === 'pool' ? poolPanel(() => S.pool ?? [], (v) => { S.pool = v; this.h.apply(); }) : plan()); return box;
   }
   private status(): HTMLElement {
     const w = this.w!, s = w.player.stats, d = el('div', 'state'), pc = (v: number): string => `${Math.round(v * 100)}%`, mv = Math.round((moveSpeed(w) / PLAYER.speed - 1) * 100);
@@ -64,6 +72,7 @@ export class PauseModal extends Modal {
     const list = el('div', 'owned'); for (const i of bySchool(w.weapons.filter((x) => !x.temp), (x) => x.id)) { const r = el('div', 'own'); r.append(iconEl(i.id, i.evolved), el('b', '', weaponName(i)), el('span', '', i.level > WEAPON_MAX ? `超限 +${i.level - WEAPON_MAX}` : `Lv.${i.level}`)); list.append(r); }
     for (const i of bySchool(w.passives.filter((x) => !x.temp), (x) => x.id)) { const r = el('div', 'own'); r.append(iconEl(i.id), el('b', '', PASSIVE_MAP[i.id].name), el('span', '', passiveLv(i.id, i.level))); list.append(r); }
     for (const [id, n] of w.blessings) { const r = el('div', 'own'); r.append(iconEl(id), el('b', '', BLESSING_MAP[id].name), el('span', '', `${n} 層`)); list.append(r); }
+    const foes = this.h.rivals?.() ?? []; if (foes.length) { const g = el('div', 'pvpgears'); g.append(...foes); d.append(el('h3', '', '對手裝備'), g); }
     d.append(dl, list, el('p', 'seed', `種子碼 ${w.seed}`)); return d;
   }
   /** 出傷：全部／只算首領／最近 60 秒對首領 */
@@ -127,7 +136,7 @@ export class PauseModal extends Modal {
     d.append(el('p', 'hint', `你的武器把敵人推開的力道${S.kbCut ? `目前為原本的 ${100 - S.kbCut}%` : '目前為原值'}。覺得敵人被推出攻擊範圍時可以調低。`));
     grp('升級計算方式', S.detail ? 'on' : 'off', [['off', '收起'], ['on', '展開']], (v) => (S.detail = v === 'on'));
     grp('畫面震動', S.shake ? 'on' : 'off', [['on', '開啟'], ['off', '關閉']], (v) => (S.shake = v === 'on'));
-    const r = el('div', 'set'); r.append(el('b', '', '測試工具'), btn('觸控診斷', 'btn', () => this.h.diag())); d.append(r);
+    const r = el('div', 'set'); r.append(el('b', '', '測試工具'), btn('觸控診斷', 'btn', () => this.h.diag())); if (this.h.watched?.()) r.append(el('span', 'eyeline', '觀戰中')); d.append(r);
     d.append(el('p', 'hint', 'WASD／方向鍵移動。Esc 或 P 暫停。升級時按 1、2、3 選牌，R 重抽、X 排除、C 跳過、V 計算方式。戰鬥中按 Shift、空白鍵或滑鼠右鍵閃現。湊齊兩個以上流派時，按 G 或點左上角的流派標籤切換額外效果。遊戲速度：畫面右上角的倍速鈕或按 F 切換 1×／2×／3×。'));
     return d;
   }

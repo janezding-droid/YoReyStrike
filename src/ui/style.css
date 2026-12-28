@@ -305,7 +305,7 @@ body[data-layout=portrait] .pvphud{top:calc(var(--st) + 128px)}body[data-layout=
 body[data-layout=portrait] .blinkbtn{bottom:calc(var(--sb) + 96px)}
 @media (max-width:560px){.pvprow:not(.wait){grid-template-columns:26px minmax(0,1fr) auto auto auto;gap:4px 9px;font-size:14px;padding:8px 8px}.pvprow:not(.wait):not(.ladder)>:nth-child(4){display:none}.pvprow.ladder>:nth-child(6){display:none}}
 @media (max-height:440px){.pvphud{top:calc(var(--st) + 40px)}.pvpbuy{min-height:42px;width:60px}}
-body[data-pvp][data-layout=landscape] .bosses{top:calc(var(--st) + 158px)}body[data-pvp][data-layout=portrait] .bosses{top:calc(var(--st) + 214px)}
+
 body[data-pvp][data-layout=portrait] .banners{top:38%}
 @media (max-width:640px){.tabs{flex-wrap:wrap;overflow:visible}.tab{padding:7px 9px;font-size:16px}.launch{flex-wrap:wrap}.launch .btn.big{flex:1 1 40%;min-width:0}}
 .pvpgears{pointer-events:auto;display:flex;gap:6px;flex-wrap:wrap;justify-content:center;max-width:min(760px,94vw);max-height:34vh;overflow:auto}.pvpgear{background:rgba(12,10,14,.88);border-top:3px solid var(--pc);padding:5px 7px;display:grid;gap:4px;max-width:320px}.pvpgear b{color:var(--pc);font-size:13px}.pvpgear small{color:var(--ash)}
@@ -367,10 +367,10 @@ body[data-layout=portrait] .lootwrap{left:12px;transform:none;width:calc(100vw -
 .rates{position:absolute;right:calc(var(--sr) + 12px);bottom:calc(var(--sb) + 14px);display:flex;gap:4px;pointer-events:auto}.rates button{min-width:44px;min-height:38px;padding:0 7px;background:rgba(14,12,17,.86);border:1px solid var(--line);font-weight:800;font-variant-numeric:tabular-nums}.rates button.on{border-color:var(--gold);color:var(--gold)}
 /* 觀看別人的對局 */
 .watchview{position:fixed;inset:0;pointer-events:none;z-index:2}.watchview button,.watchview input,.watchview .panel{pointer-events:auto}
-.wname{position:absolute;left:50%;bottom:calc(var(--sb) + 10px);transform:translateX(-50%);padding:4px 12px;background:rgba(10,9,13,.8);border:1px solid #6a5ab0;color:#cfc6ff;font-size:13px;font-weight:700;white-space:nowrap}
+.vname{position:absolute;left:50%;bottom:calc(var(--sb) + 10px);transform:translateX(-50%);padding:4px 12px;background:rgba(10,9,13,.8);border:1px solid #6a5ab0;color:#cfc6ff;font-size:13px;font-weight:700;white-space:nowrap}
 .wnote{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);padding:10px 18px;background:rgba(10,9,13,.86);font-size:18px;font-weight:700}.wnote[hidden],.woff[hidden],.wform[hidden],.wsend[hidden]{display:none}
 .wsend{position:absolute;left:calc(var(--sl) + 12px);bottom:calc(var(--sb) + 12px)}
-.wform{position:absolute;left:calc(var(--sl) + 12px);bottom:calc(var(--sb) + 62px);width:min(360px,calc(100vw - 24px));display:grid;gap:8px;padding:12px;background:var(--iron);border:1px solid var(--line)}.wrow{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.wrow .seg{margin-right:auto}
+.wform{position:absolute;left:calc(var(--sl) + 12px);bottom:calc(var(--sb) + 62px);width:min(360px,calc(100vw - 24px));display:grid;gap:8px;padding:12px;background:var(--iron);border:1px solid var(--line)}.rrow{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.rrow .seg{margin-right:auto}
 .woff{position:absolute;inset:0;display:grid;place-items:center;background:rgba(6,5,9,.7);padding:16px}
 .watchview .stick{transition:none}body[data-watch] .speedbtn{pointer-events:none}body[data-watch]{background:#000}
 .pause .peek .body.lock :is(button,input,select){pointer-events:none}.bar.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -384,7 +384,13 @@ body[data-layout=portrait] .lootwrap{left:12px;transform:none;width:calc(100vw -
 /* ── 觀看：重現對方的面板 ── */
 .mirror{position:absolute;left:0;top:0;border:0;transform-origin:0 0;pointer-events:none;background:transparent;color-scheme:normal}.mirror[hidden]{display:none}
 .watchview{z-index:3}.wmenu{position:absolute;right:calc(var(--sr) + 12px);bottom:calc(var(--sb) + 12px)}.wmenu[hidden]{display:none}
-.rform{display:grid;gap:8px}.rform .wrow{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.rform p{margin:0}.pause .rform{max-width:520px}.pause .rform .namein{min-height:46px;font-size:17px}
-@media (max-width:640px){.watchview .wname{bottom:calc(var(--sb) + 58px);font-size:12px;padding:2px 8px}}
+.rform{display:grid;gap:8px}.rform p{margin:0}.pause .rform{max-width:520px}.pause .rform .namein{min-height:46px;font-size:17px}
+@media (max-width:640px){.watchview .vname{bottom:calc(var(--sb) + 58px);font-size:12px;padding:2px 8px}}
 /* ── 標題查看在線 ── */
 .seedline{display:flex;gap:8px;justify-content:center;align-items:center;flex-wrap:wrap}.seedline .btn[hidden]{display:none}
+/* ── 對戰精簡：不顯示難度、擊殺、時間與左上大血條 ── */
+.hud.vs :is(.time,.dk,.hpbar){display:none}.duelt{font-weight:800;font-size:16px;color:#ffd9a0;text-shadow:0 1px 3px #000;font-variant-numeric:tabular-nums}.duelt.hot{color:#ff8a6a}.duelt:empty{display:none}
+.pvpaim{pointer-events:auto;margin-left:8px;padding:3px 9px;min-height:30px;font-size:13px;background:rgba(40,16,22,.9);border:1px solid var(--line);color:var(--bone)}.pvpaim[hidden]{display:none}
+.pool .starter.cut{opacity:.4;border-color:#b52c3a}.pool .starter.cut b{text-decoration:line-through}.pool .bar{justify-content:flex-start}
+.eyeline{padding:5px 12px;border:1px solid #6a5ab0;color:#cfc6ff;font-weight:700}
+body[data-pvp] .banners,body[data-pvp][data-layout=portrait] .banners{top:58%}.cloud .seg.big button{white-space:nowrap;padding-left:6px;padding-right:6px}

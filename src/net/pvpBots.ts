@@ -1,5 +1,6 @@
 /** 練習場：由電腦扮演其他座位，走與真人對戰完全相同的房間資料與規則；不影響 Elo。 */
 import { ELO, PVP, type PvpMode } from '../config/pvp';
+import { PLAYER } from '../config/balance';
 import { PASSIVES } from '../config/passives';
 import { WEAPONS } from '../config/weapons';
 import { schoolOf, SCHOOLS } from '../config/schools';
@@ -37,7 +38,7 @@ export class PvpBots implements PvpLink {
         for (const i of up) if (i) s.out[i] += ref * b.skill * 0.6 * dt * (0.5 + this.rnd()) / up.length;
         let raw = 0; for (const i of sidesOf(d)) { if (teamOf(d, i) === teamOf(d, b.side)) continue; const o = (i === 0 ? this.me : d.s![i]) as PvpSnap | null; if (!o || o.cn !== st.k) continue; const v = o.out[b.side] ?? 0; raw += Math.max(0, v - b.seen[i]) * (1 + PVP.blade * o.bl); b.seen[i] = v; }
         const left = (st.at + PVP.clash - now) / 1000, ramp = left < PVP.rampAt ? 1 + (PVP.rampMul - 1) * (1 - Math.max(0, left) / PVP.rampAt) : 1;
-        b.hp -= ((100 * raw) / Math.max(1, ref * PVP.ttk)) * 0.8 * ramp + (up.length ? dt * 1.6 * ramp : 0); s.hp = Math.max(0, b.hp);
+        b.hp = Math.min(100, b.hp + (100 * PVP.regen * dt) / PLAYER.hp); b.hp -= ((100 * raw) / Math.max(1, ref * PVP.ttk)) * 0.8 * ramp + (up.length ? dt * 1.6 * ramp : 0); s.hp = Math.max(0, b.hp);
         if (b.hp <= 0) this.put(st.k, b.side, t); else if (!up.length || left < 0.05) this.put(st.k, b.side, 1000 + b.hp);
       } else if (st.phase === 'hunt') {
         for (let k = 0; k < st.k; k++) if (d.r?.[k]?.[b.side] === undefined) this.put(k, b.side, 1000 + b.hp);
@@ -50,7 +51,7 @@ export class PvpBots implements PvpLink {
   /** 電腦的裝備：起始武器加上同流派的幾把，等級跟著玩家走 */
   private outfit(b: Bot, w: World): void {
     const lv = Math.max(1, Math.round(w.level * b.skill)), pool = WEAPONS.filter((x) => schoolOf(x.id) === b.sc), n = Math.min(pool.length, 1 + Math.floor(lv / 5)), ps = PASSIVES.slice(b.side * 3, b.side * 3 + Math.floor(lv / 6));
-    this.data.l![b.side] = loadCode(pool.slice(0, n).map((x, i) => ({ id: x.id, level: Math.max(1, Math.min(10, Math.round(lv / n) - i)), evolved: lv / n > 9 })), ps.map((x) => ({ id: x.id, level: Math.max(1, Math.min(5, Math.floor(lv / 8))) }))) + `||${lv}:`;
+    this.data.l![b.side] = loadCode(pool.slice(0, n).map((x, i) => ({ id: x.id, level: Math.max(i ? PVP.newLv : PVP.startLv, Math.min(10, Math.round(lv / n) - i)), evolved: !i || lv / n > 9 })), ps.map((x) => ({ id: x.id, level: Math.max(1, Math.min(5, Math.floor(lv / 8))) }))) + `||${lv}:`;
   }
   gear(code: string): void { this.data.l![0] = code; }
   async raise(pct: number): Promise<boolean> { this.data.rb ??= { side: 0, pct }; return this.data.rb.side === 0; }

@@ -6,7 +6,7 @@ import { PvpBots } from '../src/net/pvpBots';
 import { Bot } from '../src/sim/bot';
 import { SeededRng } from '../src/sim/rng';
 import { createWorld, step } from '../src/sim/engine';
-import { newPvp } from '../src/sim/pvp';
+import { newPvp, openPvp } from '../src/sim/pvp';
 import type { PvpMode } from '../src/config/pvp';
 import type { PvpRoom, PvpSnap, PvpState } from '../src/sim/pvpRules';
 import type { World } from '../src/sim/world';
@@ -37,12 +37,12 @@ const drive = (s: Seat, dt: number, tick: number): void => {
 export function match(starters: WeaponId[], seed: number, each?: (seats: Seat[], hub: Hub) => void, max = 700, mode: PvpMode = starters.length === 2 ? 'duel' : 'ffa'): { seats: Seat[]; hub: Hub; secs: number } {
   const n = starters.length, hub = new Hub({ kind: 'pvp', state: 'ready', mode, n, created: 0, readyAt: 1_000_000, seed, build: '', u: Object.fromEntries(starters.map((s, i) => [i, { pid: 'p' + i, name: '玩家' + i, elo: 1000, g: 0, starter: s }])) });
   hub.links = starters.map((_, i) => new FakeLink(hub, i));
-  const seats = starters.map((s, i) => { const w = createWorld(seed, s, PVP.diff); w.pvp = newPvp(i, n, mode); w.rng = new SeededRng((seed * 31 + i * 977) >>> 0); return seat((x) => new PvpGame(hub.links[i], { say: () => undefined, over: (o, st) => { x.order = o; x.st = st; } }), w); });
+  const seats = starters.map((s, i) => { const w = createWorld(seed, s, PVP.diff); w.pvp = newPvp(i, n, mode); openPvp(w); w.rng = new SeededRng((seed * 31 + i * 977) >>> 0); return seat((x) => new PvpGame(hub.links[i], { say: () => undefined, over: (o, st) => { x.order = o; x.st = st; } }), w); });
   let k = 0; for (; k < max * 60 && seats.some((s) => !s.order && !s.dead); k++) { hub.t += 1000 / 60; for (const l of hub.links) l.pump(); for (const s of seats) if (!s.order && !s.dead) drive(s, 1 / 60, k); each?.(seats, hub); }
   return { seats, hub, secs: k / 60 };
 }
 export function practice(n: number, starter: WeaponId, seed: number, mode: PvpMode = n === 2 ? 'duel' : 'ffa'): { s: Seat; link: PvpBots; secs: number } {
-  let t = 1_000_000, r = seed; const link = new PvpBots(mode, n, starter, () => t, () => { r = (r * 16807) % 2147483647; return r / 2147483647; }, seed), w = createWorld(seed, starter, PVP.diff); w.pvp = newPvp(0, n, mode);
+  let t = 1_000_000, r = seed; const link = new PvpBots(mode, n, starter, () => t, () => { r = (r * 16807) % 2147483647; return r / 2147483647; }, seed), w = createWorld(seed, starter, PVP.diff); w.pvp = newPvp(0, n, mode); openPvp(w);
   const s = seat((x) => new PvpGame(link, { say: () => undefined, over: (o, st) => { x.order = o; x.st = st; } }), w); let k = 0;
   for (; k < 700 * 60 && !s.order; k++) { t += 1000 / 60; drive(s, 1 / 60, k); }
   return { s, link, secs: k / 60 };

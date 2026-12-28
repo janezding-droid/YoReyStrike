@@ -1,9 +1,13 @@
 /** 對戰模式：獵場清怪養成，定時全員進決鬥場混戰；五輪定勝負。 */
 
 export const PVP = {
-  /** 一律超地獄 */ diff: 'ultra' as const, xp: 1.3,
+  /** 隊伍模式的總人數 */ teams: [4, 6] as const, /** 一律超地獄 */ diff: 'ultra' as const, xp: 1.3,
   /** 毫秒：開打倒數、第一次決鬥前的獵場時間、之後每次獵場時間、決鬥時間、約戰提前到幾毫秒後、兩場最短間隔 */
   countdown: 5000, firstHunt: 80_000, hunt: 60_000, clash: 40_000, callLead: 8000, minHunt: 12_000,
+  /** 開局：遊戲時刻（秒）、起始武器的等級（進化＋超限 1）、之後新拿到的武器等級、每秒自然回復的生命 */
+  startTime: 60, startLv: 6, newLv: 3, regen: 1,
+  /** 對戰中的地方傳奇：生命為一般首領幾倍、多掉幾個寶箱 */ legendHp: 2, legendChest: 1,
+  /** 比分與看裝備：決鬥開始前、結束後各顯示幾毫秒 */ glance: 3000,
   rounds: 5, /** 先得幾分獲勝；大亂鬥為（人數−1）×goal */ goal: 3, /** 大亂鬥人數範圍 */ ffaMin: 3, ffaMax: 6,
   /** 結果最晚等多久；多久沒消息視為離線 */
   settle: 6000, stale: 20_000,
@@ -14,7 +18,7 @@ export const PVP = {
   minHp: 50,
   /** 依全場平均的單體火力，持續命中一個對手約幾秒打空；第一次決鬥前以獵場 DPS × duelRatio 估計，之後用上一輪實測；最後幾秒傷害逐漸加倍 */
   /** 防秒殺：武器傷害每秒最多扣多少 %、最多累積多少 % 的額度 */ capRate: 14, capBurst: 24,
-  ttk: 12, duelRatio: 2.5, ratioMin: 0.08, ratioMax: 25, rampAt: 12, rampMul: 2.2,
+  ttk: 9, duelRatio: 2.5, ratioMin: 0.08, ratioMax: 25, rampAt: 12, rampMul: 2.2,
   /** 對手武器命中我時，每隔幾秒結算一次（畫面回饋用）；冷卻差多少秒就校正 */
   flush: 0.15, cdSync: 0.35,
   /** 對手武器附帶的控場打在我身上時壓縮成的輕緩速 */
@@ -25,8 +29,6 @@ export const PVP = {
   rateEvery: 1000, rateMin: 0.75, rateMax: 1.5, raise: [100, 50] as const, raiseClose: 3000,
   /** 中央瘟疫醫生：第一次施法、間隔、各招每次命中的百分比與尺寸（所有人受到相同的攻擊） */
   doc: { first: 2.2, every: 3.4, pct: 6, r: 120, tele: 0.95, line: 78, orbs: 8, orbSpd: 250, wave: 430, clear: 170 },
-  /** 決鬥開始前幾毫秒自動亮出對手裝備 */
-  preview: 9000,
   /** 戰意來源 */
   will: { start: 20, kill: 1, elite: 6, boss: 45, coin: 15, /** 每輪決鬥第一名搶走其他人的比例 */ steal: 0.3 },
   /** 落後補償：每輪輸的一方得到的戰意 */
@@ -48,7 +50,9 @@ export const SIDE_COLORS = ['#8fd8ff', '#ffa03c', '#8fe08a', '#d99aff', '#ffe45a
 /** 積分制：每人下注＝K × 預期勝率（標準 Elo），贏家拿走整個獎池。前 fresh 場用 kNew，杯數達 high 後用 kHigh */
 export const ELO = { start: 1000, floor: 100, k: 32, kNew: 48, kHigh: 24, fresh: 10, high: 1500 };
 export type PvpMode = 'duel' | 'team' | 'ffa';
-export const MODE_NAME: Record<PvpMode, string> = { duel: '1v1', team: '2v2', ffa: '大亂鬥' };
+const MODE_NAME: Record<PvpMode, string> = { duel: '1v1', team: '', ffa: '大亂鬥' };
+/** 模式名稱：隊伍模式依人數為 2v2、3v3 */
+export const modeName = (m: PvpMode, n: number): string => (m === 'team' ? `${n / 2}v${n / 2}` : MODE_NAME[m]);
 export const TIERS: readonly { min: number; name: string; color: string }[] = [
   { min: 0, name: '見習', color: '#a39a90' }, { min: 900, name: '侍從', color: '#c99a4a' }, { min: 1050, name: '騎士', color: '#cfd8e6' }, { min: 1200, name: '男爵', color: '#f3c65b' },
   { min: 1350, name: '伯爵', color: '#7ad0ff' }, { min: 1500, name: '公爵', color: '#c08aff' }, { min: 1700, name: '王者', color: '#ff5a4a' },

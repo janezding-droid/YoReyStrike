@@ -44,3 +44,4 @@
 - 首領招式傷害倍率集中在 `enemyAttacks.ts` 的 `foeMul`。`stats/gm` 互動必須由對方本人開啟才生效，不可移除這個條件。
 - 除錯面板只在暱稱為「管理員」時出現於暫停選單（`ui/debugPanel.ts`）。
 - 閃現存量上限用 `blinkMax(w)`；AI 模式的難度用 `store.play`，榮譽榜門檻是 `honored(w)`；借來的裝備（`temp`）不可出現在任何紀錄或 DPS 顯示。
+- `style.css` 是全域的：新增類別名稱前先搜尋是否已被使用。對戰開局一律經 `openPvp`，模式名稱用 `modeName`。

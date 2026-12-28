@@ -121,7 +121,7 @@ const mirror_aegis: WeaponBehavior = {
     let d = (g - z.a) % TAU; if (d > Math.PI) d -= TAU; else if (d < -Math.PI) d += TAU;
     z.a += d * Math.min(1, dt * 7); z.b = Math.min(i.p.chargeMax, i.seq);
     i.n -= dt; if (i.n > 0) return; i.n = 0.08;
-    i.seq += clearShots(w, p.x + Math.cos(z.a) * 30, p.y + Math.sin(z.a) * 30, i.s.radius * 0.72, true);
+    i.seq += clearShots(w, p.x + Math.cos(z.a) * 30, p.y + Math.sin(z.a) * 30, i.s.radius * 0.72);
   },
   fire(w, i) {
     const p = w.player, t = nearestEnemy(w, p.x, p.y, i.s.range); if (!t) return false;

@@ -111,7 +111,7 @@ export class Renderer {
     c.setTransform(1, 0, 0, 1, 0, 0);
     const W = this.canvas.width, H = this.canvas.height;
     c.drawImage(this.vig, 0, 0, W, H);
-    const low = p.hp / p.stats.maxHp < 0.3 ? 0.25 + 0.12 * Math.sin(t * 5) : 0, hurt = Math.max(low, p.hurtFlash * 2.4);
+    const low = (w.pvp?.on ? w.pvp.hp / 100 : p.hp / p.stats.maxHp) < 0.3 ? 0.25 + 0.12 * Math.sin(t * 5) : 0, hurt = Math.max(low, p.hurtFlash * 2.4);
     if (hurt > 0.01) { c.globalAlpha = Math.min(0.8, hurt); c.drawImage(this.red, 0, 0, W, H); c.globalAlpha = 1; }
     if (this.fx.bombFlash > 0) { c.fillStyle = rgba(PAL.holy, this.fx.bombFlash * 1.6); c.fillRect(0, 0, W, H); }
   }

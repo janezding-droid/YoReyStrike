@@ -45,11 +45,10 @@ describe('有上限的被動超限 +20 到頂', () => {
 });
 describe('首領飛行物與擋彈', () => {
   const ring = (w: World, n: number, boss: boolean): void => { const o = boss ? spawnBoss(w, 0, 900, 0)! : spawnEnemy(w, 'archer', 900, 0)!; for (let k = 0; k < n; k++) spawnShot(w, 'orb', w.player.x + 60, w.player.y, 0, 0, 10, o); };
-  it('擋彈武器共用額度，擋不完一整波；鐘槌與黑洞擋不下首領重彈', () => {
+  it('擋彈武器共用額度，擋不完一整波；任何攔截武器擋首領都耗兩倍', () => {
     const w = quiet(); ring(w, 20, true);
-    expect(clearShots(w, 0, 0, 400, false)).toBe(0);
-    expect(clearShots(w, 0, 0, 400, true) + clearShots(w, 0, 0, 400, true)).toBe(Math.floor(PARRY.cap / PARRY.boss));
-    const a = quiet(); ring(a, 20, false); expect(clearShots(a, 0, 0, 400, false)).toBe(PARRY.cap);
+    expect(clearShots(w, 0, 0, 400) + clearShots(w, 0, 0, 400)).toBe(Math.floor(PARRY.cap / PARRY.boss));
+    const a = quiet(); ring(a, 20, false); expect(clearShots(a, 0, 0, 400)).toBe(PARRY.cap);
   });
   it('接觸無敵不會吃掉首領飛行物，但連續命中有間隔', () => {
     const w = quiet(), b = spawnBoss(w, 0, 900, 0)!; w.player.iframe = 5; const h = w.player.hp;

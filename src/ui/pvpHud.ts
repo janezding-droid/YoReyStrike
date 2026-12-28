@@ -17,31 +17,32 @@ export function gearView(d: PvpRoom, i: number): HTMLElement {
 export class PvpHud {
   private gear = el('div', 'pvpgears'); private gearBtn = btn('看對手裝備', 'pvpsee', () => { this.pin = !this.pin; this.t = 1; }); private pin = false; private gearSig = '';
   private raise = el('div', 'pvpraise'); private raiseT = el('span'); private raising = false;
-  readonly root = el('div', 'pvphud'); private count = el('div', 'duelcount'); private head = el('div', 'pvphead'); private chips = el('div', 'pvpchips'); private me = el('div', 'pvpme'); private bar = el('i'); private barT = el('span');
+  readonly root = el('div', 'pvphud'); private count = el('div', 'duelcount'); private chips = el('div', 'pvpchips'); private aim = btn('', 'pvpaim', () => { const g = this.game; if (!g) return; const f = g.foes(); g.target = f[(f.indexOf(g.aim()) + 1) % f.length]; this.t = 1; }); private endT = 0; private was = false; private done = 0;
   private shop = el('div', 'pvpshop'); private will = el('div', 'pvpwill'); private sig = ''; private btns = new Map<ShopId, HTMLButtonElement>(); private game: PvpGame | null = null; private w: World | null = null; private t = 0;
-  constructor(host: HTMLElement) {
-    const b = el('div', 'pvphp'); b.append(this.bar, this.barT); this.me.append(b);
+  /** clock：把「決鬥 分:秒」顯示在首領倒數下方 */
+  constructor(host: HTMLElement, private clock: (t: string, hot: boolean) => void) {
     const row = el('div', 'pvpbtns');
     SHOP.forEach((s, i) => { const q = btn('', 'pvpbuy', () => { if (this.game && this.w) { this.game.buy(this.w, s.id); this.sig = ''; this.t = 1; } }); q.title = `${s.desc}（數字鍵 ${i + 1}）`; q.append(el('b', '', s.name), el('small', '', String(s.cost))); this.btns.set(s.id, q); row.append(q); });
-    this.shop.append(this.will, row); this.raise.append(this.raiseT, ...PVP.raise.map((p) => btn(`加注 ${p}%`, 'btn small primary', () => { const g = this.game; if (!g || this.raising || g.link.data.rb) return; this.raising = true; void g.link.raise(p).finally(() => { this.raising = false; this.t = 1; }); })));
-    this.root.append(this.head, this.chips, this.me, this.raise, this.gearBtn, this.gear); this.root.hidden = this.shop.hidden = this.count.hidden = true; host.append(this.root, this.shop, this.count);
+    const top = el('div', 'rrow'); top.append(this.will, this.aim); this.shop.append(top, row); this.raise.append(this.raiseT, ...PVP.raise.map((p) => btn(`加注 ${p}%`, 'btn small primary', () => { const g = this.game; if (!g || this.raising || g.link.data.rb) return; this.raising = true; void g.link.raise(p).finally(() => { this.raising = false; this.t = 1; }); })));
+    this.root.append(this.chips, this.raise, this.gearBtn, this.gear); this.root.hidden = this.shop.hidden = this.count.hidden = true; host.append(this.root, this.shop, this.count);
   }
-  start(g: PvpGame): void { document.body.dataset.pvp = '1'; this.game = g; this.sig = this.gearSig = ''; this.pin = false; this.root.classList.toggle('team', g.link.data.mode === 'team'); this.t = 1; this.root.hidden = false; }
-  stop(): void { delete document.body.dataset.pvp; this.game = null; this.w = null; this.root.hidden = this.shop.hidden = this.count.hidden = true; }
+  start(g: PvpGame): void { document.body.dataset.pvp = '1'; this.game = g; this.sig = this.gearSig = ''; this.pin = false; this.root.classList.toggle('team', g.link.data.mode === 'team'); this.t = 1; this.endT = this.done = 0; this.was = false; this.root.hidden = false; }
+  stop(): void { delete document.body.dataset.pvp; this.game = null; this.w = null; this.root.hidden = this.shop.hidden = this.count.hidden = true; this.clock('', false); }
   key(code: string): boolean { const i = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'].indexOf(code); if (i < 0 || !this.game || !this.w || this.w.phase !== 'playing') return false; this.game.buy(this.w, SHOP[i].id); this.t = 1; return true; }
   update(w: World, dt: number): void {
     const g = this.game; if (!g) return; this.w = w; const wait = g.waitMs(), P = w.pvp!, st = g.st, now = g.link.now(); this.count.hidden = wait <= 0; if (wait > 0) this.count.textContent = String(Math.ceil(wait / 1000));
-    this.me.hidden = !P.on; if (P.on) { this.bar.style.transform = `scaleX(${(P.hp / 100).toFixed(3)})`; this.barT.textContent = `決鬥生命 ${Math.ceil(P.hp)}%`; }
     if ((this.t += dt) < 0.2) return; this.t = 0;
     const d = g.link.data, toward = g.aim();
-    this.head.textContent = !st ? '準備開戰' : st.phase === 'clash' ? `${st.mp ? '賽點' : `第 ${st.k + 1}／${PVP.rounds} 輪`}決鬥　${mmss(st.at + PVP.clash - now)}${st.mp ? `　${g.rate.toFixed(2)}×` : ''}` : `獵場　${st.mp ? '賽點' : `第 ${st.k + 1} 輪`}決鬥 ${mmss(st.at - now)} 後開始${st.mp ? `　${g.rate.toFixed(2)}×` : ''}`;
+    this.clock(!st || st.phase === 'over' ? '' : `決鬥 ${mmss(st.phase === 'clash' ? st.at + PVP.clash - now : st.at - now)}`, st?.phase === 'clash' || (!!st && st.at - now < 10_000));
+    // 比分、對手與看裝備：只在決鬥開始前與結束後各出現幾秒
+    if ((this.was && !P.on) || (st && st.resolved > this.done)) this.endT = now; this.was = P.on; this.done = st?.resolved ?? 0;
+    const glance = !!st && !P.on && ((st.phase === 'hunt' && st.at - now <= PVP.glance) || now - this.endT <= PVP.glance);
     // 賽點加注：先按的一方成為主動方
     const pot = stakesOf(d).reduce((a, b) => a + b, 0), can = !!st?.mp && st.phase === 'hunt' && !d.rb && st.at - now > PVP.raiseClose && !g.link.practice; this.raise.hidden = !st?.mp; for (const x of this.raise.querySelectorAll('button')) { (x as HTMLButtonElement).hidden = !can; (x as HTMLButtonElement).disabled = this.raising; }
     this.raiseT.textContent = `獎池 ${pot} 杯${can ? '　對手只跟一半' : ''}`;
-    // 開戰前自動亮出對手裝備；平時可手動開關
-    const show = !P.on && !!st && st.phase === 'hunt' && (this.pin || st.at - now < PVP.preview); this.gearBtn.hidden = P.on || !st || st.phase !== 'hunt'; this.gearBtn.textContent = this.pin ? '收起裝備' : '看對手裝備'; this.gear.hidden = !show;
+    const show = glance && this.pin; this.gearBtn.hidden = this.chips.hidden = !glance; this.gearBtn.textContent = this.pin ? '收起裝備' : '看對手裝備'; this.gear.hidden = !show; if (!glance) this.pin = false;
     if (show) { const l = g.foes(), sg = l.map((i) => d.l?.[i] ?? '').join('/') + l.join() + l.map((i) => d.s?.[i]?.lv ?? 1).join(); if (sg !== this.gearSig) { this.gearSig = sg; this.gear.replaceChildren(...l.map((i) => gearView(d, i))); } }
-    const on = st?.phase === 'clash'; this.head.classList.toggle('hot', on || (!!st && st.phase === 'hunt' && st.at - now < 10_000));
+    const on = st?.phase === 'clash';
     const info = sidesOf(d).map((i) => { const s = d.s?.[i], hp = i === g.side ? (P.on ? P.hp : (100 * w.player.hp) / w.player.stats.maxHp) : g.rivalHp(w, i); return { i, n: d.u[i]?.name ?? '', p: st?.pts[i] ?? 0, lv: i === g.side ? w.level : s?.lv ?? 1, hp: Math.round(hp), off: !!d.q?.[i], down: on && d.r?.[st!.k]?.[i] != null && d.r[st!.k][i] < 1000 }; });
     const sig = JSON.stringify(info) + toward;
     if (sig !== this.sig) {
@@ -53,6 +54,7 @@ export class PvpHud {
     }
     this.shop.hidden = P.on || !st || st.phase !== 'hunt' || w.phase !== 'playing'; if (this.shop.hidden) return;
     this.will.textContent = `戰意 ${Math.floor(P.will)}　磨刃 ${P.blade}　護符 ${P.guard}${P.curseT > 0 ? `　詛咒中 ${Math.ceil(P.curseT)} 秒` : ''}`;
+    { const f = g.foes(); this.aim.hidden = f.length < 2; this.aim.textContent = `目標：${d.u[toward]?.name ?? ''}`; }
     for (const [id, q] of this.btns) { const why = g.blocked(w, id); q.disabled = !!why; }
   }
 }

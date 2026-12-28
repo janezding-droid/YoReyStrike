@@ -119,7 +119,7 @@ export class CloudModal extends Modal {
   /** 對戰模式積分與勝敗場數 */
   private async ladder(): Promise<void> {
     const g = this.loading(), rows = await fetchLadder(); if (g !== this.gen) return; if (!rows) return this.fail(); if (!rows.length) { this.body.replaceChildren(el('p', 'note', '目前還沒有對戰紀錄。')); return; }
-    this.body.replaceChildren(ladderList(rows), el('p', 'hint', '依杯數排序；勝敗場數包含 1v1、2v2 與大亂鬥，大亂鬥第一名才算勝。'));
+    this.body.replaceChildren(ladderList(rows), el('p', 'hint', '依杯數排序；勝敗場數包含 1v1、2v2、3v3 與大亂鬥，大亂鬥第一名才算勝。'));
   }
   key(code: string): boolean { if (!this.open) return false; if (code === 'Escape') this.close(); return true; }
 }

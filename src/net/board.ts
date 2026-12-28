@@ -1,4 +1,5 @@
 /** 跨裝置封神榜與全體數據總覽。上傳失敗的成績留在離線佇列，下次開啟時補傳。 */
+import { PVP } from '../config/pvp';
 import { MIN_RUN } from '../config/balance';
 import type { DifficultyId } from '../config/difficulty';
 import { LEGACY_PASSIVES, PASSIVES } from '../config/passives';
@@ -92,18 +93,25 @@ export function mergeStats(cur: DiffStats | null, r: RunUpload): DiffStats {
 }
 /** 對戰結束：併入數據總覽的對戰分頁（不進存活封神榜） */
 export async function submitPvpRun(w: World): Promise<void> {
-  const r = modeRun(w); if (!r) return; r.lg = {}; r.lf = {}; await fetchMine(); await transact<DiffStats>('stats/pvpAll', (cur) => mergeStats(cur, r)); await addPlay('pvpAll', r);
+  const r = modeRun(w); if (!r || (r.time -= PVP.startTime) < MIN_RUN) return; r.lg = {}; r.lf = {}; await fetchMine(); await transact<DiffStats>('stats/pvpAll', (cur) => mergeStats(cur, r)); await addPlay('pvpAll', r);
+}
+const rowOf = (r: RunUpload): BoardRow => ({ pid: r.pid, name: r.name, time: r.time, level: r.level, kills: r.kills, bosses: r.bosses, ts: 0, dps: r.dps, bdps: r.bdps, build: r.build, kb: r.kb ?? '', ld: r.ld, pas: r.pl });
+const rowAt = (r: RunUpload): string => `board/${r.ai ? 'honor' : r.diff}/${r.pid}`;
+/** 局還沒結束就先更新自己的封神榜紀錄（只有更久才寫）；明細與總覽等真正結算才計入 */
+export async function touchBoard(w: World): Promise<void> {
+  const r = runUpload(w); if (!r) return; const at = rowAt(r), prev = await get<BoardRow>(at); if (prev && prev.time >= r.time) return;
+  if (!expired(r.build, Date.now(), await releases())) await put(at, { ...rowOf(r), kb: '進行中', ts: SERVER_TIME });
 }
 async function send(r: RunUpload): Promise<boolean> {
   if (r.name === ADMIN || r.time < MIN_RUN) return true;
-  const me: BoardRow = { pid: r.pid, name: r.name, time: r.time, level: r.level, kills: r.kills, bosses: r.bosses, ts: 0, dps: r.dps, bdps: r.bdps, build: r.build, kb: r.kb ?? '', ld: r.ld, pas: r.pl };
+  const me = rowOf(r);
   await fetchMine(); // 先把以前的局補算好，再寫入這一局
   const id = await post('runs', { ...r, ts: SERVER_TIME });
   if (!id) return false;
   // 新版推出超過 2 天仍用舊版打的局：只留明細，不列入封神榜與總覽
   if (expired(r.build, r.at ?? Date.now(), await releases())) return true;
   // 排行只保留個人最佳：規則會拒絕較差成績，這裡先比對省一次寫入
-  const at = `board/${r.ai ? 'honor' : r.diff}/${r.pid}`, prev = await get<BoardRow>(at);
+  const at = rowAt(r), prev = await get<BoardRow>(at);
   if (!prev || prev.time <= r.time) await put(at, { ...me, ts: SERVER_TIME });
   await transact<DiffStats>(`stats/${r.diff}`, (cur) => mergeStats(cur, r));
   await addPlay(r.diff, r, r.at); await sendFights(r.lf);

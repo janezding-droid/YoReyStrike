@@ -1,6 +1,7 @@
 /** 對戰模式的模擬端：進出決鬥場、對手分身、真實傷害與流派彈幕、派兵與詛咒。網路收送在 ui/pvpGame.ts。 */
 import { MAP, PLAYER } from '../config/balance';
 import { DOC_SIDE, PVP, type PvpMode } from '../config/pvp';
+import { WEAPON_MAP, WEAPON_MAX, type WeaponId } from '../config/weapons';
 import { SCHOOLS, schoolOf, type SchoolId } from '../config/schools';
 import type { Choice } from './contracts';
 import { mitigate, TAU } from './math';
@@ -8,7 +9,7 @@ import type { WorldMap } from './mapGen';
 import { resolveMap, sep } from './movement';
 import { clearWeapon } from './boons';
 import { newMate, tickMates } from './mates';
-import { closeChest, refreshStats } from './progression';
+import { closeChest, evolve, findPassive, findWeapon, grantPassive, grantWeapon, refreshStats } from './progression';
 import { spawnHazard, spawnEnemy, spawnRivalBody, spawnShot, spawnTelegraph } from './spawn';
 import { pickSpawnPos, spawnPos } from './waveDirector';
 import { emit, type LegendField, newField, type World } from './world';
@@ -17,11 +18,23 @@ export interface PvpRival { side: number; name: string; /** 網路送來的最�
 export interface PvpSim {
   side: number; n: number; /** 正在決鬥 */ on: boolean; k: number; left: number; hp: number; t: number; cx: number; cy: number; bx: number; by: number;
   /** 還能承受的武器傷害額度（%） */ cap: number; out: number[]; rivals: PvpRival[]; will: number; blade: number; guard: number; deaths: number;
-  /** 獵場火力量測；ratio：對單一對手的火力是獵場 DPS 的幾倍（每輪實測更新）；pw：估計的單體火力 */ dmg0: number; t0: number; hunt: number; ratio: number; pw: number; /** 本輪共同參考火力 */ ref: number; curseT: number; /** 中央瘟疫醫生已施法次數 */ doc: number; /** 已開寶箱數：獎數只看種子與順序，各端相同 */ chests: number; mode: PvpMode; /** 進場前的符文增益暫存 */ off: RuneOff | null; /** 傳送時還沒選的升級牌 */ held: Choice[] | null;
+  /** 獵場火力量測；ratio：對單一對手的火力是獵場 DPS 的幾倍（每輪實測更新）；pw：估計的單體火力 */ dmg0: number; t0: number; hunt: number; ratio: number; pw: number; /** 本輪共同參考火力 */ ref: number; curseT: number; /** 中央瘟疫醫生已施法次數 */ doc: number; /** 已開寶箱數：獎數只看種子與順序，各端相同 */ chests: number; mode: PvpMode; /** 進場前的符文增益暫存 */ off: RuneOff | null; /** 對戰剔除池：這一局不會抽到的裝備 */ pool: string[]; /** 傳送時還沒選的升級牌 */ held: Choice[] | null;
 }
 interface RuneOff { at: number; wide: number; /** 自己解封的傳奇造成的場地影響：只屬於自己的獵場，不帶進決鬥場 */ field?: LegendField }
-export const newPvp = (side: number, n: number, mode: PvpMode = n === 2 ? 'duel' : 'ffa'): PvpSim => ({ side, n, mode, doc: 0, chests: 0, off: null, held: null, on: false, k: -1, left: 0, hp: 100, t: 0, cx: 0, cy: 0, bx: 0, by: 0, cap: PVP.capBurst, out: new Array<number>(n).fill(0), rivals: [], will: PVP.will.start, blade: 0, guard: 0, deaths: 0, dmg0: 0, t0: 0, hunt: 16, ratio: PVP.duelRatio, pw: 40, ref: 40, curseT: 0 });
+export const newPvp = (side: number, n: number, mode: PvpMode = n === 2 ? 'duel' : 'ffa'): PvpSim => ({ side, n, mode, doc: 0, chests: 0, off: null, held: null, pool: [], on: false, k: -1, left: 0, hp: 100, t: 0, cx: 0, cy: 0, bx: 0, by: 0, cap: PVP.capBurst, out: new Array<number>(n).fill(0), rivals: [], will: PVP.will.start, blade: 0, guard: 0, deaths: 0, dmg0: 0, t0: 0, hunt: 16, ratio: PVP.duelRatio, pw: 40, ref: 40, curseT: 0 });
 
+/** 對戰開局：起始武器直接進化並超限 1 級（含進化所需的被動或素材），時刻從 1 分鐘起算，第一位首領很快登場 */
+export function openPvp(w: World, pool: readonly string[] = []): void {
+  const P = w.pvp!, d = w.weapons[0].def, id = d.fusesInto ?? d.id, E = WEAPON_MAP[id].evo, full = (k: WeaponId): void => { while ((findWeapon(w, k)?.level ?? 0) < WEAPON_MAX) grantWeapon(w, k); };
+  full(id); if (E.partner) full(E.partner); else if (E.passive && !findPassive(w, E.passive)) grantPassive(w, E.passive);
+  const i = findWeapon(w, id)!; evolve(w, i); i.level = PVP.startLv; refreshStats(w); w.player.hp = w.player.stats.maxHp;
+  w.time = P.t0 = PVP.startTime; for (const x of w.weapons) x.gotAt = w.time; w.evN = 0; setPool(w, pool);
+}
+/** 套用剔除池：已持有的不受影響；移出清單的恢復可抽 */
+export function setPool(w: World, pool: readonly string[]): void {
+  const P = w.pvp!; for (const id of P.pool) if (!pool.includes(id)) w.banished.delete(id);
+  P.pool = pool.filter((id) => !findWeapon(w, id) && !findPassive(w, id)); for (const id of P.pool) w.banished.add(id);
+}
 const totalDmg = (w: World): number => { let s = 0; for (const i of w.weapons) if (!i.temp) s += i.dmgDone; for (const r of w.retired) if (!r.loan) s += r.dmg; return s; };
 /** 估計的單體火力：本階段獵場平均 DPS × 上一輪實測倍率；剛開始時沿用上一階段 */
 export function measurePower(w: World): number { const P = w.pvp!, t = w.time - P.t0; if (!P.on && t > 12) { P.hunt = Math.max(8, (totalDmg(w) - P.dmg0) / t); P.pw = P.hunt * P.ratio; } return P.pw; }
@@ -106,7 +119,10 @@ export function pvpDown(w: World): void {
 export const rivalOf = (w: World, side: number): PvpRival | undefined => w.pvp?.rivals.find((r) => r.side === side);
 /** 每 tick：決鬥場邊界、對手移動、流派彈幕 */
 export function updatePvp(w: World, dt: number): void {
-  const P = w.pvp!, p = w.player; if (P.curseT > 0) P.curseT -= dt; if (!P.on) return;
+  const P = w.pvp!, p = w.player; if (P.curseT > 0) P.curseT -= dt;
+  // 每秒自然回復 1 點；決鬥中換算成百分比
+  if (P.on) { if (P.hp > 0) P.hp = Math.min(100, P.hp + (100 * PVP.regen * dt) / p.stats.maxHp); } else if (p.hp > 0) p.hp = Math.min(p.stats.maxHp, p.hp + PVP.regen * dt);
+  if (!P.on) return;
   P.t += dt; P.left -= dt; P.cap = Math.min(PVP.capBurst, P.cap + PVP.capRate * dt); tickMates(w, dt); w.player.hp = Math.max(1, w.player.hp);
   { const dx = p.x - P.cx, dy = p.y - P.cy, d = Math.hypot(dx, dy); if (d > PVP.arenaR) { p.x = P.cx + (dx / d) * PVP.arenaR; p.y = P.cy + (dy / d) * PVP.arenaR; if (resolveMap(w.map, p.x, p.y, PLAYER.radius)) { p.x = sep.x; p.y = sep.y; } } }
   doctor(w);

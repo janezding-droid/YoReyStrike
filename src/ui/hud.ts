@@ -22,7 +22,7 @@ function coopText(k: number, s: string): string {
 }
 export class Hud {
   readonly root: HTMLElement;
-  private xp = el('i'); private lv = el('b', 'lv'); private time = el('div', 'time'); private diff = el('div', 'diff'); private kills = el('div', 'kills'); private next = el('div', 'nextboss');
+  private xp = el('i'); private lv = el('b', 'lv'); private time = el('div', 'time'); private diff = el('div', 'diff'); private kills = el('div', 'kills'); private next = el('div', 'nextboss'); private duelt = el('div', 'duelt');
   private hp = el('i'); private hpT = el('span'); private ws = el('div', 'slots'); private ps = el('div', 'slots p'); private sch = el('div', 'schbar'); private tiers: Record<string, number> = {}; private bosses = el('div', 'bosses'); private banners = el('div', 'banners');
   private nextB = el('div', 'nextb'); private hl!: HTMLElement; private hr!: HTMLElement; private fitT = 0;
   private bars: BossBar[] = []; private memo: Record<string, string> = {}; private sig = ''; private busy = 0; private hold = 0; private pin = 0; private eye = el('div', 'eye', '觀戰中'); private rates = el('div', 'rates'); private setRate: (v: number) => void = () => undefined;
@@ -34,7 +34,7 @@ export class Hud {
     const xp = el('div', 'xpbar'); xp.append(this.xp);
     const hp = el('div', 'hpbar'); hp.append(this.hp, this.hpT);
     const left = el('div', 'hud-l'); const row = el('div', 'hud-row'); row.append(this.lv, hp); left.append(row, this.ws, this.ps, this.sch);
-    const right = el('div', 'hud-r'); const tr = el('div', 'hud-btns'); tr.append(this.speed, btn('暫停', 'pausebtn', onPause)); const dk = el('div', 'dk'); dk.append(this.diff, this.kills); right.append(tr, this.time, dk, this.next);
+    const right = el('div', 'hud-r'); const tr = el('div', 'hud-btns'); tr.append(this.speed, btn('暫停', 'pausebtn', onPause)); const dk = el('div', 'dk'); dk.append(this.diff, this.kills); right.append(tr, this.time, dk, this.next, this.duelt);
     this.hl = left; this.hr = right; this.bosses.append(this.nextB); this.root.append(xp, left, right, this.bosses, this.banners, this.lootEl, this.autoEl, this.eye, this.rates); this.eye.hidden = this.rates.hidden = true; host.append(this.root);
   }
   /** 測試身分的倍速列：直接在戰鬥畫面點選；null＝不顯示 */
@@ -49,7 +49,7 @@ export class Hud {
   private style(k: string, e: HTMLElement, v: string): void { if (this.memo[k] !== v) { this.memo[k] = v; e.style.transform = v; } }
   reset(): void { this.memo = {}; this.sig = ''; this.busy = this.hold = this.pin = 0; this.banners.replaceChildren(); this.tiers = {}; this.sch.replaceChildren(); this.lootEl.replaceChildren(); this.lootT = 0; this.autoN = []; this.autoEl.replaceChildren(); this.ws.replaceChildren(); this.ps.replaceChildren(); }
   update(w: World, dt: number): void {
-    const p = w.player, s = w.stats;
+    const p = w.player, s = w.stats; { const v = w.pvp ? '1' : ''; if (this.memo.vs !== v) { this.memo.vs = v; this.root.classList.toggle('vs', !!w.pvp); } }
     this.style('xp', this.xp, `scaleX(${Math.min(1, w.xp / w.xpNext).toFixed(3)})`); this.set('lv', this.lv, `Lv.${w.level}`);
     this.set('d', this.diff, w.diff.name); this.set('t', this.time, clock(w.time)); this.set('k', this.kills, `擊殺 ${s.kills.toLocaleString()}`);
     { const v = w.wave, k = v.bossOrder, t = twinPartner(k), left = Math.ceil(Math.max(v.nextBoss, v.vacT ? v.vacT + WAVES.vacuum : 0) - w.time); const has = v.bossesAlive + v.legendsAlive > 0 || w.twins.some((x) => x.soul), s0 = w.pvp?.on || (w.cheats.noSpawn && !document.body.dataset.guide) ? '' : w.cheats.noBoss ? '首領倒數已停止' : `${bossName(k)}${t >= 0 ? `＆${bossName(t)}` : ''}　${left > 0 ? clock(left) : '即將登場'}`; this.set('nb', this.next, has ? '' : s0); this.set('nb2', this.nextB, has && !w.cheats.noBoss && left <= 30 ? s0 : ''); }
@@ -59,8 +59,10 @@ export class Hud {
     if (this.autoN.length) { for (const n of this.autoN) n.t -= dt; while (this.autoN.length && (this.autoN[0].t <= 0 || this.autoN.length > 4)) this.autoN.shift()!.e.remove(); }
     if (this.busy > 0) this.busy -= dt; if (this.hold > 0) this.hold -= dt;
   }
+  /** 對戰：下一場決鬥（或本場剩餘）的時間 */
+  duel(t: string, hot: boolean): void { this.set('du', this.duelt, t); const c = hot ? 'duelt hot' : 'duelt'; if (this.duelt.className !== c) this.duelt.className = c; }
   /** 直向：血條緊貼上方介面的下緣，裝備圖示換行時跟著下移 */
-  private fit(): void { const d = document.body.dataset, on = d.layout === 'portrait' && !d.pvp && !d.guide; const v = on ? `${Math.round(Math.max(this.hl.getBoundingClientRect().bottom, this.hr.getBoundingClientRect().bottom) + 6)}px` : ''; if (this.memo.fit !== v) { this.memo.fit = v; this.bosses.style.top = v; } }
+  private fit(): void { const d = document.body.dataset, on = d.layout === 'portrait' && !d.guide; const v = on ? `${Math.round(Math.max(this.hl.getBoundingClientRect().bottom, this.hr.getBoundingClientRect().bottom) + 6)}px` : ''; if (this.memo.fit !== v) { this.memo.fit = v; this.bosses.style.top = v; } }
   private slots(w: World): void {
     const sig = w.weapons.map((i) => i.id + i.level + i.evolved).join() + '|' + w.passives.map((i) => i.id + i.level).join() + activeFx(w) + w.weapons.map((i) => ((i.offUntil ?? 0) > w.time || (w.field.stop > w.time && gearPinned(i.id, i.evolved)) ? 'x' : i.temp ? 't' : '')).join('.') + w.passives.map((i) => ((i.offUntil ?? 0) > w.time ? 'x' : '')).join('.');
     if (sig === this.sig) return; const first = this.sig === ''; this.sig = sig;

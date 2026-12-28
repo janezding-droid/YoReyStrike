@@ -19,10 +19,10 @@ import { CoopHud, CoopLobby } from './ui/coopUi';
 import { applyGm } from './ui/gm';
 import { PVP } from './config/pvp';
 import { WEAPON_MAP } from './config/weapons';
-import { newPvp } from './sim/pvp';
+import { newPvp, openPvp, setPool } from './sim/pvp';
 import type { PvpLink } from './net/pvp';
 import { PvpGame } from './ui/pvpGame';
-import { PvpHud, PvpResult } from './ui/pvpHud';
+import { gearView, PvpHud, PvpResult } from './ui/pvpHud';
 import { PvpLobby } from './ui/pvpLobby';
 import { ConfirmModal } from './ui/confirmModal';
 import { DebugHud } from './ui/debugHud';
@@ -53,11 +53,11 @@ import { Guide, GuideCard, guideWorld } from './ui/guide';
 import { FeedbackModal } from './ui/feedbackModal';
 import { flushFeedback } from './net/feedback';
 import { CloudModal } from './ui/cloudModal';
-import { MIN_RUN, runUpload, submitCoopRun, submitPvpRun, submitRun, flushOutbox } from './net/board';
+import { MIN_RUN, runUpload, submitCoopRun, submitPvpRun, submitRun, flushOutbox, touchBoard } from './net/board';
 import { activeFx, pickFx } from './sim/schools';
 import { SCHOOL_MAP, type SchoolId } from './config/schools';
 import { AutoSpeed } from './ui/autoSpeed';
-import { defaultPlan, seedPlan } from './ui/wishPanel';
+import { defaultPlan, seedPlan, poolPanel } from './ui/wishPanel';
 import { autoActive, autoResolve } from './sim/progression';
 import './ui/style.css';
 
@@ -76,7 +76,7 @@ const notice = new NoticeModal(ui);
 /** 觀看別人的對局（測試身分）；此時自己的局停在暫停選單 */
 let watch: WatchView | null = null;
 /** 正在被觀看：送出世界與操作 */
-const watched = new Watched({ view: () => ({ u: panelNow(), sw: engine?.world.coop || pvp || gmSpeed > 0 ? gameSpeed : speed.wish, lk: !!pvp || (engine?.world.field.speed ?? 0) > 0, st: engine?.world.phase === 'gameover' ? 4 : paused ? 1 : levelUp.open ? 2 : 0, sp: Math.round(debug.scale * gameSpeed * 100) / 100, j: input.stickAt(), z: [innerWidth, innerHeight] }), say: (t, hard, i) => (sayQ = { t, hard, i }), mark: (on) => hud.watched(on) });
+const watched = new Watched({ view: () => ({ u: panelNow(), sw: engine?.world.coop || pvp || gmSpeed > 0 ? gameSpeed : speed.wish, lk: !!pvp || (engine?.world.field.speed ?? 0) > 0, st: engine?.world.phase === 'gameover' ? 4 : paused ? 1 : levelUp.open ? 2 : 0, sp: Math.round(debug.scale * gameSpeed * 100) / 100, j: input.stickAt(), z: [innerWidth, innerHeight] }), say: (t, hard, i) => (sayQ = { t, hard, i }), mark: (on) => { hud.watched(on); pauseUi.refresh(); } });
 /** 收到的自訂戰報：暫停或選牌時先留著，回到戰場才顯示，否則會被面板蓋住 */
 let sayQ: { t: string; hard: boolean; i: number } | null = null;
 function showSay(): void { const s = sayQ; if (!s || paused || levelUp.open || over.open || hud.pinned) return; sayQ = null; if (s.hard) hud.fixed(s.t, WATCH.hard); else hud.banner(s.t, 'boss-in'); watched.shown = s.i; }
@@ -84,7 +84,7 @@ function showSay(): void { const s = sayQ; if (!s || paused || levelUp.open || o
 function panelNow(): Panel | null {
   const w = engine?.world; if (!w) return null;
   if (over.open) return { k: 'ov', shame: !!w.stats.ai && !honored(w), y: scrollAt(over.root) };
-  if (pauseUi.open) { const { dmgText, autoSlow, kbCut, detail, shake, gm } = settings; return { k: 'ps', p: pauseUi.state, s: { dmgText, autoSlow, kbCut, detail, shake, gm: !!gm }, gt: gmTarget(), y: scrollAt(pauseUi.root) }; }
+  if (pauseUi.open) { const { dmgText, autoSlow, kbCut, detail, shake, gm, pool } = settings; return { k: 'ps', p: pauseUi.state, s: { dmgText, autoSlow, kbCut, detail, shake, gm: !!gm, pool: pauseUi.state.wtab === 'pool' ? pool ?? [] : [] }, gt: gmTarget(), y: scrollAt(pauseUi.root) }; }
   if (levelUp.open) { const v = levelUp.picking; return { k: 'lv', c: w.choices, rr: w.rerolls, bn: w.banishes, lv: w.level, pn: w.pendingLevels, ban: v.ban, dt: v.dt, y: scrollAt(levelUp.root) }; }
   return null;
 }
@@ -164,13 +164,13 @@ function applyUpdate(): void {
 setInterval(lookForUpdate, 60_000);
 const cloud = new CloudModal(ui, () => store.play, () => { if (!engine) title.present(); });
 // ── 對戰模式 ──
-const pvpHud = new PvpHud(ui);
+const pvpHud = new PvpHud(ui, (t, hot) => hud.duel(t, hot));
 let pvp: PvpGame | null = null;
-const lobby = new PvpLobby(ui, () => (store.starter && WEAPON_MAP[store.starter as WeaponId] ? (store.starter as WeaponId) : starter), startPvp, () => { if (!engine) title.present(); });
+const lobby = new PvpLobby(ui, () => (store.starter && WEAPON_MAP[store.starter as WeaponId] ? (store.starter as WeaponId) : starter), startPvp, () => { if (!engine) title.present(); }, () => poolPanel(() => settings.pool ?? [], (v) => { settings.pool = v; apply(); }));
 const pvpEnd = new PvpResult(ui, () => { pvpEnd.hide(); if (closed()) toTitle(); else lobby.present(); }, () => { pvpEnd.hide(); toTitle(); });
 function startPvp(link: PvpLink): void {
   leaveDuel(); const d = link.data, u = d.u[link.side], world = createWorld(d.seed, (WEAPON_MAP[u.starter as WeaponId] ? u.starter : 'knight_sword') as WeaponId, PVP.diff);
-  world.duel = { code: link.code, side: link.side }; world.pvp = newPvp(link.side, d.n, d.mode); world.stats.tainted = true; // 對戰局不進存活封神榜
+  world.duel = { code: link.code, side: link.side }; world.pvp = newPvp(link.side, d.n, d.mode); openPvp(world, settings.pool); world.stats.tainted = true; // 對戰局不進存活封神榜
   const g = new PvpGame(link, { say: (t, c) => hud.banner(t, c), over: (order, st) => endPvp(g, order, st.pts) }); pvp = g; start(world); pvpHud.start(g);
 }
 /** 對戰結束：先顯示名次，再於背景寫入 Elo */
@@ -196,9 +196,9 @@ async function resumeCoopSave(): Promise<string> {
 const debug = new DebugHud(ui, () => engine, renderer), blinkBtn = new BlinkButton(ui, () => { if (!paused) input.blink(); });
 setRunning(() => (engine !== null && engine.world.phase !== 'gameover') || soloRuns().length > 0 || runMeta('coop') !== null);
 const presence = new Presence(), playTime = new PlayTime();
-const pauseUi = new PauseModal(ui, { resume, quit: () => confirm.ask('回到標題？', guide.on ? '導引不會存檔，之後可從標題再玩一次。' : engine?.world.duel ? '離開視同認輸。' : coop ? '進度已存檔，可從「合作」繼續；隊友會收到你退出的戰報。' : '本局已自動存檔，可從標題的「繼續上一局」接著打。', '回到標題', () => { autosave(); toTitle(); }), endRun: () => confirm.ask('提早結算？', engine?.world.stats.ai && !honored(engine.world) ? `AI 模式還沒擊敗 ${HONOR.need}，這局不會留下任何紀錄。` : (engine?.world.time ?? 0) < MIN_RUN ? '開局未滿一分鐘，這局不會計入封神榜與數據總覽。' : '立即結束本局，以目前的存活時間與擊殺計算成績並列入紀錄。', '結算', endRun), settings, apply, debug: { state: debug.state, resume: () => { resume(); openPhase(); }, watch: startWatch }, diag: () => diag.toggle() });
+const pauseUi = new PauseModal(ui, { resume, quit: () => confirm.ask('回到標題？', guide.on ? '導引不會存檔，之後可從標題再玩一次。' : engine?.world.duel ? '離開視同認輸。' : coop ? '進度已存檔，可從「合作」繼續；隊友會收到你退出的戰報。' : '本局已自動存檔，可從標題的「繼續上一局」接著打。', '回到標題', () => { autosave(); toTitle(); }), endRun: () => confirm.ask('提早結算？', engine?.world.stats.ai && !honored(engine.world) ? `AI 模式還沒擊敗 ${HONOR.need}，這局不會留下任何紀錄。` : (engine?.world.time ?? 0) < MIN_RUN ? '開局未滿一分鐘，這局不會計入封神榜與數據總覽。' : '立即結束本局，以目前的存活時間與擊殺計算成績並列入紀錄。', '結算', endRun), settings, apply, debug: { state: debug.state, resume: () => { resume(); openPhase(); }, watch: startWatch }, diag: () => diag.toggle(), watched: () => watched.on, rivals: () => (pvp ? pvp.foes().map((i) => gearView(pvp!.link.data, i)) : []) });
 
-function apply(): void { renderer.cam.shakeScale = settings.shake ? 1 : 0; renderer.fx.textMode = settings.dmgText; speed.enabled = settings.autoSlow; if (engine) bindWorld(engine.world); watched.dirty(); store.setSettings(settings); layout(); }
+function apply(): void { renderer.cam.shakeScale = settings.shake ? 1 : 0; renderer.fx.textMode = settings.dmgText; speed.enabled = settings.autoSlow; if (engine) bindWorld(engine.world); if (engine?.world.pvp) setPool(engine.world, settings.pool ?? []); watched.dirty(); store.setSettings(settings); layout(); }
 /** 把玩家設定交給模擬 */
 function bindWorld(w: World): void { w.auto = settings.auto; w.kbScale = 1 - settings.kbCut / 100; }
 /** 休息時段：擋下開局、讀檔、對戰與合作；回傳 true＝已擋下 */
@@ -261,7 +261,13 @@ function endRun(): void {
   const w = engine.world; w.stats.endedEarly = true; w.phase = 'gameover'; watched.dirty(); clearRun(slot);
   levelUp.hide(); pauseUi.hide(); paused = false; overT = 1.05; last = performance.now();
 }
-function pause(): void { if (!engine || paused || engine.world.phase === 'gameover') return; paused = true; autosave(); input.clear(); if (!levelUp.open) { pauseUi.present(engine.world); lookForUpdate(); } }
+/** 暫停或離開時，這一局若已超過自己的紀錄就先更新封神榜；同一局之後打得更久會再覆蓋 */
+let touched: { w: World; t: number } | null = null;
+function touchRecord(): void {
+  const w = engine?.world; if (!w || w.pvp || w.duel || w.coop || guide.on || w.phase === 'gameover' || w.stats.tainted || w.time < MIN_RUN || (touched?.w === w && w.time - touched.t < 5)) return;
+  touched = { w, t: w.time }; if (!w.stats.ai) store.touch({ time: w.time, level: w.level, kills: w.stats.kills, bosses: w.stats.bossKills, seed: w.seed, diff: w.diff.id }); track(touchBoard(w));
+}
+function pause(): void { if (!engine || paused || engine.world.phase === 'gameover') return; paused = true; autosave(); touchRecord(); input.clear(); if (!levelUp.open) { pauseUi.present(engine.world); lookForUpdate(); } }
 function resume(): void { watched.dirty(); paused = false; pauseUi.hide(); input.clear(); last = performance.now(); if (engine) engine.acc = 0; }
 function resumeFromModal(): void { watched.dirty(); input.release(); last = performance.now(); openPhase(); }
 /** 依模擬 phase 開啟對應面板 */
@@ -325,7 +331,7 @@ function doResize(): void {
   if (watch) { layout(); return; } if (engine) { watched.dirty(); engine.world.view.hw = renderer.cam.hw; engine.world.view.hh = renderer.cam.hh; } layout();
 }
 addEventListener('resize', () => (resizeQueued = true)); addEventListener('orientationchange', () => (resizeQueued = true));
-addEventListener('pagehide', () => autosave());
+addEventListener('pagehide', () => { autosave(); touchRecord(); });
 document.addEventListener('visibilitychange', () => { if (watch) { last = performance.now(); return; } if (document.hidden) { autosave(); pause(); if (coop && engine) coop.away(engine.world); } else { last = performance.now(); if (!paused || levelUp.open) { paused = false; } } });
 /** 右鍵閃現（電腦） */
 addEventListener('pointerdown', (e) => { if (e.button === 2 && e.pointerType === 'mouse' && engine && !watch && !paused && engine.world.phase === 'playing') input.blink(); }, { capture: true });

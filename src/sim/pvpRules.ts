@@ -20,7 +20,7 @@ export interface PvpRoom {
   /** 結算名次（座位依序），由第一個完成的人寫入 */ res?: number[];
 }
 export const sidesOf = (d: PvpRoom): number[] => Array.from({ length: d.n }, (_, i) => i);
-/** 隊伍編號：2v2 為 0、2 對 1、3；其餘模式每人自成一隊 */
+/** 隊伍編號：隊伍模式依座位交錯分兩隊；其餘模式每人自成一隊 */
 export const teamOf = (d: { mode?: PvpMode }, i: number): number => (d.mode === 'team' ? i % 2 : i);
 export const teamsOf = (d: PvpRoom): number[] => (d.mode === 'team' ? [0, 1] : sidesOf(d));
 export const goalOf = (d: PvpRoom): number => (d.mode === 'ffa' ? PVP.goal * (d.n - 1) : PVP.goal);

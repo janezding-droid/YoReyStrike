@@ -282,8 +282,8 @@ function tail(w: World, p: Projectile, dt: number, kind: 'ember' | 'poison', eve
 /** 聖盾／聖劍環：摧毀敵彈；超武反彈為飛劍 */
 function shield(w: World, p: Projectile): void {
   const rf = p.src.p.reflect ?? 0;
-  if (rf <= 0) { clearShots(w, p.x, p.y, p.r + 4, true); return; }
-  clearShots(w, p.x, p.y, p.r + 6, true, (sx, sy, vx, vy) => {
+  if (rf <= 0) { clearShots(w, p.x, p.y, p.r + 4); return; }
+  clearShots(w, p.x, p.y, p.r + 6, (sx, sy, vx, vy) => {
     const t = nearestEnemy(w, sx, sy, 520), a = t ? Math.atan2(t.y - sy, t.x - sx) : Math.atan2(-vy, -vx);
     const q = spawnProjectile(w, 'holy_sword', Motion.Homing, sx, sy, Math.cos(a) * 560, Math.sin(a) * 560, p.src);
     if (q) { q.r = 10; q.dmg = p.dmg * rf; q.pierce = 3; q.life = 1.2; q.a = 6; q.kb = 90; q.flags = F_PROJ | F_PIERCE_SHIELD; }

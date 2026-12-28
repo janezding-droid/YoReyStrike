@@ -1,5 +1,6 @@
 /** 實體生成工廠：集中重設所有欄位，避免物件池殘留狀態。 */
 import { BOSS_PRESS, BOSS_SHOT, ENEMY, PLAYER, SCALING, TERRAIN } from '../config/balance';
+import { PVP } from '../config/pvp';
 import { BOSS, bossDefAt, bossName, type BossDef, cycleOf, GREY, TAIL, TAIL_HP, tailOf, TIER1 } from '../config/bosses';
 import { LEGEND, LEGEND_BASE, LEGEND_FX, LEGENDS } from '../config/legends';
 import { ELITE, ENEMIES, EX_BOSS, type EnemyId } from '../config/enemies';
@@ -97,7 +98,7 @@ export function spawnLegend(w: World, i: number, site: number, x: number, y: num
   const D = LEGENDS[i]; let ref = Math.max(0, w.wave.bossOrder - 1); while (tailOf(ref) >= 0) ref--; const e = spawnBoss(w, ref, x, y); // 輪替傳奇的階段以最後一位具名首領為基準
   if (!e) return null;
   w.wave.bossesAlive--; w.wave.legendsAlive++;
-  e.boss = LEGEND_BASE + i; e.hp = e.maxHp = foeBossHp(w, ref) * LEGEND.hp * (1 + cycleOf(ref) * BOSS.cyclePower);
+  e.boss = LEGEND_BASE + i; e.hp = e.maxHp = foeBossHp(w, ref) * (w.pvp ? PVP.legendHp * (cycleOf(ref) ? 1 : TIER1.hp) : LEGEND.hp) * (1 + cycleOf(ref) * BOSS.cyclePower);
   e.r = D.r; e.speed = D.speed * Math.min(1.35, foeSpeed(w)); e.dmg = BOSS.touchDmg * D.dmg * foeDmg(w); e.xp *= LEGEND.xp;
   const rt = e.bossRt!; rt.def = D; rt.cycle = 0; rt.order = e.boss; rt.grey = 0; asLegend(w, e, i, site);
   w.stats.peakBosses = Math.max(w.stats.peakBosses, bossCount(w));

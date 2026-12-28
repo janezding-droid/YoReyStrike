@@ -132,7 +132,7 @@ export class EntityRenderer {
       for (let i = 0; i < 3; i++) { const q = t * 7 + (i / 3) * TAU, sx = x + Math.cos(q) * 14, sy = y - 26 + Math.sin(q) * 5; c.fillRect(sx - 3, sy - 1, 6, 2); c.fillRect(sx - 1, sy - 3, 2, 6); }
     }
     if (w.field.guideT > w.time) this.guide(c, w, x, y, t);
-    c.globalAlpha = 1; const k = p.hp / p.stats.maxHp; c.fillStyle = '#0c0a0c'; c.fillRect(x - 19, y + 18, 38, 6); c.fillStyle = p.plagueT > 0 ? '#2c2a24' : k > 0.35 ? '#5fce6a' : '#ff4b3c'; c.fillRect(x - 17.5, y + 19.5, 35 * Math.max(0, k), 3);
+    c.globalAlpha = 1; const k = w.pvp?.on ? w.pvp.hp / 100 : p.hp / p.stats.maxHp; c.fillStyle = '#0c0a0c'; c.fillRect(x - 19, y + 18, 38, 6); c.fillStyle = p.plagueT > 0 ? '#2c2a24' : k > 0.35 ? '#5fce6a' : '#ff4b3c'; c.fillRect(x - 17.5, y + 19.5, 35 * Math.max(0, k), 3);
   }
   /** 頭頂的藍色小箭頭：指向最近一位還沒被擊敗的地方傳奇 */
   private guide(c: Ctx, w: World, x: number, y: number, t: number): void {
@@ -148,7 +148,7 @@ export class EntityRenderer {
     const s = this.sp.player(f, mirror);
     blit(c, p.hurtFlash > 0.16 ? this.sp.white(`player:${f}${mirror ? 'm' : ''}`, s) : s, x, y + 11, 0.86);
     c.globalAlpha = 1;
-    const k = p.hp / p.stats.maxHp; c.fillStyle = '#0c0a0c'; c.fillRect(x - 19, y + 18, 38, 6); c.fillStyle = p.plagueT > 0 ? '#2c2a24' : k > 0.35 ? '#5fce6a' : '#ff4b3c'; c.fillRect(x - 17.5, y + 19.5, 35 * Math.max(0, k), 3);
+    const k = w.pvp?.on ? w.pvp.hp / 100 : p.hp / p.stats.maxHp; c.fillStyle = '#0c0a0c'; c.fillRect(x - 19, y + 18, 38, 6); c.fillStyle = p.plagueT > 0 ? '#2c2a24' : k > 0.35 ? '#5fce6a' : '#ff4b3c'; c.fillRect(x - 17.5, y + 19.5, 35 * Math.max(0, k), 3);
   }
   private companion(c: Ctx, m: Companion, a: number, t: number): void {
     const x = m.px + (m.x - m.px) * a, y = m.py + (m.y - m.py) * a, gold = m.src.evolved, col = gold ? m.src.def.evoColor : m.src.def.color;

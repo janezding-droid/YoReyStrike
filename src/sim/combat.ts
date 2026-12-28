@@ -113,7 +113,8 @@ export function saved(w: World, e: Enemy): boolean {
     return true;
   }
   if (e.role === 'boss' && w.cheats.bossLock) { e.hp = 1; return true; }
-  if (e.bossRt?.lg && e.bossRt.lg.lockT === undefined) { e.bossRt.lg.lockT = LEGEND.deathLock; e.hp = 1; flushDamageText(w, e); emit(w, 'deathLock', e.x, e.y, e.boss, LEGEND.deathLock, 0, 0, e.bossRt.def.name); return true; }
+  if (e.bossRt?.lg && e.bossRt.lg.lockT === undefined && !w.pvp) { // 對戰沒有死前鎖血
+    e.bossRt.lg.lockT = LEGEND.deathLock; e.hp = 1; flushDamageText(w, e); emit(w, 'deathLock', e.x, e.y, e.boss, LEGEND.deathLock, 0, 0, e.bossRt.def.name); return true; }
   // 廚餘飛鳥：倒下前先撲向玩家自爆，之後才結算
   if (e.bossRt?.lg && e.bossRt.def.id === 'bird' && startDive(w, e)) return true;
   return false;
@@ -306,17 +307,17 @@ export function hitCrates(w: World, x: number, y: number, r: number, dmg: number
     }
   }
 }
-/** 攔截圓內敵彈，回傳數量；消耗全域共用額度 w.parry，額度不足就穿過去。canHeavy＝能否擋下首領重彈 */
-export function clearShots(w: World, x: number, y: number, r: number, canHeavy: boolean, fn?: (sx: number, sy: number, vx: number, vy: number, dmg: number) => void): number {
+/** 攔截圓內敵彈，回傳數量；消耗全域共用額度 w.parry，額度不足就穿過去。首領、傳奇與對戰對手的攻擊耗 PARRY.boss */
+export function clearShots(w: World, x: number, y: number, r: number, fn?: (sx: number, sy: number, vx: number, vy: number, dmg: number) => void): number {
   if (w.parry < 1) return 0;
-  const got = canHeavy && w.pvp?.on ? clearRivalShots(w, x, y, r, fn) : 0;
+  const got = w.pvp?.on ? clearRivalShots(w, x, y, r, fn) : 0;
   const buf = pushBuf(w);
   const n = w.shotGrid.query(x, y, r, buf);
   let c = 0;
   for (let i = 0; i < n; i++) {
     const s = w.shots.items[buf[i]];
     const cost = s.heavy ? PARRY.boss : 1;
-    if (!s.alive || (s.heavy && !canHeavy) || w.parry < cost) continue;
+    if (!s.alive || w.parry < cost) continue;
     s.alive = false; c++; w.parry -= cost; w.stats.parried++;
     fn?.(s.x, s.y, s.vx, s.vy, s.dmg);
     emit(w, 'block', s.x, s.y, 1);
@@ -324,7 +325,7 @@ export function clearShots(w: World, x: number, y: number, r: number, canHeavy: 
   popBuf(w);
   return c + got;
 }
-/** 對戰：對手射來的飛行物比照首領重彈，能擋重彈的武器才擋得下，消耗也相同。命中由被打的一方結算，所以在這裡攔下就不會受傷 */
+/** 對戰：對手射來的飛行物比照首領重彈，消耗也相同。命中由被打的一方結算，所以在這裡攔下就不會受傷 */
 function clearRivalShots(w: World, x: number, y: number, r: number, fn?: (sx: number, sy: number, vx: number, vy: number, dmg: number) => void): number {
   let c = 0;
   for (const G of w.ghosts) {

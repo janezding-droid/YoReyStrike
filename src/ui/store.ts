@@ -27,8 +27,10 @@ export class Store {
   muteRune(i: number, kinds: number): void { const m = (this.d.mute ??= []); for (let k = 0; k < kinds; k++) m[k] ??= 0; m[i] = 3; this.save(); }
   get history(): RunRecord[] { return this.d.history; } get settings(): Partial<Settings> { return this.d.settings; }
   setSettings(s: Settings): void { this.d.settings = { ...s }; this.save(); }
+  /** 局還沒結束：只更新最佳成績，不寫入歷史 */
+  touch(r: RunRecord): void { const k = r.diff ?? 'ultra', p = this.best(k); if (!p || r.time > p.time) { this.d.bests[k] = r; this.save(); } }
   record(r: RunRecord): { best: RunRecord | null; isBest: boolean } {
-    const k = r.diff ?? 'ultra', prev = this.best(k), isBest = !prev || r.time > prev.time; if (isBest) this.d.bests[k] = r;
+    const k = r.diff ?? 'ultra', prev = this.best(k), isBest = !prev || r.time > prev.time || (prev.seed === r.seed && r.time === prev.time); if (isBest) this.d.bests[k] = r;
     this.d.history = [r, ...this.d.history].slice(0, 12); this.save(); return { best: prev, isBest };
   }
 }

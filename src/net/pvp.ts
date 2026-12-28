@@ -1,13 +1,13 @@
 /** 對戰模式的連線：房間、即時串流（斷線時改輪詢）、名次結算與 Elo 紀錄。資料放在 duels/<代碼>，段位在 stats/pvp/<玩家>。 */
-import { ELO, MODE_NAME, PVP, type PvpMode } from '../config/pvp';
+import { ELO, modeName, PVP, type PvpMode } from '../config/pvp';
 import { eloDeltas, sidesOf, teamOf, type PvpRoom, type PvpSnap, type PvpUser } from '../sim/pvpRules';
 import { Mesh, type RtcNode } from './rtc';
 import { ADMIN, get, isAdmin, profile, put, pvpName, serverOffset, SERVER_TIME, shownName, streamUrl, transact } from './cloud';
 
 export interface PvpRecord { name: string; elo: number; g: number; w: number; m?: Record<string, { g: number; w: number }>; last?: string[]; at?: number }
-/** 戰績分類鍵：1v1 沿用舊鍵 2，大亂鬥為人數，2v2 另計 */
-export const modeKey = (mode: PvpMode | undefined, n: number): string => (mode === 'team' ? 't4' : String(n));
-export const keyName = (k: string): string => (k === '2' ? MODE_NAME.duel : k === 't4' ? MODE_NAME.team : `${k} 人${MODE_NAME.ffa}`);
+/** 戰績分類鍵：1v1 沿用舊鍵 2，大亂鬥為人數，隊伍模式為 t＋人數 */
+export const modeKey = (mode: PvpMode | undefined, n: number): string => (mode === 'team' ? `t${n}` : String(n));
+export const keyName = (k: string): string => (k === '2' ? modeName('duel', 2) : k[0] === 't' ? modeName('team', Number(k.slice(1))) : `${k} 人${modeName('ffa', 0)}`);
 export interface LadderRow extends PvpRecord { pid: string }
 /** 對戰連線的共同介面：真人連線與電腦練習都實作它 */
 export interface PvpLink {
