@@ -377,3 +377,4 @@ body[data-layout=portrait] .lootwrap{left:12px;transform:none;width:calc(100vw -
 .gmhead{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.gmhead b{margin-right:auto}.gmline{margin:0;font-size:13px;color:#cfc5b4;line-height:1.5}.stats.mini{grid-template-columns:repeat(auto-fill,minmax(92px,1fr))}.stats.mini>div{padding:4px 8px}.stats.mini dd{font-size:14px}
 .gmplay{display:grid;gap:3px}.gprow{display:flex;justify-content:space-between;gap:10px;padding:6px 10px;background:rgba(255,255,255,.045);font-variant-numeric:tabular-nums}
 .watchview.under>:not(.woff){visibility:hidden}
+.wquit{position:absolute;left:50%;top:calc(42% + 44px);transform:translateX(-50%)}.wquit[hidden]{display:none}

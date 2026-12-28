@@ -1,5 +1,4 @@
 /** 地方傳奇：地圖上被封印的特殊首領，共九種。紅技能同一般首領；藍技能＝站著不動就不受傷。 */
-import { CIRCLE } from './biomes';
 import type { BossDef, BossLook, SkillSpec } from './bosses';
 
 /** Enemy.boss 與事件序號：LEGEND_BASE + 索引，與輪替首領區隔 */
@@ -43,8 +42,8 @@ export const LEGEND_FX = {
   night: { area: 0.1, /** 玩家待在黑暗裡的攻擊速度倍率、每秒失血比例；seek：靠向其他首領時的速度倍率 */ haste: 0.8, pct: 0.15, seek: 1.4 },
   /** 倍速以現實時間 period 秒為週期，在 min～max 之間照正弦平滑變化；flight：投射物離手多久後釘住；hold：釘住幾秒後消失；maxPins：同時釘住的數量上限 */
   sand: { min: 0.5, max: 3, period: 2, flight: 0.09, hold: 10, maxPins: 420 },
-  /** 枯藤老樹的樹根領域（半徑與紫色符文石法陣相同）：每秒失血比例、移動速度倍率 */
-  root: { r: CIRCLE.r, pct: 0.1, slow: 0.75 },
+  /** 枯藤老樹的樹根領域：每秒失血比例、移動速度倍率 */
+  root: { r: 240, pct: 0.1, slow: 0.75 },
   /** dmg：黑潮型態的傷害倍率；max／mobs：首領與其他敵人同時存在上限；mob：雜兵化為黑潮的機率（菁英必定）；eat：每隔幾秒吞噬一種召喚武器 */
   tide: { dmg: 0.5, max: 8, mobs: 60, mob: 0.15, eat: 1.2, first: 2 },
   /**

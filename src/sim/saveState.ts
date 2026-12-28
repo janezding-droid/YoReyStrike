@@ -150,8 +150,8 @@ export function loadWorld(text: string): World {
   for (const p of w.pickups.live) if ((p.kind as string) === 'magnet' || p.kind === 'coin') p.kind = 'meat'; // 磁鐵與金幣已移除
   for (const b of w.banished) if (b === 'lode_charm' || b === 'thorn_mail') w.banished.delete(b);
   const seals = w.enemies.live.flatMap((e) => (e.alive && e.bossRt?.lg ? [e.bossRt.lg] : [])), to = w.map.migrate(new Set(seals.map((l) => l.site)));
-  if (to) { for (const l of seals) l.site = to.get(l.site) ?? 0; w.circles = []; }
-  w.pvp ??= null; w.twins ??= []; w.mates ??= []; w.coop ??= null; if (w.coop) w.coop = { ...newCoop(w.coop.side), down: w.coop.down, downs: w.coop.downs, tiers: w.coop.tiers ?? [], lead: false, term: 0 }; w.lastBoss ??= null; w.cheats.noXp ??= false; w.cheats.last ??= false; w.cheats.bossLock ??= false; w.cheats.blink ??= false; w.cheats.noBoss ??= false; w.map.seals ??= []; w.circles ??= []; w.wave.vacT ??= 0;
+  if (to) { for (const l of seals) l.site = to.get(l.site) ?? 0; }
+  w.pvp ??= null; w.twins ??= []; w.mates ??= []; w.coop ??= null; if (w.coop) w.coop = { ...newCoop(w.coop.side), down: w.coop.down, downs: w.coop.downs, tiers: w.coop.tiers ?? [], lead: false, term: 0 }; w.lastBoss ??= null; w.cheats.noXp ??= false; w.cheats.last ??= false; w.cheats.bossLock ??= false; w.cheats.blink ??= false; w.cheats.noBoss ??= false; w.map.seals ??= []; { const o = w as unknown as Any; if (o.circles) { delete o.circles; w.map.syncRunes([], w.map.runeTurn + 1); } } // 紫色符文石已移除：場上的重新決定功能 w.wave.vacT ??= 0;
   // 重算屬性：config 與流派加成可能已隨版本更新
   const hp = w.player.hp; refreshStats(w); w.player.hp = Math.min(hp, w.player.stats.maxHp);
   return w;

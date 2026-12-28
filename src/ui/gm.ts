@@ -34,7 +34,7 @@ export function onlinePanel(watch: (pid: string, name: string) => void): HTMLEle
       const c = el('div', 'gmrow' + (r.gm ? ' can' : '')), h = el('div', 'gmhead'); h.append(el('b', '', r.name)); c.append(h);
       if (r.menu) { h.append(el('span', '', r.mode || '主選單')); return c; }
       const inter = !!r.gm && gmTarget(r.name), open = inter && sel === r.pid, g = loadParse(r.g), off = new Set((r.off ?? '').split(','));
-      const v = btn('觀看', 'btn small primary', () => watch(r.pid, r.name)); h.append(v); if (inter) h.append(btn(open ? '收起' : '互動', 'btn small', () => { sel = open ? '' : r.pid; draw(rows); }));
+      const same = r.v === __BUILD__, v = btn(same ? '觀看' : '版本不同，無法觀看', 'btn small' + (same ? ' primary' : ''), () => watch(r.pid, r.name)); v.disabled = !same; h.append(v); if (inter) h.append(btn(open ? '收起' : '互動', 'btn small', () => { sel = open ? '' : r.pid; draw(rows); }));
       c.append(el('p', 'gmline', `${r.mode}・${r.diff}　${clock(r.t)}　Lv.${r.lv}　生命 ${r.hp}／${r.mhp}　擊殺 ${r.k}`));
       const lk = Object.entries(r.kl ?? {}); c.append(el('p', 'gmline', `上一位擊殺的首領：${r.lb ?? '無'}　｜　${lk.length ? lk.map(([n, k]) => `擊殺 ${k} ${n}`).join('、') : '暫未擊殺地方傳奇'}`));
       const icons = (l: typeof g.w, seal: boolean): HTMLElement => { const d = el('div', 'slots'); for (const x of l) { const can = seal && open, q = el(can ? 'button' : 'div', 'slot' + (x.evo ? ' evo' : '') + (off.has(x.id) ? ' off' : '')); q.append(iconEl(x.id, x.evo), el('em', '', String(x.lv))); if (can) q.addEventListener('click', () => { q.classList.toggle('off'); void sendGm(r, 'seal', x.id); }); d.append(q); } return d; };

@@ -49,7 +49,7 @@ export class WorldMap {
   /** 符文石刷新輪次與本輪已打掉的區塊 */
   epoch = 0;
   private runeGone = new Set<number>();
-  /** 最近觸發的兩個符文功能 */
+  /** 最近觸發的符文功能 */
   runeHist: number[] = [];
   runeTurn = 0;
   /** 已得知的封印地：只增不減，索引固定（傳奇以索引記住自己的封印地） */
@@ -101,7 +101,7 @@ export class WorldMap {
     this.last = c;
     return c;
   }
-  /** 某顆符文石的功能：避開最近觸發的兩種，其餘均等 */
+  /** 某顆符文石的功能：避開剛觸發的那一種，其餘均等 */
   private runeFn(cx: number, cy: number, bit: number): number {
     const h = hash2(cx * 8 + bit, cy, this.seed ^ 0x7e31 ^ Math.imul(this.epoch + 1, 0x9e3779b1) ^ Math.imul(this.runeTurn, 0x85ebca6b)) >>> 0;
     let r = h % RUNE_KINDS.filter((_, i) => !this.runeHist.includes(i)).length;
@@ -113,9 +113,9 @@ export class WorldMap {
     this.epoch = epoch; this.runeGone.clear();
     for (const c of this.chunks.values()) for (const k of c.crates) if (k.kind === 'shrine') { k.broken = false; k.v = this.runeFn(c.cx, c.cy, k.bit); }
   }
-  /** 記下觸發的功能；場上功能相同的符文石立刻改抽，保證不與前兩個重複 */
+  /** 記下觸發的功能；場上功能相同的符文石立刻改抽，保證不與剛觸發的重複 */
   useRune(fn: number): void {
-    this.runeHist.push(fn); if (this.runeHist.length > 2) this.runeHist.shift(); this.runeTurn++;
+    this.runeHist.push(fn); while (this.runeHist.length > 1) this.runeHist.shift(); this.runeTurn++;
     for (const c of this.chunks.values()) for (const k of c.crates) if (k.kind === 'shrine' && !k.broken && this.runeHist.includes(k.v ?? 0)) k.v = this.runeFn(c.cx, c.cy, k.bit);
   }
   /** 合作：與帶隊者的觸發順序對齊，全隊看到的符文石功能才會相同 */

@@ -19,7 +19,7 @@ export interface PvpSim {
   /** 還能承受的武器傷害額度（%） */ cap: number; out: number[]; rivals: PvpRival[]; will: number; blade: number; guard: number; deaths: number;
   /** 獵場火力量測；ratio：對單一對手的火力是獵場 DPS 的幾倍（每輪實測更新）；pw：估計的單體火力 */ dmg0: number; t0: number; hunt: number; ratio: number; pw: number; /** 本輪共同參考火力 */ ref: number; curseT: number; /** 中央瘟疫醫生已施法次數 */ doc: number; /** 已開寶箱數：獎數只看種子與順序，各端相同 */ chests: number; mode: PvpMode; /** 進場前的符文增益暫存 */ off: RuneOff | null; /** 傳送時還沒選的升級牌 */ held: Choice[] | null;
 }
-interface RuneOff { circles: World['circles']; at: number; wide: number }
+interface RuneOff { at: number; wide: number }
 export const newPvp = (side: number, n: number, mode: PvpMode = n === 2 ? 'duel' : 'ffa'): PvpSim => ({ side, n, mode, doc: 0, chests: 0, off: null, held: null, on: false, k: -1, left: 0, hp: 100, t: 0, cx: 0, cy: 0, bx: 0, by: 0, cap: PVP.capBurst, out: new Array<number>(n).fill(0), rivals: [], will: PVP.will.start, blade: 0, guard: 0, deaths: 0, dmg0: 0, t0: 0, hunt: 16, ratio: PVP.duelRatio, pw: 40, ref: 40, curseT: 0 });
 
 const totalDmg = (w: World): number => { let s = 0; for (const i of w.weapons) s += i.dmgDone; for (const r of w.retired) s += r.dmg; return s; };
@@ -49,13 +49,13 @@ function sweepField(w: World): void {
   for (const s of w.shots.live) s.alive = false; for (const t of w.telegraphs.live) t.alive = false; for (const h of w.hazards.live) h.alive = false; for (const p of w.projectiles.live) p.alive = false; for (const z of w.zones.live) z.alive = false;
 }
 function moveTo(w: World, x: number, y: number): void { const p = w.player; p.x = p.px = x; p.y = p.py = y; p.pushX = p.pushY = 0; p.stunT = p.slowT = p.plagueT = 0; for (const c of w.companions) { c.x = c.px = x; c.y = c.py = y; c.targetIdx = -1; c.state = 0; } }
-/** 符文石的效果不能帶進決鬥：隨身法陣、範圍加成與借用的裝備先停用，離場後接續剩餘時間 */
+/** 符文石的效果不能帶進決鬥：範圍加成與借用的裝備先停用，離場後接續剩餘時間 */
 function runesOff(w: World): void {
-  const P = w.pvp!; P.off = { circles: w.circles, at: w.time, wide: w.wideT }; w.circles = []; w.wideT = 0;
+  const P = w.pvp!; P.off = { at: w.time, wide: w.wideT }; w.wideT = 0;
   if (w.loan) { for (const i of w.weapons) if (i.temp) { i.offUntil = 1e8; clearWeapon(w, i); } for (const i of w.passives) if (i.temp) i.offUntil = 1e8; } refreshStats(w);
 }
 function runesOn(w: World): void {
-  const o = w.pvp!.off; if (!o) return; const d = w.time - o.at; w.pvp!.off = null; w.circles = o.circles; if (o.wide) w.wideT = o.wide + d;
+  const o = w.pvp!.off; if (!o) return; const d = w.time - o.at; w.pvp!.off = null; if (o.wide) w.wideT = o.wide + d;
   if (w.loan) { w.loan.until += d; for (const i of w.weapons) if (i.temp) i.offUntil = 0; for (const i of w.passives) if (i.temp) i.offUntil = 0; } refreshStats(w);
 }
 export function enterClash(w: World, k: number, left: number, rivals: { side: number; name: string; pw: number; sc: string; bl: number; load?: string }[], mates: { side: number; name: string; load?: string }[] = []): void {

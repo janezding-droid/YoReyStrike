@@ -25,7 +25,7 @@ export class Hud {
   private xp = el('i'); private lv = el('b', 'lv'); private time = el('div', 'time'); private diff = el('div', 'diff'); private kills = el('div', 'kills'); private next = el('div', 'nextboss');
   private hp = el('i'); private hpT = el('span'); private ws = el('div', 'slots'); private ps = el('div', 'slots p'); private sch = el('div', 'schbar'); private tiers: Record<string, number> = {}; private bosses = el('div', 'bosses'); private banners = el('div', 'banners');
   private nextB = el('div', 'nextb'); private hl!: HTMLElement; private hr!: HTMLElement; private fitT = 0;
-  private bars: BossBar[] = []; private memo: Record<string, string> = {}; private sig = ''; private busy = 0; private hold = 0; private pin = 0; private eye = el('div', 'eye', '觀戰中'); private rates = el('div', 'rates');
+  private bars: BossBar[] = []; private memo: Record<string, string> = {}; private sig = ''; private busy = 0; private hold = 0; private pin = 0; private eye = el('div', 'eye', '觀戰中'); private rates = el('div', 'rates'); private setRate: (v: number) => void = () => undefined;
   private lootEl = el('div', 'lootwrap'); private lootT = 0; private autoEl = el('div', 'autowrap'); private autoN: { t: number; e: HTMLElement }[] = [];
   private speed = el('button', 'speedbtn', '1×');
   constructor(host: HTMLElement, onPause: () => void, onSpeed: () => void, private onFx: (id: SchoolId) => void) {
@@ -39,8 +39,11 @@ export class Hud {
   }
   /** 測試身分的倍速列：直接在戰鬥畫面點選；null＝不顯示 */
   speeds(cur: number | null, set: (v: number) => void = () => undefined): void {
+    // 每幀都會呼叫：內容沒變就完全不碰畫面。重建按鈕會讓按下與放開落在不同元素上，點擊因此失效
+    this.setRate = set; const k = String(cur); if (this.memo.rates === k) return; this.memo.rates = k;
     this.rates.hidden = cur === null; this.speed.hidden = cur !== null; if (cur === null) return;
-    this.rates.replaceChildren(...[0.5, 1, 3, 5, 10].map((v) => { const b = btn(`${v}×`, v === cur ? 'on' : '', () => { b.blur(); set(v); }); return b; }));
+    if (!this.rates.children.length) this.rates.append(...[0.5, 1, 3, 5, 10].map((v) => { const b = btn(`${v}×`, '', () => { b.blur(); this.setRate(v); }); b.dataset.v = String(v); return b; }));
+    for (const b of this.rates.children) b.classList.toggle('on', (b as HTMLElement).dataset.v === k);
   }
   private set(k: string, e: HTMLElement, v: string): void { if (this.memo[k] !== v) { this.memo[k] = v; e.textContent = v; } }
   private style(k: string, e: HTMLElement, v: string): void { if (this.memo[k] !== v) { this.memo[k] = v; e.style.transform = v; } }
@@ -111,6 +114,7 @@ export class Hud {
   /** wish：被自動降速時玩家原本的倍速 */
   /** locked：枯竭沙漏在場，倍速亂跳且不能調整 */
   setSpeed(n: number, wish = n, locked = false): void {
+    const k = `${n}|${wish}|${locked}`; if (this.memo.spd === k) return; this.memo.spd = k;
     this.speed.disabled = locked; if (locked) { this.speed.textContent = `${n.toFixed(1)}×`; this.speed.className = 'speedbtn sand'; return; }
     this.speed.textContent = wish > n ? `${n}×（自動）` : `${n}×`; this.speed.className = 'speedbtn' + (n > 1 ? ' fast' : wish > n ? ' held' : ''); }
   /** 自動升級提示：角落小字條，數秒後自行消失 */

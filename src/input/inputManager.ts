@@ -116,8 +116,7 @@ export class InputManager {
   private move(cx: number, cy: number): void {
     let dx = cx - this.ox, dy = cy - this.oy; const d = Math.hypot(dx, dy);
     if (d > MAX_R) {
-      // 圓心跟隨手指，反向時立即變向
-      this.ox += dx - (dx / d) * MAX_R; this.oy += dy - (dy / d) * MAX_R;
+      // 圓心固定在第一次按下的位置，不隨手指移動；推超過外圈只算推到底
       dx = (dx / d) * MAX_R; dy = (dy / d) * MAX_R;
     }
     this.sx = dx / MAX_R; this.sy = dy / MAX_R; if (Math.hypot(this.sx, this.sy) > DEAD) this.gUntil = 0; this.paint(true);

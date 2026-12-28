@@ -8,7 +8,6 @@ import type { PvpSim } from './pvp';
 import type { CoopSim } from './coop';
 import type { Ghost } from './ghost';
 import type { Mate } from './mates';
-import type { RuneCircle } from './runes';
 import type { TwinPair } from './twins';
 import type { SetState } from './schools';
 import { STARTERS, type WeaponId } from '../config/weapons';
@@ -72,8 +71,8 @@ export interface World {
   ultAt: Record<SchoolId, number>; blastAt: number; soulAt: number;
   /** 跳過回血的疲勞階數與計算時間 */
   healFat: number; healFatT: number;
-  /** 進行中的雙生首領與審判法陣 */
-  twins: TwinPair[]; circles: RuneCircle[]; /** 其他真人玩家的分身 */ mates: Mate[]; /** 合作模式的狀態；單人與對戰為 null */ coop: CoopSim | null; /** 最近一位交手的首領：各武器傷害與交戰秒數（戰報用） */ lastBoss: { name: string; sec: number; by: Record<string, number> } | null;
+  /** 進行中的雙生首領 */
+  twins: TwinPair[]; /** 其他真人玩家的分身 */ mates: Mate[]; /** 合作模式的狀態；單人與對戰為 null */ coop: CoopSim | null; /** 最近一位交手的首領：各武器傷害與交戰秒數（戰報用） */ lastBoss: { name: string; sec: number; by: Record<string, number> } | null;
   /** 祝福與到期時間 */
   /** 綠色符文到期時間；被封印的被動何時恢復（0＝沒有） */
   wideT: number; offT: number;
@@ -160,7 +159,7 @@ export function createWorldState(seed: number, diff: DifficultyDef = DIFFICULTY_
     },
     input: { mx: 0, my: 0, aim: false, ax: 1, ay: 0, blink: false },
     weapons: [], passives: [], blessings: new Map(), consumed: new Set(), retired: [], banished: new Set(),
-    raw: emptyRaw(), buffHaste: 0, buffCrit: 0, sets: newSets(), setCd: perSchool(() => 0), ultAt: perSchool(() => 0), blastAt: 0, soulAt: 0, healFat: 0, healFatT: 0, wideT: 0, offT: 0, lastTop: '', born: LEGENDS.map(() => 0), loan: null, field: newField(), twins: [], circles: [], mates: [], coop: null, lastBoss: null, fxPick: null, ward: 0, wardAt: 0, parry: PARRY.cap, kbScale: 1, auto: null, level: 1, xp: 0, xpNext: 1, pendingLevels: 0,
+    raw: emptyRaw(), buffHaste: 0, buffCrit: 0, sets: newSets(), setCd: perSchool(() => 0), ultAt: perSchool(() => 0), blastAt: 0, soulAt: 0, healFat: 0, healFatT: 0, wideT: 0, offT: 0, lastTop: '', born: LEGENDS.map(() => 0), loan: null, field: newField(), twins: [], mates: [], coop: null, lastBoss: null, fxPick: null, ward: 0, wardAt: 0, parry: PARRY.cap, kbScale: 1, auto: null, level: 1, xp: 0, xpNext: 1, pendingLevels: 0,
     choices: [], rerolls: LEVELUP.rerolls, banishes: LEVELUP.banishes,
     chestQueue: 0, chest: null,
     enemies: new Pool(N.enemies, newEnemy), projectiles: new Pool(N.projectiles, newProjectile), zones: new Pool(N.zones, newZone),

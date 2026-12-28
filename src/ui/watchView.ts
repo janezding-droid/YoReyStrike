@@ -17,10 +17,10 @@ const PER_FRAME = 120;
 export class WatchView {
   readonly root = el('div', 'watchview'); world: World | null = null;
   private net: WatcherNet; private tapes = new Map<number, InputTape>(); private next: { q: Omit<Key, 'd'>; w: World; at: number } | null = null; private g = -1; private acc = 0; private last: Pack | null = null; private heard = 0; private born = Date.now(); private marks = new Map<number, number>(); private syncT = 0; private gone = false; private input: SimInput = { mx: 0, my: 0, aim: false, ax: 1, ay: 0, blink: false }; private size = ''; private sentT = 0; private err = ''; private n = 0;
-  private top = el('div', 'wname'); private note = el('div', 'wnote'); private stick = el('div', 'stick on'); private knob = el('div', 'stick-knob'); private off = el('div', 'woff'); private send: HTMLButtonElement; private form = el('div', 'wform');
+  private top = el('div', 'wname'); private note = el('div', 'wnote'); private stick = el('div', 'stick on'); private knob = el('div', 'stick-knob'); private off = el('div', 'woff'); private send: HTMLButtonElement; private quit: HTMLButtonElement; private form = el('div', 'wform');
   constructor(host: HTMLElement, private r: Renderer, private hud: Hud, private menu: PauseModal, private who: { pid: string; name: string }, private h: { exit(): void; resize(): void; blink(w: World | null, hit: boolean): void }) {
-    this.stick.append(this.knob); this.send = btn('發送戰報', 'btn small wsend', () => this.compose()); this.form.hidden = this.off.hidden = true;
-    this.root.append(this.top, this.note, this.stick, this.send, this.form, this.off); host.append(this.root);
+    this.stick.append(this.knob); this.send = btn('發送戰報', 'btn small wsend', () => this.compose()); this.form.hidden = this.off.hidden = true; this.quit = btn('退出觀看', 'btn wquit', () => this.h.exit());
+    this.root.append(this.quit, this.top, this.note, this.stick, this.send, this.form, this.off); host.append(this.root);
     this.net = new WatcherNet(who.pid, { pack: (p) => this.onPack(p), key: (q, s) => this.onKey(q, s) });
   }
   /** 對方的畫面比例，用來在自己的螢幕上留出相同形狀的範圍 */
@@ -64,14 +64,14 @@ export class WatchView {
   }
   private labels(P: Pack | null, w: World | null): void {
     const t = `觀看　${this.who.name}　${this.net.linked ? '直連' : '雲端'}`; if (this.top.textContent !== t) this.top.textContent = t;
-    const s = this.err || (!w ? '連線中，約需十秒' : P?.st === 1 ? '對方暫停中' : P?.st === 2 || w.phase === 'levelup' ? '對方正在選擇升級' : ''); if (this.note.textContent !== s) this.note.textContent = s; this.note.hidden = !s || this.gone;
+    this.quit.hidden = !!w || this.gone; const s = this.err || (!w ? '連線中，約需十秒' : P?.st === 1 ? '對方暫停中' : P?.st === 2 || w.phase === 'levelup' ? '對方正在選擇升級' : ''); if (this.note.textContent !== s) this.note.textContent = s; this.note.hidden = !s || this.gone;
   }
   private sticks(P: Pack | null): void {
     const b = this.r.box, j = P?.j, i = this.input, on = !!this.world && !this.gone && (!!j || i.mx !== 0 || i.my !== 0); this.stick.style.opacity = on ? '1' : '0'; if (!on) return;
     // 用鍵盤的玩家沒有搖桿位置，固定畫在左下
     const [x, y, sx, sy] = j ?? [0.14, 0.78, i.mx, i.my]; this.stick.style.transform = `translate(${b.x + x * b.w}px,${b.y + y * b.h}px)`; this.knob.style.transform = `translate(${sx * 56}px,${sy * 56}px)`;
   }
-  private leave(): void { this.gone = true; this.form.hidden = true; const p = el('div', 'panel narrow'), bar = el('div', 'bar'); bar.append(btn('退出觀看', 'btn primary', () => this.h.exit())); p.append(el('p', 'msg big', '該玩家已離線'), bar); this.off.replaceChildren(p); this.off.hidden = false; this.menu.hide(); }
+  private leave(): void { if (this.gone) return; this.gone = true; this.form.hidden = true; const p = el('div', 'panel narrow'), bar = el('div', 'bar'); bar.append(btn('退出觀看', 'btn primary', () => this.h.exit())); p.append(el('p', 'msg big', this.heard ? '該玩家已離線' : '連不上這位玩家'), ...(this.heard ? [] : [el('p', 'msg', '對方可能剛離開、把遊戲切到背景，或網路不穩。稍後可以再試一次。')]), bar); this.off.replaceChildren(p); this.off.hidden = false; this.menu.hide(); }
   private back(): void { this.gone = false; this.off.hidden = true; }
   /** 觀看中的暫停：只看資訊，不影響對方 */
   pause(): void { if (this.menu.open) { this.menu.hide(); return; } if (this.world && !this.gone) this.menu.present(this.world, 'dmg', { resume: () => this.menu.hide(), quit: () => this.h.exit() }); }

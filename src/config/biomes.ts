@@ -21,20 +21,17 @@ export const BIOMES: readonly BiomeDef[] = [
 export const BIOME_SPAN = 4;
 /** cell：每 cell×cell 個區塊放一個地標；jitter：在格內可偏移幾個區塊。相鄰地標至少隔 cell−jitter+1 個區塊 */
 export const LANDMARK = { cell: 3, jitter: 2, ringR: 204, ringN: 9 };
-/** 符文石刷新間隔（秒）與四種功能；索引即 Crate.v。每次出現都不會與最近觸發的兩個功能相同 */
+/** 符文石刷新間隔（秒）與三種功能；索引即 Crate.v。每次出現都不會與剛觸發的功能相同 */
 export const RUNE_EVERY = 120;
-export type RuneKind = 'bounty' | 'loan' | 'circle' | 'range';
+export type RuneKind = 'bounty' | 'loan' | 'range';
 export const RUNES: Record<RuneKind, { name: string; desc: string; color: string }> = {
   bounty: { name: '紅色符文石', desc: '懸賞敵群現身，全數擊敗必得寶箱與經驗', color: '#ff5a4a' },
   loan: { name: '藍色符文石', desc: '借得一組與目前最高等級相同的武器與被動', color: '#5aa8ff' },
-  circle: { name: '紫色符文石', desc: '傷害法陣跟著你移動 30 秒', color: '#c08aff' },
   range: { name: '綠色符文石', desc: '攻擊範圍 +50%，持續 30 秒', color: '#7ae07a' },
 };
-export const RUNE_KINDS: readonly RuneKind[] = ['bounty', 'loan', 'circle', 'range'];
+export const RUNE_KINDS: readonly RuneKind[] = ['bounty', 'loan', 'range'];
 export const runeKindOf = (v: number): RuneKind => RUNE_KINDS[v] ?? RUNE_KINDS[0];
 /** dur：增益秒數；range：綠色符文的範圍倍率（與其他範圍加成相乘）；hit：碰觸半徑 */
 export const SHRINE = { dur: 30, range: 1.5, hit: 40 };
-/** 隨身法陣：每次跳動的傷害＝當前雜兵生命 × foeHp；跳動間隔吃攻擊速度 */
-export const CIRCLE = { r: 240, dur: 30, tick: 0.5, foeHp: 2 };
 /** 懸賞敵群：小怪圈＋一名首腦；全數擊敗後掉寶箱與 xpLevels 級份的經驗 */
 export const BOUNTY = { minions: 10, ringR: 330, leadR: 300, leadHp: 1.8, minionXp: 3, xpLevels: 0.9 };

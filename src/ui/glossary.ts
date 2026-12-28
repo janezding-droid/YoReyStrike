@@ -16,6 +16,6 @@ export const TERMS = (): readonly (readonly [string, string])[] => [
   ['地形', '石頭與樹會擋下雙方的劍氣、子彈與投擲物。環身旋轉的武器、地刺與從天而降的攻擊不受影響。'],
   ['雙生首領', `先倒下的會在 ${TWIN.window} 秒後復活，要在時限內打倒另一位。`],
   ['灰血', `部分首領打完一管血後還有灰血條。攻擊灰血會削減生命上限，${GREY.time} 秒後牠會回復到剩下的上限。`],
-  ['符文石', '走過去碰到就會觸發。紅：懸賞敵群，全數擊敗掉寶箱與經驗；藍：借一組武器與被動；紫：跟著你的傷害法陣；綠：攻擊範圍提升。'],
+  ['符文石', '走過去碰到就會觸發。紅：懸賞敵群，全數擊敗掉寶箱與經驗；藍：借一組武器與被動；綠：攻擊範圍提升。'],
 ];
 export function glossary(): HTMLElement { const d = el('dl', 'terms'); for (const [a, b] of TERMS()) d.append(el('dt', '', a), el('dd', '', b)); return d; }

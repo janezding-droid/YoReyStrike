@@ -1,9 +1,8 @@
-/** 場地事件的繪製：隨身法陣、雙生首領的殘魂倒數。 */
+/** 場地事件的繪製：雙生首領的殘魂倒數。 */
 import { COOP } from '../config/coop';
 import { LEGENDS } from '../config/legends';
 import { PVP, SIDE_COLORS } from '../config/pvp';
 import { legendSprite } from './legendRenderer';
-import { CIRCLE, RUNES } from '../config/biomes';
 import { ROSTER, tailOf } from '../config/bosses';
 import { PAL } from '../config/palette';
 import type { World } from '../sim/world';
@@ -30,18 +29,6 @@ export function drawMates(c: Ctx, w: World, cam: Camera, sp: SpriteCache, t: num
     else { c.globalAlpha = 0.6; arcLine(c, x, y + 9, 19, 0, TAU, col, 3); c.globalAlpha = m.inv || m.hold ? 0.55 : 1; blit(c, s, x, y + 11, 0.95); c.globalAlpha = 1; }
     c.fillStyle = '#0c0a0c'; c.fillRect(x - 27, y - 46, 54, 7); c.fillStyle = m.down ? '#6a6670' : '#5ac86a'; c.fillRect(x - 25.5, y - 44.5, 51 * Math.max(0, Math.min(1, m.hp)), 4);
     c.font = '700 14px "Noto Sans TC", "PingFang TC", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'alphabetic'; c.lineJoin = 'round'; c.strokeStyle = '#0c0a0c'; c.lineWidth = 4; const nm = m.name + (m.down ? '（倒下）' : m.hold ? '（暫停）' : ''); c.strokeText(nm, x, y - 51); c.fillStyle = col; c.fillText(nm, x, y - 51);
-  }
-}
-/** 紫色符文的隨身法陣：畫在單位腳下，跟著玩家 */
-export function drawCircles(c: Ctx, w: World, cam: Camera, sp: SpriteCache, t: number, alpha: number): void {
-  const p = w.player, x = p.px + (p.x - p.px) * alpha, y = p.py + (p.y - p.py) * alpha, col = RUNES.circle.color;
-  for (const q of w.circles) {
-    if (!cam.visible(x, y, q.r)) continue;
-    const a = Math.min(1, q.t * 4, (CIRCLE.dur - q.t) * 2), beat = 1 - (q.tickT / CIRCLE.tick);
-    c.globalAlpha = 0.34 * a; blit(c, sp.disc('rcircle', col, 0.8, 0.45), x, y, (q.r * 2) / 128);
-    c.globalAlpha = 0.45 * a; blitRot(c, sp.runeRing(col), x, y, (q.r * 2) / 128, t * 0.35); blitRot(c, sp.runeRing(col), x, y, (q.r * 1.15) / 128, -t * 0.6);
-    c.globalAlpha = 0.5 * a * (1 - beat); arcLine(c, x, y, q.r * beat, 0, TAU, '#f0e0ff', 4);
-    c.globalAlpha = 0.9 * a; arcLine(c, x, y, q.r, -TAU / 4, -TAU / 4 + TAU * (1 - q.t / CIRCLE.dur), col, 4); c.globalAlpha = 1;
   }
 }
 /** 殘魂：半透明首領與復活倒數環 */

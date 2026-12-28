@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Crate } from '../src/sim/contracts';
-import { CIRCLE, RUNE_EVERY, RUNE_KINDS, runeKindOf, type RuneKind } from '../src/config/biomes';
+import { RUNE_EVERY, RUNE_KINDS, runeKindOf, type RuneKind } from '../src/config/biomes';
 import { BOSSES, bossName, rosterId, TWIN, TWIN_PAIRS } from '../src/config/bosses';
 import { WAVES } from '../src/config/waves';
 import { WEAPONS } from '../src/config/weapons';
@@ -61,16 +61,16 @@ describe('出王前吸經驗與提燈', () => {
     for (let k = 1; k < 5; k++) grantWeapon(w, 'soul_lantern'); grantPassive(w, 'soul_ember'); expect(evolve(w, findWeapon(w, 'soul_lantern')!)).toBe(true); run(w, 0.1); expect(w.companions.length).toBe(w.weapons[0].s.count + 2);
   });
 });
-describe('四色符文石', () => {
+describe('三色符文石', () => {
   const idx = (id: RuneKind): number => RUNE_KINDS.indexOf(id);
   it('碰到才觸發，武器打不破', () => {
     const w = quiet(); let s: Crate | undefined; for (let x = 1; !s; x++) for (let y = -3; y < 3 && !s; y++) s = w.map.chunk(x, y).crates.find((c) => c.kind === 'shrine');
     hitCrates(w, s.x, s.y, 80, 1e9); expect(s.broken).toBe(false); w.player.x = s.x - 45; w.player.y = s.y; run(w, 0.05); expect(s.broken).toBe(false); w.player.x = s.x - 30; w.player.y = s.y; run(w, 0.05); expect(s.broken).toBe(true);
   });
-  it('新出現的功能不與前兩個重複，四種都會出現', () => {
+  it('新出現的功能不與剛觸發的重複，三種都會出現', () => {
     const m = new WorldMap(3), stones = (): Crate[] => { const l: Crate[] = []; for (let x = -9; x < 9; x++) for (let y = -9; y < 9; y++) for (const c of m.chunk(x, y).crates) if (c.kind === 'shrine') l.push(c); return l; }, kinds = new Set<string>(); let prev: number[] = [];
     for (let n = 0; n < 40; n++) { m.refreshRunes(n); for (const c of stones()) { expect(prev).not.toContain(c.v); kinds.add(runeKindOf(c.v!)); } m.useRune(stones()[n % 5].v!); prev = m.runeHist.slice(); for (const c of stones()) expect(prev).not.toContain(c.v); }
-    expect(kinds.size).toBe(4);
+    expect(kinds.size).toBe(3);
   });
   it('藍：等級等於目前最高、30 秒後歸還；期間正式取得從 Lv.1 開始', () => {
     const w = quiet(); grantWeapon(w, 'knight_sword'); for (let k = 0; k < 11; k++) grantWeapon(w, 'knight_sword'); for (let k = 0; k < 8; k++) grantPassive(w, 'might_crest');
@@ -80,11 +80,11 @@ describe('四色符文石', () => {
     grantWeapon(w, i.id); expect(findWeapon(w, i.id)!.level).toBe(1); expect(w.weapons.filter((x) => x.id === i.id).length).toBe(1); grantPassive(w, p.id); expect(w.passives.filter((x) => x.id === p.id)).toEqual([{ id: p.id, level: 1 }]);
     run(r, 29); expect(r.weapons.length).toBe(2); run(r, 2); expect(r.weapons.length).toBe(1); expect(r.passives.length).toBe(1); expect(r.loan).toBeNull();
   });
-  it('紫：法陣跟著玩家 30 秒，半徑吃範圍加成；綠：範圍與其他加成相乘、到期恢復', () => {
-    const w = quiet(); w.player.x = 2000; crateBroken(w, stone(idx('circle'))); w.player.x = 0; const b = spawnBoss(w, 0, 0, 0)!; b.speed = 0; const g = grantWeapon(w, 'fire_pot'); g.dmgDone = 3000; g.offUntil = 1e9; g.gotAt = w.time - 60; run(w, 1); w.weapons.length = 0; expect(b.hp).toBeLessThan(b.maxHp); expect(w.circles[0].x).toBe(w.player.x); expect(w.circles[0].r).toBeCloseTo(CIRCLE.r, 5);
+  it('綠：範圍與其他加成相乘、到期恢復', () => {
+    const w = quiet();
     grantWeapon(w, 'fire_pot'); for (let k = 0; k < 25; k++) grantPassive(w, 'scroll_area'); const a = w.player.stats.areaMult, r = w.weapons[0].s.radius, d = w.player.stats.dmgMult; crateBroken(w, stone(idx('range')));
-    expect(w.player.stats.areaMult).toBeCloseTo(a * 1.5, 6); expect(w.weapons[0].s.radius).toBeCloseTo(r * 1.5, 4); expect(w.player.stats.dmgMult).toBeCloseTo(d, 6); run(w, 0.6); expect(w.circles[0].r).toBeCloseTo(CIRCLE.r * a * 1.5, 3);
-    run(w, 29.6); expect(w.circles.length).toBe(0); expect(w.player.stats.areaMult).toBeCloseTo(a, 6);
+    expect(w.player.stats.areaMult).toBeCloseTo(a * 1.5, 6); expect(w.weapons[0].s.radius).toBeCloseTo(r * 1.5, 4); expect(w.player.stats.dmgMult).toBeCloseTo(d, 6);
+    run(w, 30.2); expect(w.player.stats.areaMult).toBeCloseTo(a, 6);
   });
   it('紅：全數擊敗後固定掉寶箱與經驗', () => {
     for (let s = 0; s < 6; s++) { const w = quiet(); for (let k = 0; k < s; k++) w.rng.next(); crateBroken(w, stone(idx('bounty'))); const l = w.enemies.live.filter((e) => e.bounty); expect(l.length).toBe(11); if (s & 1) l.reverse(); l.forEach((e, k) => { expect(w.pickups.live.some((p) => p.kind === 'chest')).toBe(false); hurtEnemy(w, e, 1e12, null, 0, 0, 0, 4); void k; }); expect(w.pickups.live.filter((p) => p.kind === 'chest').length).toBe(1); expect(w.gems.live.reduce((a, g) => a + g.value, 0)).toBeGreaterThan(w.xpNext * 0.8); }
