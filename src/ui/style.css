@@ -385,4 +385,6 @@ body[data-layout=portrait] .lootwrap{left:12px;transform:none;width:calc(100vw -
 .mirror{position:absolute;left:0;top:0;border:0;transform-origin:0 0;pointer-events:none;background:transparent;color-scheme:normal}.mirror[hidden]{display:none}
 .watchview{z-index:3}.wmenu{position:absolute;right:calc(var(--sr) + 12px);bottom:calc(var(--sb) + 12px)}.wmenu[hidden]{display:none}
 .rform{display:grid;gap:8px}.rform .wrow{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.rform p{margin:0}.pause .rform{max-width:520px}.pause .rform .namein{min-height:46px;font-size:17px}
-@media (max-width:640px){.watchview.mirrored .wname{bottom:calc(var(--sb) + 58px);font-size:12px;padding:2px 8px}}
+@media (max-width:640px){.watchview .wname{bottom:calc(var(--sb) + 58px);font-size:12px;padding:2px 8px}}
+/* ── 標題查看在線 ── */
+.seedline{display:flex;gap:8px;justify-content:center;align-items:center;flex-wrap:wrap}.seedline .btn[hidden]{display:none}

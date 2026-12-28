@@ -7,7 +7,7 @@ import { createWorld, step } from '../src/sim/engine';
 import { plate, platePos, platesDone } from '../src/sim/legends';
 import { oldIndex, oldOrder } from '../src/sim/migrate';
 import { loadWorld, saveWorld } from '../src/sim/saveState';
-import { spawnBoss, spawnEnemy, spawnLegend } from '../src/sim/spawn';
+import { tailHp, spawnBoss, spawnEnemy, spawnLegend } from '../src/sim/spawn';
 import { foeBossHp } from '../src/sim/threat';
 import { spawnTwins } from '../src/sim/twins';
 import type { World } from '../src/sim/world';
@@ -72,15 +72,20 @@ describe('雙色壓力板與一擊必殺', () => {
   });
 });
 describe('鷹橡之後的傳奇輪替', () => {
-  it('普通首領身分：1.8 倍生命、灰血四位、沒有封印地，倒下照一般首領結算', () => {
+  it('普通首領身分：5 倍生命、灰血四位、沒有封印地，倒下照一般首領結算', () => {
     const grey: string[] = [];
     for (let k = BOSSES.length; k < ROSTER; k++) {
-      const w = quiet(), e = spawnBoss(w, k, 300, 0)!, D = LEGENDS[tailOf(k)]; expect(e.boss).toBe(LEGEND_BASE + tailOf(k)); expect(e.bossRt!.lg!.site).toBe(-1); expect(e.maxHp).toBeCloseTo(foeBossHp(w, k) * TAIL_HP * TIER1.hp, 3); if (e.bossRt!.grey) grey.push(D.id);
+      const w = quiet(), e = spawnBoss(w, k, 300, 0)!, D = LEGENDS[tailOf(k)]; expect(e.boss).toBe(LEGEND_BASE + tailOf(k)); expect(e.bossRt!.lg!.site).toBe(-1); expect(e.maxHp).toBeCloseTo(foeBossHp(w, k) * TAIL_HP.base * TIER1.hp, 3); if (e.bossRt!.grey) grey.push(D.id);
       expect([w.wave.bossesAlive, w.wave.legendsAlive]).toEqual([1, 0]); e.bossRt!.grey = 0; kill(w, e); expect(e.bossRt!.lg!.lockT).toBe(LEGEND.deathLock); const r = loadWorld(saveWorld(w)); expect(r.enemies.live.find((q) => q.alive && q.role === 'boss')!.bossRt!.def).toBe(D);
       run(w, LEGEND.deathLock + 3); expect(e.alive, D.name).toBe(false); expect([w.wave.bossesAlive, w.wave.legendsAlive, w.stats.bossKills]).toEqual([0, 0, 1]); expect(w.wave.defeated).toEqual([k]); expect(w.field.lock).toBeNull(); expect(w.field.speed).toBe(0);
     }
     expect(grey).toEqual(['hourglass', 'archer', 'lighthouse', 'prism']);
   }, 60000);
+  it('每擊敗封印傳奇就變弱：完整 -0.2、提前 -0.1，同一位最多兩次且先算完整的', () => {
+    const m = (f: Record<number, [number, number]>): number => { const w = quiet(); w.stats.felled = f; return tailHp(w); };
+    expect(m({})).toBe(5); expect(m({ 0: [2, 1] })).toBeCloseTo(4.6, 6); expect(m({ 0: [1, 5] })).toBeCloseTo(4.7, 6); expect(m({ 0: [0, 10] })).toBeCloseTo(4.8, 6); expect(m(Object.fromEntries(LEGENDS.map((_, i) => [i, [3, 3]])))).toBeCloseTo(1.4, 6);
+    const { w, e } = wake('doctor'); kill(w, e); run(w, LEGEND.deathLock + 1); expect(w.stats.felled).toEqual({ [LEGENDS.findIndex((l) => l.id === 'doctor')]: [1, 0] }); expect(loadWorld(saveWorld(w))!.stats.felled).toEqual(w.stats.felled);
+  });
   it('雙生：對方死前鎖血期間倒數暫停，兩位都倒下才結算', () => {
     for (const id of ['tree', 'editor']) {
       const w = quiet(), a = order(id); spawnTwins(w, a, 200, 0, -200, 0); const of = (k: number): Enemy | undefined => w.enemies.live.find((q) => q.alive && !q.phantom && q.bossRt?.order === k);

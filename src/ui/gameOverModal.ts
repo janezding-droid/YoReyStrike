@@ -5,7 +5,7 @@ import { BOSSES } from '../config/bosses';
 import { HONOR } from '../config/balance';
 import { DIFFICULTIES, DIFFICULTY_MAP, type DifficultyId } from '../config/difficulty';
 import { STARTERS, WEAPONS, WEAPON_MAP, type WeaponId } from '../config/weapons';
-import { profile, nameLocked, setName } from '../net/cloud';
+import { ADMIN, profile, nameLocked, setName } from '../net/cloud';
 import { short } from '../render/fxRenderer';
 import { fightOf } from '../sim/loot';
 import { damageRows } from '../sim/progression';
@@ -17,7 +17,7 @@ import { schoolOf } from '../config/schools';
 import { schoolGroups } from './schoolUi';
 import { btn, clock, el, iconEl, Modal } from './dom';
 
-export const AI_NOTE = `如果要使用外接 AI 自動遊玩，請使用此模式。難度固定為超地獄，不能合作，可以對戰。存活滿 ${HONOR.min / 60} 分鐘才會列入榮譽榜，未滿則不留任何紀錄。按「手動」就會恢復原本的設定。`;
+export const AI_NOTE = `如果要使用外接 AI 自動遊玩，請使用此模式。難度固定為超地獄，不能合作，可以對戰。擊敗 ${HONOR.need} 才會列入榮譽榜，否則不留任何紀錄。按「手動」就會恢復原本的設定。`;
 export class GameOverModal extends Modal {
   constructor(host: HTMLElement, private again: (seed?: number) => void, private title: () => void) { super(host, 'over'); }
   /** AI 模式沒撐到門檻：只有兩行大字 */
@@ -47,7 +47,7 @@ export class GameOverModal extends Modal {
 }
 export class TitleModal extends Modal {
   private pick: WeaponId = STARTERS[0]; private picked = false;
-  constructor(host: HTMLElement, private store: Store, private diag: () => void, private start: (w: WeaponId, seed: string, d: DifficultyId) => void, private resume: (s: Slot) => void, private cloud: (t: 'board' | 'stats') => void, private feedback: () => void, private pvp: () => void, private coop: () => void, private guide: () => void, private aiNote: () => void) { super(host, 'title'); }
+  constructor(host: HTMLElement, private store: Store, private diag: () => void, private start: (w: WeaponId, seed: string, d: DifficultyId) => void, private resume: (s: Slot) => void, private cloud: (t: 'board' | 'stats') => void, private feedback: () => void, private pvp: () => void, private coop: () => void, private guide: () => void, private aiNote: () => void, private online: () => void) { super(host, 'title'); }
   present(keepSeed = ''): void {
     // 老玩家沿用上次的武器；完全沒有紀錄的新玩家預設騎士長劍
     if (!this.picked) { this.picked = true; const s = this.store.starter as WeaponId | undefined, old = this.store.history.length > 0 || DIFFICULTIES.some((d) => this.store.best(d.id)) || soloRuns().length > 0; if (old && s && WEAPON_MAP[s]) this.pick = s; else this.store.starter = this.pick; }
@@ -62,6 +62,7 @@ export class TitleModal extends Modal {
     const cards = el('div', 'starters all');
     cards.append(...schoolGroups(WEAPONS, (x) => x.id, (x) => { const c = btn('', 'starter' + (x.id === this.pick ? ' on' : ''), () => { this.pick = x.id; this.store.starter = x.id; still(c, sync); }); c.dataset.w = x.id; c.title = x.name; c.append(iconEl(x.id), el('b', '', x.name)); return c; }));
     const go = btn('開戰', 'btn primary big', () => this.start(this.pick, seed.value.trim(), this.store.diff)), seed = el('input', 'seedin'); seed.placeholder = '種子碼（選填）'; seed.setAttribute('aria-label', '種子碼'); seed.maxLength = 24; seed.value = keepSeed; seed.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') go.click(); });
+    const see = btn('查看在線', 'btn small', () => this.online()), seedRow = el('div', 'seedline'), peep = (): void => { see.hidden = seed.value.trim() !== ADMIN; }; seedRow.append(seed, see); seed.addEventListener('input', peep); peep();
     const dr = el('div', 'diffs'); for (const x of DIFFICULTIES) { const q = btn(x.name, 'dbtn', () => { if (this.store.ai) return; this.store.diff = x.id; still(q, sync); }); q.dataset.d = x.id; q.style.setProperty('--dc', x.color); dr.append(q); }
     const best = el('p', 'best'), pd = el('span', 'pickdesc'), dd = el('p', 'desc dd');
     // AI 模式：難度鎖定、不能合作；再按一次回到原本的手動設定
@@ -69,7 +70,7 @@ export class TitleModal extends Modal {
     // 換武器或難度只更新文字與外框，不重建畫面：捲動位置、種子碼與宣傳語都不動
     const sync = (): void => {
       const on = this.store.ai, diff = this.store.play, b = on ? null : this.store.best(diff); ai.textContent = on ? '手動' : 'AI'; ai.classList.toggle('on', on); ai.setAttribute('aria-label', on ? '恢復手動模式' : '切換到 AI 模式'); duo.disabled = on; for (const q of dr.children) (q as HTMLButtonElement).disabled = on && (q as HTMLElement).dataset.d !== diff; for (const c of cards.querySelectorAll<HTMLElement>('.starter')) c.classList.toggle('on', c.dataset.w === this.pick); for (const q of dr.children) q.classList.toggle('on', (q as HTMLElement).dataset.d === diff);
-      best.textContent = b ? `${DIFFICULTY_MAP[diff].name}最佳 ${clock(b.time)}　Lv.${b.level}　擊殺 ${b.kills.toLocaleString()}` : on ? `AI 模式：存活滿 ${HONOR.min / 60} 分鐘才列入榮譽榜。` : '擊敗曾逼你逃命的王，再看著他們淪為雜兵。';
+      best.textContent = b ? `${DIFFICULTY_MAP[diff].name}最佳 ${clock(b.time)}　Lv.${b.level}　擊殺 ${b.kills.toLocaleString()}` : on ? `AI 模式：擊敗 ${HONOR.need} 才列入榮譽榜。` : '擊敗曾逼你逃命的王，再看著他們淪為雜兵。';
       // 介紹只出現在目前所選武器的流派標題旁
       pd.replaceChildren(el('b', '', WEAPON_MAP[this.pick].name), `　${WEAPON_MAP[this.pick].desc}`); cards.querySelector(`.schsep[data-s="${schoolOf(this.pick) ?? 'free'}"]`)?.append(pd); dd.textContent = DIFFICULTY_MAP[diff].desc;
     };
@@ -83,7 +84,7 @@ export class TitleModal extends Modal {
     const back = soloRuns().map(({ slot, m }) => btn(`繼續上一局　${m.ai ? 'AI　' : ''}${DIFFICULTY_MAP[m.diff].name}　${clock(m.time)}　Lv.${m.level}`, 'btn resume', () => this.resume(slot)));
     const net = el('div', 'netrow'); net.append(btn('封神榜', 'btn small', () => this.cloud('board')), btn('數據總覽', 'btn small', () => this.cloud('stats')), btn('新手導引', 'btn small', () => this.guide()), btn('意見反饋', 'btn small', () => this.feedback()));
     const tm = el('details', 'hist'); tm.append(el('summary', '', '名詞說明：進化、超限、地方傳奇…'), glossary());
-    p.append(h, promo, net, who, ...back, cards, dd, launch, best, tm, seed);
+    p.append(h, promo, net, who, ...back, cards, dd, launch, best, tm, seedRow);
     const ver = el('div', 'ver'); ver.append(el('span', '', `版本 ${__BUILD__}`), btn('觸控診斷', 'linkbtn', () => this.diag())); p.append(ver, el('p', 'hint privacy', '遊玩時間會記錄在雲端。遊玩畫面可能被觀看，觀看期間畫面上會顯示「觀戰中」。'));
     const hs = this.store.history; if (hs.length > 1) { const d = el('details', 'hist'); d.append(el('summary', '', '歷史紀錄')); for (const r of hs) d.append(el('div', '', `${DIFFICULTY_MAP[r.diff ?? 'ultra'].name}　${clock(r.time)}　Lv.${r.level}　擊殺 ${r.kills.toLocaleString()}　首領 ${r.bosses}`)); p.append(d); }
     this.root.replaceChildren(p); this.show(); this.root.scrollTop = 0;

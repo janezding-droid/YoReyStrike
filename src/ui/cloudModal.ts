@@ -65,7 +65,7 @@ export class CloudModal extends Modal {
     if (!rows) return this.fail();
     const me = profile().pid, t = el('div', 'board'), n = pendingUploads();
     if (n) this.body.replaceChildren(el('p', 'note', `尚有 ${n} 局成績等待上傳，連線後會自動補傳。`)); else this.body.replaceChildren();
-    if (!rows.length) { this.body.append(el('p', 'note', diff === 'honor' ? `還沒有 AI 存活滿 ${HONOR.min / 60} 分鐘。在標題按「AI」開局，撐過去就能上榜。` : `${DIFFICULTY_MAP[diff].name}還沒有人上榜，第一名等你來拿。`)); return; }
+    if (!rows.length) { this.body.append(el('p', 'note', diff === 'honor' ? `還沒有 AI 擊敗 ${HONOR.need}。在標題按「AI」開局，打倒牠就能上榜。` : `${DIFFICULTY_MAP[diff].name}還沒有人上榜，第一名等你來拿。`)); return; }
     const head = el('div', 'brow head'); for (const s of ['#', '暱稱', '存活', '等級', '擊殺', '首領', '死於']) head.append(el('span', '', s)); t.append(head);
     rows.forEach((r, i) => {
       const q = el('div', 'brow' + (r.pid === me ? ' me' : '')); q.tabIndex = 0; q.setAttribute('role', 'button'); q.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); q.click(); } });
@@ -76,7 +76,7 @@ export class CloudModal extends Modal {
       t.append(q);
     });
     if (this.msg) { this.body.append(el('p', 'note', this.msg)); this.msg = ''; }
-    this.body.append(t, el('p', 'hint', (diff === 'honor' ? `AI 模式專用：固定超地獄，存活滿 ${HONOR.min / 60} 分鐘才列入，依存活時間排名。` : '') + '點自己的暱稱可以改名；點一列可查看該玩家最佳紀錄的武器組合與 DPS。「死於」是給最後一擊的敵人，自行結束的顯示提早結算；更新前的紀錄沒有這項。'));
+    this.body.append(t, el('p', 'hint', (diff === 'honor' ? `AI 模式專用：固定超地獄，擊敗 ${HONOR.need} 才列入，依存活時間排名。` : '') + '點自己的暱稱可以改名；點一列可查看該玩家最佳紀錄的武器組合與 DPS。「死於」是給最後一擊的敵人，自行結束的顯示提早結算；更新前的紀錄沒有這項。'));
   }
   /** 改名後同步到榜上 */
   private async renamed(): Promise<void> { const n = profile().name; if (!n || isAdmin()) return; const r = await renameBoard(n); if (!this.open) return; if (r.bad) this.msg = `有 ${r.bad} 筆舊版紀錄無法改名，下次刷新最佳成績時會更新。`; this.render(); }

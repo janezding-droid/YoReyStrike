@@ -180,8 +180,8 @@ export const TERRAIN = { shotR: 14, sparkD: 700 };
 export const BLINK = { cd: 10, max: 3, /** 疾行皮靴到這些等級時，存量上限各加一 */ boots: [1, 5], dist: 285, iframe: 0.45, /** 吸取路徑兩側多遠以內的掉落物 */ sweep: 70, pushR: 150, push: 620, stun: 0.35 };
 /** 開局未滿這麼多秒的局，不以任何形式計入紀錄 */
 export const MIN_RUN = 60;
-/** AI 模式：難度固定；存活滿這麼多秒才列入榮譽榜與數據總覽，不足則完全不留紀錄 */
-export const HONOR = { min: 2400, diff: 'ultra' as const };
+/** AI 模式：難度固定；擊敗二階右鋭才列入榮譽榜與數據總覽（world.ts 的 honored），否則完全不留紀錄 */
+export const HONOR = { need: '右鋭・貳階', diff: 'ultra' as const };
 export const MAP = {
   chunk: 512, slots: 4, safeRadius: 240,
   obstacleChance: 0.2, crateChance: 0.12, slotMargin: 30, crateHp: 18,

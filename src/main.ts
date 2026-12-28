@@ -8,7 +8,7 @@ import { createWorld, Engine } from './sim/engine';
 import { seedFromString } from './sim/rng';
 import { InputDiag } from './ui/inputDiag';
 import { BlinkButton } from './ui/blinkButton';
-import { isAdmin, profile, pvpName, setName, setPvpName, setRunning } from './net/cloud';
+import { ADMIN, isAdmin, profile, pvpName, setName, setPvpName, setRunning } from './net/cloud';
 import { NameModal } from './ui/nameModal';
 import { gmTarget, Presence } from './net/online';
 import { resumeCoop, type CoopNet } from './net/coop';
@@ -32,7 +32,7 @@ import { LevelUpModal } from './ui/levelUpModal';
 import { PauseModal, type Settings } from './ui/pauseCodexModal';
 import { Store } from './ui/store';
 import { clearRun, loadRun, newSlot, runMeta, saveRun, soloRuns, type Slot } from './ui/runSave';
-import { bossCount, type World } from './sim/world';
+import { bossCount, honored, type World } from './sim/world';
 import { settlePhase, closeChest, evolve, grantPassive, grantWeapon, openChest } from './sim/progression';
 import { dropPickup } from './sim/loot';
 import { spawnBoss, spawnLegend, spawnEnemy } from './sim/spawn';
@@ -41,6 +41,7 @@ import { breakRune } from './sim/runes';
 import { grantLoan } from './sim/boons';
 import { WATCH, Watched } from './net/watch';
 import { type Panel, scrollAt } from './ui/mirror';
+import { OnlineModal } from './ui/onlineModal';
 import { WatchView } from './ui/watchView';
 import { PlayTime } from './net/playtime';
 import { NoticeModal } from './ui/noticeModal';
@@ -82,7 +83,7 @@ function showSay(): void { const s = sayQ; if (!s || paused || levelUp.open || o
 /** 目前開著的面板：讓觀看端重現 */
 function panelNow(): Panel | null {
   const w = engine?.world; if (!w) return null;
-  if (over.open) return { k: 'ov', shame: !!w.stats.ai && w.time < HONOR.min, y: scrollAt(over.root) };
+  if (over.open) return { k: 'ov', shame: !!w.stats.ai && !honored(w), y: scrollAt(over.root) };
   if (pauseUi.open) { const { dmgText, autoSlow, kbCut, detail, shake, gm } = settings; return { k: 'ps', p: pauseUi.state, s: { dmgText, autoSlow, kbCut, detail, shake, gm: !!gm }, gt: gmTarget(), y: scrollAt(pauseUi.root) }; }
   if (levelUp.open) { const v = levelUp.picking; return { k: 'lv', c: w.choices, rr: w.rerolls, bn: w.banishes, lv: w.level, pn: w.pendingLevels, ban: v.ban, dt: v.dt, y: scrollAt(levelUp.root) }; }
   return null;
@@ -123,7 +124,9 @@ const levelUp = new LevelUpModal(ui, resumeFromModal, settings, () => store.setS
   autoResolve(w); w.choices = []; w.phase = 'playing'; settlePhase(w); resumeFromModal();
 });
 const over = new GameOverModal(ui, (seed) => confirm.ask(seed === undefined ? '再戰一場？' : '以同種子重玩？', '將離開這份戰報並開始新的一局。', '開始', () => begin(starter, seed)), () => confirm.ask('回到標題？', '將離開這份戰報。成績已經保存。', '回到標題', toTitle));
-const title = new TitleModal(ui, store, () => diag.toggle(), (w, s, d) => { starter = w; store.diff = d; const go = (): void => named(() => newGame(s)); if (!store.guided && !store.history.length && !soloRuns().length) guideCard.offer(startGuide, () => { store.guided = true; go(); }); else go(); }, resumeSaved, (t) => { title.hide(); cloud.present(t); }, () => feedback.present(), () => { if (!closed() && !outdated()) named(() => { title.hide(); lobby.present(); }, true); }, () => { if (!store.ai && !closed() && !outdated()) named(() => { title.hide(); coopLobby.present(); }); }, startGuide, () => notice.say(AI_NOTE));
+const title = new TitleModal(ui, store, () => diag.toggle(), (w, s, d) => { starter = w; store.diff = d; const go = (): void => named(() => newGame(s)); if (!store.guided && !store.history.length && !soloRuns().length) guideCard.offer(startGuide, () => { store.guided = true; go(); }); else go(); }, resumeSaved, (t) => { title.hide(); cloud.present(t); }, () => feedback.present(), () => { if (!closed() && !outdated()) named(() => { title.hide(); lobby.present(); }, true); }, () => { if (!store.ai && !closed() && !outdated()) named(() => { title.hide(); coopLobby.present(); }); }, startGuide, () => notice.say(AI_NOTE), () => online.present());
+/** 從標題觀看：種子碼輸入通行字樣才會出現入口；結束後回到同一個清單 */
+const online = new OnlineModal(ui, (pid, name) => startWatch(pid, name, true));
 /** 開新局：會蓋掉存檔時先確認 */
 function newGame(s = ''): void {
   if (closed() || outdated()) return;
@@ -193,7 +196,7 @@ async function resumeCoopSave(): Promise<string> {
 const debug = new DebugHud(ui, () => engine, renderer), blinkBtn = new BlinkButton(ui, () => { if (!paused) input.blink(); });
 setRunning(() => (engine !== null && engine.world.phase !== 'gameover') || soloRuns().length > 0 || runMeta('coop') !== null);
 const presence = new Presence(), playTime = new PlayTime();
-const pauseUi = new PauseModal(ui, { resume, quit: () => confirm.ask('回到標題？', guide.on ? '導引不會存檔，之後可從標題再玩一次。' : engine?.world.duel ? '離開視同認輸。' : coop ? '進度已存檔，可從「合作」繼續；隊友會收到你退出的戰報。' : '本局已自動存檔，可從標題的「繼續上一局」接著打。', '回到標題', () => { autosave(); toTitle(); }), endRun: () => confirm.ask('提早結算？', engine?.world.stats.ai && engine.world.time < HONOR.min ? `AI 模式未滿 ${HONOR.min / 60} 分鐘，這局不會留下任何紀錄。` : (engine?.world.time ?? 0) < MIN_RUN ? '開局未滿一分鐘，這局不會計入封神榜與數據總覽。' : '立即結束本局，以目前的存活時間與擊殺計算成績並列入紀錄。', '結算', endRun), settings, apply, debug: { state: debug.state, resume: () => { resume(); openPhase(); }, watch: startWatch }, diag: () => diag.toggle() });
+const pauseUi = new PauseModal(ui, { resume, quit: () => confirm.ask('回到標題？', guide.on ? '導引不會存檔，之後可從標題再玩一次。' : engine?.world.duel ? '離開視同認輸。' : coop ? '進度已存檔，可從「合作」繼續；隊友會收到你退出的戰報。' : '本局已自動存檔，可從標題的「繼續上一局」接著打。', '回到標題', () => { autosave(); toTitle(); }), endRun: () => confirm.ask('提早結算？', engine?.world.stats.ai && !honored(engine.world) ? `AI 模式還沒擊敗 ${HONOR.need}，這局不會留下任何紀錄。` : (engine?.world.time ?? 0) < MIN_RUN ? '開局未滿一分鐘，這局不會計入封神榜與數據總覽。' : '立即結束本局，以目前的存活時間與擊殺計算成績並列入紀錄。', '結算', endRun), settings, apply, debug: { state: debug.state, resume: () => { resume(); openPhase(); }, watch: startWatch }, diag: () => diag.toggle() });
 
 function apply(): void { renderer.cam.shakeScale = settings.shake ? 1 : 0; renderer.fx.textMode = settings.dmgText; speed.enabled = settings.autoSlow; if (engine) bindWorld(engine.world); watched.dirty(); store.setSettings(settings); layout(); }
 /** 把玩家設定交給模擬 */
@@ -209,13 +212,14 @@ function restCheck(raw: number): void {
   if (watch) stopWatch(); confirm.hide(); autosave(); toTitle(); notice.say(REST.msg);
 }
 // ── 觀看 ──
-function startWatch(pid: string, name: string): void {
-  if (watch || !isAdmin()) return; pauseUi.hide(); hud.root.hidden = true; hud.speeds(null); blinkBtn.update(null); document.body.dataset.watch = '1';
+let fromTitle = false;
+function startWatch(pid: string, name: string, lobbyside = false): void {
+  if (watch || (lobbyside ? !!engine : !isAdmin())) return; fromTitle = lobbyside; if (lobbyside) title.hide(); pauseUi.hide(); hud.root.hidden = true; hud.speeds(null); blinkBtn.update(null); document.body.dataset.watch = '1';
   watch = new WatchView(ui, renderer, hud, pauseUi, { pid, name }, { exit: stopWatch, resize: () => (resizeQueued = true), blink: (w, hit) => { blinkBtn.update(w); if (hit) blinkBtn.flash(); } });
 }
 function stopWatch(): void {
   const v = watch; if (!v) return; watch = null; v.close(); delete document.body.dataset.watch; doResize(); hud.reset(); renderer.reset(); blinkBtn.update(null); const w = engine?.world; hud.root.hidden = !w; last = performance.now();
-  if (w) { syncSpeed(); pauseUi.present(w, 'debug'); } else title.present();
+  if (w) { syncSpeed(); pauseUi.present(w, 'debug'); } else { title.present(fromTitle ? ADMIN : ''); if (fromTitle) online.present(); }
 }
 function layout(): void { document.body.dataset.layout = input.layout; }
 function begin(w: WeaponId, seed = (Math.random() * 0xffffffff) >>> 0): void {
@@ -306,7 +310,7 @@ function frame(now: number): void {
     if (w.phase === 'gameover' && !over.open) {
       if (overT === 0) { clearRun(slot); }
       overT += dt;
-      if (overT > 1.1) { input.enabled = false; const s = w.stats; if (w.stats.ai && w.time < HONOR.min) over.shame(); else over.present(w, w.stats.ai || w.coop || isAdmin() || w.time < MIN_RUN ? { best: null, isBest: false } : store.record({ time: w.time, level: w.level, kills: s.kills, bosses: s.bossKills, seed: w.seed, diff: w.diff.id })); if (coop) { track(submitCoopRun(w)); coop = null; coopHud.stop(); } track(submitRun(runUpload(w))); lookForUpdate(); }
+      if (overT > 1.1) { input.enabled = false; const s = w.stats; if (w.stats.ai && !honored(w)) over.shame(); else over.present(w, w.stats.ai || w.coop || isAdmin() || w.time < MIN_RUN ? { best: null, isBest: false } : store.record({ time: w.time, level: w.level, kills: s.kills, bosses: s.bossKills, seed: w.seed, diff: w.diff.id })); if (coop) { track(submitCoopRun(w)); coop = null; coopHud.stop(); } track(submitRun(runUpload(w))); lookForUpdate(); }
     }
     showSay(); hud.update(w, dt); guide.update(w, dt);
     if (!engine) return; // 導引剛結束，已回到標題
@@ -327,7 +331,7 @@ document.addEventListener('visibilitychange', () => { if (watch) { last = perfor
 addEventListener('pointerdown', (e) => { if (e.button === 2 && e.pointerType === 'mouse' && engine && !watch && !paused && engine.world.phase === 'playing') input.blink(); }, { capture: true });
 addEventListener('keydown', (e) => {
   if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-  if (notice.key(e.code) || confirm.key(e.code)) { e.preventDefault(); return; }
+  if (notice.key(e.code) || confirm.key(e.code) || online.key(e.code)) { e.preventDefault(); return; }
   if (watch) { if (e.code === 'Escape' || e.code === 'KeyP') watch.pause(); return; }
   if (update.key(e.code) || nameUi.key(e.code)) return;
   if (guideCard.key(e.code)) { e.preventDefault(); return; }

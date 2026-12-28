@@ -317,6 +317,8 @@ export interface RunStats {
   peakBosses: number; bossLifeSum: number;
   /** 使用過除錯面板／作弊：不上傳雲端 */
   tainted: boolean;
+  /** 本局擊敗的封印傳奇：[完整解封, 提前解封] 次數，以傳奇索引為鍵 */
+  felled?: Record<number, [number, number]>;
   /** AI 模式開的局：成績走榮譽榜 */
   ai?: boolean;
   /** 至少一位首領在場的累計秒數 */

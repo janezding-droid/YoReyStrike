@@ -1,5 +1,5 @@
 /** 單局世界狀態容器。所有執行期狀態都在這裡；重開 = 重新 createWorld，保證零殘留。 */
-import { ROSTER_VER } from '../config/bosses';
+import { ROSTER, ROSTER_VER } from '../config/bosses';
 import { LEGENDS } from '../config/legends';
 import { BLINK, GRID, PARRY, PLAYER, POOL, LEVELUP } from '../config/balance';
 import { EX_KEYS, type ExKey, type RawBonus } from '../config/passives';
@@ -199,3 +199,5 @@ export function popBuf(w: World): void { w.depth--; }
 export const minutes = (w: World): number => w.time / 60;
 /** 閃現存量上限：基礎次數，加上疾行皮靴到指定等級時的額外次數 */
 export function blinkMax(w: World): number { let lv = 0; for (const p of w.passives) if (p.id === 'swift_boots' && p.level > lv) lv = p.level; let n = BLINK.max; for (const q of BLINK.boots) if (lv >= q) n++; return n; }
+/** 榮譽榜門檻：擊敗過第二輪以後的右鋭（名單第一位） */
+export const honored = (w: World): boolean => w.wave.defeated.some((k) => k >= ROSTER && k % ROSTER === 0);

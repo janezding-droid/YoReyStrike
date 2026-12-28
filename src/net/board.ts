@@ -1,12 +1,12 @@
 /** 跨裝置封神榜與全體數據總覽。上傳失敗的成績留在離線佇列，下次開啟時補傳。 */
-import { HONOR, MIN_RUN } from '../config/balance';
+import { MIN_RUN } from '../config/balance';
 import type { DifficultyId } from '../config/difficulty';
 import { LEGACY_PASSIVES, PASSIVES } from '../config/passives';
 import { BOSSES } from '../config/bosses';
 import { LEGENDS } from '../config/legends';
 import { addPlay, fetchMine, type StatTab } from './tally';
 import { damageRows } from '../sim/progression';
-import type { World } from '../sim/world';
+import { honored, type World } from '../sim/world';
 import { expired, releases } from './version';
 import { ADMIN, get, post, profile, put, SERVER_TIME, transact, isAdmin } from './cloud';
 
@@ -34,7 +34,7 @@ const PASSIVE_IDS = new Set<string>([...PASSIVES.map((p) => p.id), ...Object.key
 export { MIN_RUN };
 /** 由結束的世界整理出上傳資料；用過除錯功能的局回傳 null */
 export function runUpload(w: World): RunUpload | null {
-  if (w.stats.tainted || w.time < MIN_RUN || (w.stats.ai && w.time < HONOR.min) || isAdmin()) return null;
+  if (w.stats.tainted || w.time < MIN_RUN || (w.stats.ai && !honored(w)) || isAdmin()) return null;
   const me = profile(), dmg: Record<string, number> = {}, evo: string[] = [];
   const rows = damageRows(w), ld: LoadoutItem[] = [];
   let tot = 0, btot = 0;
@@ -174,7 +174,7 @@ export async function renameBoard(name: string): Promise<{ ok: number; bad: numb
 /** 去掉過期舊版寫入的列；更新前就存在的紀錄不受影響 */
 export async function fetchBoard(diff: BoardId, n = 50): Promise<BoardRow[] | null> {
   const rows = await fetchRows(diff, n + 30); if (!rows) return null;
-  const list = await releases(); return rows.filter((r) => r.name !== ADMIN && r.time >= (diff === 'honor' ? HONOR.min : MIN_RUN) && !expired(r.build ?? '', r.ts, list)).slice(0, n);
+  const list = await releases(); return rows.filter((r) => r.name !== ADMIN && r.time >= MIN_RUN && !expired(r.build ?? '', r.ts, list)).slice(0, n);
 }
 async function fetchRows(diff: BoardId, n: number): Promise<BoardRow[] | null> {
   const d = await get<Record<string, BoardRow>>(`board/${diff}`, `?orderBy=%22time%22&limitToLast=${n}`);

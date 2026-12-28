@@ -151,8 +151,11 @@ export const BOSSES: readonly BossDef[] = [
 ];
 /** 鷹橡之後、進入下一輪之前，依序以普通首領身分登場的傳奇；grey＝附加灰血。雙生組見 TWIN_PAIRS（只在這裡成對） */
 export const TAIL: readonly { id: LegendId; grey?: boolean }[] = [{ id: 'hourglass', grey: true }, { id: 'archer', grey: true }, { id: 'tree' }, { id: 'bird' }, { id: 'lighthouse', grey: true }, { id: 'prism', grey: true }, { id: 'editor' }, { id: 'walker' }];
-/** 輪替登場的傳奇：生命為同序號一般首領的幾倍 */
-export const TAIL_HP = 1.8;
+/**
+ * 輪替登場的傳奇：生命為同序號一般首領的 base 倍。本局每擊敗一次從封印地解封的傳奇就扣 full，
+ * 只踩一種顏色提前解封的扣 half；同一位最多算 cap 次，優先計完整解封的
+ */
+export const TAIL_HP = { base: 5, full: 0.2, half: 0.1, cap: 2 };
 /** 一整輪的首領數：具名首領＋輪替傳奇 */
 export const ROSTER = BOSSES.length + TAIL.length;
 /** 名單順序的版本：改動 BOSSES 或 TAIL 的順序時加 1，舊存檔載入時會重排（見 saveState.ts） */

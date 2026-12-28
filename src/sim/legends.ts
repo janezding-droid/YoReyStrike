@@ -102,10 +102,12 @@ export function reseal(w: World, e: Enemy): void {
   legendClear(w, e); cancelTelegraphs(w, e.uid); dropAttacks(w, e); e.alive = false; s.state = 0; s.mask = 0; s.t = 0; s.half = false;
   emit(w, 'toast', e.x, e.y, 0, 0, 0, 0, `${name}重新被封印`);
 }
+/** 記下擊敗的封印傳奇：之後隨時間登場的傳奇會因此變弱 */
+export function noteFelled(w: World, i: number, half: boolean): void { const f = (w.stats.felled ??= {}), c = (f[i] ??= [0, 0]); c[half ? 1 : 0]++; }
 export function legendDown(w: World, e: Enemy, value: number): void {
   const rt = e.bossRt!, L = rt.lg!, s = w.map.sites[L.site], st = w.stats, name = rt.def.name;
   if (L.fight) w.wave.legendsAlive--; noteFight(w, e);
-  legendClear(w, e); st.bossKills++; st.bossLifeSum += w.time - L.born; st.defeated.push(name); bossPrize(w);
+  legendClear(w, e); st.bossKills++; st.bossLifeSum += w.time - L.born; st.defeated.push(name); noteFelled(w, L.i, !!s.half); bossPrize(w);
   // 原封印處化為符文石陣；提前掙脫的只剩空地
   const chests = s.half ? LEGEND.half.chests : LEGEND.chests; s.state = 2; w.map.dropChunk(s.cx, s.cy);
   if (w.coop) { coopReward(w, e, e.boss, L.i, value, chests, name); return; }
