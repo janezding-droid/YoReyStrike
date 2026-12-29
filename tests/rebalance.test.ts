@@ -39,16 +39,16 @@ describe('有上限的被動超限 +20 到頂', () => {
     const r = loadWorld(saveWorld(w).replace(/"(stunCd|kbFat|volT|shotT|parry|kbScale|shotHits|parried|volley)":[^,}]+,?/g, '').replace(/"heavy":(true|false),?/g, '').replace(/,}/g, '}'));
     grantPassive(r, 'swift_boots'); expect(r.passives[0].level).toBe(CAP_LEVEL);
     for (let k = 0; k < 600; k++) { r.evN = 0; r.player.hp = 1e6; step(r, still); r.pendingLevels = 0; }
-    expect(Number.isFinite(r.player.x + r.player.hp + r.parry)).toBe(true);
+    expect(Number.isFinite(r.player.x + r.player.hp + r.weapons.reduce((a, i) => a + (i.parry ?? 0), 0))).toBe(true);
     for (const e of r.enemies.live) expect(Number.isFinite(e.x + e.hp + e.kbx + e.stunCd)).toBe(true);
   });
 });
 describe('首領飛行物與擋彈', () => {
   const ring = (w: World, n: number, boss: boolean): void => { const o = boss ? spawnBoss(w, 0, 900, 0)! : spawnEnemy(w, 'archer', 900, 0)!; for (let k = 0; k < n; k++) spawnShot(w, 'orb', w.player.x + 60, w.player.y, 0, 0, 10, o); };
-  it('擋彈武器共用額度，擋不完一整波；任何攔截武器擋首領都耗兩倍', () => {
-    const w = quiet(); ring(w, 20, true);
-    expect(clearShots(w, 0, 0, 400) + clearShots(w, 0, 0, 400)).toBe(Math.floor(PARRY.cap / PARRY.boss));
-    const a = quiet(); ring(a, 20, false); expect(clearShots(a, 0, 0, 400)).toBe(PARRY.cap);
+  it('每把擋彈武器各有額度，單獨一把擋不完一整波；擋首領都耗兩倍；石柱光壁的額度是兩倍', () => {
+    const w = quiet(); const a0 = grantWeapon(w, 'holy_shield'), b0 = grantWeapon(w, 'bastion_wave'), c0 = grantWeapon(w, 'sanctum_pillar'); ring(w, 40, true); const n = Math.floor(PARRY.cap / PARRY.boss);
+    expect(clearShots(w, a0, 0, 0, 400) + clearShots(w, a0, 0, 0, 400)).toBe(n); expect(clearShots(w, b0, 0, 0, 400)).toBe(n); expect(clearShots(w, c0, 0, 0, 400)).toBe(n * PARRY.wall);
+    const a = quiet(), i = grantWeapon(a, 'holy_shield'); ring(a, 20, false); expect(clearShots(a, i, 0, 0, 400)).toBe(PARRY.cap);
   });
   it('接觸無敵不會吃掉首領飛行物，但連續命中有間隔', () => {
     const w = quiet(), b = spawnBoss(w, 0, 900, 0)!; w.player.iframe = 5; const h = w.player.hp;

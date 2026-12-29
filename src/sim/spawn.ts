@@ -1,5 +1,6 @@
 /** 實體生成工廠：集中重設所有欄位，避免物件池殘留狀態。 */
-import { BOSS_PRESS, BOSS_SHOT, ENEMY, PLAYER, SCALING, TERRAIN } from '../config/balance';
+import { BOSS_PRESS, BOSS_SHOT, HONOR, ENEMY, PLAYER, SCALING, TERRAIN } from '../config/balance';
+import { COOP } from '../config/coop';
 import { PVP } from '../config/pvp';
 import { BOSS, bossDefAt, bossName, type BossDef, cycleOf, GREY, TAIL, TAIL_HP, tailOf, TIER1 } from '../config/bosses';
 import { LEGEND, LEGEND_BASE, LEGEND_FX, LEGENDS } from '../config/legends';
@@ -59,12 +60,13 @@ export function spawnEnemy(w: World, id: EnemyId, x: number, y: number, role: En
     e.mass = X.mass; e.kbResist = X.kbResist; e.armor = X.armor; e.xp = X.xp; e.speed = X.speed * SP;
     e.atkCd = 1.5 + w.rng.next() * 3;
   }
+  if (w.coop) e.speed *= COOP.mobSpeed;
   e.maxHp = e.hp;
   e.ten = tenacity(w); e.kbResist = Math.min(0.95, e.kbResist + kbResistBonus(w));
   w.grid.insert(e.idx, x, y, e.r);
   return e;
 }
-export const newBossRt = (w: World, B: BossDef, cycle: number, order: number): BossRuntime => ({ at: w.time, def: B, cycle, order, phase: 1, enraging: 0, skillIdx: 0, gapT: 1.2, skill: null, step: 0, stepT: 0, skillT: 0, ang: 0, guardT: 0, guardShotT: 0, offT: 0, volT: 2, memX: 0, memY: 0, grey: GREY.ids.includes(B.id) ? -1 : 0, foe: 0, lg: null, by: {} });
+export const newBossRt = (w: World, B: BossDef, cycle: number, order: number): BossRuntime => ({ at: w.time, def: B, cycle, order, phase: 1, enraging: 0, skillIdx: 0, gapT: 1.2, skill: null, step: 0, stepT: 0, skillT: 0, ang: 0, guardT: 0, guardShotT: 0, offT: 0, volT: 2, memX: 0, memY: 0, grey: GREY.ids.includes(B.id) ? -1 : 0, gf: 0, foe: 0, lg: null, by: {} });
 /** 輪替傳奇目前的生命倍率 */
 export function tailHp(w: World): number {
   let m = TAIL_HP.base; for (const [f, h] of Object.values(w.stats.felled ?? {})) { const a = Math.min(TAIL_HP.cap, f); m -= a * TAIL_HP.full + Math.min(TAIL_HP.cap - a, h) * TAIL_HP.half; }
@@ -82,6 +84,7 @@ export function spawnBoss(w: World, order: number, x: number, y: number): Enemy 
   e.bossRt = newBossRt(w, B, cycle, order);
   // 鷹橡之後的輪替傳奇：保留全部機制，但身分是一般首領（沒有封印地）
   if (tail >= 0) { e.boss = LEGEND_BASE + tail; asLegend(w, e, tail, -1); if (TAIL.some((q) => q.id === B.id && q.grey)) e.bossRt.grey = -1; }
+  if (e.bossRt.grey) e.hp = e.maxHp *= GREY.hp;
   w.grid.insert(e.idx, x, y, e.r);
   w.wave.bossesAlive++;
   w.stats.peakBosses = Math.max(w.stats.peakBosses, bossCount(w));
@@ -150,6 +153,7 @@ export function spawnShot(w: World, vis: EnemyShot['vis'], x: number, y: number,
   const s = w.shots.acquire();
   if (!s) return null;
   const heavy = owner?.role === 'boss';
+  if (w.stats.ai) speed *= HONOR.shotSpeed; // AI 模式：所有敵方飛行物更快
   if (heavy) { speed *= bossShotSpeed(w); dmg *= BOSS_SHOT.dmg * eased(w, BOSS_PRESS.easeDmg); r *= BOSS_SHOT.size; }
   s.vis = vis; s.x = s.px = x; s.y = s.py = y; s.vx = Math.cos(ang) * speed; s.vy = Math.sin(ang) * speed; s.r = r; s.dmg = dmg; s.life = life; s.age = 0;
   s.turn = 0; s.homing = 0; s.owner = owner ? owner.idx : -1; s.ownerUid = owner ? owner.uid : 0; s.orbitR = 0; s.orbitA = 0; s.slow = 0; s.side = -1; s.sent = false; s.tgt = w.coop ? w.coop.cur : -1; s.fuse = false; s.port = 0; s.hop = 0; s.heavy = heavy; s.by = owner ? foeName(owner) : ''; s.inWall = w.map.hitsObstacle(x, y, r * 0.5) !== null;

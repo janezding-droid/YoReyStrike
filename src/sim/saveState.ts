@@ -131,7 +131,7 @@ export function loadWorld(text: string): World {
   w.evN = 0; w.depth = 0;
   // 舊存檔沒有首領傷害欄位：補上預設值
   w.stats.bossTime ??= 0; w.stats.shotHits ??= 0; w.stats.parried ??= 0; w.player.shotT ??= 0;
-  for (const e of w.enemies.live) { e.stunCd ??= 0; e.kbFat ??= 0; e.bounty ??= 0; e.group ??= 0; e.phantom ??= false; e.tide ??= false; e.rival ??= -1; e.tgt ??= -1; e.tgtT ??= 0; e.net ??= null; if (e.bossRt) { e.bossRt.volT ??= 2; e.bossRt.grey ??= 0; e.bossRt.foe ??= 0; e.bossRt.lg ??= null; e.bossRt.by ??= {}; } }
+  for (const e of w.enemies.live) { e.stunCd ??= 0; e.kbFat ??= 0; e.bounty ??= 0; e.group ??= 0; e.phantom ??= false; e.tide ??= false; e.rival ??= -1; e.tgt ??= -1; e.tgtT ??= 0; e.net ??= null; if (e.bossRt) { e.bossRt.volT ??= 2; e.bossRt.grey ??= 0; e.bossRt.gf ??= 0; e.bossRt.foe ??= 0; e.bossRt.lg ??= null; e.bossRt.by ??= {}; } }
   for (const t of w.telegraphs.live) { t.blue ??= false; t.inv ??= false; t.side ??= -1; t.sent ??= true; }
   for (const h of w.hazards.live) { h.blue ??= false; h.cut = Infinity; h.arm ??= 0; h.vx ??= 0; h.vy ??= 0; h.touch ??= false; h.sent ??= true; }
   for (const p of w.projectiles.live) { p.inWall ??= true; p.pin ??= 0; }
@@ -151,7 +151,7 @@ export function loadWorld(text: string): World {
   for (const b of w.banished) if (b === 'lode_charm' || b === 'thorn_mail') w.banished.delete(b);
   const seals = w.enemies.live.flatMap((e) => (e.alive && e.bossRt?.lg ? [e.bossRt.lg] : [])), to = w.map.migrate(new Set(seals.map((l) => l.site)));
   if (to) { for (const l of seals) l.site = to.get(l.site) ?? 0; }
-  w.pvp ??= null; w.twins ??= []; w.mates ??= []; w.coop ??= null; if (w.coop) w.coop = { ...newCoop(w.coop.side), down: w.coop.down, downs: w.coop.downs, tiers: w.coop.tiers ?? [], lead: false, term: 0 }; w.lastBoss ??= null; w.cheats.noXp ??= false; w.cheats.last ??= false; w.cheats.bossLock ??= false; w.cheats.blink ??= false; w.cheats.noBoss ??= false; w.cheats.oneHit ??= false; w.map.seals ??= []; { const o = w as unknown as Any; if (o.circles) { delete o.circles; w.map.syncRunes([], w.map.runeTurn + 1); } } // 紫色符文石已移除：場上的重新決定功能 w.wave.vacT ??= 0;
+  w.pvp ??= null; w.twins ??= []; w.mates ??= []; w.coop ??= null; if (w.coop) w.coop = { ...newCoop(w.coop.side), down: w.coop.down, downs: w.coop.downs, xp0: w.coop.xp0 ?? [], tiers: w.coop.tiers ?? [], lead: false, term: 0 }; w.lastBoss ??= null; w.cheats.noXp ??= false; w.cheats.last ??= false; w.cheats.bossLock ??= false; w.cheats.blink ??= false; w.cheats.noBoss ??= false; w.cheats.oneHit ??= false; w.cheats.freeRoll ??= false; w.map.seals ??= []; { const o = w as unknown as Any; if (o.circles) { delete o.circles; w.map.syncRunes([], w.map.runeTurn + 1); } } // 紫色符文石已移除：場上的重新決定功能 w.wave.vacT ??= 0;
   // 重算屬性：config 與流派加成可能已隨版本更新
   const hp = w.player.hp; refreshStats(w); w.player.hp = Math.min(hp, w.player.stats.maxHp);
   return w;

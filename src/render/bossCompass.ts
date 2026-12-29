@@ -4,6 +4,7 @@ import { isLegend, LEGEND_BASE } from '../config/legends';
 import { legendSprite } from './legendRenderer';
 import { SIDE_COLORS } from '../config/pvp';
 import { PAL } from '../config/palette';
+import { inArena } from '../sim/pvpLegends';
 import type { World } from '../sim/world';
 import type { Camera } from './camera';
 import { INK, poly, type Ctx } from './draw';
@@ -23,7 +24,7 @@ export function drawBossCompass(c: Ctx, w: World, cam: Camera, sp: SpriteCache, 
   for (const m of w.mates) if (!cam.visible(m.x, m.y, 0)) { badge(c, cam, m.x, m.y, topInset, SIDE_COLORS[m.side], 'rgba(10,20,14,0.85)'); c.globalAlpha = m.down ? 0.5 : 1; blit(c, sp.player(1, m.x < cam.x), at.x, at.y + 12, 0.42); c.globalAlpha = 1; }
   for (const e of w.enemies.live) {
     if (e.rival >= 0 && !cam.visible(e.x, e.y, 0)) { badge(c, cam, e.x, e.y, topInset, SIDE_COLORS[e.rival], 'rgba(10,12,20,0.85)'); blit(c, sp.player(1, e.x < cam.x), at.x, at.y + 12, 0.42); continue; }
-    if (e.role !== 'boss' || e.rival >= 0 || e.tide || (e.bossRt?.lg?.site ?? -1) >= 0 || e.phantom || // 封印的地方傳奇不標示方位
+    if (e.role !== 'boss' || e.rival >= 0 || e.tide || (w.pvp?.on && !inArena(w, e)) || (e.bossRt?.lg?.site ?? -1) >= 0 || e.phantom || // 封印的地方傳奇不標示方位
        cam.visible(e.x, e.y - e.r, 0)) continue;
     badge(c, cam, e.x, e.y, topInset, PAL.danger, 'rgba(14,8,10,0.82)');
     if (isLegend(e.boss)) blit(c, legendSprite(sp, e.boss - LEGEND_BASE), at.x, at.y + 13, 0.24); else blit(c, sp.boss(e.boss % ROSTER, 1, e.x > cam.x), at.x, at.y + 13, 0.42);

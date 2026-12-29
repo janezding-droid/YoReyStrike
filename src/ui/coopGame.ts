@@ -5,10 +5,11 @@ import { RTC } from '../config/net';
 import { seats, type CoopLink } from '../net/coop';
 import { fromB64, toB64 } from '../net/rtc';
 import { short } from '../render/fxRenderer';
-import { addMate, coopCatchUp, coopRevive, idle, mateOf, moveSelf, nameOf, packWalls, rtOf, type CoopEvent } from '../sim/coop';
+import { addMate, coopBless, coopCatchUp, coopGave, idle, mateOf, moveSelf, nameOf, packWalls, rtOf, type CoopEvent } from '../sim/coop';
 import { applyFx, applySnap, askUnknown, coopGrant, flushHits, onCrate, onPickup } from '../sim/coopGuest';
 import { ackOf, flushFx, inSight, onGuestBounty, onGuestHits, statOf, type Known } from '../sim/coopHost';
 import { packSnap, readSnap, type SnapHead } from '../sim/coopWire';
+import { chestIn } from '../sim/loot';
 import { birdPop } from '../sim/legendAI2';
 import { spendGates } from '../sim/voidGates';
 import type { Mate } from '../sim/mates';
@@ -18,7 +19,7 @@ import { clock } from './dom';
 
 export interface CoopHooks { say(t: string, c?: string): void; over(): void; /** 收到隊友訊息 */ chat?(side: number, name: string, text: string): void }
 /** 隊友的即時狀態 */
-interface Pose { x: number; y: number; vx: number; vy: number; f: number; hp: number; mh: number; lv: number; d: boolean; h: boolean; bg: boolean; dn: number; vw: number; vh: number; ms: number; lk: number; cd: number[]; at: number }
+interface Pose { x: number; y: number; vx: number; vy: number; f: number; hp: number; mh: number; lv: number; d: boolean; h: boolean; bg: boolean; dn: number; vw: number; vh: number; ms: number; lk: number; /** 累計經驗；倒下時被救的進度 */ xg: number; rs: number; cd: number[]; at: number }
 export const dpsOf = (w: World): number => { let s = 0; for (const i of w.weapons) if (!i.temp) s += i.dmgDone; for (const r of w.retired) if (!r.loan) s += r.dmg; return s / Math.max(1, w.time); };
 const TAU = Math.PI * 2;
 export class CoopGame {
@@ -63,7 +64,7 @@ export class CoopGame {
     c.active = 1 + n; c.luck = luck; return n ? lv / n : w.level;
   }
   private apply(m: Mate, p: Pose, now: number): void {
-    const lag = p.h ? 0 : Math.min(0.5, Math.max(0, (now - p.at) / 1000)); m.tx = p.x + p.vx * lag; m.ty = p.y + p.vy * lag; m.vx = p.vx; m.vy = p.vy; m.f = p.f; m.hp = p.hp; m.lv = p.lv; m.hold = p.h || p.bg; m.down = p.d; m.dn = p.dn; m.vw = p.vw; m.vh = p.vh; m.cds = p.cd.map((v) => v - lag);
+    const lag = p.h ? 0 : Math.min(0.5, Math.max(0, (now - p.at) / 1000)); m.tx = p.x + p.vx * lag; m.ty = p.y + p.vy * lag; m.vx = p.vx; m.vy = p.vy; m.f = p.f; m.hp = p.hp; m.lv = p.lv; m.hold = p.h || p.bg; m.down = p.d; m.mh = p.mh; m.xg = p.xg ?? 0; m.res = p.rs ?? 0; m.dn = p.dn; m.vw = p.vw; m.vh = p.vh; m.cds = p.cd.map((v) => v - lag);
     if (m.body) { m.body.stats.moveSpeed = p.ms; m.body.stats.maxHp = p.mh; }
   }
   private receive(w: World, now: number, lv: number): void {
@@ -88,7 +89,9 @@ export class CoopGame {
       case 'hit': if (lead) onGuestHits(w, i, d); break;
       case 'want': if (lead) { const l = new Set(d.l as number[]), n = w.enemies.live.filter((e) => e.alive && l.has(e.uid)).map((e) => statOf(w, e)); if (n.length) this.post({ k: 'stat', n }, i); } break;
       case 'bounty': if (lead) onGuestBounty(w, d); break;
-      case 'rv': coopRevive(w, Number(d.hp), nm); break;
+      case 'gave': coopGave(w, nm); break;
+      case 'bless': coopBless(w, nm); break;
+      case 'gift': chestIn(w, false); break;
       case 'gather': if (from) { if (d.s !== c.side) moveSelf(w, x, y, COOP.gatherR, (c.side / COOP.max) * TAU); if (!d.q) emit(w, 'coop', x, y, 3, 0, 0, 0, d.s === c.side ? '你' : nameOf(w, Number(d.s))); } break;
       case 'tp': { const p = w.player; emit(w, 'warp', p.x, p.y, x, y); p.x = p.px = x; p.y = p.py = y; p.pushX = p.pushY = 0; w.field.portT = 1.2; break; }
       case 'gate': if (lead) { const l = d.l as number[], m = mateOf(w, i); if (m) { m.x = m.px = m.tx = l[2]; m.y = m.py = m.ty = l[3]; } spendGates(w, { x: l[0], y: l[1] }, { x: l[2], y: l[3] }); } break;
@@ -122,7 +125,7 @@ export class CoopGame {
   // ── 定期送出 ──
   private poseOf(w: World, bg: boolean): Pose {
     const c = w.coop!, p = w.player, r = Math.round, z = idle(w) || bg, k = z || !p.moving ? 0 : (p.slowT > 0 ? p.slowMul : 1) * p.stats.moveSpeed * c.speed;
-    return { x: r(p.x * 10) / 10, y: r(p.y * 10) / 10, vx: r(w.input.mx * k), vy: r(w.input.my * k), f: r(Math.atan2(p.fy, p.fx) * 100) / 100, hp: r((1000 * p.hp) / p.stats.maxHp) / 1000, mh: r(p.stats.maxHp), lv: w.level, d: c.down, h: !c.down && z, bg, dn: c.downs, vw: r(w.view.hw), vh: r(w.view.hh), ms: r(p.stats.moveSpeed), lk: r(p.stats.luck), cd: w.weapons.filter((i) => !i.temp).map((i) => r(i.cdT * 100) / 100), at: this.net.now() };
+    return { x: r(p.x * 10) / 10, y: r(p.y * 10) / 10, vx: r(w.input.mx * k), vy: r(w.input.my * k), f: r(Math.atan2(p.fy, p.fx) * 100) / 100, hp: r((1000 * p.hp) / p.stats.maxHp) / 1000, mh: r(p.stats.maxHp), lv: w.level, d: c.down, h: !c.down && z, bg, dn: c.downs, vw: r(w.view.hw), vh: r(w.view.hh), ms: r(p.stats.moveSpeed), lk: r(p.stats.luck), xg: r(w.stats.xpGained * 10) / 10, rs: r(c.res * 100) / 100, cd: w.weapons.filter((i) => !i.temp).map((i) => r(i.cdT * 100) / 100), at: this.net.now() };
   }
   private send(w: World, dt: number, now: number): void {
     const c = w.coop!, T = this.tm, N = this.net, on = w.mates.map((m) => m.side), far = on.filter((i) => !N.linked(i)), tick = (k: keyof typeof T, ms: number): boolean => { if ((T[k] -= dt) > 0) return false; T[k] = Math.max(-ms, T[k]) + ms; if (T[k] <= 0) T[k] = ms; return true; };
@@ -145,7 +148,7 @@ export class CoopGame {
     const f = w.field, v = w.wave, r = (x: number): number => Math.round(x * 100) / 100, l = inSight(w, ms), L = f.lock;
     // 還沒收過本體資料的先補送
     for (const m of ms) { let K = this.known.get(m.side); if (!K) this.known.set(m.side, (K = new Set())); const n = []; for (const e of l) if (!K.has(e.uid)) { K.add(e.uid); n.push(statOf(w, e)); } if (n.length) this.post({ k: 'stat', n }, m.side); if (K.size > 3000) K.clear(); }
-    const b = l.filter((e) => e.bossRt && !e.phantom).map((e) => { const t = e.bossRt!, q = t.lg; return [e.uid, r(e.maxHp), t.phase, r(t.grey), r(t.guardT), r(t.enraging), q ? (q.lockT === undefined ? -1 : r(q.lockT)) : -1, q?.fight ? 1 : 0, q ? r(q.split) : 0, q?.gate ?? 0, q ? r(w.time - q.born) : 0, q ? r(q.a) : 0]; });
+    const b = l.filter((e) => e.bossRt && !e.phantom).map((e) => { const t = e.bossRt!, q = t.lg; return [e.uid, r(e.maxHp), t.phase, r(t.grey), r(t.guardT), r(t.enraging), q ? (q.lockT === undefined ? -1 : r(q.lockT)) : -1, q?.fight ? 1 : 0, q ? r(q.split) : 0, q?.gate ?? 0, q ? r(w.time - q.born) : 0, q ? r(q.a) : 0, r(t.gf)]; });
     return packSnap({ t: r(w.time), at: now, n: w.coop!.term, s: w.coop!.speed, z: w.coop!.frozen ? 1 : 0, a: ackOf(w).slice(), f: f.speed, l: L ? [L.x, L.y, L.hw, L.hh, f.portals.length, ...[...f.portals, ...f.spent].flatMap((q) => [q.x, q.y])].map(r) : 0, b, w: [v.nextBoss, v.bossOrder, v.vacT, v.lastBossAt, v.nextHeavy, v.nextSurge, v.nextExElite, v.nextChest].map(r), o: [Math.round(ms[0]?.x ?? 0), Math.round(ms[0]?.y ?? 0)], c: 0, tw: w.twins }, l);
   }
   private keyOut(w: World): CoopEvent { const m = w.map; return { k: 'key', s: m.sites.map((s) => [s.cx, s.cy, s.i, s.state, s.mask, Math.round(s.t * 10) / 10, s.half ? 1 : 0]), b: w.born, d: w.wave.defeated, h: m.runeHist, u: m.runeTurn, w: packWalls(w) }; }

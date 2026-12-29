@@ -3,6 +3,7 @@ import { PVP, SHOP, type ShopId } from '../config/pvp';
 import type { PvpLink } from '../net/pvp';
 import { PvpBots } from '../net/pvpBots';
 import { enterClash, leaveClash, mainSchool, measurePower, receiveCurse, receiveRaid, rivalOf } from '../sim/pvp';
+import { legendHear, legendReport } from '../sim/pvpLegends';
 import { clashPoints, finalOrder, fullCode, mpRate, pvpState, sidesOf, teamOf, type PvpSnap, type PvpState } from '../sim/pvpRules';
 import type { World } from '../sim/world';
 
@@ -57,18 +58,18 @@ export class PvpGame {
   }
   private report(w: World): void {
     const P = w.pvp!, p = w.player, r = Math.round, v = (a: number): number => r(a * 10) / 10, sp = w.input, mv = p.stats.moveSpeed * (p.slowT > 0 ? p.slowMul : 1);
-    this.link.send({ x: v(p.x), y: v(p.y), vx: p.moving ? r(sp.mx * mv) : 0, vy: p.moving ? r(sp.my * mv) : 0, hp: v(P.on ? P.hp : (100 * p.hp) / p.stats.maxHp), lv: w.level, k: w.stats.kills, pw: r(measurePower(w)), sc: mainSchool(w), bl: P.blade, inv: p.blinkT > 0, dead: P.deaths, wl: r(P.will), cn: P.on ? P.k : -1, out: P.out.map(r), raid: this.raids.slice(), curse: this.curses.slice(), f: Math.round(Math.atan2(p.fy, p.fx) * 100) / 100, vw: r(w.view.hw), vh: r(w.view.hh), ...(P.on ? { cd: w.weapons.filter((i) => !i.temp).map((i) => ((i.offUntil ?? 0) > w.time ? 99 : Math.round(i.cdT * 100) / 100)) } : {}) });
+    this.link.send({ x: v(p.x), y: v(p.y), vx: p.moving ? r(sp.mx * mv) : 0, vy: p.moving ? r(sp.my * mv) : 0, hp: v(P.on ? P.hp : (100 * p.hp) / p.stats.maxHp), lv: w.level, k: w.stats.kills, pw: r(measurePower(w)), sc: mainSchool(w), bl: P.blade, inv: p.blinkT > 0, dead: P.deaths, wl: r(P.will), cn: P.on ? P.k : -1, out: P.out.map(r), raid: this.raids.slice(), curse: this.curses.slice(), f: Math.round(Math.atan2(p.fy, p.fx) * 100) / 100, vw: r(w.view.hw), vh: r(w.view.hh), ...(P.on ? { cd: w.weapons.filter((i) => !i.temp).map((i) => ((i.offUntil ?? 0) > w.time ? 99 : Math.round(i.cdT * 100) / 100)), ...(P.leg.length ? legendReport(w) : {}) } : {}) });
   }
   private fight(w: World, st: PvpState, now: number): void {
     const L = this.link, d = L.data, P = w.pvp!, k = P.k;
     for (const r of P.rivals) {
       const s = d.s?.[r.side]; r.down = d.r?.[k]?.[r.side] != null || !!d.q?.[r.side]; if (!s || s.cn !== k) continue;
-      if (s.at !== this.at[r.side]) { this.at[r.side] = s.at; const lag = Math.min(0.45, Math.max(0, (now - s.at) / 1000)); r.tx = s.x + s.vx * lag; r.ty = s.y + s.vy * lag; r.vx = s.vx; r.vy = s.vy; r.hp = s.hp; r.inv = s.inv; r.bl = s.bl; pose(r, s, lag); }
+      if (s.at !== this.at[r.side]) { this.at[r.side] = s.at; const lag = Math.min(0.45, Math.max(0, (now - s.at) / 1000)); r.tx = s.x + s.vx * lag; r.ty = s.y + s.vy * lag; r.vx = s.vx; r.vy = s.vy; r.hp = s.hp; r.inv = s.inv; r.bl = s.bl; pose(r, s, lag); legendHear(w, r.side, s); }
       r.load = d.l?.[r.side] ?? r.load;
     }
     for (const m of w.mates) {
       const s = d.s?.[m.side]; m.down = d.r?.[k]?.[m.side] != null || !!d.q?.[m.side]; if (!s || s.cn !== k) continue; m.hp = s.hp / 100; m.lv = s.lv; m.inv = s.inv;
-      if (s.at !== this.at[m.side]) { this.at[m.side] = s.at; const lag = Math.min(0.45, Math.max(0, (now - s.at) / 1000)); m.tx = s.x + s.vx * lag; m.ty = s.y + s.vy * lag; m.vx = s.vx; m.vy = s.vy; pose(m, s, lag); }
+      if (s.at !== this.at[m.side]) { this.at[m.side] = s.at; const lag = Math.min(0.45, Math.max(0, (now - s.at) / 1000)); m.tx = s.x + s.vx * lag; m.ty = s.y + s.vy * lag; m.vx = s.vx; m.vy = s.vy; pose(m, s, lag); legendHear(w, m.side, s); }
       m.load = d.l?.[m.side] ?? m.load;
     }
     const out = P.hp <= 0, last = P.rivals.every((r) => r.down), time = now >= st.times[k] + PVP.clash;

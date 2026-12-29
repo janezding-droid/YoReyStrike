@@ -14,7 +14,22 @@ export function gearView(d: PvpRoom, i: number): HTMLElement {
   const line = (l: GearLine[], max: number, name: (x: GearLine) => string): HTMLElement => { const r = el('div', 'slots'); for (const x of l) { const q = el('div', 'slot' + (x.evo ? ' evo' : x.lv >= max ? ' max' : '')); q.title = name(x); q.append(iconEl(x.id, x.evo), el('em', '', x.lv > max ? `+${x.lv - max}` : String(x.lv))); r.append(q); } return r; };
   const ws = g.w.filter((x) => x.id in WEAPON_MAP), ps = g.p.filter((x) => x.id in PASSIVE_MAP); if (!ws.length) box.append(el('small', '', '尚未收到裝備資料')); else box.append(line(ws, WEAPON_MAX, (x) => (x.evo ? WEAPON_MAP[x.id as WeaponId].evo.name : WEAPON_MAP[x.id as WeaponId].name)), line(ps, PASSIVE_MAX, (x) => PASSIVE_MAP[x.id as PassiveId].name)); return box;
 }
+/** 決鬥中的對手列：方位、距離、血條、武器與被動 */
+class FoeList {
+  readonly root = el('div', 'coophud foelist'); private rows = new Map<number, { b: HTMLElement; arr: HTMLElement; s: HTMLElement; hp: HTMLElement; g: HTMLElement; sig: string }>();
+  update(w: World, d: PvpRoom): void {
+    const P = w.pvp!; this.root.hidden = !P.on; if (!P.on) { if (this.rows.size) { this.rows.clear(); this.root.replaceChildren(); } return; }
+    for (const r of P.rivals) {
+      let q = this.rows.get(r.side);
+      if (!q) { const b = el('div', 'coopchip'), arr = el('i', 'arr', '➤'), t = el('span'), s = el('small'), bar = el('div', 'cb'), hp = el('u'), g = el('div', 'foegear'); b.style.setProperty('--pc', SIDE_COLORS[r.side]); t.append(el('b', '', r.name), s); bar.append(hp); b.append(arr, t, bar, g); this.root.append(b); q = { b, arr, s, hp, g, sig: '' }; this.rows.set(r.side, q); }
+      const e = w.enemies.live.find((x) => x.alive && x.uid === r.uid), dx = (e?.x ?? r.tx) - w.player.x, dy = (e?.y ?? r.ty) - w.player.y; q.b.classList.toggle('off', r.down);
+      q.arr.style.transform = `rotate(${Math.atan2(dy, dx).toFixed(2)}rad)`; q.hp.style.width = `${r.down ? 0 : Math.max(0, Math.min(100, r.hp))}%`; const t = `Lv.${d.s?.[r.side]?.lv ?? 1}　${r.down ? '倒下' : `${Math.round(Math.hypot(dx, dy) / 10)} 步`}`; if (q.s.textContent !== t) q.s.textContent = t;
+      if (q.sig !== r.load) { q.sig = r.load; const L = loadParse(r.load); q.g.replaceChildren(...L.w.filter((x) => x.id in WEAPON_MAP).map((x) => iconEl(x.id, x.evo)), ...L.p.filter((x) => x.id in PASSIVE_MAP).map((x) => iconEl(x.id, false, 'ico p'))); }
+    }
+  }
+}
 export class PvpHud {
+  private foes = new FoeList();
   private gear = el('div', 'pvpgears'); private gearBtn = btn('看對手裝備', 'pvpsee', () => { this.pin = !this.pin; this.t = 1; }); private pin = false; private gearSig = '';
   private raise = el('div', 'pvpraise'); private raiseT = el('span'); private raising = false;
   readonly root = el('div', 'pvphud'); private count = el('div', 'duelcount'); private chips = el('div', 'pvpchips'); private aim = btn('', 'pvpaim', () => { const g = this.game; if (!g) return; const f = g.foes(); g.target = f[(f.indexOf(g.aim()) + 1) % f.length]; this.t = 1; }); private endT = 0; private was = false; private done = 0;
@@ -24,15 +39,15 @@ export class PvpHud {
     const row = el('div', 'pvpbtns');
     SHOP.forEach((s, i) => { const q = btn('', 'pvpbuy', () => { if (this.game && this.w) { this.game.buy(this.w, s.id); this.sig = ''; this.t = 1; } }); q.title = `${s.desc}（數字鍵 ${i + 1}）`; q.append(el('b', '', s.name), el('small', '', String(s.cost))); this.btns.set(s.id, q); row.append(q); });
     const top = el('div', 'rrow'); top.append(this.will, this.aim); this.shop.append(top, row); this.raise.append(this.raiseT, ...PVP.raise.map((p) => btn(`加注 ${p}%`, 'btn small primary', () => { const g = this.game; if (!g || this.raising || g.link.data.rb) return; this.raising = true; void g.link.raise(p).finally(() => { this.raising = false; this.t = 1; }); })));
-    this.root.append(this.chips, this.raise, this.gearBtn, this.gear); this.root.hidden = this.shop.hidden = this.count.hidden = true; host.append(this.root, this.shop, this.count);
+    this.foes.root.hidden = true; host.append(this.foes.root); this.root.append(this.chips, this.raise, this.gearBtn, this.gear); this.root.hidden = this.shop.hidden = this.count.hidden = true; host.append(this.root, this.shop, this.count);
   }
   start(g: PvpGame): void { document.body.dataset.pvp = '1'; this.game = g; this.sig = this.gearSig = ''; this.pin = false; this.root.classList.toggle('team', g.link.data.mode === 'team'); this.t = 1; this.endT = this.done = 0; this.was = false; this.root.hidden = false; }
-  stop(): void { delete document.body.dataset.pvp; this.game = null; this.w = null; this.root.hidden = this.shop.hidden = this.count.hidden = true; this.clock('', false); }
+  stop(): void { this.foes.root.hidden = true; delete document.body.dataset.pvp; this.game = null; this.w = null; this.root.hidden = this.shop.hidden = this.count.hidden = true; this.clock('', false); }
   key(code: string): boolean { const i = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'].indexOf(code); if (i < 0 || !this.game || !this.w || this.w.phase !== 'playing') return false; this.game.buy(this.w, SHOP[i].id); this.t = 1; return true; }
   update(w: World, dt: number): void {
     const g = this.game; if (!g) return; this.w = w; const wait = g.waitMs(), P = w.pvp!, st = g.st, now = g.link.now(); this.count.hidden = wait <= 0; if (wait > 0) this.count.textContent = String(Math.ceil(wait / 1000));
     if ((this.t += dt) < 0.2) return; this.t = 0;
-    const d = g.link.data, toward = g.aim();
+    const d = g.link.data, toward = g.aim(); this.foes.update(w, d);
     this.clock(!st || st.phase === 'over' ? '' : `決鬥 ${mmss(st.phase === 'clash' ? st.at + PVP.clash - now : st.at - now)}`, st?.phase === 'clash' || (!!st && st.at - now < 10_000));
     // 比分、對手與看裝備：只在決鬥開始前與結束後各出現幾秒
     if ((this.was && !P.on) || (st && st.resolved > this.done)) this.endT = now; this.was = P.on; this.done = st?.resolved ?? 0;

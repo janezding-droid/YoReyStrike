@@ -1,11 +1,12 @@
 /** 第二批武器（一）：投擲、重擊、守護、通用。 */
 import type { WeaponInst, Zone } from '../contracts';
 import { Motion } from '../contracts';
-import { F_NOFLASH, F_PIERCE_SHIELD, F_PROJ, clearShots, slow, strikeArc, strikeCircle, strikeLine } from '../combat';
+import { F_PIERCE_SHIELD, F_PROJ, clearShots, strikeArc, strikeCircle, strikeLine } from '../combat';
 import { TAU } from '../math';
 import { spawnProjectile, spawnZone } from '../spawn';
 import { densestSpot, nearestEnemy, spot, valuableEnemy } from '../targeting';
 import { emit, type World } from '../world';
+import { lightWalls } from './lightWall';
 import { aimAngle, lineAim, type WeaponBehavior } from './types';
 
 const shot = (w: World, i: WeaponInst): void => emit(w, 'shot', w.player.x, w.player.y, 0, 0, 0, 0, i.id);
@@ -121,7 +122,7 @@ const mirror_aegis: WeaponBehavior = {
     let d = (g - z.a) % TAU; if (d > Math.PI) d -= TAU; else if (d < -Math.PI) d += TAU;
     z.a += d * Math.min(1, dt * 7); z.b = Math.min(i.p.chargeMax, i.seq);
     i.n -= dt; if (i.n > 0) return; i.n = 0.08;
-    i.seq += clearShots(w, p.x + Math.cos(z.a) * 30, p.y + Math.sin(z.a) * 30, i.s.radius * 0.72);
+    i.seq += clearShots(w, i, p.x + Math.cos(z.a) * 30, p.y + Math.sin(z.a) * 30, i.s.radius * 0.72);
   },
   fire(w, i) {
     const p = w.player, t = nearestEnemy(w, p.x, p.y, i.s.range); if (!t) return false;
@@ -133,7 +134,6 @@ const mirror_aegis: WeaponBehavior = {
     shot(w, i); return true;
   },
 };
-const pillarSlow = (_w: World, e: Parameters<typeof slow>[0], i: WeaponInst): void => slow(e, i.p.linkSlow, 0.6);
 const sanctum_pillar: WeaponBehavior = {
   fire(w, i) {
     const p = w.player, a0 = w.rng.angle(), n = i.s.count;
@@ -141,15 +141,7 @@ const sanctum_pillar: WeaponBehavior = {
     for (let k = 0; k < n; k++) { const a = a0 + (k / n) * TAU, z = spawnZone(w, 'pillar', p.x + Math.cos(a) * i.s.range, p.y + Math.sin(a) * i.s.range, i.s.radius, i.s.dur, i.s.dmg, i); if (z) z.tickT = 0.15 + k * 0.1; }
     shot(w, i);
   },
-  update(w, i, dt) {
-    if (!i.p.link || (i.n -= dt) > 0) return;
-    i.n = 0.35;
-    // 依序把場上石柱連成一圈光壁
-    let first: Zone | null = null, prev: Zone | null = null, c = 0;
-    const join = (a: Zone, b: Zone): void => { const L = Math.hypot(b.x - a.x, b.y - a.y), g = Math.atan2(b.y - a.y, b.x - a.x); if (L > 700) return; strikeLine(w, a.x, a.y, g, L, 10, i.s.dmg * i.p.link, i, 0, pillarSlow, F_NOFLASH); emit(w, 'line', a.x, a.y, L, g, 9, 0, 'banner'); };
-    for (const z of w.zones.live) { if (!z.alive || z.kind !== 'pillar' || z.src !== i) continue; if (prev) join(prev, z); first ??= z; prev = z; c++; }
-    if (c > 2) join(prev!, first!);
-  },
+  update: lightWalls,
 };
 const comet_staff: WeaponBehavior = {
   fire(w, i) {

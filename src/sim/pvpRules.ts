@@ -8,6 +8,7 @@ export interface PvpSnap {
   /** 目前戰意 */ wl: number;
   cn: number; out: number[]; raid: number[]; curse: number[]; at: number;
   /** 面向角、螢幕半寬半高、各武器冷卻（依 loadCode 的順序）：讓對方重現我的攻擊 */ f?: number; vw?: number; vh?: number; cd?: number[];
+  /** 最後一局的封印陣：哪幾座由我解封、我打掉的生命比例、我這邊看到的位置 */ lu?: number[]; ld?: number[]; lp?: number[];
 }
 export interface PvpRoom {
   kind: 'pvp'; state: 'pvpwait' | 'pvpopen' | 'ready' | 'gone'; mode: PvpMode; n: number; created: number; seed: number; build: string; readyAt?: number;

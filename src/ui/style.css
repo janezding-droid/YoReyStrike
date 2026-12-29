@@ -254,7 +254,7 @@ body[data-layout=portrait] .slots.many .slot{width:23px;height:23px}body[data-la
 
 /* ── 地方傳奇、灰血、瘟疫 ── */
 .banner.blue{color:#8fd0ff}.boss.lg .bossbar{height:12px;box-shadow:0 0 0 1px #b8a8ff}.boss.lg .bn{color:#d8ccff}
-.boss.grey .bossbar i{background:repeating-linear-gradient(90deg,#8c8894 0 10px,#a8a4b0 10px 20px)}.boss.grey .bt{color:#c8c4d0}
+.bossbar{position:relative}.bossbar u{position:absolute;inset:0;transform:scaleX(0);transform-origin:100% 50%;background:repeating-linear-gradient(90deg,#8c8894 0 10px,#a8a4b0 10px 20px)}.boss.grey .bt{color:#c8c4d0}
 /* 瘟疫：血條近乎全黑，仍留一點明暗差可辨識比例 */
 .hpbar.plague{background:#0a0909}.hpbar.plague i{background:#211d1b}.hpbar.plague span{color:#9ad05a}
 .update{z-index:6}
@@ -389,8 +389,12 @@ body[data-layout=portrait] .lootwrap{left:12px;transform:none;width:calc(100vw -
 /* ── 標題查看在線 ── */
 .seedline{display:flex;gap:8px;justify-content:center;align-items:center;flex-wrap:wrap}.seedline .btn[hidden]{display:none}
 /* ── 對戰精簡：不顯示難度、擊殺、時間與左上大血條 ── */
-.hud.vs :is(.time,.dk,.hpbar){display:none}.duelt{font-weight:800;font-size:16px;color:#ffd9a0;text-shadow:0 1px 3px #000;font-variant-numeric:tabular-nums}.duelt.hot{color:#ff8a6a}.duelt:empty{display:none}
+.hud.vs :is(.time,.dk){display:none}
+.minimap{display:block;width:150px;height:88px;border:1px solid var(--line);margin-top:2px}body[data-layout=portrait] .minimap{width:112px;height:72px}body[data-guide] .minimap{display:none}
+.duelt{font-weight:800;font-size:16px;color:#ffd9a0;text-shadow:0 1px 3px #000;font-variant-numeric:tabular-nums}.duelt.hot{color:#ff8a6a}.duelt:empty{display:none}
 .pvpaim{pointer-events:auto;margin-left:8px;padding:3px 9px;min-height:30px;font-size:13px;background:rgba(40,16,22,.9);border:1px solid var(--line);color:var(--bone)}.pvpaim[hidden]{display:none}
 .pool .starter.cut{opacity:.4;border-color:#b52c3a}.pool .starter.cut b{text-decoration:line-through}.pool .bar{justify-content:flex-start}
 .eyeline{padding:5px 12px;border:1px solid #6a5ab0;color:#cfc6ff;font-weight:700}
 body[data-pvp] .banners,body[data-pvp][data-layout=portrait] .banners{top:58%}.cloud .seg.big button{white-space:nowrap;padding-left:6px;padding-right:6px}
+.foegear{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:1px}.foegear .ico{width:17px;height:17px;display:block}.foegear .ico.p{width:13px;height:13px}.foelist .coopchip{width:158px}.foelist .coopchip.off .foegear{display:none}
+body[data-layout=portrait] .foelist{top:33%;gap:3px}body[data-layout=portrait] .foelist .coopchip{width:112px;padding:2px 5px 3px;grid-template-columns:16px minmax(0,1fr);gap:1px 4px;background:rgba(12,10,14,.62)}body[data-layout=portrait] .foelist .arr{font-size:14px}body[data-layout=portrait] .foelist b{font-size:11.5px;line-height:1.35}body[data-layout=portrait] .foelist small{font-size:10px;line-height:1.3}body[data-layout=portrait] .foegear{max-height:27px;overflow:hidden}body[data-layout=portrait] .foegear .ico{width:13px;height:13px}body[data-layout=portrait] .foegear .ico.p{width:10px;height:10px}

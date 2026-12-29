@@ -11,7 +11,7 @@ import { WorldMap } from '../src/sim/mapGen';
 import { BLINK, PLAYER } from '../src/config/balance';
 import { candidates, damageRows, evolve, grantPassive, grantWeapon, findWeapon } from '../src/sim/progression';
 import { loadWorld, saveWorld } from '../src/sim/saveState';
-import { spawnBoss } from '../src/sim/spawn';
+import { spawnBoss, spawnEnemy } from '../src/sim/spawn';
 import { soulHold, spawnTwins, twinPartner } from '../src/sim/twins';
 import type { World } from '../src/sim/world';
 
@@ -101,8 +101,12 @@ describe('三色符文石', () => {
   });
 });
 describe('掉落與拾取', () => {
+  it('Lv.50 起經驗直接進帳，不再掉寶石', () => {
+    const go = (lv: number): World => { const w = quiet(); w.level = lv; w.xpNext = 1e9; hurtEnemy(w, spawnEnemy(w, 'serf', 200, 0)!, 1e12, null, 0, 0, 0, 4); return w; };
+    const a = go(49), b = go(50); expect(a.gems.count).toBe(1); expect(a.xp).toBe(0); expect(b.gems.count).toBe(0); expect(b.xp).toBeGreaterThan(0);
+  });
   it('Lv.100 起不掉炸彈、雞腿減少三成', () => {
-    const roll = (lv: number): Record<string, number> => { const w = quiet(), n: Record<string, number> = {}; w.level = lv; w.wave.nextChest = 1e9; for (let i = 0; i < 6000; i++) { crateBroken(w, { ...stone(0), kind: 'crate' }); for (const p of w.pickups.live) { n[p.kind] = (n[p.kind] ?? 0) + 1; p.alive = false; } w.pickups.sweep((p) => p.alive); } return n; };
+    const roll = (lv: number): Record<string, number> => { const w = quiet(), n: Record<string, number> = {}; w.level = lv; w.wave.nextChest = 1e9; for (let i = 0; i < 6000; i++) { w.level = lv; w.xp = 0; crateBroken(w, { ...stone(0), kind: 'crate' }); for (const p of w.pickups.live) { n[p.kind] = (n[p.kind] ?? 0) + 1; p.alive = false; } w.pickups.sweep((p) => p.alive); } return n; };
     const a = roll(99), b = roll(100); expect(a.bomb).toBeGreaterThan(300); expect(b.bomb ?? 0).toBe(0); expect(b.meat / a.meat).toBeGreaterThan(0.7); expect(b.meat / a.meat).toBeLessThan(0.95);
   });
   it('寶石拾取半徑 220、寶箱吸取距離 231', () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BOSSES, bossName, ROSTER, TAIL_HP, tailOf, TIER1, TWIN } from '../src/config/bosses';
+import { BOSSES, GREY, bossName, ROSTER, TAIL_HP, tailOf, TIER1, TWIN } from '../src/config/bosses';
 import { LEGEND, LEGEND_BASE, LEGEND_FX, LEGENDS } from '../src/config/legends';
 import { hurtEnemy, hurtPlayer } from '../src/sim/combat';
 import type { Enemy } from '../src/sim/contracts';
@@ -75,7 +75,7 @@ describe('鷹橡之後的傳奇輪替', () => {
   it('普通首領身分：5 倍生命、灰血四位、沒有封印地，倒下照一般首領結算', () => {
     const grey: string[] = [];
     for (let k = BOSSES.length; k < ROSTER; k++) {
-      const w = quiet(), e = spawnBoss(w, k, 300, 0)!, D = LEGENDS[tailOf(k)]; expect(e.boss).toBe(LEGEND_BASE + tailOf(k)); expect(e.bossRt!.lg!.site).toBe(-1); expect(e.maxHp).toBeCloseTo(foeBossHp(w, k) * TAIL_HP.base * TIER1.hp, 3); if (e.bossRt!.grey) grey.push(D.id);
+      const w = quiet(), e = spawnBoss(w, k, 300, 0)!, D = LEGENDS[tailOf(k)]; expect(e.boss).toBe(LEGEND_BASE + tailOf(k)); expect(e.bossRt!.lg!.site).toBe(-1); expect(e.maxHp).toBeCloseTo(foeBossHp(w, k) * TAIL_HP.base * TIER1.hp * (e.bossRt!.grey ? GREY.hp : 1), 3); if (e.bossRt!.grey) grey.push(D.id);
       expect([w.wave.bossesAlive, w.wave.legendsAlive]).toEqual([1, 0]); e.bossRt!.grey = 0; kill(w, e); expect(e.bossRt!.lg!.lockT).toBe(LEGEND.deathLock); const r = loadWorld(saveWorld(w)); expect(r.enemies.live.find((q) => q.alive && q.role === 'boss')!.bossRt!.def).toBe(D);
       run(w, LEGEND.deathLock + 3); expect(e.alive, D.name).toBe(false); expect([w.wave.bossesAlive, w.wave.legendsAlive, w.stats.bossKills]).toEqual([0, 0, 1]); expect(w.wave.defeated).toEqual([k]); expect(w.field.lock).toBeNull(); expect(w.field.speed).toBe(0);
     }

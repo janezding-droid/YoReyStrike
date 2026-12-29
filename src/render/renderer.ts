@@ -62,6 +62,8 @@ export class Renderer {
     this.canvas.width = Math.round(w * this.cam.dpr); this.canvas.height = Math.round(h * this.cam.dpr);
     this.vig = radial(w, h, 'rgba(6,4,8,0)', 'rgba(6,4,8,0.72)', 0.42); this.red = radial(w, h, 'rgba(150,10,20,0)', 'rgba(190,16,28,0.6)', 0.5);
   }
+  /** 觀看模式：地上的經驗不畫 */
+  set gems(on: boolean) { this.ent.noGems = !on; }
   reset(): void { this.map.reset(); this.fx.reset(); }
   consume(w: World): void { for (let i = 0; i < w.evN; i++) this.fx.handle(w.events[i], this.cam); for (const G of w.ghosts) { const g = G.w; if (G.on) for (let i = 0; i < g.evN; i++) this.fx.ghost(g.events[i], this.cam, SIDE_COLORS[G.side] ?? '#fff'); g.evN = 0; } }
   draw(w: World, alpha: number, dt: number): void {

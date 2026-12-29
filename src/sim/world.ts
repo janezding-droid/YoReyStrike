@@ -1,7 +1,7 @@
 /** 單局世界狀態容器。所有執行期狀態都在這裡；重開 = 重新 createWorld，保證零殘留。 */
 import { ROSTER, ROSTER_VER } from '../config/bosses';
 import { LEGENDS } from '../config/legends';
-import { BLINK, GRID, PARRY, PLAYER, POOL, LEVELUP } from '../config/balance';
+import { BLINK, GRID, PLAYER, POOL, LEVELUP } from '../config/balance';
 import { EX_KEYS, type ExKey, type RawBonus } from '../config/passives';
 import { SCHOOLS, type SchoolId } from '../config/schools';
 import type { PvpSim } from './pvp';
@@ -82,8 +82,6 @@ export interface World {
   loan: { until: number; wid: WeaponId; pid: string } | null;
   /** 地方傳奇造成的場地效果：黑暗、枯竭程度與沙粒、黑潮 */
   field: LegendField;
-  /** 敵彈攔截額度（所有擋彈武器共用） */
-  parry: number;
   /** 玩家設定：我方擊退保留比例（1＝原值） */
   kbScale: number;
   /** 志願自動升級設定；null＝手動 */
@@ -99,7 +97,7 @@ export interface World {
   view: { hw: number; hh: number };
   events: SimEvent[]; evN: number; evDropped: number;
   hitStop: number; executeStopT: number; uid: number;
-  cheats: { god: boolean; noSpawn: boolean; /** 不掉也不吸經驗 */ noXp: boolean; /** 生命最低鎖在 1 */ last: boolean; /** 首領打不死（互動） */ bossLock: boolean; /** 無限閃現 */ blink: boolean; /** 不隨時間生成首領 */ noBoss: boolean; /** 碰到就倒，不跳傷害數字 */ oneHit: boolean };
+  cheats: { god: boolean; noSpawn: boolean; /** 不掉也不吸經驗 */ noXp: boolean; /** 生命最低鎖在 1 */ last: boolean; /** 首領打不死（互動） */ bossLock: boolean; /** 無限閃現 */ blink: boolean; /** 不隨時間生成首領 */ noBoss: boolean; /** 碰到就倒，不跳傷害數字 */ oneHit: boolean; /** 重抽與排除不限次數 */ freeRoll: boolean };
   /** 查詢緩衝堆疊：巢狀查詢各用一層 */
   scratch: Int32Array[]; depth: number;
   dt: number;
@@ -159,7 +157,7 @@ export function createWorldState(seed: number, diff: DifficultyDef = DIFFICULTY_
     },
     input: { mx: 0, my: 0, aim: false, ax: 1, ay: 0, blink: false },
     weapons: [], passives: [], blessings: new Map(), consumed: new Set(), retired: [], banished: new Set(),
-    raw: emptyRaw(), buffHaste: 0, buffCrit: 0, sets: newSets(), setCd: perSchool(() => 0), ultAt: perSchool(() => 0), blastAt: 0, soulAt: 0, healFat: 0, healFatT: 0, wideT: 0, offT: 0, lastTop: '', born: LEGENDS.map(() => 0), loan: null, field: newField(), twins: [], mates: [], coop: null, lastBoss: null, fxPick: null, ward: 0, wardAt: 0, parry: PARRY.cap, kbScale: 1, auto: null, level: 1, xp: 0, xpNext: 1, pendingLevels: 0,
+    raw: emptyRaw(), buffHaste: 0, buffCrit: 0, sets: newSets(), setCd: perSchool(() => 0), ultAt: perSchool(() => 0), blastAt: 0, soulAt: 0, healFat: 0, healFatT: 0, wideT: 0, offT: 0, lastTop: '', born: LEGENDS.map(() => 0), loan: null, field: newField(), twins: [], mates: [], coop: null, lastBoss: null, fxPick: null, ward: 0, wardAt: 0, kbScale: 1, auto: null, level: 1, xp: 0, xpNext: 1, pendingLevels: 0,
     choices: [], rerolls: LEVELUP.rerolls, banishes: LEVELUP.banishes,
     chestQueue: 0, chest: null,
     enemies: new Pool(N.enemies, newEnemy), projectiles: new Pool(N.projectiles, newProjectile), zones: new Pool(N.zones, newZone),
@@ -178,7 +176,7 @@ export function createWorldState(seed: number, diff: DifficultyDef = DIFFICULTY_
     },
     view: { hw: 640, hh: 360 },
     events: Array.from({ length: N.events }, () => ({ type: 'dmg' as SimEventType, x: 0, y: 0, a: 0, b: 0, c: 0, d: 0, s: '' })), evN: 0, evDropped: 0,
-    hitStop: 0, executeStopT: 0, uid: 1, cheats: { god: false, noSpawn: false, noXp: false, last: false, bossLock: false, blink: false, noBoss: false, oneHit: false },
+    hitStop: 0, executeStopT: 0, uid: 1, cheats: { god: false, noSpawn: false, noXp: false, last: false, bossLock: false, blink: false, noBoss: false, oneHit: false, freeRoll: false },
     scratch: Array.from({ length: 6 }, () => new Int32Array(N.enemies)), depth: 0, dt: 1 / 60, duel: null, pvp: null, ghosts: [], ghost: 0,
   };
 }

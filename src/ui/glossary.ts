@@ -1,6 +1,6 @@
 /** 名詞說明：首頁（收合）與圖鑑共用。數值直接讀 config。 */
 import { BLINK, OVERLEVEL } from '../config/balance';
-import { GREY, TWIN } from '../config/bosses';
+import { TWIN } from '../config/bosses';
 import { LEGEND } from '../config/legends';
 import { WEAPON_MAX } from '../config/weapons';
 import { el } from './dom';
@@ -15,7 +15,7 @@ export const TERMS = (): readonly (readonly [string, string])[] => [
   ['閃現', `按右側按鈕、空白鍵或 Shift，往移動方向瞬移，期間無敵並震開附近敵人；移速越快閃得越遠。最多存 ${BLINK.max} 次（獲得疾行皮靴時與升到 Lv.${BLINK.boots[1]} 時各加一次），每 ${BLINK.cd} 秒回復一次。閃現碰到藍色攻擊會吃滿傷害，並失去所有次數。`],
   ['地形', '石頭與樹會擋下雙方的劍氣、子彈與投擲物。環身旋轉的武器、地刺與從天而降的攻擊不受影響。'],
   ['雙生首領', `先倒下的會在 ${TWIN.window} 秒後復活，要在時限內打倒另一位。`],
-  ['灰血', `部分首領打完一管血後還有灰血條。攻擊灰血會削減生命上限，${GREY.time} 秒後牠會回復到剩下的上限。`],
+  ['灰血', '部分首領打空紅血後會進入灰血：血條變空，這段時間造成的傷害讓灰血從最右側往左長。時間到牠會帶著剩下的紅血再起，反覆幾次直到灰血佔滿整條才會倒下。災厄武器與被動會延長灰血的時間。'],
   ['符文石', '走過去碰到就會觸發。紅：懸賞敵群，擊敗大隻的首腦就掉寶箱與經驗；藍：借一組武器與被動；綠：攻擊範圍提升。'],
 ];
 export function glossary(): HTMLElement { const d = el('dl', 'terms'); for (const [a, b] of TERMS()) d.append(el('dt', '', a), el('dd', '', b)); return d; }

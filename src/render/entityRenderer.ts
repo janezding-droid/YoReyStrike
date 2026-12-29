@@ -23,7 +23,7 @@ const FRAME_RATE = 7;
 
 export class EntityRenderer {
   private items: Item[] = []; private n = 0; private order: Item[] = [];
-  drawn = 0;
+  drawn = 0; /** 觀看別人時不畫地上的經驗 */ noGems = false;
   private seal = new SealRenderer();
   constructor(private sp: SpriteCache, private map: MapRenderer) {}
   private push(y: number, k: K, ref: unknown): void { const it = this.items[this.n] ?? (this.items[this.n] = { y: 0, k, ref }); it.y = y; it.k = k; it.ref = ref; this.n++; }
@@ -39,7 +39,7 @@ export class EntityRenderer {
     }
   }
   drawLoot(c: Ctx, w: World, cam: Camera, a: number, t: number): void {
-    for (const g of w.gems.live) if (cam.visible(g.x, g.y, 20)) this.gem(c, g, a, t);
+    if (!this.noGems) for (const g of w.gems.live) if (cam.visible(g.x, g.y, 20)) this.gem(c, g, a, t);
     for (const p of w.pickups.live) if (p.kind !== 'chest' && cam.visible(p.x, p.y, 40)) this.pickup(c, p, t);
   }
   private gem(c: Ctx, g: Gem, a: number, t: number): void { blit(c, this.sp.gem(g.tier), g.px + (g.x - g.px) * a, g.py + (g.y - g.py) * a + (g.state ? 0 : Math.sin(t * 3 + g.idx) * 1.8)); }
@@ -113,8 +113,8 @@ export class EntityRenderer {
     const P = this.world?.pvp, r = P?.rivals.find((q) => q.side === e.rival), col = SIDE_COLORS[e.rival] ?? '#fff', mirror = Math.cos(e.face) < 0, f = Math.hypot(e.vx, e.vy) > 20 ? Math.floor(t * 9) & 3 : 1, s = this.sp.player(f, mirror);
     c.globalAlpha = 0.7; blitRot(c, this.sp.runeRing(col), x, y + 10, 0.62, t * 0.8); c.globalAlpha = 0.9; arcLine(c, x, y + 9, 19, 0, TAU, col, 3); c.globalAlpha = r?.inv ? 0.45 : 1;
     blit(c, e.flash > 0 ? this.sp.white(`player:${f}${mirror ? 'm' : ''}`, s) : s, x, y + 11, 0.95); c.globalAlpha = 1;
-    c.fillStyle = '#0c0a0c'; c.fillRect(x - 27, y - 46, 54, 8); c.fillStyle = col; c.fillRect(x - 25.5, y - 44.5, 51 * Math.max(0, Math.min(1, (r?.hp ?? 100) / 100)), 5);
-    c.font = '700 14px "Noto Sans TC", "PingFang TC", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'alphabetic'; c.lineJoin = 'round'; c.strokeStyle = '#0c0a0c'; c.lineWidth = 4; const nm = r?.name ?? ''; c.strokeText(nm, x, y - 51); c.fillStyle = col; c.fillText(nm, x, y - 51);
+    { const k = Math.max(0, Math.min(1, (r?.hp ?? 100) / 100)); c.fillStyle = '#0c0a0c'; c.fillRect(x - 22, y + 19, 44, 7); c.fillStyle = k > 0.35 ? '#5fce6a' : '#ff4b3c'; c.fillRect(x - 20.5, y + 20.5, 41 * k, 4); }
+    c.font = '700 14px "Noto Sans TC", "PingFang TC", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'alphabetic'; c.lineJoin = 'round'; c.strokeStyle = '#0c0a0c'; c.lineWidth = 4; const nm = r?.name ?? ''; c.strokeText(nm, x, y - 42); c.fillStyle = col; c.fillText(nm, x, y - 42);
   }
   private bar(c: Ctx, x: number, y: number, w: number, k: number): void { c.fillStyle = '#0c0a0c'; c.fillRect(x - w / 2 - 1.5, y - 1.5, w + 3, 6); c.fillStyle = '#c8323c'; c.fillRect(x - w / 2, y, w * Math.max(0, k), 3); }
   private tag(c: Ctx, bi: number, x: number, y: number, elite: boolean): void {
@@ -142,6 +142,8 @@ export class EntityRenderer {
   }
   private player(c: Ctx, w: World, a: number, t: number): void {
     const p = w.player, x = p.px + (p.x - p.px) * a, y = p.py + (p.y - p.py) * a, mirror = p.fx < 0, f = p.moving ? Math.floor(t * 9) & 3 : 1;
+    // 空間行者固定視角後鏡頭不再跟著人：腳下亮起不閃爍的黃光，隨時找得到自己
+    if (w.field.lock) { c.globalAlpha = 0.9; blit(c, this.sp.disc('here', '#ffd23a', 0.85, 0), x, y - 2, 1.25); c.globalAlpha = 1; arcLine(c, x, y + 9, 20, 0, TAU, '#ffe27a', 3); }
     c.globalAlpha = 0.5; arcLine(c, x, y + 9, 17, 0, TAU, '#8fd8ff', 2); c.globalAlpha = 1;
     { const q = Math.atan2(p.fy, p.fx), cx = x + Math.cos(q) * 25, cy = y + 9 + Math.sin(q) * 25; c.fillStyle = '#8fd8ff'; c.beginPath(); c.moveTo(cx + Math.cos(q) * 6, cy + Math.sin(q) * 6); c.lineTo(cx + Math.cos(q + 2.3) * 6, cy + Math.sin(q + 2.3) * 6); c.lineTo(cx + Math.cos(q - 2.3) * 6, cy + Math.sin(q - 2.3) * 6); c.fill(); }
     if (p.iframe > 0 && Math.floor(t * 22) % 2 === 0) c.globalAlpha = 0.35;

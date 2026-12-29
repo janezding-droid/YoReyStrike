@@ -36,8 +36,10 @@ export function poseGhost(G: Ghost, x: number, y: number, f: number, moving: boo
   const g = G.w, p = g.player, far = Math.hypot(x - p.x, y - p.y) > 260; p.px = far ? x : p.x; p.py = far ? y : p.y; p.x = x; p.y = y; p.fx = Math.cos(f); p.fy = Math.sin(f); p.moving = moving; g.view.hw = hw; g.view.hh = hh; g.dt = dt;
   if (far) for (const c of g.companions) { c.x = c.px = x; c.y = c.py = y; c.targetIdx = -1; c.state = 0; }
 }
+/** 冷卻回報超過這個值＝那把武器正被封印或吞噬 */
+const SEALED = 90;
 /** 出手節奏跟著本人：差太多才校正，避免抖動 */
-export function syncCd(G: Ghost, cds: readonly number[]): void { G.w.weapons.forEach((i, k) => { const v = cds[k]; if (v !== undefined && Math.abs(i.cdT - v) > PVP.cdSync) i.cdT = v; }); }
+export function syncCd(G: Ghost, cds: readonly number[]): void { G.w.weapons.forEach((i, k) => { const v = cds[k]; if (v === undefined) return; if (v > SEALED) { if ((i.offUntil ?? 0) <= G.w.time) clearWeapon(G.w, i); i.offUntil = G.w.time + 1; return; } i.offUntil = 0; if (Math.abs(i.cdT - v) > PVP.cdSync) i.cdT = v; }); }
 /** 小世界裡某座位的身體：沒有就生成 */
 export function ghostBody(G: Ghost, side: number, x: number, y: number, vx: number, vy: number, dt: number): Enemy | null {
   const g = G.w; let e: Enemy | null = null; for (const q of g.enemies.live) if (q.alive && q.rival === side) e = q;

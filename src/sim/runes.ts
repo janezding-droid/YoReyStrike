@@ -4,7 +4,7 @@ import { MAP, PLAYER } from '../config/balance';
 import { grantLoan, updateBoons } from './boons';
 import { coinGain } from './pickupsSystem';
 import type { Crate, Enemy } from './contracts';
-import { dropGem, dropPickup } from './loot';
+import { dropGem, killChest } from './loot';
 import { TAU } from './math';
 import { idle, isGuest, say } from './coop';
 import { refreshStats } from './progression';
@@ -34,7 +34,7 @@ export function breakRune(w: World, c: Crate): void {
 }
 /** 懸賞敵群的首腦倒下：掉寶箱與大額經驗，小怪不必清完 */
 export function bountyDown(w: World, e: Enemy): void {
-  dropPickup(w, 'chest', e.x, e.y);
+  killChest(w, e.x, e.y);
   for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU; dropGem(w, e.x + Math.cos(a) * 40, e.y + Math.sin(a) * 40, (w.xpNext * BOUNTY.xpLevels) / 8); }
   if (w.pvp) { emit(w, 'pickup', e.x, e.y, 0, 0, 0, 0, 'coin'); coinGain(w); }
 }

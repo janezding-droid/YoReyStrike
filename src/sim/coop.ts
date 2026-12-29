@@ -8,17 +8,18 @@ import { LEGENDS } from '../config/legends';
 import type { Enemy, Player } from './contracts';
 import { newMate, tickMates, type Mate } from './mates';
 import { resolveMap, sep } from './movement';
+import { clearWeapon } from './boons';
 import { addXp } from './progression';
 import { emit, type World } from './world';
 
 export interface CoopSim {
-  side: number; /** 目前在線人數（含自己） */ active: number; down: boolean; /** 累計倒下次數 */ downs: number; warpT: number;
+  side: number; /** 目前在線人數（含自己） */ active: number; down: boolean; /** 累計倒下次數 */ downs: number; /** 倒下時：被救的進度（秒）；倒下當下每位隊友累計的經驗 */ res: number; xp0: number[]; warpT: number;
   /** 是否由我帶隊；任期（換人接手就加一）；目前帶隊的座位 */ lead: boolean; term: number; leadSide: number;
   /** 正在暫停、選牌或開箱：不出手、不移動、不會被攻擊 */ hold: boolean; /** 沒有任何人能行動：整個戰場凍結 */ frozen: boolean;
   speed: number; /** 全隊最高幸運 */ luck: number; /** 接下來幾個寶箱的獎數（全隊相同） */ tiers: (1 | 3 | 5)[];
   /** 帶隊端代替隊友思考時，暫存真正的自己；cur：目前代替的座位 */ me: Player | null; cur: number;
 }
-export const newCoop = (side: number): CoopSim => ({ side, active: 1, down: false, downs: 0, warpT: 0, lead: side === 0, term: side === 0 ? 1 : 0, leadSide: 0, hold: false, frozen: false, speed: 1, luck: 0, tiers: [], me: null, cur: side });
+export const newCoop = (side: number): CoopSim => ({ side, active: 1, down: false, downs: 0, res: 0, xp0: [], warpT: 0, lead: side === 0, term: side === 0 ? 1 : 0, leadSide: 0, hold: false, frozen: false, speed: 1, luck: 0, tiers: [], me: null, cur: side });
 /** 事件：to＝−1 為全隊 */
 export interface CoopMsg { to: number; d: CoopEvent }
 export type CoopEvent = { k: string } & Record<string, unknown>;
@@ -43,12 +44,30 @@ export const nameOf = (w: World, side: number): string => mateOf(w, side)?.name 
 const at = { x: 0, y: 0 };
 export function seatPos(w: World, side: number): { x: number; y: number } { const c = w.coop, m = c && side !== c.side && side >= 0 ? mateOf(w, side) : undefined, p = m ?? c?.me ?? w.player; at.x = p.x; at.y = p.y; return at; }
 
-/** 生命歸零：不結束遊戲，等隊友救援 */
-export function coopDown(w: World): void { const c = w.coop!, p = w.player; if (c.down) return; c.down = true; c.downs++; p.hp = 0; p.moving = false; p.pushX = p.pushY = 0; emit(w, 'coop', p.x, p.y, 0); }
-/** 被救起：得到施救者分過來的生命 */
-export function coopRevive(w: World, hp: number, by = ''): void {
-  const c = w.coop!, p = w.player; if (!c.down) return; c.down = false; p.hp = Math.max(1, Math.min(p.stats.maxHp, hp)); p.iframe = p.shotT = p.blueT = COOP.reviveIframe; p.plagueT = p.stunT = 0; emit(w, 'coop', p.x, p.y, 1, 0, 0, 0, by);
+/** 生命歸零：不結束遊戲，等隊友救援。所有武器與它們留在場上的東西一起停掉，直到復活 */
+export function coopDown(w: World): void {
+  const c = w.coop!, p = w.player; if (c.down) return; c.down = true; c.downs++; c.res = 0; c.xp0 = []; for (const m of w.mates) if (!m.down) c.xp0[m.side] = m.xg;
+  for (const i of w.weapons) clearWeapon(w, i); for (const e of w.enemies.live) e.burnT = e.poisonT = e.bleedT = 0;
+  p.hp = 0; p.moving = false; p.pushX = p.pushY = 0; emit(w, 'coop', p.x, p.y, 0);
 }
+/** 復活：補上倒下期間的經驗（目前站著的隊友裡，這段時間拿到最少的那一份） */
+export function coopRevive(w: World, hp: number, by = '', kind = 1): void {
+  const c = w.coop!, p = w.player; if (!c.down) return; c.down = false; c.res = 0; p.hp = Math.max(1, Math.min(p.stats.maxHp, hp)); p.iframe = p.shotT = p.blueT = COOP.reviveIframe; p.plagueT = p.stunT = 0;
+  let g = Infinity; for (const m of w.mates) if (!m.down && c.xp0[m.side] != null) g = Math.min(g, Math.max(0, m.xg - c.xp0[m.side])); c.xp0 = []; if (Number.isFinite(g)) addXp(w, g);
+  emit(w, 'coop', p.x, p.y, kind, 0, 0, 0, by);
+}
+/** 倒下的人自己計算被救進度：圈內有人就前進（兩人快一倍），圈內的人都在選牌或暫停就停住，沒人才倒退 */
+function rescue(w: World, dt: number): void {
+  const c = w.coop!, p = w.player, d = (m: Mate): number => Math.hypot(m.x - p.x, m.y - p.y), near = w.mates.filter((m) => !m.down && d(m) <= COOP.reviveR), act = near.filter((m) => !m.hold).sort((a, b) => d(a) - d(b));
+  if (!near.length) { c.res = Math.max(0, c.res - dt * COOP.reviveBack); return; } if (!act.length) return;
+  if ((c.res += dt * Math.min(COOP.reviveMax, act.length)) < COOP.reviveSec) return;
+  // 離得最近的人分出一半目前生命
+  const m = act[0]; say(w, { k: 'gave' }, m.side); coopRevive(w, m.hp * m.mh * COOP.share, m.name);
+}
+/** 我救起了隊友：付出一半目前生命 */
+export function coopGave(w: World, name: string): void { const p = w.player; if (w.coop!.down) return; p.hp = Math.max(1, p.hp * (1 - COOP.share)); p.iframe = p.shotT = p.blueT = Math.max(p.iframe, 1); emit(w, 'coop', p.x, p.y, 2, 0, 0, 0, name); }
+/** 隊友的不滅誓約圓滿觸發：倒下的復活，站著的回滿血 */
+export function coopBless(w: World, name: string): void { const p = w.player; if (w.coop!.down) coopRevive(w, p.stats.maxHp, name, 5); else { p.hp = p.stats.maxHp; emit(w, 'coop', p.x, p.y, 5, 0, 0, 0, name); } }
 /** 場上有交戰中的地方傳奇，且出場已超過時限 */
 const legendLock = (w: World): string => { for (const e of w.enemies.live) { const L = e.alive ? e.bossRt?.lg : null; if (L && L.fight && w.time - L.born > COOP.legendWarp) return LEGENDS[L.i].name; } return ''; };
 export function moveSelf(w: World, x: number, y: number, r: number, a: number): void {
@@ -57,7 +76,7 @@ export function moveSelf(w: World, x: number, y: number, r: number, a: number): 
 }
 /** 傳送到隊友身旁；回傳不能傳送的原因 */
 export function coopWarp(w: World, side: number): string {
-  const c = w.coop!, m = mateOf(w, side), L = legendLock(w); if (!m) return '隊友不在線上'; if (c.down) return '倒下時不能傳送'; if (m.down) return '不能傳送到倒下的隊友身旁'; if (m.hold) return '隊友正在選牌或暫停'; if (w.field.lock) return '空間行者的結界內不能傳送';
+  const c = w.coop!, m = mateOf(w, side), L = legendLock(w); if (!m) return '隊友不在線上'; if (c.down) return '倒下時不能傳送'; if (m.down) return '不能傳送到倒下的隊友身旁'; if (w.field.lock) return '空間行者的結界內不能傳送';
   if (L) return `${L} 出場已超過 ${COOP.legendWarp} 秒，不能傳送`; if (c.warpT > 0) return `${Math.ceil(c.warpT)} 秒後可再傳送`;
   moveSelf(w, m.x, m.y, COOP.warpR, w.rng.angle()); c.warpT = COOP.warpCd; return '';
 }
@@ -68,15 +87,7 @@ export function coopCatchUp(w: World, t: number, avgLv: number): void {
 }
 /** 每 tick：隊友移動、救援、傳送冷卻 */
 export function updateCoop(w: World, dt: number): void {
-  const c = w.coop!, p = w.player; tickMates(w, dt); if (c.warpT > 0) c.warpT -= dt; if (idle(w)) { for (const m of w.mates) m.res = 0; return; }
-  for (const m of w.mates) {
-    if (!m.down) { m.res = 0; continue; }
-    if (Math.hypot(m.x - p.x, m.y - p.y) > COOP.reviveR) { m.res = Math.max(0, m.res - dt * 2); continue; }
-    if ((m.res += dt) < COOP.reviveSec) continue;
-    // 分一半目前生命給他
-    const give = p.hp * COOP.share; m.res = 0; m.down = false; m.hp = 0.5; p.hp = Math.max(1, p.hp - give); p.iframe = p.shotT = p.blueT = Math.max(p.iframe, 1);
-    say(w, { k: 'rv', hp: Math.round(give * 10) / 10, dn: m.dn }, m.side); emit(w, 'coop', m.x, m.y, 2, 0, 0, 0, m.name);
-  }
+  const c = w.coop!; tickMates(w, dt); if (c.warpT > 0) c.warpT -= dt; if (c.down) rescue(w, dt);
 }
 /** 副本使用的網路狀態 */
 export interface NetEnemy { x: number; y: number; vx: number; vy: number; hp: number; seen: number; st: number; sl: number }

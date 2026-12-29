@@ -123,7 +123,7 @@ const levelUp = new LevelUpModal(ui, resumeFromModal, settings, () => store.setS
   settings.auto.on = true; seedPlan(w, settings.auto); store.setSettings(settings); levelUp.hide();
   autoResolve(w); w.choices = []; w.phase = 'playing'; settlePhase(w); resumeFromModal();
 });
-const over = new GameOverModal(ui, (seed) => confirm.ask(seed === undefined ? '再戰一場？' : '以同種子重玩？', '將離開這份戰報並開始新的一局。', '開始', () => begin(starter, seed)), () => confirm.ask('回到標題？', '將離開這份戰報。成績已經保存。', '回到標題', toTitle));
+const over = new GameOverModal(ui, (seed) => begin(starter, seed), () => toTitle());
 const title = new TitleModal(ui, store, () => diag.toggle(), (w, s, d) => { starter = w; store.diff = d; const go = (): void => named(() => newGame(s)); if (!store.guided && !store.history.length && !soloRuns().length) guideCard.offer(startGuide, () => { store.guided = true; go(); }); else go(); }, resumeSaved, (t) => { title.hide(); cloud.present(t); }, () => feedback.present(), () => { if (!closed() && !outdated()) named(() => { title.hide(); lobby.present(); }, true); }, () => { if (!store.ai && !closed() && !outdated()) named(() => { title.hide(); coopLobby.present(); }); }, startGuide, () => notice.say(AI_NOTE), () => online.present());
 /** 從標題觀看：種子碼輸入通行字樣才會出現入口；結束後回到同一個清單 */
 const online = new OnlineModal(ui, (pid, name) => startWatch(pid, name, true));
@@ -229,7 +229,7 @@ function begin(w: WeaponId, seed = (Math.random() * 0xffffffff) >>> 0): void {
 }
 /** 讓某個世界開始跑（新局或讀檔） */
 function start(world: World): void {
-  gmSpeed = 0; sayQ = null; const solo = !world.pvp && !world.duel && !world.coop; world.cheats.noXp = world.cheats.blink = solo && isAdmin(); if (!solo || !isAdmin()) world.cheats.noBoss = world.cheats.oneHit = false; if (isAdmin()) world.stats.tainted = true;
+  gmSpeed = 0; sayQ = null; const solo = !world.pvp && !world.duel && !world.coop; world.cheats.noXp = world.cheats.blink = world.cheats.freeRoll = solo && isAdmin(); if (!solo || !isAdmin()) world.cheats.noBoss = world.cheats.oneHit = false; if (isAdmin()) world.stats.tainted = true;
   debug.reset(); speed.reset(); autoTold = world.level >= LEVELUP.autoLevel; bindWorld(world);
   over.hide(); title.hide(); pauseUi.hide(); levelUp.hide();
   world.view.hw = renderer.cam.hw; world.view.hh = renderer.cam.hh; saveT = 0;

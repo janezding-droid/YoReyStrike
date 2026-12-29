@@ -58,15 +58,15 @@ export const LEGEND_FX = {
 };
 /**
  * 枯竭沙漏會釘住的投射物（依外觀代號）：離手後不會回來的才算。
- * 不列入：會回到手中的（獵月回刃、雙刃飛鐮、碎骨巨錘、誓約戰錘）、環身的、從天而降的、活的召喚物，以及沒有投擲動作的法陣與近身斬擊。
+ * 不列入：會回到手中的（獵月回刃、碎骨巨錘、誓約戰錘）、環身的、從天而降的、活的召喚物，以及沒有投擲動作的法陣與近身斬擊。
  */
 export const PINNED: ReadonlySet<string> = new Set([
   'throwing_dagger', 'hunter_bolt', 'war_axe', 'cavalry_lance', 'ballista_bolt', 'ricochet_chakram', 'holy_nails', 'needle_fan', 'spiral_kunai',
   'spirit_wave', 'blood_wave', 'dragon_wave', 'bastion_wave', 'trebuchet_rock', 'rock_roll', 'rock_bit', 'fire_pot', 'acid_mortar',
-  'splinter_star', 'splinter_bit', 'turret_bolt', 'mirror_shard', 'holy_sword', 'star_orb', 'blood_page', 'ghost_bolt', 'ice_shard',
+  'splinter_star', 'splinter_bit', 'turret_bolt', 'mirror_shard', 'holy_sword', 'star_orb', 'blood_page', 'ghost_bolt', 'ice_shard', 'clock_spider', 'twin_scythes',
 ]);
 /** 主要輸出會被釘住的武器（圖示變灰提示）；迴旋戰斧進化成巨錘後會繞回來，不受影響 */
-const PINNED_GEAR: ReadonlySet<string> = new Set(['throwing_dagger', 'war_axe', 'cavalry_lance', 'ballista_bolt', 'ricochet_chakram', 'holy_nails', 'needle_fan', 'spiral_kunai', 'bastion_wave', 'trebuchet_rock', 'fire_pot', 'acid_mortar', 'splinter_star', 'siege_turret', 'mirror_aegis', 'star_orb', 'blood_codex', 'soul_lantern']);
+const PINNED_GEAR: ReadonlySet<string> = new Set(['throwing_dagger', 'war_axe', 'cavalry_lance', 'ballista_bolt', 'ricochet_chakram', 'holy_nails', 'needle_fan', 'spiral_kunai', 'bastion_wave', 'trebuchet_rock', 'fire_pot', 'acid_mortar', 'splinter_star', 'siege_turret', 'mirror_aegis', 'star_orb', 'blood_codex', 'soul_lantern', 'clock_spider', 'twin_scythes']);
 export const gearPinned = (id: string, evolved: boolean): boolean => PINNED_GEAR.has(id) && !(id === 'war_axe' && evolved);
 const LOOK: BossLook = { body: '#444444', trim: '#888888', cape: '#222222', weapon: 'staff', helm: 'hood', bulk: 1 };
 const L = (id: LegendId, name: string, title: string, color: string, r: number, speed: number, dmg: number, still: boolean, hint: string, blue: BlueSpec[], p1: SkillSpec[], p2: SkillSpec[]): LegendDef =>

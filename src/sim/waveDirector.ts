@@ -2,32 +2,30 @@
 import { CAPS, ENEMY } from '../config/balance';
 import { bossName, tailOf, TWIN } from '../config/bosses';
 import { ENEMIES, type EnemyId } from '../config/enemies';
+import { COOP } from '../config/coop';
 import { WAVES } from '../config/waves';
 import type { EnemyRole } from './contracts';
 import { clamp, TAU } from './math';
 import { attractAll, attractChests } from './pickupsSystem';
 import { capOf, spawnScale } from './coop';
-import { gather } from './coopHost';
+import { gather, onScreen } from './coopHost';
 import { spawnTwins, twinPartner } from './twins';
 import { foeSpawnRate } from './threat';
 import { spawnBoss, spawnEnemy } from './spawn';
 import { emit, minutes, type World } from './world';
 
 export const spawnPos = { x: 0, y: 0, ok: false };
-/** 視野矩形外擴緩衝帶上取點；重試 N 次避開牆，最後回退至安全環 */
+/** 視野矩形外擴緩衝帶上取點；重試 N 次避開牆，最後回退至安全環。合作時沿著同一方向再往外推，直到離開每位隊員的畫面 */
 export function pickSpawnPos(w: World, r: number, forcedAng = -1): void {
-  const p = w.player, hw = w.view.hw + ENEMY.spawnPad + r, hh = w.view.hh + ENEMY.spawnPad + r;
+  const p = w.player, hw = w.view.hw + ENEMY.spawnPad + r, hh = w.view.hh + ENEMY.spawnPad + r, seen = (x: number, y: number): boolean => w.coop !== null && onScreen(w, x, y, COOP.spawnPad + r);
+  const put = (c: number, s: number, t: number): boolean => { for (let n = 0; n < 40 && seen(p.x + c * t, p.y + s * t); n++) t += 90; spawnPos.x = p.x + c * t; spawnPos.y = p.y + s * t; return !w.map.hitsObstacle(spawnPos.x, spawnPos.y, r + 2) && !seen(spawnPos.x, spawnPos.y); };
   for (let k = 0; k <= ENEMY.spawnRetries; k++) {
-    const a = forcedAng >= 0 && k === 0 ? forcedAng : w.rng.angle();
-    const c = Math.cos(a), s = Math.sin(a), t = Math.min(hw / Math.max(1e-4, Math.abs(c)), hh / Math.max(1e-4, Math.abs(s)));
-    spawnPos.x = p.x + c * t; spawnPos.y = p.y + s * t;
-    if (!w.map.hitsObstacle(spawnPos.x, spawnPos.y, r + 2)) { spawnPos.ok = true; return; }
+    const a = forcedAng >= 0 && k === 0 ? forcedAng : w.rng.angle(), c = Math.cos(a), s = Math.sin(a);
+    if (put(c, s, Math.min(hw / Math.max(1e-4, Math.abs(c)), hh / Math.max(1e-4, Math.abs(s))))) { spawnPos.ok = true; return; }
   }
   const R = Math.hypot(hw, hh);
   for (let ring = 0; ring < 6; ring++) for (let i = 0; i < 24; i++) {
-    const a = (i / 24) * TAU;
-    spawnPos.x = p.x + Math.cos(a) * (R + ring * 40); spawnPos.y = p.y + Math.sin(a) * (R + ring * 40);
-    if (!w.map.hitsObstacle(spawnPos.x, spawnPos.y, r + 2)) { spawnPos.ok = true; return; }
+    const a = (i / 24) * TAU; if (put(Math.cos(a), Math.sin(a), R + ring * 40)) { spawnPos.ok = true; return; }
   }
   spawnPos.ok = false;
 }

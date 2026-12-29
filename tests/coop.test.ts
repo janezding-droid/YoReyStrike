@@ -39,10 +39,10 @@ describe('合作模式：共用戰場', () => {
   });
   it('倒下不結束、不掉裝備；靠近 5 秒救起，施救者分出一半生命', () => {
     const { ps: [a, b], run } = party(2); run(1); grantWeapon(b.w, 'war_axe'); const n = b.w.weapons.length; b.w.player.iframe = 0; hurtPlayer(b.w, 1e6, 0, 0); expect(b.w.coop!.down).toBe(true); expect(b.w.phase).toBe('playing'); a.w.player.x = b.w.player.x + 400; run(3); expect(a.w.mates[0].down).toBe(true); expect(coopWarp(a.w, 1)).toContain('倒下'); expect(b.w.weapons.length).toBe(n);
-    a.w.player.x = b.w.player.x + 20; a.w.player.y = b.w.player.y; a.w.player.stats.regenFlat = a.w.player.stats.regenPct = 0; a.w.player.hp = 80; run(COOP.reviveSec - 0.5); expect(b.w.coop!.down).toBe(true); run(0.8); expect(b.w.coop!.down).toBe(false); expect(a.w.player.hp).toBeCloseTo(40, -1); expect(b.w.player.hp).toBeCloseTo(40, -1);
+    a.w.player.x = b.w.player.x + 20; a.w.player.y = b.w.player.y; a.w.player.stats.regenFlat = a.w.player.stats.regenPct = 0; a.w.player.hp = 80; run(COOP.reviveSec - 0.6); expect(b.w.coop!.down).toBe(true); run(0.8); expect(b.w.coop!.down).toBe(false); expect(a.w.player.hp).toBeCloseTo(40, -1); expect(b.w.player.hp).toBeCloseTo(40, -1);
   });
-  it('暫停或選牌：敵人不追、不受傷、不能被傳送，戰場照常；全員暫停才凍結', () => {
-    const { ps: [a, b], run } = party(2); run(1); for (const p of [a, b]) p.w.weapons.length = 0; b.w.player.x = 600; run(0.3); b.hold = true; run(0.5); const e = foe(a, 560); e.speed = 200; e.tgtT = 0; const hp = b.w.player.hp; run(2); expect(e.tgt).toBe(0); expect(b.w.player.hp).toBe(hp); expect(b.w.time).toBeCloseTo(a.w.time, 0); expect(coopWarp(a.w, 1)).toContain('暫停');
+  it('暫停或選牌：敵人不追、不受傷、仍可傳送過去，戰場照常；全員暫停才凍結', () => {
+    const { ps: [a, b], run } = party(2); run(1); for (const p of [a, b]) p.w.weapons.length = 0; b.w.player.x = 600; run(0.3); b.hold = true; run(0.5); const e = foe(a, 560); e.speed = 200; e.tgtT = 0; const hp = b.w.player.hp; run(2); expect(e.tgt).toBe(0); expect(b.w.player.hp).toBe(hp); expect(b.w.time).toBeCloseTo(a.w.time, 0); expect(coopWarp(a.w, 1)).toBe('');
     a.hold = true; run(0.5); const t = a.w.time; run(2); expect(a.w.time).toBeCloseTo(t, 1); expect(b.w.coop!.frozen).toBe(true); a.hold = b.hold = false; run(1); expect(a.w.time).toBeGreaterThan(t + 0.5);
   });
   it('共識倍速：兩人 5 秒內都按才切換；有人生命低於一半立即回到 1 倍', () => {

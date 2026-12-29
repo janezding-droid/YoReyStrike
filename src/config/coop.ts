@@ -1,8 +1,14 @@
 /** 合作模式：全隊共用同一片戰場。 */
 export const COOP = {
   min: 2, max: 4,
-  /** 救援：半徑、秒數、施救者分出去的目前生命比例、救起後的無敵秒數 */
-  reviveR: 95, reviveSec: 5, share: 0.5, reviveIframe: 3,
+  /** 救援：半徑、秒數、施救者分出去的目前生命比例、救起後的無敵秒數；reviveBack：圈內沒人時每秒倒退幾秒；reviveMax：最多幾人加速 */
+  reviveBack: 1, reviveMax: 2, reviveR: 190, reviveSec: 5, share: 0.5, reviveIframe: 3,
+  /** 雜兵與精英的移動速度倍率（懸賞首腦另有自己的速度） */
+  mobSpeed: 1.2,
+  /** 不滅誓約：幾級起倒下時能復活自己、每次扣幾級；圓滿時全隊一起復活並回滿血 */
+  oathMin: 4, oathCost: 3,
+  /** 產怪與回收的位置離任何一位隊員的畫面邊緣至少多遠 */
+  spawnPad: 70,
   /** 每多一人增加的：首領生命、敵人數量、同場敵人上限、上限最多幾倍 */
   bossHp: 0.8, spawn: 0.85, cap: 0.4, capMax: 1.9,
   /** 毫秒：多久沒消息視為離線；帶隊者多久沒消息就換人接手 */

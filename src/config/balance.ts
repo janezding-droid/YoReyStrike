@@ -99,10 +99,10 @@ export const GROWTH = {
   ex: { far: 0.8, combo: 0.8, heft: 0.8, fresh: 0.8, dot: 1, vulnAmp: 0.7, minion: 1.1, minionHaste: 0.8 },
 };
 /**
- * 攔截額度：所有能消除敵彈的武器（聖盾、鐘槌、黑洞）共用同一池，疊再多件也不會增加。
+ * 攔截額度：所有能消除敵彈的武器（聖盾、鐘槌、黑洞、石柱光壁）各有一份，互不影響。
  * 首領飛行物是重彈，消耗 boss 點；沙鐘對它的減速效果也只剩 bossSlow 比例。
  */
-export const PARRY = { cap: 6, regen: 2.2, /** 首領、傳奇與對戰對手的飛行物，消耗是雜兵的幾倍 */ boss: 2, bossSlow: 0.35 };
+export const PARRY = { cap: 6, regen: 2.2, /** 首領、傳奇與對戰對手的飛行物，消耗是雜兵的幾倍 */ boss: 2, /** 庇護石柱的光壁：額度是一般的幾倍 */ wall: 2, bossSlow: 0.35 };
 /** 首領飛行物：體積、速度、傷害倍率；mobility＝跟隨玩家移速加成的比例；icd＝連續命中的最短間隔（不受接觸無敵影響） */
 export const BOSS_SHOT = {
   size: 1.35, speed: 1.45, dmg: 1.45, mobility: 0.85, icd: 0.4, leadMax: 1.1,
@@ -181,7 +181,7 @@ export const BLINK = { cd: 10, max: 3, /** 疾行皮靴到這些等級時，存�
 /** 開局未滿這麼多秒的局，不以任何形式計入紀錄 */
 export const MIN_RUN = 60;
 /** AI 模式：難度固定；擊敗二階右鋭才列入榮譽榜與數據總覽（world.ts 的 honored），否則完全不留紀錄 */
-export const HONOR = { need: '右鋭・貳階', diff: 'ultra' as const };
+export const HONOR = { need: '右鋭・貳階', diff: 'ultra' as const, /** AI 模式敵方飛行物的速度倍率 */ shotSpeed: 1.25 };
 export const MAP = {
   chunk: 512, slots: 4, safeRadius: 240,
   obstacleChance: 0.2, crateChance: 0.12, slotMargin: 30, crateHp: 18,

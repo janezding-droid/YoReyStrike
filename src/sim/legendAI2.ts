@@ -3,7 +3,7 @@ import { LEGEND_FX } from '../config/legends';
 import { EState, type BossRuntime, type Enemy, type LegendRt } from './contracts';
 import { killEnemy } from './combat';
 import { COOP } from '../config/coop';
-import { idle, mateOf, moveSelf, rtOf, say } from './coop';
+import { idle, mateOf, moveSelf, say } from './coop';
 import { actAs, placeMates, unact } from './coopHost';
 import { PLAYER } from '../config/balance';
 import { cancelTelegraphs } from './enemyAttacks';
@@ -25,7 +25,7 @@ export function startDive(w: World, e: Enemy): boolean {
   emit(w, 'toast', e.x, e.y, 0, 0, 0, 0, '廚餘飛鳥撲過來了！'); return true;
 }
 /** 撲到頭上自爆：固定扣血但不致死 */
-export function birdPop(w: World): void { const F = LEGEND_FX.bird, p = w.player; if (w.coop?.down) return; p.hp = Math.max(1, p.hp - F.pop); w.stats.damageTaken += F.pop; w.field.splats.push({ x: p.x, y: p.y }); if (w.field.splats.length > 12) w.field.splats.shift(); emit(w, 'splat', p.x, p.y); }
+export function birdPop(w: World): void { const F = LEGEND_FX.bird, p = w.player; if (w.coop?.down || w.pvp?.alt) return; p.hp = Math.max(1, p.hp - F.pop); w.stats.damageTaken += F.pop; w.field.splats.push({ x: p.x, y: p.y }); if (w.field.splats.length > 12) w.field.splats.shift(); emit(w, 'splat', p.x, p.y); }
 /** 回傳 true＝這個 tick 已處理完；false＝交給一般招式流程（狂暴後的衝刺） */
 export function birdAct(w: World, e: Enemy, rt: BossRuntime, L: LegendRt, nx: number, ny: number, d: number, dt: number, want: Vec, dmg: number): boolean {
   const F = LEGEND_FX.bird, p = w.player;
@@ -93,8 +93,6 @@ export function walkerAct(w: World, e: Enemy, rt: BossRuntime, L: LegendRt, nx: 
   if (L.gate === 1) {
     e.state = EState.Chase; e.face = Math.atan2(ny, nx); const k = d > F.keep ? 1 : 0; want.x = nx * e.speed * k; want.y = ny * e.speed * k;
     if (L.a > 0) { if (L.a > F.quiet && (L.cd -= dt) <= 0) { L.cd = rt.phase === 2 ? F.skillRage : F.skillEvery; walkerSkill(w, e, L, nx, ny, dmg); } return; }
-    // 舉刀前收回自己還在飛的彈，站定才安全
-    for (const s of w.shots.live) if (s.ownerUid === e.uid) s.alive = false; if (w.coop) rtOf(w).wipe.push([e.uid, 1]);
     L.gate = 4; L.a += F.raise; L.b = e.face;
   } else if (L.gate === 4) { L.b = Math.atan2(ny, nx); if (L.a <= 0) {
     const x0 = e.x, y0 = e.y;

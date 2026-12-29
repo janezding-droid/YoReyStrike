@@ -270,7 +270,7 @@ export function addXp(w: World, v: number): void {
   while (w.xp >= w.xpNext) {
     w.xp -= w.xpNext; w.level++; w.pendingLevels++;
     w.xpNext = xpToNextLevel(w.level);
-    if (w.level % LEVELUP.rerollEveryLevels === 0) w.rerolls++;
+    if (w.level % LEVELUP.rerollEveryLevels === 0) { w.rerolls++; w.banishes++; }
   }
 }
 /** tick 結尾呼叫：依序處理寶箱與升級，切換 phase 以凍結模擬 */
@@ -355,8 +355,8 @@ export function chooseLevelUp(w: World, idx: number): boolean {
   return true;
 }
 export function rerollChoices(w: World): boolean {
-  if (w.phase !== 'levelup' || w.rerolls <= 0) return false;
-  w.rerolls--; w.choices = rollChoices(w); trackOffers(w, w.choices);
+  if (w.phase !== 'levelup' || !(w.cheats.freeRoll || w.rerolls > 0)) return false;
+  if (!w.cheats.freeRoll) w.rerolls--; w.choices = rollChoices(w); trackOffers(w, w.choices);
   return true;
 }
 /** 排除：該項本局不再出現（已持有者不可排除，避免鎖死成長） */
@@ -365,8 +365,8 @@ export function banishChoice(w: World, idx: number): boolean {
 }
 function banish(w: World, idx: number): boolean {
   const c = w.choices[idx];
-  if (w.banishes <= 0 || !c || !c.isNew) return false;
-  w.banishes--; w.banished.add(c.id);
+  if (!(w.cheats.freeRoll || w.banishes > 0) || !c || !c.isNew) return false;
+  if (!w.cheats.freeRoll) w.banishes--; w.banished.add(c.id);
   const keep = w.choices.filter((_, i) => i !== idx);
   const pool = candidates(w).filter((x) => !keep.some((k) => k.id === x.c.id));
   const n = pick(w, pool);

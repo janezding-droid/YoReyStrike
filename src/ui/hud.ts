@@ -8,17 +8,20 @@ import { SCHOOLS, SET, type SchoolId } from '../config/schools';
 import { WAVES } from '../config/waves';
 import { activeFx } from '../sim/schools';
 import { twinPartner } from '../sim/twins';
+import { inArena } from '../sim/pvpLegends';
 import type { Enemy } from '../sim/contracts';
 import type { World } from '../sim/world';
 import { btn, clock, el, iconEl } from './dom';
+import { Minimap } from './minimap';
 
 /** 達到這個等級後，不再提示舊首領淪為精英或雜兵 */
 const EX_NOTICE_LV = 50;
-interface BossBar { root: HTMLElement; name: HTMLElement; fill: HTMLElement; tag: HTMLElement }
+interface BossBar { root: HTMLElement; name: HTMLElement; fill: HTMLElement; ash: HTMLElement; tag: HTMLElement }
 /** 合作模式的戰報 */
 function coopText(k: number, s: string): string {
   if (k === 4) { const [who, n] = s.split('|'); return `${who === '你' ? '你' : who + '玩家'}召喚${n}，五秒內傳送以支援`; }
-  return k === 0 ? '你倒下了：等隊友靠近 5 秒救援' : k === 1 ? `被${s || '隊友'}救起` : k === 2 ? `救起 ${s}，分給他一半生命` : `首領登場：全隊集合到${s === '你' ? '你' : ` ${s} `}身邊`;
+  if (k === 5) return `${s || '隊友'}的不滅誓約：全隊復活並回滿生命`;
+  return k === 0 ? '你倒下了：等隊友進到圈內救援' : k === 1 ? `被${s || '隊友'}救起` : k === 2 ? `救起 ${s}，分給他一半生命` : `首領登場：全隊集合到${s === '你' ? '你' : ` ${s} `}身邊`;
 }
 export class Hud {
   readonly root: HTMLElement;
@@ -27,13 +30,13 @@ export class Hud {
   private nextB = el('div', 'nextb'); private hl!: HTMLElement; private hr!: HTMLElement; private fitT = 0;
   private bars: BossBar[] = []; private memo: Record<string, string> = {}; private sig = ''; private busy = 0; private hold = 0; private pin = 0; private eye = el('div', 'eye', '觀戰中'); private rates = el('div', 'rates'); private setRate: (v: number) => void = () => undefined;
   private lootEl = el('div', 'lootwrap'); private lootT = 0; private autoEl = el('div', 'autowrap'); private autoN: { t: number; e: HTMLElement }[] = [];
-  private speed = el('button', 'speedbtn', '1×');
+  private speed = el('button', 'speedbtn', '1×'); private map = new Minimap();
   constructor(host: HTMLElement, onPause: () => void, onSpeed: () => void, private onFx: (id: SchoolId) => void) {
     this.speed.type = 'button'; this.speed.title = '遊戲速度（F）'; this.speed.addEventListener('click', (e) => { e.stopPropagation(); this.speed.blur(); onSpeed(); });
     this.root = el('div', 'hud'); this.root.hidden = true;
     const xp = el('div', 'xpbar'); xp.append(this.xp);
     const hp = el('div', 'hpbar'); hp.append(this.hp, this.hpT);
-    const left = el('div', 'hud-l'); const row = el('div', 'hud-row'); row.append(this.lv, hp); left.append(row, this.ws, this.ps, this.sch);
+    const left = el('div', 'hud-l'); const row = el('div', 'hud-row'); row.append(this.lv, hp); left.append(row, this.ws, this.ps, this.sch, this.map.root);
     const right = el('div', 'hud-r'); const tr = el('div', 'hud-btns'); tr.append(this.speed, btn('暫停', 'pausebtn', onPause)); const dk = el('div', 'dk'); dk.append(this.diff, this.kills); right.append(tr, this.time, dk, this.next, this.duelt);
     this.hl = left; this.hr = right; this.bosses.append(this.nextB); this.root.append(xp, left, right, this.bosses, this.banners, this.lootEl, this.autoEl, this.eye, this.rates); this.eye.hidden = this.rates.hidden = true; host.append(this.root);
   }
@@ -47,14 +50,15 @@ export class Hud {
   }
   private set(k: string, e: HTMLElement, v: string): void { if (this.memo[k] !== v) { this.memo[k] = v; e.textContent = v; } }
   private style(k: string, e: HTMLElement, v: string): void { if (this.memo[k] !== v) { this.memo[k] = v; e.style.transform = v; } }
-  reset(): void { this.memo = {}; this.sig = ''; this.busy = this.hold = this.pin = 0; this.banners.replaceChildren(); this.tiers = {}; this.sch.replaceChildren(); this.lootEl.replaceChildren(); this.lootT = 0; this.autoN = []; this.autoEl.replaceChildren(); this.ws.replaceChildren(); this.ps.replaceChildren(); }
+  reset(): void { this.map.reset(); this.memo = {}; this.sig = ''; this.busy = this.hold = this.pin = 0; this.banners.replaceChildren(); this.tiers = {}; this.sch.replaceChildren(); this.lootEl.replaceChildren(); this.lootT = 0; this.autoN = []; this.autoEl.replaceChildren(); this.ws.replaceChildren(); this.ps.replaceChildren(); }
   update(w: World, dt: number): void {
     const p = w.player, s = w.stats; { const v = w.pvp ? '1' : ''; if (this.memo.vs !== v) { this.memo.vs = v; this.root.classList.toggle('vs', !!w.pvp); } }
     this.style('xp', this.xp, `scaleX(${Math.min(1, w.xp / w.xpNext).toFixed(3)})`); this.set('lv', this.lv, `Lv.${w.level}`);
     this.set('d', this.diff, w.diff.name); this.set('t', this.time, clock(w.time)); this.set('k', this.kills, `擊殺 ${s.kills.toLocaleString()}`);
     { const v = w.wave, k = v.bossOrder, t = twinPartner(k), left = Math.ceil(Math.max(v.nextBoss, v.vacT ? v.vacT + WAVES.vacuum : 0) - w.time); const has = v.bossesAlive + v.legendsAlive > 0 || w.twins.some((x) => x.soul), s0 = w.pvp?.on || (w.cheats.noSpawn && !document.body.dataset.guide) ? '' : w.cheats.noBoss ? '首領倒數已停止' : `${bossName(k)}${t >= 0 ? `＆${bossName(t)}` : ''}　${left > 0 ? clock(left) : '即將登場'}`; this.set('nb', this.next, has ? '' : s0); this.set('nb2', this.nextB, has && !w.cheats.noBoss && left <= 30 ? s0 : ''); }
-    this.style('hp', this.hp, `scaleX(${Math.max(0, p.hp / p.stats.maxHp).toFixed(3)})`); { const pl = p.plagueT > 0 ? 'hpbar plague' : 'hpbar'; if (this.memo.pl !== pl) { this.memo.pl = pl; this.hp.parentElement!.className = pl; } } this.set('hpt', this.hpT, p.plagueT > 0 ? `瘟疫 ${Math.ceil(p.plagueT)}` : `${Math.min(Math.ceil(p.hp), Math.round(p.stats.maxHp))} / ${Math.round(p.stats.maxHp)}${w.ward >= 1 ? `　護壁 ${Math.ceil(w.ward)}` : ''}`);
-    this.slots(w); this.bossBars(w); if ((this.fitT -= dt) <= 0) { this.fitT = 0.4; this.fit(); }
+    const life = w.pvp?.on ? (w.pvp.hp / 100) * p.stats.maxHp : p.hp; // 決鬥中顯示的是決鬥生命
+    this.style('hp', this.hp, `scaleX(${Math.max(0, life / p.stats.maxHp).toFixed(3)})`); { const pl = p.plagueT > 0 ? 'hpbar plague' : 'hpbar'; if (this.memo.pl !== pl) { this.memo.pl = pl; this.hp.parentElement!.className = pl; } } this.set('hpt', this.hpT, p.plagueT > 0 ? `瘟疫 ${Math.ceil(p.plagueT)}` : `${Math.min(Math.ceil(life), Math.round(p.stats.maxHp))} / ${Math.round(p.stats.maxHp)}${w.ward >= 1 ? `　護壁 ${Math.ceil(w.ward)}` : ''}`);
+    this.slots(w); this.bossBars(w); this.map.update(w, dt); if ((this.fitT -= dt) <= 0) { this.fitT = 0.4; this.fit(); }
     if (this.lootT > 0 && w.phase === 'playing' && (this.lootT -= dt) <= 0) this.lootEl.replaceChildren();
     if (this.autoN.length) { for (const n of this.autoN) n.t -= dt; while (this.autoN.length && (this.autoN[0].t <= 0 || this.autoN.length > 4)) this.autoN.shift()!.e.remove(); }
     if (this.busy > 0) this.busy -= dt; if (this.hold > 0) this.hold -= dt;
@@ -64,7 +68,7 @@ export class Hud {
   /** 直向：血條緊貼上方介面的下緣，裝備圖示換行時跟著下移 */
   private fit(): void { const d = document.body.dataset, on = d.layout === 'portrait' && !d.guide; const v = on ? `${Math.round(Math.max(this.hl.getBoundingClientRect().bottom, this.hr.getBoundingClientRect().bottom) + 6)}px` : ''; if (this.memo.fit !== v) { this.memo.fit = v; this.bosses.style.top = v; } }
   private slots(w: World): void {
-    const sig = w.weapons.map((i) => i.id + i.level + i.evolved).join() + '|' + w.passives.map((i) => i.id + i.level).join() + activeFx(w) + w.weapons.map((i) => ((i.offUntil ?? 0) > w.time || (w.field.stop > w.time && gearPinned(i.id, i.evolved)) ? 'x' : i.temp ? 't' : '')).join('.') + w.passives.map((i) => ((i.offUntil ?? 0) > w.time ? 'x' : '')).join('.');
+    const sig = w.weapons.map((i) => i.id + i.level + i.evolved).join() + '|' + w.passives.map((i) => i.id + i.level).join() + activeFx(w) + (w.coop?.down ? 'd' : '') + w.weapons.map((i) => ((i.offUntil ?? 0) > w.time || (w.field.stop > w.time && gearPinned(i.id, i.evolved)) ? 'x' : i.temp ? 't' : '')).join('.') + w.passives.map((i) => ((i.offUntil ?? 0) > w.time ? 'x' : '')).join('.');
     if (sig === this.sig) return; const first = this.sig === ''; this.sig = sig;
     // 流派件數：2 件以上才顯示；跨過門檻時以橫幅提示
     const chips: HTMLElement[] = [], act = activeFx(w);
@@ -82,12 +86,12 @@ export class Hud {
     const mark = (d: HTMLElement, loan?: boolean, off?: boolean): HTMLElement => { if (loan) d.classList.add('loan'); if (off) d.classList.add('off'); return d; };
     // 持有種類多時縮小圖示，避免佔掉戰場
     this.ws.classList.toggle('many', w.weapons.length > 10); this.ps.classList.toggle('many', w.passives.length > 12);
-    this.ws.replaceChildren(...bySchool(w.weapons, (x) => x.id).map((i) => mark(mk(i.id, i.level, WEAPON_MAX, i.evolved), i.temp, (i.offUntil ?? 0) > w.time || (w.field.stop > w.time && gearPinned(i.id, i.evolved)))));
+    this.ws.replaceChildren(...bySchool(w.weapons, (x) => x.id).map((i) => mark(mk(i.id, i.level, WEAPON_MAX, i.evolved), i.temp, !!w.coop?.down || (i.offUntil ?? 0) > w.time || (w.field.stop > w.time && gearPinned(i.id, i.evolved)))));
     this.ps.replaceChildren(...bySchool(w.passives, (x) => x.id).map((i) => mark(mk(i.id, i.level, PASSIVE_MAX, false, passiveCap(i.id)), i.temp, (i.offUntil ?? 0) > w.time)));
   }
   private bar(n: number): BossBar {
     let b = this.bars[n];
-    if (!b) { b = { root: el('div', 'boss'), name: el('span', 'bn'), fill: el('i'), tag: el('span', 'bt') }; const bar = el('div', 'bossbar'); bar.append(b.fill); const top = el('div', 'bosstop'); top.append(b.name, b.tag); b.root.append(top, bar); this.bosses.append(b.root); this.bars[n] = b; }
+    if (!b) { b = { root: el('div', 'boss'), name: el('span', 'bn'), fill: el('i'), ash: el('u'), tag: el('span', 'bt') }; const bar = el('div', 'bossbar'); bar.append(b.fill, b.ash); const top = el('div', 'bosstop'); top.append(b.name, b.tag); b.root.append(top, bar); this.bosses.append(b.root); this.bars[n] = b; }
     return b;
   }
   private bossBars(w: World): void {
@@ -95,19 +99,19 @@ export class Hud {
     // 最多三條，最新登場者在最上
     for (let pass = 0; pass < 4; pass++) {
       let e: Enemy | null = null;
-      for (const x of w.enemies.live) if (x.role === 'boss' && x.alive && x.rival < 0 && !x.phantom && !x.tide && x.bossRt?.lg?.fight !== false && x.boss < below && (!e || x.boss > e.boss)) e = x;
+      for (const x of w.enemies.live) if (x.role === 'boss' && x.alive && x.rival < 0 && !x.phantom && !x.tide && x.bossRt?.lg?.fight !== false && (!w.pvp?.on || inArena(w, x)) && x.boss < below && (!e || x.boss > e.boss)) e = x;
       if (!e) break;
       below = e.boss;
       const b = this.bar(n);
       const k = `b${n}`, rage = e.bossRt?.phase === 2, grey = e.bossRt?.grey ?? 0, lock = e.bossRt?.lg?.lockT ?? 0, lg = (e.bossRt?.lg?.site ?? -1) >= 0;
-      this.set(k + 'n', b.name, `${lg ? '地方傳奇' : bossDefAt(e.boss).title}•${bossName(e.boss)}`); this.set(k + 't', b.tag, lock > 0 ? `鎖血 ${Math.ceil(lock)} 秒` : grey > 0 ? `灰血 ${Math.ceil(grey)} 秒` : rage ? '狂暴' : ''); this.style(k + 'f', b.fill, `scaleX(${(lock > 0 ? lock / LEGEND.deathLock : e.hp / e.maxHp).toFixed(3)})`);
+      this.set(k + 'n', b.name, `${lg ? '地方傳奇' : bossDefAt(e.boss).title}•${bossName(e.boss)}`); this.set(k + 't', b.tag, lock > 0 ? `鎖血 ${Math.ceil(lock)} 秒` : grey > 0 ? '灰血' : rage ? '狂暴' : ''); this.style(k + 'f', b.fill, `scaleX(${(lock > 0 ? lock / LEGEND.deathLock : grey > 0 ? 0 : e.hp / e.maxHp).toFixed(3)})`); this.style(k + 'g', b.ash, `scaleX(${(lock > 0 ? 0 : e.bossRt?.gf ?? 0).toFixed(3)})`);
       const c = lock > 0 ? 'boss lock lg' : grey > 0 ? 'boss grey' : (rage ? 'boss rage' : 'boss') + (lg ? ' lg' : ''); if (b.root.className !== c) b.root.className = c;
       if (b.root.hidden) b.root.hidden = false; n++;
     }
     for (const t of w.twins) {
       const s = t.soul; if (!s) continue;
       const b = this.bar(n), k = `b${n}`;
-      this.set(k + 'n', b.name, bossName(s.order)); this.set(k + 't', b.tag, `殘魂｜${Math.ceil(s.left)} 秒後復活`); this.style(k + 'f', b.fill, `scaleX(${(s.left / s.total).toFixed(3)})`);
+      this.set(k + 'n', b.name, bossName(s.order)); this.set(k + 't', b.tag, `殘魂｜${Math.ceil(s.left)} 秒後復活`); this.style(k + 'f', b.fill, `scaleX(${(s.left / s.total).toFixed(3)})`); this.style(k + 'g', b.ash, 'scaleX(0)');
       if (b.root.className !== 'boss soul') b.root.className = 'boss soul';
       if (b.root.hidden) b.root.hidden = false; n++;
     }
@@ -156,15 +160,15 @@ export class Hud {
       else if (e.type === 'tideRise') this.banner(`${e.s} 化為黑潮型態`, 'boss-in');
       else if (e.type === 'plague') this.banner('染上瘟疫', 'boss-in');
       else if (e.type === 'prismSplit') { if (e.a) this.banner('錯位棱鏡分裂：虛影打不死，旋轉十字的才是本體', 'boss-in', false, 4); }
-      else if (e.type === 'greyBlood') this.banner(`${e.s} 進入灰血：${e.b} 秒內盡量削減生命上限`, 'boss-in');
-      else if (e.type === 'greyEnd') this.banner(`${e.s} 回復至剩餘的生命上限`, 'boss-in');
+      else if (e.type === 'greyBlood') this.banner(`${e.s} 進入灰血：趁現在猛攻，讓灰血佔滿整條血`, 'boss-in');
+      else if (e.type === 'greyEnd') this.banner(`${e.s} 帶著剩下的紅血再起`, 'boss-in');
       else if (e.type === 'bossRage') this.banner(`${e.s} 進入狂暴`, 'boss-in');
       else if (e.type === 'bossKill') this.banner(e.b ? `${e.s}已被討伐` : `${e.s} 已伏誅`, 'good');
       else if (e.type === 'exBoss') { if (w.level < EX_NOTICE_LV) this.banner(e.s, 'ex'); }
       else if (e.type === 'evolve') this.banner(`超武覺醒：${e.s}`, 'good');
       else if (e.type === 'revive') this.banner('不滅誓約：再起！誓約退回 Lv.1', 'good');
       else if (e.type === 'shrine') { if (e.b) this.banner(e.s, 'good'); }
-      else if (e.type === 'coop') this.banner(coopText(e.a, e.s), e.a === 1 || e.a === 2 ? 'good' : 'boss-in');
+      else if (e.type === 'coop') this.banner(coopText(e.a, e.s), e.a === 1 || e.a === 2 || e.a === 5 ? 'good' : 'boss-in');
       else if (e.type === 'rift') this.banner('空間裂隙：首領闖進結界', 'boss-in');
       else if (e.type === 'blinkLost') this.banner('閃現碰到藍色攻擊：次數全部進入冷卻', 'boss-in');
       else if (e.type === 'toast') this.banner(e.s, 'boss-in');

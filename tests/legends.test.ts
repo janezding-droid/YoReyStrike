@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { greySpan } from '../src/sim/grey';
 import { BOSSES, GREY, ROSTER, TWIN, TWIN_PAIRS } from '../src/config/bosses';
 import { LEGEND, LEGEND_FX, LEGENDS } from '../src/config/legends';
 import { hurtEnemy, hurtPlayer } from '../src/sim/combat';
@@ -63,10 +64,11 @@ describe('紅藍技能', () => {
     expect(hit(true, still)).toBe(0); expect(hit(true, walk)).toBeCloseTo(hit(false, walk), 1); expect(hit(true, walk)).toBeGreaterThan(5); expect(hit(false, still)).toBeGreaterThan(5);
     for (const inp of [still, walk]) { const w = quiet(); w.cheats.god = false; const h = spawnHazard(w, 'bar', -200, 0, 40, 3, 20, null)!; h.blue = true; h.arm = 0.2; h.ang = Math.PI / 2; h.len = 900; h.vx = 400; run(w, 2, inp); expect(w.player.hp < w.player.stats.maxHp).toBe(inp === walk); }
   });
-  it('七位都會輪流施放紅、藍技能，且藍技能期間不出紅技能', () => {
+  it('七位都會輪流施放紅、藍技能，且藍技能期間不出新的紅技能、已放出的紅色飛彈照常飛', () => {
+    { const { w, e } = wake('doctor'); let had = 0, kept = 0, n = 0; run(w, 40, still, () => { e.hp = e.maxHp; const mine = w.shots.live.filter((s) => s.alive && s.ownerUid === e.uid).length, b = e.bossRt!.lg!.blueT > 0; if (b && had < 0) { /* 已在藍技能中 */ } else if (b) { n += had; kept += mine; had = -1; } else had = mine; if (!b) had = mine; w.player.x = e.x + 180; w.player.y = e.y; }); expect(n).toBeGreaterThan(0); expect(kept).toBeGreaterThan(n * 0.6); }
     for (const D of LEGENDS.slice(0, 7)) {
       const { w, e } = wake(D.id); let red = 0, blue = 0, was = false, bad = 0;
-      run(w, 40, still, () => { e.hp = Math.max(e.hp, e.maxHp * 0.6); const rt = e.bossRt!, b = rt.lg!.blueT > 0; if (rt.skill) red++; if (b && !was) blue++; if (b && (rt.skill || w.shots.live.some((s) => s.alive && s.ownerUid === e.uid) || w.telegraphs.live.some((t) => t.alive && !t.blue && t.ownerUid === e.uid))) bad++; was = b; w.player.x = e.x + 180; w.player.y = e.y; });
+      run(w, 40, still, () => { e.hp = Math.max(e.hp, e.maxHp * 0.6); const rt = e.bossRt!, b = rt.lg!.blueT > 0; if (rt.skill) red++; if (b && !was) blue++; if (b && (rt.skill || w.telegraphs.live.some((t) => t.alive && !t.blue && t.ownerUid === e.uid))) bad++; was = b; w.player.x = e.x + 180; w.player.y = e.y; });
       expect(red, D.name).toBeGreaterThan(100); expect(blue, D.name).toBeGreaterThan(1); expect(bad, D.name).toBe(0);
     }
   }, 60000);
@@ -124,10 +126,12 @@ describe('狂暴與灰血', () => {
     const w = quiet(), b = spawnBoss(w, 1, 200, 0)!; run(w, 6, still, () => undefined); let k = 0; while (!(b.bossRt!.skill && w.telegraphs.live.some((t) => t.alive && t.ownerUid === b.uid && t.dmg > 0)) && k++ < 900) run(w, 1 / 60);
     const s = b.bossRt!.skill, t = w.telegraphs.live.find((x) => x.alive && x.dmg > 0)!; b.hp = b.maxHp * 0.4; run(w, 0.05); expect(b.bossRt!.phase).toBe(1); expect(b.bossRt!.skill).toBe(s); expect(t.alive).toBe(true); run(w, 8); expect(b.bossRt!.phase).toBe(2);
   });
-  it('灰血：打完一管後削減上限，時間到回復至剩餘上限，再打完才算擊敗', () => {
-    const w = quiet(), k = BOSSES.findIndex((b) => b.id === GREY.ids[1]), b = spawnBoss(w, k, 300, 0)!, M = b.maxHp; b.armor = 0; hurtEnemy(w, b, M * 9, null, 0, 0, 0, 4); expect(b.alive).toBe(true); expect(b.bossRt!.grey).toBe(GREY.time); expect(b.hp).toBe(M);
-    hurtEnemy(w, b, M * 0.4, null, 0, 0, 0, 4); expect(b.hp).toBeCloseTo(M * (1 - 0.4 * GREY.mul), 1); run(w, GREY.time + 0.5); expect(b.maxHp).toBeCloseTo(M * 0.4, 1); expect(b.hp).toBeCloseTo(b.maxHp, 1); hurtEnemy(w, b, M, null, 0, 0, 0, 4); expect(b.alive).toBe(false);
+  it('灰血：打空紅血後灰血從右側長，時間到以左紅右灰再起，灰血佔滿整條才算擊敗', () => {
+    const w = quiet(), k = BOSSES.findIndex((b) => b.id === GREY.ids[1]), b = spawnBoss(w, k, 300, 0)!, M = b.maxHp; b.armor = 0; hurtEnemy(w, b, M * 9, null, 0, 0, 0, 4); expect(b.alive).toBe(true); expect(b.bossRt!.grey).toBe(GREY.time); expect(b.hp).toBe(1); expect(b.bossRt!.gf).toBe(0);
+    hurtEnemy(w, b, (M * 0.3) / GREY.mul, null, 0, 0, 0, 4); expect(b.bossRt!.gf).toBeCloseTo(0.3, 5); run(w, GREY.time + 0.5); expect(b.maxHp).toBe(M); expect(b.hp).toBeCloseTo(M * 0.7, 1); expect(b.bossRt!.grey).toBe(-1);
+    hurtEnemy(w, b, M, null, 0, 0, 0, 4); expect(b.alive).toBe(true); hurtEnemy(w, b, (M * 0.5) / GREY.mul, null, 0, 0, 0, 4); run(w, GREY.time + 0.5); expect(b.hp).toBeCloseTo(M * 0.2, 1); hurtEnemy(w, b, M, null, 0, 0, 0, 4); hurtEnemy(w, b, M, null, 0, 0, 0, 4); expect(b.alive).toBe(false);
   });
+  it('災厄裝備延長灰血：武器每件 1 秒、被動每件 0.5 秒', () => { const w = quiet(); expect(greySpan(w)).toBe(7); grantWeapon(w, 'fire_pot'); grantWeapon(w, 'locust_jar'); grantPassive(w, 'venom_vial'); expect(greySpan(w)).toBe(9.5); });
   it('雙生倒數 5 秒，靈魂系最多延長到 10 秒', () => { expect(TWIN.window).toBe(5); expect(TWIN.window + TWIN.holdMax).toBe(10); });
 });
 describe('障礙與擊殺者', () => {

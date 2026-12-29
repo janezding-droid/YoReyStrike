@@ -26,7 +26,7 @@ export class WatchView {
     const hooks = { blocked: () => this.blocked(), send: (t: string, h: boolean) => this.report(t, h), wait: () => this.sentT - Date.now(), status: () => this.status() };
     this.quick = new ReportForm(hooks, [btn('取消', 'btn small', () => (this.form.hidden = true))], () => (this.form.hidden = true)); this.full = new ReportForm(hooks); this.form.append(this.quick.root); this.menuBtn = btn('觀看選單', 'btn small wmenu', () => this.pause());
     this.root.append(this.mirror.root, this.menuBtn, this.quit, this.top, this.note, this.stick, this.send, this.form, this.off); host.append(this.root);
-    this.net = new WatcherNet(who.pid, { pack: (p) => this.onPack(p), key: (q, s) => this.onKey(q, s) });
+    this.r.gems = false; this.net = new WatcherNet(who.pid, { pack: (p) => this.onPack(p), key: (q, s) => this.onKey(q, s) });
   }
   /** 對方的畫面比例，用來在自己的螢幕上留出相同形狀的範圍 */
   get ratio(): number { const z = this.last?.z; return z && z[0] > 0 && z[1] > 0 ? z[0] / z[1] : 0; }
@@ -93,5 +93,5 @@ export class WatchView {
   private echo(p: Pack): void { const s = this.said; if (!s || s.ok || (p.sy ?? 0) < s.i) return; s.ok = true; if (s.hard) this.hud.fixed(s.t, WATCH.hard); else this.hud.banner(s.t, 'boss-in'); }
   private compose(): void { this.form.hidden = !this.form.hidden; if (!this.form.hidden) this.quick.focus(); }
   private cool(now: number): void { const s = Math.ceil((this.sentT - now) / 1000), t = s > 0 ? `發送戰報（${s}）` : '發送戰報'; if (this.send.textContent !== t) this.send.textContent = t; const no = !!this.blocked(); this.send.hidden = no; if (no) this.form.hidden = true; this.quick.tick(); this.full.tick(); }
-  close(): void { this.net.close(); this.root.remove(); this.world = null; this.menu.hide(); }
+  close(): void { this.r.gems = true; this.net.close(); this.root.remove(); this.world = null; this.menu.hide(); }
 }

@@ -25,7 +25,7 @@ export class Mirror {
   constructor() { this.root.hidden = true; this.root.tabIndex = -1; this.root.title = '對方的面板'; this.root.srcdoc = '<!DOCTYPE html><html lang="zh-Hant"><body><div id="ui"></div></body></html>'; this.root.addEventListener('load', () => this.build()); }
   private build(): void {
     const doc = this.root.contentDocument, ui = doc?.getElementById('ui'); if (!doc || !ui) return;
-    for (const s of document.querySelectorAll('style,link[rel=stylesheet]')) doc.head.append(doc.importNode(s, true)); doc.body.style.background = 'transparent';
+    for (const s of document.querySelectorAll('style,link[rel=stylesheet]')) doc.head.append(doc.importNode(s, true)); doc.documentElement.style.background = doc.body.style.background = 'transparent'; // 樣式表給 html 與 body 都鋪了底色，兩層都要透明，否則會整片蓋住戰場
     const set = {} as Settings, off = { state: {}, resume: no, watch: no } as never;
     this.kit = { doc, set, lv: new LevelUpModal(ui, no, set, no, no), ps: new PauseModal(ui, { resume: no, quit: no, endRun: no, settings: set, apply: no, debug: off, diag: no }), ov: new GameOverModal(ui, no, no) }; this.sig = this.geo = '';
   }
@@ -42,7 +42,7 @@ export class Mirror {
     this.root.hidden = false; const root = p.k === 'lv' ? K.lv.root : p.k === 'ps' ? K.ps.root : K.ov.root, { y, ...rest } = p, sig = JSON.stringify(rest);
     if (sig !== this.sig || w !== this.w) {
       this.sig = sig; this.w = w; for (const m of [K.lv, K.ps, K.ov]) if (m.root !== root) m.hide();
-      if (p.k === 'lv') { K.set.detail = p.dt; K.lv.mirror(w, { choices: p.c, rerolls: p.rr, banishes: p.bn, level: p.lv, pending: p.pn, banish: p.ban }); }
+      if (p.k === 'lv') { K.set.detail = p.dt; K.lv.mirror(w, { choices: p.c, rerolls: p.rr, banishes: p.bn, free: w.cheats.freeRoll, level: p.lv, pending: p.pn, banish: p.ban }); }
       else if (p.k === 'ps') { Object.assign(K.set, p.s); K.ps.mirror(w, p.p, p.gt); }
       else if (p.shame) K.ov.shame(); else K.ov.present(w, { best: null, isBest: false });
     }

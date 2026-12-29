@@ -6,12 +6,13 @@ import { LEGEND, LEGEND_FX } from '../config/legends';
 import type { Crate, Enemy, Pickup, PickupKind, WeaponInst } from './contracts';
 import { isGuest, rtOf, say } from './coop';
 import { coopReward } from './coopHost';
-import { addXp } from './progression';
+import { addXp, rollChestTier } from './progression';
 import { legendClear, legendDown, noteFight } from './legends';
 import { mergeCell, dropIntoExisting } from './pickupsSystem';
 import { PVP } from '../config/pvp';
 import { isBig } from './combat';
 import { gainWill } from './pvp';
+import { arenaDown } from './pvpLegends';
 import { bountyDown, breakRune } from './runes';
 import { twinFell, twinSettle } from './twins';
 import { spawnZone, spawnProjectile, spawnTide, spawnTideMob } from './spawn';
@@ -27,7 +28,8 @@ export function gemTier(v: number): number {
 }
 export function dropGem(w: World, x: number, y: number, value: number): void {
   if (!(value > 0) || w.cheats.noXp) return; // 測試身分：不掉經驗
-  if (w.coop) { addXp(w, value * w.player.stats.xpMult); return; } // 合作：擊殺者立即吸取
+  // 合作與對戰：擊殺者立即吸取；單人達到一定等級後也直接進帳，不再鋪滿地面
+  if (w.coop || w.pvp || w.level >= PICKUPS.directXp) { addXp(w, value * w.player.stats.xpMult); return; }
   const g = w.gems.acquire();
   if (!g) { dropIntoExisting(w, x, y, value); return; }
   g.x = g.px = x; g.y = g.py = y; g.value = value; g.tier = gemTier(value);
@@ -41,11 +43,14 @@ export function dropPickup(w: World, kind: PickupKind, x: number, y: number, val
   // 場上道具滿了：汰換離玩家最遠的一般道具，確保寶箱與新掉落一定看得到
   const p = w.pickups.acquire() ?? recyclePickup(w);
   if (!p) { if (kind === 'chest') w.chestQueue++; return; }
-  p.alive = true; p.kind = kind; p.x = x; p.y = y; p.t = 0; p.value = value; p.pull = false; p.nid = nid;
+  p.alive = true; p.kind = kind; p.x = x; p.y = y; p.t = 0; p.value = value; p.pull = kind === 'chest' && !!w.pvp; /* 對戰：寶箱直接飛向自己 */ p.nid = nid;
   if (w.coop && !nid) { p.nid = (w.coop.side + 1) * 1e7 + (++rtOf(w).pid); say(w, { k: 'p+', i: p.nid, t: kind, x: Math.round(x), y: Math.round(y) }); }
   if (nid && kind === 'chest') w.wave.nextChest = Math.max(w.wave.nextChest, w.time + PICKUPS.chestGap);
 }
 
+/** 合作：擊殺掉落的寶箱直接到手，而且每位隊友各自獨立拿到一個、各抽各的獎數 */
+export function chestIn(w: World, tell = true): void { const c = w.coop!; c.tiers.push(rollChestTier(w)); w.chestQueue++; w.wave.nextChest = Math.max(w.wave.nextChest, w.time + PICKUPS.chestGap); if (tell) say(w, { k: 'gift' }); }
+export function killChest(w: World, x: number, y: number): void { if (w.coop) chestIn(w); else dropPickup(w, 'chest', x, y); }
 function recyclePickup(w: World): Pickup | null {
   let far: Pickup | null = null, best = -1;
   for (const q of w.pickups.live) {
@@ -82,6 +87,7 @@ const meatMul = (w: World): number => (w.level >= PICKUPS.late.lv ? PICKUPS.late
 const chestReady = (w: World): boolean => w.time >= w.wave.nextChest;
 export function onEnemyKilled(w: World, e: Enemy, src: WeaponInst | null): void {
   if (e.phantom) { emit(w, 'prismHit', e.x, e.y - e.r, 24); return; }
+  if (w.pvp?.on && e.bossRt?.lg) { arenaDown(w, e); return; }
   const st = w.stats, P = PICKUPS, m = minutes(w), luck = w.player.stats.luck;
   st.kills++; tideTurn(w, e);
   if (w.pvp) gainWill(w, e.role === 'boss' ? PVP.will.boss : isBig(e) ? PVP.will.elite : PVP.will.kill);
@@ -104,7 +110,7 @@ export function onEnemyKilled(w: World, e: Enemy, src: WeaponInst | null): void 
     if (e.bounty === 2) bountyDown(w, e);
     if (e.role === 'exElite' || e.role === 'exGrunt') st.topEx = Math.max(st.topEx, e.boss);
     const chestP = e.role === 'elite' ? P.eliteChest : e.role === 'exElite' ? P.exEliteChest : e.def.ai === 'heavy' ? P.heavyChest : 0;
-    if (e.bounty !== 2 && chestP > 0 && chestReady(w) && w.rng.chance(chestP + luck * 0.004)) { dropPickup(w, 'chest', e.x, e.y); w.wave.nextChest = w.time + P.chestGap; }
+    if (e.bounty !== 2 && chestP > 0 && chestReady(w) && w.rng.chance(chestP + luck * 0.004)) { killChest(w, e.x, e.y); w.wave.nextChest = w.time + P.chestGap; }
     else {
       const r = w.rng.next(), d = P.enemyDrop, lk = 1 + luck * 0.02, meat = d.meat * meatMul(w), bomb = w.level >= P.late.lv ? 0 : d.bomb;
       if (r < meat * lk) dropPickup(w, 'meat', e.x, e.y);

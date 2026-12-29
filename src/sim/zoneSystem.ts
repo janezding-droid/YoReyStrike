@@ -147,7 +147,7 @@ function ring(w: World, z: Zone, dt: number): void {
     hurtEnemy(w, e, z.dmg, i, z.kb, dx / d, dy / d, 0);
   }
   popBuf(w);
-  if (z.b) clearShots(w, z.x, z.y, z.r);
+  if (z.b) clearShots(w, z.src, z.x, z.y, z.r);
   if (z.r >= z.r1) z.alive = false;
 }
 function mine(w: World, z: Zone, dt: number): void {

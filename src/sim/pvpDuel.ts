@@ -11,6 +11,9 @@ const team = (P: PvpSim, i: number): number => (P.mode === 'team' ? i % 2 : i);
 export function updateDuel(w: World, dt: number): void {
   const P = w.pvp!, p = w.player; if (!P.on) return;
   if (!w.ghosts.length) for (const o of [...P.rivals, ...w.mates]) w.ghosts.push(newGhost(w, o.side, 1, o.load));
+  // 枯竭沙漏與黑夜射手對全場有效：對手的投擲物也會釘住，黑暗裡的人誰都鎖定不到
+  const stop = w.field.stop > w.time;
+  for (const G of w.ghosts) { const f = G.w.field; if (f.stop > 0 && !stop) for (const q of G.w.projectiles.live) if (q.pin > 0) q.alive = false; f.stop = stop ? 1e12 : 0; f.dark = w.field.dark; }
   for (const G of w.ghosts) {
     const r = rivalOf(w, G.side), m = r ? undefined : w.mates.find((q) => q.side === G.side), o = r ?? m, body = r ? w.enemies.live.find((q) => q.alive && q.uid === r.uid) : m; if (!o || !body || o.down) { G.on = false; continue; }
     G.on = true; loadGhost(G, o.load); poseGhost(G, body.x, body.y, o.f, Math.hypot(o.vx, o.vy) > 20, o.vw, o.vh, dt); if (o.cds) { syncCd(G, o.cds); o.cds = null; }

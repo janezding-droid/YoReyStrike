@@ -130,7 +130,7 @@ export function vortexTick(w: World, z: Zone): void {
     hurtEnemy(w, e, z.dmg, i, 0, 0, 0, F_NOFLASH);
   }
   popBuf(w);
-  if (i.p.eat) clearShots(w, z.x, z.y, z.r);
+  if (i.p.eat) clearShots(w, i, z.x, z.y, z.r);
 }
 export function vortexEnd(w: World, z: Zone): void {
   emit(w, 'burst', z.x, z.y, z.r, 0, 0, 0, 'vortex');

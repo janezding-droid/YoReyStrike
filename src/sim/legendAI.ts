@@ -9,7 +9,7 @@ import { schoolOf } from '../config/schools';
 import type { BossRuntime, Enemy, Hazard, LegendRt, PassiveInst, WeaponInst } from './contracts';
 import { EState } from './contracts';
 import { cancelTelegraphs } from './enemyAttacks';
-import { isGuest, rtOf } from './coop';
+import { isGuest } from './coop';
 import { drain } from './combat';
 import { birdAct, walkerAct } from './legendAI2';
 import { portals } from './voidGates';
@@ -59,6 +59,7 @@ export function updateLegend(w: World, e: Enemy, rt: BossRuntime, nx: number, ny
 }
 /** 不會移動的傳奇：玩家離開兩個畫面就脫戰並重新封印；隨時間登場的輪替首領則移到玩家附近繼續打 */
 function engaged(w: World, e: Enemy, rt: BossRuntime, L: LegendRt): boolean {
+  if (w.pvp?.on) return true; // 決鬥場上不會因為離太遠而重新封印
   const v = w.view, k = 2 * LEGEND.leave;
   if (Math.abs(w.player.x - e.x) <= v.hw * k && Math.abs(w.player.y - e.y) <= v.hh * k) return true;
   if (L.site >= 0) { reseal(w, e); return false; }
@@ -76,11 +77,8 @@ function shelter(w: World, e: Enemy): Enemy | null {
   return q;
 }
 const dashes = (s: SkillSpec): boolean => s.type === 'charge';
-/** 藍技能開始前：殘留的紅色飛彈與地面傷害一併散去，站定才安全 */
+/** 藍技能開始：已經放出的紅色攻擊照常進行，不會被取消 */
 function blueStart(w: World, e: Enemy): void {
-  for (const h of w.hazards.live) if (h.ownerUid === e.uid && !h.blue) h.alive = false;
-  for (const s of w.shots.live) if (s.ownerUid === e.uid) s.alive = false;
-  if (w.coop) rtOf(w).wipe.push([e.uid, 1]);
   if (!w.field.told) { w.field.told = true; emit(w, 'blueHint', e.x, e.y); }
 }
 /** 錯位棱鏡分裂期間的藍技能：本體是旋轉十字，虛影是向兩邊延伸的旋轉直線 */
@@ -132,10 +130,10 @@ export function sealGear(w: World, best: WeaponInst | null): void {
   const F = LEGEND_FX.editor, until = w.time + F.dur, names: string[] = [], ok = (i: WeaponInst): boolean => (i.offUntil ?? 0) <= w.time;
   // 上一輪的封印先全部解除，再決定這一輪
   for (const i of w.weapons) if (!eaten(i)) i.offUntil = 0;
-  const had = w.offT > 0; for (const p of w.passives) p.offUntil = 0; w.offT = 0;
+  const had = w.offT > 0; for (const p of w.passives) if (!eaten(p)) p.offUntil = 0; w.offT = 0;
   const seal = (i: WeaponInst): void => { i.offUntil = until; clearWeapon(w, i); names.push(weaponName(i)); };
   if (best) { best.offCd = w.time + F.again - 0.1; seal(best); }
-  const pool: (WeaponInst | PassiveInst)[] = [...w.weapons.filter(ok), ...w.passives.filter((p) => !isSurvival(p.id))];
+  const pool: (WeaponInst | PassiveInst)[] = [...w.weapons.filter(ok), ...w.passives.filter((p) => !eaten(p) && !isSurvival(p.id))];
   for (let n = Math.floor((w.weapons.length + w.passives.length) / F.per); n > 0 && pool.length;) {
     const q = pool.splice(w.rng.int(pool.length), 1)[0];
     if ('def' in q) { if (w.weapons.filter(ok).length <= 1) continue; seal(q); } // 至少留一把武器能用

@@ -63,7 +63,7 @@ export const PASSIVES: readonly PassiveDef[] = [
   { id: 'dawn_paint', name: '破曉戰紋', color: '#ffd86a', desc: '提高對生命高於 80% 敵人的傷害', per: { fresh: 0.13 } },
   { id: 'ward_totem', name: '庇護圖騰', color: '#9ad8c8', desc: '每 10 秒補滿一層護壁，吸收相當於部分最大生命的傷害', per: { barrier: 0.03 }, max: CAP_LEVEL },
   { id: 'mirror_plate', name: '鏡面臂甲', color: '#d0dcec', desc: '提高敵彈攔截額度與護甲', per: { parry: 0.2, armor: 4 }, max: CAP_LEVEL },
-  { id: 'undying_oath', name: '不滅誓約', color: '#ffe8b0', desc: '提高最大生命。升到 5+1 級（圓滿）才具備復活：倒下時滿血再起，隨後扣 5 級退回 Lv.1，需重新升滿', per: { undying: 1, hp: 0.05 }, max: OATH_FULL },
+  { id: 'undying_oath', name: '不滅誓約', color: '#ffe8b0', desc: '提高最大生命。升到 5+1 級（圓滿）才具備復活：倒下時滿血再起，隨後扣 5 級退回 Lv.1，需重新升滿。合作時 4 級起就能復活自己，圓滿則全隊一起復活並回滿血，每次扣 3 級', per: { undying: 1, hp: 0.05 }, max: OATH_FULL },
   { id: 'venom_vial', name: '劇毒腺囊', color: '#7ae05a', desc: '提高燃燒、瘟疫、流血的傷害', per: { dot: 0.13 } },
   { id: 'ash_urn', name: '餘燼骨灰罈', color: '#d8804a', desc: '擊殺時有機率引爆屍體，波及周圍', per: { blast: 0.06 }, max: CAP_LEVEL },
   { id: 'rot_mask', name: '腐疫面具', color: '#8a9a5a', desc: '身上帶有燃燒、瘟疫或流血的敵人，撞擊你的傷害降低；並延長持續時間', per: { weaken: 0.06, dur: 0.04 }, max: CAP_LEVEL },
@@ -80,7 +80,7 @@ export const PASSIVE_MAP = Object.fromEntries(PASSIVES.map((p) => [p.id, p])) as
 
 /** 生存與回復類屬性：含有其中任一項的被動不會被逆編輯者封印 */
 const SURVIVE: readonly (keyof RawBonus)[] = ['armor', 'hp', 'regen', 'regenPct', 'leech', 'dodge', 'tough', 'barrier', 'parry', 'undying', 'weaken', 'share'];
-export const isSurvival = (id: PassiveId): boolean => SURVIVE.some((k) => PASSIVE_MAP[id].per[k]);
+export const isSurvival = (id: PassiveId): boolean => { const p = PASSIVE_MAP[id]; return [p.per, ...Object.values(p.at ?? {}), p.overEvery?.give ?? {}].some((g) => SURVIVE.some((k) => g[k])); };
 /** 等級上限；無上限回傳 Infinity */
 export const passiveCap = (id: PassiveId): number => PASSIVE_MAP[id]?.max ?? Infinity;
 /** 已移除的被動：只供舊封神榜與舊統計顯示名稱 */

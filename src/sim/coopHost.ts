@@ -6,6 +6,7 @@ import { killEnemy, saved } from './combat';
 import type { Enemy, Hazard, Player, SimEventType, Telegraph, EnemyShot } from './contracts';
 import { canAct, findUid, idle, mateOf, moveSelf, nameOf, rtOf, say, type CoopEvent } from './coop';
 import { coopGrant } from './coopGuest';
+import { greyFill, inGrey } from './grey';
 import { dying } from './legendAI2';
 import { revealSites, wakeSites } from './legends';
 import { tideTurn } from './loot';
@@ -21,6 +22,11 @@ export function unact(w: World): void { const c = w.coop!; if (c.me) { w.player 
 export function actAs(w: World, side: number): void {
   const c = w.coop!; if (side === c.cur) return; unact(w); if (side === c.side) return; const m = mateOf(w, side); if (!m?.body) return;
   c.me = w.player; views.set(w, w.view); w.player = m.body; w.view = { hw: m.vw, hh: m.vh }; c.cur = side;
+}
+/** 某一點是否在任何一位隊員的畫面內（外加 pad） */
+export function onScreen(w: World, x: number, y: number, pad: number): boolean {
+  const c = w.coop!, p = c.me ?? w.player, v = views.get(w) ?? w.view; if (Math.abs(x - p.x) < v.hw + pad && Math.abs(y - p.y) < v.hh + pad) return true;
+  for (const m of w.mates) if (Math.abs(x - m.x) < m.vw + pad && Math.abs(y - m.y) < m.vh + pad) return true; return false;
 }
 const newBody = (p: Player): Player => ({ ...p, pushX: 0, pushY: 0, slowT: 0, stunT: 0, plagueT: 0, stats: baseStats() });
 export function syncBodies(w: World): void {
@@ -66,7 +72,7 @@ export function coopReward(w: World, e: { uid: number; x: number; y: number }, o
 // ── 隊友送來的傷害與控場 ──
 function hit(w: World, e: Enemy, dmg: number, side: number): void {
   if (!e.alive || e.tide || e.phantom || dying(e) || (e.bossRt?.lg?.lockT ?? 0) > 0 || !(dmg > 0)) return;
-  e.hp -= dmg; if (e.hp > 0) return; if (saved(w, e)) return; fall(w, e, side);
+  if (inGrey(e)) greyFill(e, dmg); else e.hp -= dmg; if (e.hp > 0) return; if (saved(w, e)) return; fall(w, e, side);
 }
 /** 由隊友擊倒：雜兵的經驗與掉落由那位隊友自己處理 */
 function fall(w: World, e: Enemy, side: number): void { if (e.role === 'boss') { killEnemy(w, e, null); return; } e.hp = 0; e.alive = false; rtOf(w).kills.push(e.uid, side); tideTurn(w, e); emit(w, 'kill', e.x, e.y, 0, e.r, e.boss, 0, e.def.id); }

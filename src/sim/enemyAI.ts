@@ -15,19 +15,21 @@ import { pickSpawnPos, spawnPos } from './waveDirector';
 import { aggro, react } from './threat';
 import { dying } from './legendAI2';
 import { curseSpeed } from './pvp';
+import { arenaAim, arenaBack } from './pvpLegends';
 import { actAs, pickTarget, unact } from './coopHost';
 import { emit, popBuf, pushBuf, type World } from './world';
 
 /** AI 意圖輸出（目標速度） */
 const want = { x: 0, y: 0 };
 
-export function updateEnemies(w: World, dt: number): void {
+/** only：只更新符合條件的敵人（決鬥場上的地方傳奇；獵場凍結） */
+export function updateEnemies(w: World, dt: number, only: ((e: Enemy) => boolean) | null = null): void {
   const C = w.coop, me = w.player, decay = kbDecay(dt), steer = 1 - Math.exp(-ENEMY.steer * dt), curse = curseSpeed(w), K = w.field.lock;
   const far = Math.hypot(w.view.hw, w.view.hh) * 2 * ENEMY.recycleDist, count = w.enemies.live.length;
   w.wave.archers = 0; w.wave.cavalry = 0;
   for (let i = 0; i < count; i++) {
     const e = w.enemies.live[i];
-    if (!e.alive) continue;
+    if (!e.alive || (only && !only(e))) continue;
     e.px = e.x; e.py = e.y;
     // 空間行者的結界外：整個時停
     if (K && e.role !== 'boss' && (Math.abs(e.x - K.x) > K.hw || Math.abs(e.y - K.y) > K.hh)) { e.vx = e.vy = 0; continue; }
@@ -38,9 +40,9 @@ export function updateEnemies(w: World, dt: number): void {
     if (!e.alive) continue;
     if (e.def.ai === 'archer') w.wave.archers++; else if (e.def.ai === 'cavalry') w.wave.cavalry++;
     // 合作：以這隻敵人的目標當作「玩家」來思考，想完就換回自己
-    if (C) { const s = pickTarget(w, e, dt); actAs(w, s < 0 ? C.side : s); }
+    if (C) { const s = pickTarget(w, e, dt); actAs(w, s < 0 ? C.side : s); } else if (only) arenaAim(w, e, dt);
     const p = w.player; let dx = p.x - e.x, dy = p.y - e.y, d = Math.hypot(dx, dy) || 1;
-    if (!e.phantom && !(e.bossRt?.lg && (e.bossRt.lg.split > 0 || e.mass > 1e5)) && d > (e.role === 'boss' ? BOSS.retreatDist : far) && e.state !== EState.Dash) {
+    if (!only && !e.phantom && !(e.bossRt?.lg && (e.bossRt.lg.split > 0 || e.mass > 1e5)) && d > (e.role === 'boss' ? BOSS.retreatDist : far) && e.state !== EState.Dash) {
       // 落後太遠：回收到視野外圈，避免玩家甩開後形同消失
       pickSpawnPos(w, e.r);
       e.x = e.px = spawnPos.x; e.y = e.py = spawnPos.y; e.kbx = e.kby = 0;
@@ -54,7 +56,7 @@ export function updateEnemies(w: World, dt: number): void {
     } else if (e.phantom) e.vx = e.vy = 0;
     else if (e.role === 'boss') updateBoss(w, e, dx / d, dy / d, d, dt, want);
     else think(w, e, dx / d, dy / d, d, dt);
-    if (C) unact(w);
+    if (C) unact(w); else if (only) arenaBack(w);
     if (!e.alive) continue;
 
     const dashing = e.state === EState.Dash && e.stunT <= 0;

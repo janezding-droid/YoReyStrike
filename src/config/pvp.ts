@@ -14,11 +14,14 @@ export const PVP = {
   sendHunt: 1000, sendClash: 220, /** 直連時：決鬥中每次回報間隔、雲端只留存活訊號的間隔 */ sendFast: 50, sendSlow: 1500,
   /** 決鬥場半徑、起始站位半徑；離原點至少幾個區塊 */
   arenaR: 1290, startR: 600, far: 40,
-  /** 決鬥生命以百分比計：起始值＝進場時的生命比例，但不低於 minHp */
-  minHp: 50,
+  /**
+   * 最後一局決鬥場上的兩座封印陣：離中心距離、範圍判定、換目標的間隔；hpSec＝全場平均火力打幾秒會倒；
+   * foe／touch：招式傷害係數與接觸傷害（決鬥生命的百分比）；drain：失血類機制的折扣
+   */
+  arena: { r: 800, far: 2300, aim: 3, hpSec: 16, foe: 0.3, touch: 5, drain: 0.35 },
   /** 依全場平均的單體火力，持續命中一個對手約幾秒打空；第一次決鬥前以獵場 DPS × duelRatio 估計，之後用上一輪實測；最後幾秒傷害逐漸加倍 */
   /** 防秒殺：武器傷害每秒最多扣多少 %、最多累積多少 % 的額度 */ capRate: 14, capBurst: 24,
-  ttk: 9, duelRatio: 2.5, ratioMin: 0.08, ratioMax: 25, rampAt: 12, rampMul: 2.2,
+  ttk: 8, duelRatio: 2.5, ratioMin: 0.08, ratioMax: 25, rampAt: 12, rampMul: 2.2,
   /** 對手武器命中我時，每隔幾秒結算一次（畫面回饋用）；冷卻差多少秒就校正 */
   flush: 0.15, cdSync: 0.35,
   /** 對手武器附帶的控場打在我身上時壓縮成的輕緩速 */

@@ -1,8 +1,8 @@
 /** 敵方預警、敵彈、持續危險區。所有傷害都在預警讀條完成後才結算。 */
-import { BOSS_SHOT, PARRY, PLAYER } from '../config/balance';
+import { BOSS_SHOT, PLAYER } from '../config/balance';
 import { BOSS, BOSSES, bossTune, TIER1 } from '../config/bosses';
 import type { Enemy, EnemyShot, Hazard, Telegraph } from './contracts';
-import { ccPlayer, hurtPlayer, drain } from './combat';
+import { ccPlayer, hurtPlayer, drain, refillParry } from './combat';
 import { LEGEND, LEGEND_BASE, LEGEND_FX } from '../config/legends';
 import { isGuest, rtOf, seatPos } from './coop';
 import { angDiff } from './math';
@@ -82,7 +82,7 @@ export function updateTelegraphs(w: World, dt: number): void {
 }
 export function updateShots(w: World, dt: number): void {
   const p = w.player;
-  { const k = 1 + w.player.stats.ex.parry; w.parry = Math.min(PARRY.cap * k, w.parry + PARRY.regen * k * dt); }
+  refillParry(w, dt);
   for (const s of w.shots.live) {
     if (!s.alive) continue;
     s.px = s.x; s.py = s.y; s.age += dt;
@@ -109,7 +109,7 @@ export function updateShots(w: World, dt: number): void {
     }
     const dx = p.x - s.x, dy = p.y - s.y, d2 = dx * dx + dy * dy;
     // 綠色炸彈：碰到玩家，或飛行方向與相對位置垂直（最接近的一刻）就引爆
-    if (s.fuse) { const q = w.coop ? seatPos(w, s.tgt) : p; if (d2 < (s.r + HURT_R) ** 2 || (q.x - s.x) * s.vx + (q.y - s.y) * s.vy <= 0) { burst(w, s); s.alive = false; } continue; }
+    if (s.fuse) { const q = w.coop ? seatPos(w, s.tgt) : p; if (d2 < (s.r + HURT_R) ** 2 || (q.x - s.x) * s.vx + (q.y - s.y) * s.vy <= 0) { burst(w, s); s.alive = false; } else w.shotGrid.update(s.idx, s.x, s.y, s.r); continue; }
     if (d2 > 1500 * 1500) { if (w.coop && w.mates.some((m) => (m.x - s.x) ** 2 + (m.y - s.y) ** 2 < 1500 * 1500)) { w.shotGrid.update(s.idx, s.x, s.y, s.r); continue; } s.alive = false; continue; }
     if (d2 < (s.r + HURT_R) ** 2) {
       const hit = hurtPlayer(w, s.dmg * weak(w, s), s.x, s.y, s.heavy, s.by);

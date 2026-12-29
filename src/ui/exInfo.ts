@@ -1,5 +1,6 @@
 /** 第二批被動屬性的顯示方式與計算規則。 */
 import { EX_CAP, EX_RULE as R, GROWTH, type Cap } from '../config/balance';
+import { COOP } from '../config/coop';
 import { OATH_COST, OATH_FULL, type ExKey } from '../config/passives';
 import { capCurve, diminish } from '../sim/math';
 import type { World } from '../sim/world';
@@ -31,5 +32,5 @@ export const EX_INFO: Record<ExKey, Info> = {
   share: { label: '每把召喚武器減傷', raw: (v) => pc(v), eff: (v, w) => { const n = w ? w.weapons.filter((i) => ['scout_falcon', 'phantom_knight', 'soul_lantern', 'siege_turret', 'raven_swarm', 'frost_wolves', 'bone_legion', 'clock_spider'].includes(i.id)).length : 5; return `${n} 把時 −${pc(capCurve(v * n, caps.share))}`; }, rule: () => `層數 × 召喚武器數，上限 ${pc(caps.share[0], 0)}，與其他減傷相乘。` },
   collect: { label: '收藏增傷（每種）', raw: (v) => `+${pc(v, 2)}`, eff: (v, w) => `目前 ${w ? w.weapons.length + w.passives.length : 20} 種 → +${pc(v * (w ? w.weapons.length + w.passives.length : 20))}`, rule: () => '乘上持有的武器與被動種類數，併入全部傷害計算。' },
   minionCount: { label: '召喚數量', raw: (v) => `+${v}`, rule: () => '加算；超過該武器數量上限時按比例轉成傷害。' },
-  undying: { label: '復活', raw: (v) => `${v} 級`, eff: (v) => (v >= OATH_FULL ? '已圓滿：可復活一次' : `尚差 ${OATH_FULL - v} 級`), rule: () => `升到 5+1 級才具備復活。倒下時回復 ${pc(R.reviveHp, 0)} 最大生命並無敵 ${R.reviveIframe} 秒，隨後扣 ${OATH_COST} 級退回 Lv.1，重新進入升級池。未圓滿時倒下不會觸發。` },
+  undying: { label: '復活', raw: (v) => `${v} 級`, eff: (v) => (v >= OATH_FULL ? '已圓滿：可復活一次' : `尚差 ${OATH_FULL - v} 級`), rule: () => `升到 5+1 級才具備復活。倒下時回復 ${pc(R.reviveHp, 0)} 最大生命並無敵 ${R.reviveIframe} 秒，隨後扣 ${OATH_COST} 級退回 Lv.1，重新進入升級池。未圓滿時倒下不會觸發。合作模式：${COOP.oathMin} 級起倒下時復活自己，圓滿時全隊復活並回滿血，每次扣 ${COOP.oathCost} 級。` },
 };

@@ -6,6 +6,8 @@ export const PICKUPS = {
   pull: 77, chestPull: 231, /** 首領登場時寶箱飛向玩家的基本速度 */ vacSpeed: 700,
   /** 高等級後的掉落調整：bombLv 級起不再掉炸彈，雞腿機率乘上 meatMul */
   late: { lv: 100, meatMul: 0.7 },
+  /** 這個等級起經驗不再掉成寶石，直接進帳 */
+  directXp: 50,
   meatHeal: 0.3,
   bomb: { dmgBase: 160, perMin: 110, bossPct: 0.08, bossCapMul: 6, r: 900 },
   /** 一般敵人掉落機率 */

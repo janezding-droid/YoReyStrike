@@ -74,6 +74,8 @@ export function summonLegend(w: World, i: number): boolean {
 }
 /** 被黑潮燈塔吞噬（直到燈塔倒下） */
 export const EATEN = 1e9;
+/** 進決鬥場時收起的借用裝備：比吞噬更久，傳奇的機制不會動到 */
+export const SHELVED = 2e9;
 export const eaten = (i: { offUntil?: number }): boolean => (i.offUntil ?? 0) >= EATEN;
 /** 清掉虛影 */
 export function clearPhantoms(w: World, order: number): void { for (const q of w.enemies.live) if (q.phantom && q.alive && q.boss === order) q.alive = false; }
@@ -82,10 +84,10 @@ export function legendClear(w: World, e: Enemy): void {
   const f = w.field, id = e.bossRt!.def.id; clearPhantoms(w, e.boss);
   if (id === 'archer') f.dark = null;
   else if (id === 'hourglass') { f.speed = f.stop = 0; for (const p of w.projectiles.live) if (p.pin > 0) p.alive = false; }
-  else if (id === 'editor') { for (const i of w.weapons) if (!eaten(i)) i.offUntil = 0; for (const q of w.passives) q.offUntil = 0; w.offT = 0; refreshStats(w); }
+  else if (id === 'editor') { for (const i of w.weapons) if (!eaten(i)) i.offUntil = 0; for (const q of w.passives) if (!eaten(q)) q.offUntil = 0; w.offT = 0; refreshStats(w); }
   else if (id === 'walker') { w.map.seals = []; f.lock = null; f.portals = []; f.spent = []; f.portT = 0; }
   else if (id === 'lighthouse') {
-    f.tide = false; for (const i of w.weapons) if (eaten(i)) i.offUntil = 0;
+    f.tide = false; for (const i of w.weapons) if (i.offUntil === EATEN) i.offUntil = 0;
     for (const q of w.enemies.live) if (q.tide && q.alive) { q.alive = false; cancelTelegraphs(w, q.uid); emit(w, 'tideEnd', q.x, q.y); }
   }
 }

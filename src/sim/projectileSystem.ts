@@ -4,7 +4,7 @@ import { TERRAIN } from '../config/balance';
 import type { Enemy, Projectile } from './contracts';
 import { EState, Motion } from './contracts';
 import {
-  F_CLEARSHOT, F_PIERCE_SHIELD, F_PROJ, clearShots, hitCrates, bleed, hurtEnemy, isBig, shred, slow, strikeCircle, stun,
+  F_CLEARSHOT, F_PIERCE_SHIELD, F_PROJ, clearShots, hitCrates, bleed, hurtEnemy, isBig, pinDown, shred, slow, strikeCircle, stun,
 } from './combat';
 import { angDiff, clamp, TAU } from './math';
 import { separateCircleBox, sep } from './movement';
@@ -46,7 +46,7 @@ function onHit(w: World, p: Projectile, e: Enemy): void {
     case 'turret_bolt': if (p.evolved) blast(w, e.x, e.y, i.p.blastR, p.dmg * i.p.blast, p); break;
     case 'ghost_bolt': if (p.b > 0 && e.role === 'boss' && i.p.bossSplit) ghostSplit(w, p, e); break;
     case 'splinter_star': case 'splinter_bit': splinter(w, p, e); break;
-    case 'oath_hammer': if (p.evolved && i.t - i.n >= 0.14) { i.n = i.t; blast(w, e.x, e.y, i.p.blastR, p.dmg * i.p.blast, p); } break;
+    case 'oath_hammer': pinDown(e, i.p.pin, i.p.bossSlow, i.p.bossSlowT); if (p.evolved && i.t - i.n >= 0.14) { i.n = i.t; blast(w, e.x, e.y, i.p.blastR, p.dmg * i.p.blast, p); } break;
     case 'venom_serpent': poisonHit(w, e, i); break;
     case 'star_orb': orbHit(e, i, p.x, p.y); break;
     case 'blood_page': if (i.p.bleedDur) bleed(w, e, i.s.dmg * i.p.bleed, i.p.bleedDur, i); break;
@@ -282,8 +282,8 @@ function tail(w: World, p: Projectile, dt: number, kind: 'ember' | 'poison', eve
 /** 聖盾／聖劍環：摧毀敵彈；超武反彈為飛劍 */
 function shield(w: World, p: Projectile): void {
   const rf = p.src.p.reflect ?? 0;
-  if (rf <= 0) { clearShots(w, p.x, p.y, p.r + 4); return; }
-  clearShots(w, p.x, p.y, p.r + 6, (sx, sy, vx, vy) => {
+  if (rf <= 0) { clearShots(w, p.src, p.x, p.y, p.r + 4); return; }
+  clearShots(w, p.src, p.x, p.y, p.r + 6, (sx, sy, vx, vy) => {
     const t = nearestEnemy(w, sx, sy, 520), a = t ? Math.atan2(t.y - sy, t.x - sx) : Math.atan2(-vy, -vx);
     const q = spawnProjectile(w, 'holy_sword', Motion.Homing, sx, sy, Math.cos(a) * 560, Math.sin(a) * 560, p.src);
     if (q) { q.r = 10; q.dmg = p.dmg * rf; q.pierce = 3; q.life = 1.2; q.a = 6; q.kb = 90; q.flags = F_PROJ | F_PIERCE_SHIELD; }

@@ -10,6 +10,7 @@ import { TAU } from './math';
 import { BOSS_SIGS } from '../config/bossSigs';
 import { runSig } from './bossSigs';
 import { ccTele, runCC } from './bossSkillsCC';
+import { greyTick } from './grey';
 import { AGGRO, BOSS_PRESS, BOSS_SHOT } from '../config/balance';
 import { aggro, bossRamp, eased, foeDmg, press, react } from './threat';
 import { bossShotSpeed, shotRing, spawnEnemy, spawnHazard, spawnShot, spawnTelegraph } from './spawn';
@@ -21,9 +22,9 @@ interface Vec { x: number; y: number }
 export function updateBoss(w: World, e: Enemy, nx: number, ny: number, d: number, dt: number, want: Vec): void {
   const rt = e.bossRt as BossRuntime;
   if (rt.guardT > 0) rt.guardT -= dt;
-  if (rt.grey > 0 && (rt.grey -= dt) <= 0) { rt.grey = 0; e.maxHp = Math.max(1, e.hp); emit(w, 'greyEnd', e.x, e.y, e.boss, 0, 0, 0, rt.def.name); }
+  greyTick(w, e, rt, dt);
   // 狂暴不打斷出招：等手上的招式（含藍技能）放完才轉階段，已亮出的預警照常結算
-  if (rt.phase === 1 && e.hp <= e.maxHp * BOSS.enrageAt && !rt.skill && !(rt.lg && rt.lg.blueT > 0)) {
+  if (rt.phase === 1 && rt.grey <= 0 && e.hp <= e.maxHp * BOSS.enrageAt && !rt.skill && !(rt.lg && rt.lg.blueT > 0)) {
     rt.phase = 2; rt.enraging = BOSS.enrageTime; rt.guardT = BOSS.enrageTime; rt.skill = null; rt.skillIdx = 0; rt.gapT = 0.2;
     e.state = EState.Cast;
     emit(w, 'bossRage', e.x, e.y, rt.order, 0, 0, 0, rt.def.name);
@@ -61,7 +62,7 @@ export function hunt(w: World, e: Enemy, rt: BossRuntime, nx: number, ny: number
   const p = w.player, m = BOSS.huntMargin;
   if (Math.abs(e.x - p.x) < w.view.hw - m && Math.abs(e.y - p.y) < w.view.hh - m) { rt.offT = 0; return false; }
   rt.offT += dt;
-  if (rt.offT > BOSS.huntMax) {
+  if (rt.offT > BOSS.huntMax && !w.pvp?.on) {
     rt.offT = 0;
     pickSpawnPos(w, e.r, (Math.atan2(p.fy, p.fx) + w.rng.range(-0.5, 0.5) + TAU) % TAU);
     e.x = e.px = spawnPos.x; e.y = e.py = spawnPos.y; e.vx = e.vy = e.kbx = e.kby = 0;

@@ -110,8 +110,8 @@ export interface BossRuntime {
   offT: number;
   /** 壓制射擊倒數 */
   volT: number;
-  /** 灰血：0 無、-1 尚未觸發、>0 剩餘秒數 */
-  grey: number;
+  /** 灰血：0 無、-1 紅血中、>0 灰血階段剩餘秒數；gf：灰血佔整條血的比例（見 sim/grey.ts） */
+  grey: number; gf: number;
   /** 解封當下的傷害係數（0＝隨時間成長） */
   foe: number;
   /** 各武器對這位首領的傷害（逆編輯者針對、戰報用）；seen：合作模式已回報的總量；at：登場時刻 */
@@ -256,6 +256,8 @@ export interface WStat {
 export interface WeaponInst {
   /** 流派加成中只對本武器生效的暴擊率、對首領增傷 */
   mCrit?: number; mBoss?: number;
+  /** 這把武器自己的攔截額度 */
+  parry?: number;
   /** 殉道血印：本次爆發由受傷觸發 */
   venge?: boolean;
   /** 符文石借來的；offUntil／offCd：被逆編輯者禁用到何時、何時才會再被禁；lgDmg：近期對傳奇傷害 */
