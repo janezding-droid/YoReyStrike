@@ -45,7 +45,7 @@ export interface Player {
   shotT: number;
   /** 正在毒霧裡（畫面提示用） */ gasT: number;
   /** 藍色攻擊的獨立命中間隔；閃現剩餘次數、充能秒數、無敵剩餘秒數 */
-  blueT: number; blinkN: number; blinkCd: number; blinkT: number;
+  blueT: number; blinkN: number; blinkCd: number; blinkT: number; /** 閃現後的加速剩餘秒數 */ fastT: number;
   stats: PlayerStats;
 }
 
@@ -87,7 +87,7 @@ export interface Enemy extends Poolable {
   // 視覺回饋
   flash: number; dmgAcc: number; dmgTier: number; dmgT: number;
   bossRt: BossRuntime | null;
-  /** 紅色符文的懸賞敵群：1＝小怪、2＝首腦 */
+  /** 紫色符文的懸賞敵群：1＝小怪、2＝首腦 */
   bounty: number;
   /** 所屬的懸賞敵群 */
   group: number;
@@ -98,7 +98,7 @@ export interface Enemy extends Poolable {
   tide: boolean;
 }
 
-export interface BossRuntime {
+export interface BossRuntime { /** 合作：最後一位打到牠的座位 */ ls?: number;
   def: BossDef; cycle: number; order: number;
   phase: 1 | 2; enraging: number;
   skillIdx: number; gapT: number;

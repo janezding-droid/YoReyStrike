@@ -38,8 +38,15 @@
 - 地形攔截：我方飛行物是否被擋由 `projectileSystem.ts` 的 `flies()` 決定；新增投射物若離手後不回來，要把外觀代號加進 `config/legends.ts` 的 `PINNED`（枯竭沙漏會釘住），整把武器都靠它輸出就再加進 `PINNED_GEAR`。
 - 會瞄準的程式（含保留目標）一律先過 `targeting.ts` 的 `hidden()`。
 - 地標生成規則一改就要調高 `WorldMap.gen` 並在 `migrate` 對應更新。
-- 對戰模式：數值在 `config/pvp.ts`，規則純函式在 `sim/pvpRules.ts`，模擬端 `sim/pvp.ts`，真實武器互打 `sim/pvpDuel.ts`＋`sim/ghost.ts`，連線 `net/pvp.ts`（練習用電腦 `net/pvpBots.ts`），控制器與介面 `ui/pvp*.ts`。改完跑 `npx vitest run tests/pvp.test.ts` 與 `npx tsx scripts/pvp-bench.ts 2 5`、`4 3`。RTDB 會把連號鍵回傳成陣列、缺項為 null，判斷有無一律用 `!= null`。不可再加回模擬的對手攻擊。
-- 合作模式（共用戰場）：數值 `config/coop.ts`、共用 `sim/coop.ts`、帶隊端 `sim/coopHost.ts`、跟隨端 `sim/coopGuest.ts`、快照 `sim/coopWire.ts`、連線 `net/coop.ts`、控制器 `ui/coopGame.ts`、介面 `ui/coopUi.ts`／`ui/coopChat.ts`。改完跑 `npx vitest run tests/coop.test.ts` 與 `npx tsx scripts/coop-bench.ts 2 10 normal`（第四個參數 `cloud` 測雲端備援）。
+- 符文石與封印地的位置只看種子（`mapGen.ts` 的 `landmark`／`linksOf`，有快取）；同一位置的上一顆顏色記在 `runeUsed`，合作以 `runeLog`／`syncRunes` 對齊。決鬥場位置用 `m.marked`，不可看目前的區塊內容（清場後會變）。
+- 全隊共用裝備在 `sim/team.ts`：`w.team.by[座位]` 記各人投入的等級，總和就是全隊等級；升級一律走 `grantWeapon`／`grantPassive`／`evolve`，不要直接改 `level`。
+- 合作人機在 `sim/bots.ts`：帶隊端的小世界（`ghost === 3`，`host` 指回主世界），共用敵人與格網；會改動敵人或掉落的程式要寫 `w.host ?? w`。交接資料是 `BotRec`。
+- 合作的事件若人機也要處理，加進 `coopGame.ts` 的 `ALL` 與 `bots.ts` 的 `botEvent`；`_b`／`_f` 是給人機、由人機發出的座位標記，欄位名稱不可與事件內容重複。
+- NvN 發育沿用合作（`ui/teamLink.ts` 把對戰房包成合作房）；決鬥期間 `w.coop` 收在 `pvp.coop`，離場時接回。對戰的人機由 `net/pvpBots.ts` 的 `BotDriver` 推算，真人至少兩位時不計分。
+- 合作結算欄位在 `sim/runLog.ts` 的 `KEYS`（順序固定）；畫面在 `ui/coopResult.ts`。
+- 「本日」從台灣時間早上 7 點起算：`net/tally.ts` 的 `dayFrom`。AI 模式只寫 `stats/aiAll`。
+- 對戰模式：數值在 `config/pvp.ts`，規則純函式在 `sim/pvpRules.ts`，模擬端 `sim/pvp.ts`，真實武器互打 `sim/pvpDuel.ts`＋`sim/ghost.ts`，連線 `net/pvp.ts`（練習用電腦 `net/pvpBots.ts`），控制器與介面 `ui/pvp*.ts`。改完跑 `npx vitest run tests/pvp.test.ts` 、`tests/pvp3.test.ts` 與 `npx tsx scripts/pvp-bench.ts 2 5`、`4 2 team`、`2 2 ffa 8`（最後是人機數）。RTDB 會把連號鍵回傳成陣列、缺項為 null，判斷有無一律用 `!= null`。不可再加回模擬的對手攻擊。
+- 合作模式（共用戰場）：數值 `config/coop.ts`、共用 `sim/coop.ts`、帶隊端 `sim/coopHost.ts`、跟隨端 `sim/coopGuest.ts`、快照 `sim/coopWire.ts`、連線 `net/coop.ts`、控制器 `ui/coopGame.ts`、介面 `ui/coopUi.ts`／`ui/coopChat.ts`。改完跑 `npx vitest run tests/coop.test.ts` 與 `npx tsx scripts/coop-bench.ts 2 10 ultra`（第四個參數 `cloud` 測雲端備援，第五個是人機數）。
 - 合作救援由倒下的人自己計算進度並廣播（`coop.res`）；產怪一律經 `pickSpawnPos`，才會避開每位隊員的畫面。
 - 敵人 AI 執行期間 `w.player` 可能是隊友的替身：新增會影響玩家本人的效果（扣血、位移、封印）要比照 `legendAI2.ts`，替身時改用 `say()` 通知那位隊友；全隊要看到的演出事件加進 `coopHost.ts` 的 `SHOW`。會改動敵人狀態的武器程式要先看 `w.ghost`／`muted()`。
 - `sim` 內互相引用的檔案不可在模組頂層使用對方的常數（循環引用，執行時會是未初始化）。

@@ -11,7 +11,7 @@ import { arcLine, line, makeCanvas, rgba, TAU, type Ctx } from './draw';
 import type { LodManager } from './lodManager';
 
 interface Particle { x: number; y: number; vx: number; vy: number; t: number; dur: number; s: number; col: string; g: number; drag: number }
-interface Shape { kind: 'arc' | 'line' | 'burst' | 'chain' | 'ring' | 'pillar' | 'sigil' | 'crack' | 'beam'; x: number; y: number; a: number; b: number; c: number; d: number; t: number; dur: number; col: string; seed: number }
+interface Shape { kind: 'arc' | 'line' | 'burst' | 'chain' | 'ring' | 'pillar' | 'sigil' | 'crack' | 'beam'; x: number; y: number; a: number; b: number; c: number; d: number; t: number; dur: number; col: string; seed: number; fade: number }
 interface Text { x: number; y: number; vx: number; vy: number; t: number; dur: number; v: number; tier: number; uid: number; pop: number }
 
 const TIER_COL = [PAL.text.normal, PAL.text.crit, PAL.text.super, PAL.text.ultra, PAL.text.heal, PAL.text.shred];
@@ -32,7 +32,7 @@ export class FxRenderer {
   textMode: 'all' | 'crit' | 'off' = 'all'; liveTexts = 0;
   constructor(private lod: LodManager) {
     for (let i = 0; i < POOL.particles; i++) this.ps.push({ x: 0, y: 0, vx: 0, vy: 0, t: 1, dur: 0, s: 1, col: '#fff', g: 0, drag: 2 });
-    for (let i = 0; i < 160; i++) this.shapes.push({ kind: 'arc', x: 0, y: 0, a: 0, b: 0, c: 0, d: 0, t: 1, dur: 0, col: '#fff', seed: 0 });
+    for (let i = 0; i < 160; i++) this.shapes.push({ kind: 'arc', x: 0, y: 0, a: 0, b: 0, c: 0, d: 0, t: 1, dur: 0, col: '#fff', seed: 0, fade: 1 });
     for (let i = 0; i < POOL.texts; i++) this.texts.push({ x: 0, y: 0, vx: 0, vy: 0, t: 1, dur: 0, v: 0, tier: 0, uid: 0, pop: 1 });
   }
   /** 丟棄字型圖集，下次使用時重建 */
@@ -50,7 +50,7 @@ export class FxRenderer {
   }
   private shape(kind: Shape['kind'], x: number, y: number, a: number, b: number, c: number, d: number, dur: number, col: string): void {
     const s = this.shapes[this.si]; this.si = (this.si + 1) % this.shapes.length;
-    s.kind = kind; s.x = x; s.y = y; s.a = a; s.b = b; s.c = c; s.d = d; s.t = 0; s.dur = dur; s.col = this.tint ?? col; s.seed = R() * 99;
+    s.kind = kind; s.x = x; s.y = y; s.a = a; s.b = b; s.c = c; s.d = d; s.t = 0; s.dur = dur; s.col = this.tint ?? col; s.seed = R() * 99; s.fade = this.fade;
   }
   /** 傳送軌跡：紫色粒子沿路徑停留 2 秒 */
   private trail(x0: number, y0: number, x1: number, y1: number): void {
@@ -74,8 +74,9 @@ export class FxRenderer {
     t.x = x + (R() - 0.5) * 14; t.y = y; t.vx = (R() - 0.5) * 50; t.vy = -95 - R() * 30; t.t = 0; t.dur = tier ? 0.72 : 0.55; t.v = v; t.tier = tier; t.uid = uid; t.pop = 1;
   }
   /** 其他玩家的武器特效一律染成他的座位顏色 */
-  private tint: string | null = null;
-  ghost(e: SimEvent, cam: Camera, col: string): void { if (!GHOST_FX.has(e.type)) return; this.tint = col; this.handle(e, cam); this.tint = null; }
+  private tint: string | null = null; private fade = 1;
+  /** 別人的武器：以座位顏色重現；k＜1 是隊友，淡化才不會蓋住自己的 */
+  ghost(e: SimEvent, cam: Camera, col: string, k = 1): void { if (!GHOST_FX.has(e.type)) return; this.tint = col; this.fade = k; this.handle(e, cam); this.tint = null; this.fade = 1; }
   handle(e: SimEvent, cam: Camera): void {
     if (!cam.visible(e.x, e.y, 420) && e.type !== 'bomb') return;
     switch (e.type) {
@@ -106,7 +107,7 @@ export class FxRenderer {
       }
       case 'dodge': this.shape('ring', e.x, e.y, 34, 0, 0, 0, 0.3, '#a8b4ff'); this.spray(e.x, e.y - 12, 10, 160, '#a8b4ff', 3, 0.35); break;
       case 'blink': { const n = 12; for (let i = 0; i <= n; i++) { const q = i / n; this.spray(e.x + (e.a - e.x) * q, e.y + (e.b - e.y) * q - 8, 4, 60, i % 3 === 0 ? '#e8d4ff' : i & 1 ? '#b07aff' : '#8a4af0', 5, 0.4, 0); } this.shape('ring', e.x, e.y, e.c, 0, 0, 0, 0.32, '#b07aff'); this.shape('ring', e.a, e.b, e.c, 0, 0, 0, 0.36, '#e0c8ff'); cam.addShake(2.5); break; }
-      case 'pvp': if (e.a === 3 || e.a === 4) { cam.addShake(5); this.shape('sigil', e.x, e.y, 170, 0, 0, 0, 1, '#ff6a4a'); break; } cam.addShake(6); for (let i = 0; i < 3; i++) this.shape('ring', e.x, e.y, 140 + i * 120, 0, 0, 0, 0.5 + i * 0.12, '#c8bcff'); this.shape('pillar', e.x, e.y, 46, 0, 0, 0, 0.9, '#c8bcff'); break;
+      case 'pvp': if (e.a === 2) { cam.addShake(9); this.bombFlash = 0.25; this.shape('pillar', e.x, e.y, 60, 0, 0, 0, 1.2, '#c8f05a'); for (let i = 0; i < 3; i++) this.shape('ring', e.x, e.y, 160 + i * 120, 0, 0, 0, 0.6 + i * 0.15, '#c8f05a'); this.spray(e.x, e.y, 60, 420, '#c8f05a', 5, 1); break; } if (e.a === 3 || e.a === 4) { cam.addShake(5); this.shape('sigil', e.x, e.y, 170, 0, 0, 0, 1, '#ff6a4a'); break; } cam.addShake(6); for (let i = 0; i < 3; i++) this.shape('ring', e.x, e.y, 140 + i * 120, 0, 0, 0, 0.5 + i * 0.12, '#c8bcff'); this.shape('pillar', e.x, e.y, 46, 0, 0, 0, 0.9, '#c8bcff'); break;
       case 'blinkLost': this.shape('burst', e.x, e.y, 60, 0, 0, 0, 0.35, '#3a9cff'); cam.addShake(5); break;
       case 'warp': this.shape('ring', e.x, e.y, 60, 0, 0, 0, 0.4, '#b07aff'); this.shape('ring', e.a, e.b, 60, 0, 0, 0, 0.45, '#e0c8ff'); this.spray(e.a, e.b, 16, 200, '#b07aff', 4, 0.5); this.trail(e.x, e.y, e.a, e.b); break;
       case 'deathLock': cam.addShake(7); this.shape('sigil', e.x, e.y, 170, 0, 0, 0, 1.3, '#a050ff'); this.shape('ring', e.x, e.y, 220, 0, 0, 0, 0.6, '#c890ff'); this.spray(e.x, e.y, 50, 300, '#a050ff', 5, 1); break;
@@ -187,10 +188,10 @@ export class FxRenderer {
     for (const t of this.texts) if (t.t < t.dur) { this.liveTexts++; t.t += dt; t.vy += 260 * dt; t.x += t.vx * dt; t.y += t.vy * dt; }
   }
   /** 刀光與爆裂；alpha 由高密度係數壓低 */
-  drawShapes(c: Ctx, cam: Camera, k: number): void {
+  drawShapes(c: Ctx, cam: Camera, K: number): void {
     c.lineCap = 'round';
     for (const s of this.shapes) {
-      if (s.t >= s.dur) continue;
+      if (s.t >= s.dur) continue; const k = K * s.fade;
       const u = s.t / s.dur, f = 1 - u;
       switch (s.kind) {
         case 'arc': {

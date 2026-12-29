@@ -12,7 +12,9 @@ import { foeMul } from './enemyAttacks';
 import { legendPersonal } from './legendAI';
 import { legendClear, noteFelled } from './legends';
 import { bossPrize, dropPickup, onEnemyKilled } from './loot';
+import { PVP } from '../config/pvp';
 import { addXp } from './progression';
+import { gainWill } from './pvp';
 import { foeName, newBossRt, resetEnemy, spawnHazard, spawnShot, spawnTelegraph } from './spawn';
 import { emit, type World } from './world';
 
@@ -91,13 +93,13 @@ function wipe(w: World, uid: number, kind: number): void { if (kind === 0) { for
 export function coopGrant(w: World, d: CoopEvent): void {
   const c = w.coop!, st = w.stats, name = String(d.n), order = N(d.o as number), lg = N(d.g as number) >= 0; const e = c.lead ? null : findUid(w, N(d.u as number));
   if (e) { rtOf(w).dead.set(e.uid, w.time + 6); if (e.bossRt?.lg) { legendClear(w, e); const s = w.map.sites[e.bossRt.lg.site]; if (s && s.state !== 2) { s.state = 2; w.map.dropChunk(s.cx, s.cy); } } e.alive = false; for (const k of [0, 2]) wipe(w, e.uid, k); if (e.bossRt) { let top = 0; for (const id in e.bossRt.by) if (e.bossRt.by[id] > top) { top = e.bossRt.by[id]; w.lastTop = id; } w.lastBoss = { name, sec: Math.max(1, w.time - (e.bossRt.at ?? w.time)), by: { ...e.bossRt.by } }; } st.kills++; }
-  if (!c.lead) { if (lg) noteFelled(w, N(d.g as number), (d.c as unknown[]).length === LEGEND.half.chests); if (!lg && !w.wave.defeated.includes(order)) w.wave.defeated.push(order); st.bossKills++; st.defeated.push(name); }
-  bossPrize(w); if (!c.down) addXp(w, N(d.v as number) * w.player.stats.xpMult); /* 倒下期間的經驗在復活時一次補上 */ const t = d.c as (1 | 3 | 5)[]; c.tiers.push(...t); w.chestQueue += t.length; emit(w, 'bossKill', N(d.x as number), N(d.y as number), lg ? LEGEND_BASE + N(d.g as number) : order, lg ? 1 : 0, 0, 0, name);
+  if (!c.lead) { gainWill(w, PVP.will.boss); if (lg) noteFelled(w, N(d.g as number), (d.c as unknown[]).length === LEGEND.half.chests); if (!lg && !w.wave.defeated.includes(order)) w.wave.defeated.push(order); st.bossKills++; st.defeated.push(name); }
+  bossPrize(w); w.log.all += (d.c as unknown[]).length; if (d.s === c.side) w.log.boss++; if (!c.down) addXp(w, N(d.v as number) * w.player.stats.xpMult); /* 倒下期間的經驗在復活時一次補上 */ const t = d.c as (1 | 3 | 5)[]; c.tiers.push(...t); w.chestQueue += t.length; emit(w, 'bossKill', N(d.x as number), N(d.y as number), lg ? LEGEND_BASE + N(d.g as number) : order, lg ? 1 : 0, 0, 0, name);
 }
 /** 全隊共用的掉落物：別人掉的、別人撿走的 */
 export function onPickup(w: World, d: CoopEvent): void { const id = N(d.i as number); if (d.k === 'p-') { for (const p of w.pickups.live) if (p.nid === id) p.alive = false; return; } if (w.pickups.live.some((p) => p.alive && p.nid === id)) return; dropPickup(w, d.t as 'meat', N(d.x as number), N(d.y as number), 0, id); }
 export function onCrate(w: World, d: CoopEvent): void {
-  const ch = w.map.chunk(N(d.x as number), N(d.y as number)), k = ch.crates.find((q) => q.bit === N(d.b as number) && (q.kind === 'shrine') === (N(d.s as number) >= 0)); if (!k || k.broken) return; w.map.breakCrate(ch, k); if (k.kind === 'shrine') w.map.useRune(N(d.s as number)); else emit(w, 'crate', k.x, k.y, k.kind === 'jar' ? 1 : 0);
+  const ch = w.map.chunk(N(d.x as number), N(d.y as number)), k = ch.crates.find((q) => q.bit === N(d.b as number) && (q.kind === 'shrine') === (N(d.s as number) >= 0)); if (!k || k.broken) return; w.map.breakCrate(ch, k); if (k.kind === 'shrine') w.map.useRune(k.x, k.y, N(d.s as number)); else emit(w, 'crate', k.x, k.y, k.kind === 'jar' ? 1 : 0);
 }
 /** 沒收過本體資料的敵人：向帶隊者要 */
 export function askUnknown(w: World): void { const R = rtOf(w); if (!R.want.size) return; say(w, { k: 'want', l: [...R.want].slice(0, 200) }, w.coop!.leadSide); R.want.clear(); }

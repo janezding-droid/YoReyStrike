@@ -7,7 +7,7 @@ import { WEAPONS } from '../src/config/weapons';
 import { hitCrates, hurtEnemy } from '../src/sim/combat';
 import { createWorld, step } from '../src/sim/engine';
 import { crateBroken, dropGem, dropPickup } from '../src/sim/loot';
-import { WorldMap } from '../src/sim/mapGen';
+import { segHitsBox, WorldMap } from '../src/sim/mapGen';
 import { BLINK, PLAYER } from '../src/config/balance';
 import { candidates, damageRows, evolve, grantPassive, grantWeapon, findWeapon } from '../src/sim/progression';
 import { loadWorld, saveWorld } from '../src/sim/saveState';
@@ -68,12 +68,19 @@ describe('三色符文石', () => {
     const w = quiet(); let s: Crate | undefined; for (let x = 1; !s; x++) for (let y = -3; y < 3 && !s; y++) s = w.map.chunk(x, y).crates.find((c) => c.kind === 'shrine');
     hitCrates(w, s.x, s.y, 80, 1e9); expect(s.broken).toBe(false); w.player.x = s.x - 45; w.player.y = s.y; run(w, 0.05); expect(s.broken).toBe(false); w.player.x = s.x - 30; w.player.y = s.y; run(w, 0.05); expect(s.broken).toBe(true);
   });
-  it('新出現的功能不與剛觸發的重複，三種都會出現', () => {
-    const m = new WorldMap(3), stones = (): Crate[] => { const l: Crate[] = []; for (let x = -9; x < 9; x++) for (let y = -9; y < 9; y++) for (const c of m.chunk(x, y).crates) if (c.kind === 'shrine') l.push(c); return l; }, kinds = new Set<string>(); let prev: number[] = [];
-    for (let n = 0; n < 40; n++) { m.refreshRunes(n); for (const c of stones()) { expect(prev).not.toContain(c.v); kinds.add(runeKindOf(c.v!)); } m.useRune(stones()[n % 5].v!); prev = m.runeHist.slice(); for (const c of stones()) expect(prev).not.toContain(c.v); }
-    expect(kinds.size).toBe(3);
+  it('同一個位置重生的顏色不與上一顆用掉的相同，且不受其他位置影響；三種都會出現', () => {
+    const m = new WorldMap(3), stones = (): Crate[] => { const l: Crate[] = []; for (let x = -9; x < 9; x++) for (let y = -9; y < 9; y++) for (const c of m.chunk(x, y).crates) if (c.kind === 'shrine') l.push(c); return l; }, kinds = new Set<string>(), used = new Map<string, number>(); let same = 0;
+    for (let n = 0; n < 40; n++) { m.refreshRunes(n); const l = stones(); for (const c of l) { expect(c.v).not.toBe(used.get(c.x + ',' + c.y)); kinds.add(runeKindOf(c.v!)); } const t = l[n % 5], key = (c: Crate): string => c.x + ',' + c.y + ',' + c.v, others = (a: Crate[]): string[] => a.filter((c) => c.x !== t.x || c.y !== t.y).map(key), before = others(l); m.useRune(t.x, t.y, t.v!); used.set(t.x + ',' + t.y, t.v!); expect(others(stones())).toEqual(before); if (l.some((c) => c !== t && used.has(c.x + ',' + c.y) === false && c.v === t.v)) same++; }
+    expect(kinds.size).toBe(3); expect(same).toBeGreaterThan(0);
   });
-  it('藍：等級等於目前最高、30 秒後歸還；期間正式取得從 Lv.1 開始', () => {
+  it('符文石不在封印地的連線上，仍維持足夠數量；小地圖用的清單與實際區塊一致', () => {
+    for (let seed = 1; seed < 40; seed++) {
+      const m = new WorldMap(seed); let n = 0; const l: string[] = [];
+      for (let x = -9; x < 9; x++) for (let y = -9; y < 9; y++) for (const c of m.chunk(x, y).crates) if (c.kind === 'shrine') { n++; l.push(`${c.x},${c.y},${c.v}`); for (const k of m.links) expect(segHitsBox(k, { x: c.x, y: c.y, hw: 40, hh: 40 }, 0)).toBe(false); }
+      expect(n).toBeGreaterThan(20); expect(m.runesIn(-9 * 512, -9 * 512, 9 * 512 - 1, 9 * 512 - 1).map((q) => `${q.x},${q.y},${q.v}`).sort()).toEqual(l.sort());
+    }
+  });
+  it('黃：等級等於目前最高、30 秒後歸還；期間正式取得從 Lv.1 開始', () => {
     const w = quiet(); grantWeapon(w, 'knight_sword'); for (let k = 0; k < 11; k++) grantWeapon(w, 'knight_sword'); for (let k = 0; k < 8; k++) grantPassive(w, 'might_crest');
     crateBroken(w, stone(idx('loan'))); const i = w.weapons.find((x) => x.temp)!, p = w.passives.find((x) => x.temp)!; expect(i.level).toBe(12); expect(i.evolved).toBe(true); expect(p.level).toBe(8); expect(i.def.evo.passive).toBe(p.id);
     expect(candidates(w).some((c) => c.c.id === i.id && c.c.isNew)).toBe(true); expect(candidates(w, true).some((c) => c.c.id === i.id)).toBe(false);
@@ -87,7 +94,7 @@ describe('三色符文石', () => {
     expect(w.player.stats.areaMult).toBeCloseTo(a * 1.5, 6); expect(w.weapons[0].s.radius).toBeCloseTo(r * 1.5, 4); expect(w.player.stats.dmgMult).toBeCloseTo(d, 6);
     run(w, 30.2); expect(w.player.stats.areaMult).toBeCloseTo(a, 6);
   });
-  it('紅：只要擊敗首腦就掉寶箱與經驗，小怪不必清；首腦速度是玩家基礎的 1.2 倍', () => {
+  it('紫：只要擊敗首腦就掉寶箱與經驗，小怪不必清；首腦速度是玩家基礎的 1.2 倍', () => {
     const w = quiet(); crateBroken(w, stone(idx('bounty'))); const l = w.enemies.live.filter((e) => e.bounty), lead = l.find((e) => e.bounty === 2)!; expect(l.length).toBe(11); expect(lead.speed).toBeCloseTo(PLAYER.speed * 1.2, 5); const chest = (): number => w.pickups.live.filter((p) => p.kind === 'chest').length;
     for (const e of l.slice(0, 3)) hurtEnemy(w, e, 1e12, null, 0, 0, 0, 4); expect(chest()).toBe(0); hurtEnemy(w, lead, 1e12, null, 0, 0, 0, 4); expect(chest()).toBe(1); expect(w.gems.live.reduce((a, g) => a + g.value, 0)).toBeGreaterThan(w.xpNext * 0.8); for (const e of l) if (e.alive) hurtEnemy(w, e, 1e12, null, 0, 0, 0, 4); expect(chest()).toBe(1);
   });

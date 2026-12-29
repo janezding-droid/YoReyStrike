@@ -8,7 +8,7 @@ import { ELITE, ENEMIES, EX_BOSS, type EnemyId } from '../config/enemies';
 import type { BossRuntime, Enemy, EnemyRole, EnemyShot, Hazard, Motion, Projectile, Telegraph, TeleShape, WeaponInst, Zone, ZoneKind } from './contracts';
 import { EState } from './contracts';
 import { TAU } from './math';
-import { bossScale } from './coop';
+import { bossScale, mobHpScale } from './coop';
 import { eased, foeBossHp, foeDmg, foeHp, foeSpeed, kbResistBonus, tenacity } from './threat';
 import { bossCount, type World } from './world';
 
@@ -60,7 +60,8 @@ export function spawnEnemy(w: World, id: EnemyId, x: number, y: number, role: En
     e.mass = X.mass; e.kbResist = X.kbResist; e.armor = X.armor; e.xp = X.xp; e.speed = X.speed * SP;
     e.atkCd = 1.5 + w.rng.next() * 3;
   }
-  if (w.coop) e.speed *= COOP.mobSpeed;
+  if (w.pvp) e.speed *= PVP.mobSpeed; else if (w.coop) e.speed *= COOP.mobSpeed;
+  if (w.coop) { e.hp *= mobHpScale(w); }
   e.maxHp = e.hp;
   e.ten = tenacity(w); e.kbResist = Math.min(0.95, e.kbResist + kbResistBonus(w));
   w.grid.insert(e.idx, x, y, e.r);
@@ -101,7 +102,7 @@ export function spawnLegend(w: World, i: number, site: number, x: number, y: num
   const D = LEGENDS[i]; let ref = Math.max(0, w.wave.bossOrder - 1); while (tailOf(ref) >= 0) ref--; const e = spawnBoss(w, ref, x, y); // 輪替傳奇的階段以最後一位具名首領為基準
   if (!e) return null;
   w.wave.bossesAlive--; w.wave.legendsAlive++;
-  e.boss = LEGEND_BASE + i; e.hp = e.maxHp = foeBossHp(w, ref) * (w.pvp ? PVP.legendHp * (cycleOf(ref) ? 1 : TIER1.hp) : LEGEND.hp) * (1 + cycleOf(ref) * BOSS.cyclePower);
+  e.boss = LEGEND_BASE + i; e.hp = e.maxHp = foeBossHp(w, ref) * (w.pvp ? PVP.legendHp * bossScale(w) * (cycleOf(ref) ? 1 : TIER1.hp) : LEGEND.hp) * (1 + cycleOf(ref) * BOSS.cyclePower);
   e.r = D.r; e.speed = D.speed * Math.min(1.35, foeSpeed(w)); e.dmg = BOSS.touchDmg * D.dmg * foeDmg(w); e.xp *= LEGEND.xp;
   const rt = e.bossRt!; rt.def = D; rt.cycle = 0; rt.order = e.boss; rt.grey = 0; asLegend(w, e, i, site);
   w.stats.peakBosses = Math.max(w.stats.peakBosses, bossCount(w));

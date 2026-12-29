@@ -1,6 +1,6 @@
 /** 單位層：障礙、木箱、掉落物、敵人、玩家、召喚物依 y 排序繪製；我方投射物另層。 */
 import { SealRenderer } from './sealRenderer';
-import { SIDE_COLORS } from '../config/pvp';
+import { PVP, SIDE_COLORS } from '../config/pvp';
 import { isLegend } from '../config/legends';
 import { drawLegend, drawTideBack, drawTideFront } from './legendRenderer';
 import { RUNES, runeKindOf } from '../config/biomes';
@@ -52,11 +52,11 @@ export class EntityRenderer {
   private world: World | null = null;
   drawUnits(c: Ctx, w: World, cam: Camera, a: number, t: number): void {
     this.world = w;
-    this.n = 0;
+    this.n = 0; const A = w.pvp?.on ? w.pvp : null; // 決鬥場外全黑：外面的樹石不畫
     const C = MAP.chunk, x0 = Math.floor((cam.x - cam.hw - 90) / C), x1 = Math.floor((cam.x + cam.hw + 90) / C), y0 = Math.floor((cam.y - cam.hh - 60) / C), y1 = Math.floor((cam.y + cam.hh + 100) / C);
     for (let cy = y0; cy <= y1; cy++) for (let cx = x0; cx <= x1; cx++) {
       const ch = w.map.chunk(cx, cy);
-      for (const o of ch.obstacles) if (cam.visible(o.x, o.y, 90)) this.push(o.y + o.hh, K.Obstacle, o);
+      for (const o of ch.obstacles) if (cam.visible(o.x, o.y, 90) && (!A || (o.x - A.cx) ** 2 + (o.y - A.cy) ** 2 < PVP.arenaR ** 2)) this.push(o.y + o.hh, K.Obstacle, o);
       for (const k of ch.crates) if (!k.broken && cam.visible(k.x, k.y, 40)) this.push(k.y + 8, K.Crate, k);
     }
     for (const o of w.map.seals) if (cam.visible(o.x, o.y, 120)) this.push(o.y + o.hh, K.Obstacle, o);

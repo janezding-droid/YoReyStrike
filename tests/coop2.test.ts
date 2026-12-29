@@ -6,7 +6,7 @@ import { onScreen } from '../src/sim/coopHost';
 import { createWorld } from '../src/sim/engine';
 import { addXp, grantPassive, grantWeapon } from '../src/sim/progression';
 import { spawnBoss, spawnEnemy, spawnZone } from '../src/sim/spawn';
-import { chestIn } from '../src/sim/loot';
+import { killChest } from '../src/sim/loot';
 import { party, type P } from './coopHarness';
 
 const down = (p: P): void => { p.w.player.iframe = p.w.player.shotT = 0; p.w.player.stats.dodge = 0; hurtPlayer(p.w, 1e6, 0, 0); expect(p.w.coop!.down).toBe(true); };
@@ -38,7 +38,7 @@ describe('合作：不滅誓約', () => {
 });
 describe('合作：寶箱、產怪、灰血', () => {
   it('擊殺掉的寶箱每人各拿一個，不落地', () => {
-    const { ps, run } = calm(3); let n = [0, 0, 0]; chestIn(ps[1].w); run(0.6, () => ps.forEach((p, i) => { if (p.w.chest) n[i]++; else if (p.w.chestQueue) n[i] += 0; })); expect(ps.map((p) => p.w.stats.chests)).toEqual([1, 1, 1]); expect(ps.every((p) => !p.w.pickups.live.some((q) => q.alive))).toBe(true); n = n.map(() => 0);
+    const { ps, run } = calm(3); let n = [0, 0, 0]; killChest(ps[1].w, 0, 0); run(0.6, () => ps.forEach((p, i) => { if (p.w.chest) n[i]++; else if (p.w.chestQueue) n[i] += 0; })); expect(ps.map((p) => p.w.stats.chests)).toEqual([0, 1, 0]); expect(ps.every((p) => !p.w.pickups.live.some((q) => q.alive))).toBe(true); n = n.map(() => 0);
   });
   it('雜兵快兩成；新出現的敵人不會落在任何人的畫面裡', () => {
     const sp = (coop: boolean): number => { const w = createWorld(3, 'knight_sword', 'normal'), q = party(2).ps[0].w, x = coop ? q : w; let s = 0; for (let i = 0; i < 200; i++) { const e = spawnEnemy(x, 'serf', 900, 0)!; s += e.speed; e.alive = false; } return s; }; expect(sp(true) / sp(false)).toBeCloseTo(COOP.mobSpeed, 1);

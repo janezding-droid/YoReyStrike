@@ -2,7 +2,7 @@
 import { PVP, SHOP, SIDE_COLORS, type ShopId } from '../config/pvp';
 import { PASSIVE_MAP, PASSIVE_MAX, type PassiveId } from '../config/passives';
 import { WEAPON_MAP, WEAPON_MAX, type WeaponId } from '../config/weapons';
-import { eloDeltas, loadParse, sidesOf, stakesOf, teamOf, tierOf, tierText, type GearLine, type PvpRoom } from '../sim/pvpRules';
+import { eloDeltas, loadParse, scorers, sidesOf, stakesOf, teamOf, tierOf, tierText, type GearLine, type PvpRoom } from '../sim/pvpRules';
 import type { World } from '../sim/world';
 import { btn, el, iconEl, Modal } from './dom';
 import type { PvpGame } from './pvpGame';
@@ -21,9 +21,9 @@ class FoeList {
     const P = w.pvp!; this.root.hidden = !P.on; if (!P.on) { if (this.rows.size) { this.rows.clear(); this.root.replaceChildren(); } return; }
     for (const r of P.rivals) {
       let q = this.rows.get(r.side);
-      if (!q) { const b = el('div', 'coopchip'), arr = el('i', 'arr', '➤'), t = el('span'), s = el('small'), bar = el('div', 'cb'), hp = el('u'), g = el('div', 'foegear'); b.style.setProperty('--pc', SIDE_COLORS[r.side]); t.append(el('b', '', r.name), s); bar.append(hp); b.append(arr, t, bar, g); this.root.append(b); q = { b, arr, s, hp, g, sig: '' }; this.rows.set(r.side, q); }
+      if (!q) { const b = el('div', 'coopchip'), arr = el('i', 'arr', '➤'), t = el('span'), s = el('small'), bar = el('div', 'cb'), hp = el('u'), g = el('div', 'foegear'); b.style.setProperty('--pc', SIDE_COLORS[r.side]); t.append(el('b', '', r.name), s); bar.append(hp); b.append(arr, t, bar, g); this.root.append(b); q = { b, arr, s, hp, g, sig: '' }; this.rows.set(r.side, q); this.root.classList.toggle('many', P.rivals.length > 4); }
       const e = w.enemies.live.find((x) => x.alive && x.uid === r.uid), dx = (e?.x ?? r.tx) - w.player.x, dy = (e?.y ?? r.ty) - w.player.y; q.b.classList.toggle('off', r.down);
-      q.arr.style.transform = `rotate(${Math.atan2(dy, dx).toFixed(2)}rad)`; q.hp.style.width = `${r.down ? 0 : Math.max(0, Math.min(100, r.hp))}%`; const t = `Lv.${d.s?.[r.side]?.lv ?? 1}　${r.down ? '倒下' : `${Math.round(Math.hypot(dx, dy) / 10)} 步`}`; if (q.s.textContent !== t) q.s.textContent = t;
+      q.arr.style.transform = `rotate(${Math.atan2(dy, dx).toFixed(2)}rad)`; q.hp.style.width = `${r.down ? 0 : Math.max(0, Math.min(100, r.hp))}%`; const t = `${P.rivals.length > 4 ? '' : `Lv.${d.s?.[r.side]?.lv ?? 1}　`}${r.down ? '倒下' : `${Math.round(Math.hypot(dx, dy) / 10)} 步`}`; if (q.s.textContent !== t) q.s.textContent = t;
       if (q.sig !== r.load) { q.sig = r.load; const L = loadParse(r.load); q.g.replaceChildren(...L.w.filter((x) => x.id in WEAPON_MAP).map((x) => iconEl(x.id, x.evo)), ...L.p.filter((x) => x.id in PASSIVE_MAP).map((x) => iconEl(x.id, false, 'ico p'))); }
     }
   }
@@ -64,7 +64,7 @@ export class PvpHud {
       this.sig = sig;
       this.chips.replaceChildren(...info.map((x) => {
         const c = btn('', 'pvpchip' + (x.i === g.side ? ' me' : '') + (x.i === toward ? ' aim' : '') + (x.off || x.down ? ' off' : ''), () => { if (x.i !== g.side) { g.target = x.i; this.t = 1; } }); c.style.setProperty('--pc', SIDE_COLORS[x.i]);
-        const hp = el('i'); hp.style.width = `${Math.max(0, Math.min(100, x.hp))}%`; const top = el('div'); top.append(el('b', '', x.i === g.side ? '你' : (teamOf(d, x.i) === teamOf(d, g.side) ? '友 ' : '') + x.n), el('strong', '', `${x.p} 分`)); const bar = el('u'); bar.append(hp); c.append(top, el('small', '', x.off ? '離線' : x.down ? '倒下' : `Lv.${x.lv}${x.i === toward ? '　目標' : ''}`), bar); return c;
+        const hp = el('i'); hp.style.width = `${Math.max(0, Math.min(100, x.hp))}%`; const top = el('div'); top.append(el('b', '', x.i === g.side ? '你' : (teamOf(d, x.i) === teamOf(d, g.side) ? '友 ' : '') + x.n), el('strong', '', d.u[x.i]?.bot && !g.link.practice && d.mode === 'ffa' ? '人機' : `${x.p} 分`)); const bar = el('u'); bar.append(hp); c.append(top, el('small', '', x.off ? '離線' : x.down ? '倒下' : `Lv.${x.lv}${x.i === toward ? '　目標' : ''}`), bar); return c;
       }));
     }
     this.shop.hidden = P.on || !st || st.phase !== 'hunt' || w.phase !== 'playing'; if (this.shop.hidden) return;
@@ -77,12 +77,12 @@ export class PvpHud {
 export class PvpResult extends Modal {
   constructor(host: HTMLElement, private again: () => void, private home: () => void) { super(host, 'pvpend'); }
   present(g: PvpGame, order: number[], pts: number[]): void {
-    const d = g.link.data, us = sidesOf(d).map((i) => d.u[i]), ds = eloDeltas(d, order), st = stakesOf(d), pot = st.reduce((a, b) => a + b, 0), p = el('div', 'panel'), list = el('div', 'pvprank'), T = teamOf(d, order[0]), won = teamOf(d, g.side) === T, duel = d.mode === 'duel', prac = g.link.practice, sign = (v: number): string => `${v >= 0 ? '+' : '−'}${Math.abs(v)}`;
+    const d = g.link.data, us = sidesOf(d).map((i) => d.u[i]), S = new Set(scorers(d)), ds = eloDeltas(d, order), st = stakesOf(d), pot = st.reduce((a, b) => a + b, 0), p = el('div', 'panel'), list = el('div', 'pvprank'), T = teamOf(d, order[0]), won = teamOf(d, g.side) === T, duel = d.mode === 'duel', prac = g.link.practice, sign = (v: number): string => `${v >= 0 ? '+' : '−'}${Math.abs(v)}`;
     p.append(el('h2', '', d.mode === 'ffa' ? (won ? '第一名！' : `第 ${order.indexOf(g.side) + 1} 名`) : won ? '勝利！' : '落敗'));
     (duel ? order.slice(0, 1) : order).forEach((i, k) => {
       const u = us[i], e = u.elo + ds[i], r = el('div', 'pvprow' + (i === g.side ? ' me' : '')); r.style.setProperty('--pc', SIDE_COLORS[i]);
-      const el2 = el('span', 'elo', prac ? '練習' : `${e}杯（${sign(ds[i])}）`), t = el('span', 'tier', prac ? '' : tierText(e)); t.style.color = tierOf(e).color;
-      r.append(el('b', 'no', d.mode === 'ffa' ? String(k + 1) : teamOf(d, i) === T ? '勝' : '敗'), el('span', 'nm', i === g.side ? `${u.name}（你）` : u.name), el('span', '', d.q?.[i] ? '離線' : `${pts[i]} 分`), el('span', '', `擊殺 ${(d.s?.[i]?.k ?? 0).toLocaleString()}`), t, el2); list.append(r);
+      const el2 = el('span', 'elo', prac ? '練習' : u.bot ? '人機' : `${e}杯（${sign(ds[i])}）`), t = el('span', 'tier', prac || u.bot ? '' : tierText(e)); t.style.color = tierOf(e).color;
+      r.append(el('b', 'no', d.mode === 'ffa' ? (S.has(i) ? String(k + 1) : '—') : teamOf(d, i) === T ? '勝' : '敗'), el('span', 'nm', i === g.side ? `${u.name}（你）` : u.name), el('span', '', d.q?.[i] ? '離線' : S.has(i) ? `${pts[i]} 分` : '不計分'), el('span', '', `擊殺 ${(d.s?.[i]?.k ?? 0).toLocaleString()}`), t, el2); list.append(r);
     });
     const bar = el('div', 'bar'); bar.append(btn('再來一場', 'btn primary', () => this.again()), btn('回到標題', 'btn', () => this.home()));
     p.append(list, el('p', 'hint', prac ? '練習場不影響杯數與勝敗。' : `獎池 ${pot} 杯，你下注 ${st[g.side]} 杯${d.rb ? `（含賽點加注）` : ''}，結果 ${sign(ds[g.side])}。${d.mode === 'ffa' ? '獎池依名次分配，最後一名拿不到。' : '勝方拿走整個獎池。'}`), bar); this.root.replaceChildren(p); this.show();

@@ -2,6 +2,7 @@
 import { FIXED_DT, MAX_FRAME_DT } from '../config/balance';
 import { DIFFICULTY_MAP, type DifficultyId } from '../config/difficulty';
 import type { WeaponId } from '../config/weapons';
+import { COOP } from '../config/coop';
 import type { SimInput, WorldSnapshot } from './contracts';
 import { updateEnemies } from './enemyAI';
 import { updateHazards, updateShots, updateTelegraphs } from './enemyAttacks';
@@ -35,17 +36,19 @@ export function createWorld(seed: number, start: WeaponId = DEFAULT_START, diff:
   initWaves(w);
   return w;
 }
+/** 真人都在暫停或選牌（只剩人機能動）：一樣凍結；有真人倒下時照常進行，讓人機去救 */
+const allHold = (w: World): boolean => { const C = w.coop!; return !C.down && C.hold && w.mates.every((m) => m.bot || (m.hold && !m.down)); };
 /** 推進一個固定 tick；非 playing 狀態一律凍結 */
 export function step(w: World, input: SimInput): void {
   if (w.phase === 'gameover' || (w.phase !== 'playing' && !w.coop)) return;
   const dt = FIXED_DT, C = w.coop, n0 = w.evN;
   // 合作：沒有任何人能行動時整個戰場凍結
-  if (C) { if (C.lead) C.frozen = !eligible(w).length; w.hitStop = 0; if (C.frozen) { w.dt = dt; updateCoop(w, dt); input.blink = false; return; } }
+  if (C) { if (C.lead) C.frozen = !eligible(w).length || allHold(w); w.hitStop = 0; if (C.frozen) { w.dt = dt; updateCoop(w, dt); input.blink = false; return; } }
   w.dt = dt; w.tick++; w.time = w.time + dt; w.depth = 0;
   w.input.mx = input.mx; w.input.my = input.my; w.input.aim = input.aim; w.input.ax = input.ax; w.input.ay = input.ay;
   if (input.blink) { input.blink = false; w.input.blink = true; }
   // 合作：倒下、暫停、選牌時不移動也不出手，但戰場照常進行
-  const rest = idle(w); if (rest) { w.player.px = w.player.x; w.player.py = w.player.y; w.player.moving = false; w.input.blink = false; } else updatePlayer(w, w.input, dt);
+  const rest = idle(w) || (!!w.pvp?.on && w.pvp.hp <= 0); if (rest) { w.player.px = w.player.x; w.player.py = w.player.y; w.player.moving = false; w.input.blink = false; } else updatePlayer(w, w.input, dt);
   if (C) updateCoop(w, dt); let a0 = 0, a1 = 0;
   if (w.pvp) { updatePvp(w, dt); updateDuel(w, dt); }
   // 決鬥場內：獵場整個凍結，等人回來再繼續
@@ -63,7 +66,7 @@ export function step(w: World, input: SimInput): void {
     updateZones(w, dt);
     updateSchools(w);
     updatePickups(w, dt);
-    heal(w, (p.stats.regenFlat + p.stats.regenPct * p.stats.maxHp) * dt, true);
+    heal(w, (p.stats.regenFlat + p.stats.regenPct * p.stats.maxHp + (C && !w.pvp ? COOP.regen : 0)) * dt, true);
   }
   if (C) { mateGhosts(w, dt); if (C.lead) collect(w, n0, a0, a1); else guestCollect(w); }
   if (w.executeStopT > 0) w.executeStopT -= dt;

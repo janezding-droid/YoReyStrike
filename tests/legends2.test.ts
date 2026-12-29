@@ -115,6 +115,6 @@ describe('調整', () => {
     const go = (n: number, blue: boolean): { lost: number; left: number } => { const w = mine(quiet()); w.map.clearBox({ x: 0, y: 0, hw: 900, hh: 900 }); w.player.blinkN = 3; for (let i = 0; i < n; i++) { const h = spawnHazard(w, 'bar', 80 + i * 50, 0, 10, 9, 8, null)!; h.ang = Math.PI / 2; h.len = 400; h.blue = blue; h.arm = 0; } const hp = w.player.hp; blink(w, 1, 0); return { lost: hp - w.player.hp, left: w.player.blinkN }; };
     const one = go(1, true), three = go(3, true); expect(one.lost).toBeGreaterThan(0); expect(three.lost / one.lost).toBeCloseTo(3, 3); expect(three.left).toBe(0); expect(go(3, false)).toEqual({ lost: 0, left: 2 });
     const w = mine(quiet()); w.player.blinkN = 3; w.map.clearBox({ x: 0, y: 0, hw: 900, hh: 900 }); const x0 = w.player.x; blink(w, 1, 0); const d = w.player.x - x0; expect(d).toBeCloseTo(BLINK.dist, -1); const t = spawnTelegraph(w, 'circle', w.player.x, 0, 0, 300, 0, 0.1, 8, null)!; t.blue = true; expect(hurtPlayer(w, 5, 0, 0)).toBe(false); run(w, 0.2); expect(w.player.blinkN).toBe(0);
-    w.player.blinkN = 3; w.player.stats.moveSpeed *= 1.5; w.player.x = 0; blink(w, 1, 0); expect(w.player.x / d).toBeCloseTo(1.5, 1);
+    w.player.blinkN = 3; w.player.stats.moveSpeed *= 1.5; w.player.fastT = 0; w.player.x = 0; blink(w, 1, 0); expect(w.player.x / d).toBeCloseTo(1.5, 1);
   });
 });

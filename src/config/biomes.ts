@@ -20,13 +20,13 @@ export const BIOMES: readonly BiomeDef[] = [
 /** 區域邊長（區塊數）；地標與符文石 */
 export const BIOME_SPAN = 4;
 /** cell：每 cell×cell 個區塊放一個地標；jitter：在格內可偏移幾個區塊。相鄰地標至少隔 cell−jitter+1 個區塊 */
-export const LANDMARK = { cell: 3, jitter: 2, ringR: 204, ringN: 9 };
-/** 符文石刷新間隔（秒）與三種功能；索引即 Crate.v。每次出現都不會與剛觸發的功能相同 */
+export const LANDMARK = { cell: 3, jitter: 2, ringR: 204, ringN: 9, /** 符文石離封印地連線至少多遠 */ off: 70 };
+/** 符文石刷新間隔（秒）與三種功能；索引即 Crate.v。同一個位置重生時，不會與該位置上一顆被用掉的相同 */
 export const RUNE_EVERY = 120;
 export type RuneKind = 'bounty' | 'loan' | 'range';
 export const RUNES: Record<RuneKind, { name: string; desc: string; color: string }> = {
-  bounty: { name: '紅色符文石', desc: '懸賞敵群現身，擊敗首腦必得寶箱與經驗', color: '#ff5a4a' },
-  loan: { name: '藍色符文石', desc: '借得一組與目前最高等級相同的武器與被動', color: '#5aa8ff' },
+  bounty: { name: '紫色符文石', desc: '懸賞敵群現身，擊敗首腦必得寶箱與經驗', color: '#b45cff' },
+  loan: { name: '黃色符文石', desc: '借得一組與目前最高等級相同的武器與被動', color: '#ffd23a' },
   range: { name: '綠色符文石', desc: '攻擊範圍 +50%，持續 30 秒', color: '#7ae07a' },
 };
 export const RUNE_KINDS: readonly RuneKind[] = ['bounty', 'loan', 'range'];

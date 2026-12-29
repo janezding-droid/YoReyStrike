@@ -1,4 +1,5 @@
 /** 敵方預警、敵彈、持續危險區。所有傷害都在預警讀條完成後才結算。 */
+import { botsTelegraph } from './bots';
 import { BOSS_SHOT, PLAYER } from '../config/balance';
 import { BOSS, BOSSES, bossTune, TIER1 } from '../config/bosses';
 import type { Enemy, EnemyShot, Hazard, Telegraph } from './contracts';
@@ -76,6 +77,7 @@ export function updateTelegraphs(w: World, dt: number): void {
       if (t.pull !== 0) { const dx = t.x - p.x, dy = t.y - p.y, d = Math.hypot(dx, dy) || 1; p.pushX += (dx / d) * t.pull; p.pushY += (dy / d) * t.pull; }
       if (t.stun > 0 || t.slow > 0) ccPlayer(w, t.stun, t.slow, t.slowT);
     }
+    if (w.coop?.lead) botsTelegraph(w, t);
     if (t.burstN > 0) shotRing(w, 'fire', t.x, t.y, t.burstN, t.burstSpd, t.dmg * 0.5, own, 0, t.slow);
     if (t.hazard > 0) { const h = spawnHazard(w, 'pool', t.x, t.y, t.r * 0.9, t.hazard, BOSS.hazardDmg * foeDmg(w) * bossTune(own?.bossRt?.def.id), own); if (h) h.slow = t.slow; }
   }

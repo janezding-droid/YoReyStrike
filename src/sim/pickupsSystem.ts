@@ -138,7 +138,7 @@ export function collect(w: World, kind: string, value: number): void {
   switch (kind) {
     case 'meat': heal(w, p.stats.maxHp * PICKUPS.meatHeal); break;
     case 'coin': coinGain(w); break;
-    case 'bomb': holyBomb(w); break;
+    case 'bomb': holyBomb(w); if (w.coop) say(w, { k: 'bomb' }); break; // 合作：每位隊友的位置也各引爆一次
     case 'chest': if (w.coop) w.coop.tiers.push(rollChestTier(w)); w.chestQueue++; break;
   }
 }

@@ -188,4 +188,6 @@ export const WEAPONS: readonly WeaponDef[] = [
   ...WEAPONS2,
 ];
 export const WEAPON_MAP = Object.fromEntries(WEAPONS.map((w) => [w.id, w])) as Record<WeaponId, WeaponDef>;
+/** 人機可用的起始武器：與玩家一樣全部可選 */
+export const ALL_STARTS: readonly WeaponId[] = WEAPONS.map((w) => w.id);
 export const STARTERS: readonly WeaponId[] = ['knight_sword', 'throwing_dagger', 'cavalry_lance'];

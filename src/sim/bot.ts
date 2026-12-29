@@ -10,6 +10,7 @@ const DIRS = 16;
 export class Bot {
   input: SimInput = { mx: 0, my: 0, aim: false, ax: 1, ay: 0 };
   private cool = 0;
+  /** 合作人機：想靠近的位置、多近就算到、吸引力 */ goal: { x: number; y: number; r: number; k: number } | null = null;
   /** skill 0..1：反應間隔（越低越笨） */
   constructor(private every = 6) {}
   think(w: World): SimInput {
@@ -24,6 +25,7 @@ export class Bot {
     for (const g of w.pickups.live) { const d = Math.hypot(g.x - p.x, g.y - p.y); if (d < 700) { const k = (g.kind === 'chest' ? 12 : g.kind === 'meat' && p.hp < p.stats.maxHp * 0.6 ? 14 : 4) / (60 + d); gx += ((g.x - p.x) / (d + 1)) * k; gy += ((g.y - p.y) / (d + 1)) * k; gw += k; } }
     { const ch = w.map.chunk(Math.floor(p.x / 512), Math.floor(p.y / 512)); for (const c of ch.crates) if (c.kind === 'shrine' && !c.broken) { const d = Math.hypot(c.x - p.x, c.y - p.y), k = 10 / (60 + d); { gx += ((c.x - p.x) / (d + 1)) * k; gy += ((c.y - p.y) / (d + 1)) * k; gw += k; } } }
     if (gw > 0) { gx /= gw; gy /= gw; }
+    if (this.goal) { const q = this.goal, dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy) || 1, k = q.k * Math.max(0, Math.min(1, (d - q.r) / 160)); gx += (dx / d) * k; gy += (dy / d) * k; }
     for (let i = 0; i <= DIRS; i++) {
       const mx = i === DIRS ? 0 : Math.cos((i / DIRS) * TAU), my = i === DIRS ? 0 : Math.sin((i / DIRS) * TAU);
       let s = (mx * gx + my * gy) * 1.2 + (mx * this.input.mx + my * this.input.my) * 0.25;
@@ -54,7 +56,7 @@ export class Bot {
       chooseLevelUp(w, bi);
     }
   }
-  private score(w: World, c: Choice): number {
+  score(w: World, c: Choice): number {
     if (c.enablesEvo) return 100;
     if (c.kind === 'weapon') {
       if (c.isNew) return w.weapons.length < 3 ? 80 : w.weapons.length < 8 ? 58 : 39;

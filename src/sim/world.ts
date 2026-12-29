@@ -8,6 +8,8 @@ import type { PvpSim } from './pvp';
 import type { CoopSim } from './coop';
 import type { Ghost } from './ghost';
 import type { Mate } from './mates';
+import { newLog, type RunLog } from './runLog';
+import type { Team } from './team';
 import type { TwinPair } from './twins';
 import type { SetState } from './schools';
 import { STARTERS, type WeaponId } from '../config/weapons';
@@ -106,7 +108,9 @@ export interface World {
   /** 對戰模式狀態（null＝不是對戰局） */
   pvp: PvpSim | null;
   /** 其他玩家的武器在本機重現的小世界；ghost：這個世界本身就是重現用（1＝對戰，會打到本機玩家；2＝合作，只有畫面） */
-  ghosts: Ghost[]; ghost: 0 | 1 | 2;
+  /** 3＝人機的小世界：真的會打到 host 的敵人；side：它的座位 */
+  ghosts: Ghost[]; ghost: 0 | 1 | 2 | 3; host: World | null; side: number;
+  /** 全隊共用的裝備（合作、NvN 發育） */ team: Team | null; log: RunLog;
 }
 
 const base = { idx: 0, livePos: -1, alive: false };
@@ -153,7 +157,7 @@ export function createWorldState(seed: number, diff: DifficultyDef = DIFFICULTY_
     seed: s, diff, rng: new SeededRng(s ^ 0xa5a5a5a5), map: new WorldMap(s), tick: 0, time: 0, phase: 'playing',
     player: {
       x: 0, y: 0, px: 0, py: 0, fx: 1, fy: 0, moving: false, hp: PLAYER.hp, iframe: 0, hurtFlash: 0, leechCd: 0, plagueT: 0,
-      pushX: 0, pushY: 0, slowT: 0, slowMul: 1, stunT: 0, ccImmuneT: 0, shotT: 0, gasT: 0, blueT: 0, blinkN: BLINK.max, blinkCd: 0, blinkT: 0, stats: baseStats(),
+      pushX: 0, pushY: 0, slowT: 0, slowMul: 1, stunT: 0, ccImmuneT: 0, shotT: 0, gasT: 0, blueT: 0, blinkN: BLINK.max, blinkCd: 0, blinkT: 0, fastT: 0, stats: baseStats(),
     },
     input: { mx: 0, my: 0, aim: false, ax: 1, ay: 0, blink: false },
     weapons: [], passives: [], blessings: new Map(), consumed: new Set(), retired: [], banished: new Set(),
@@ -177,7 +181,7 @@ export function createWorldState(seed: number, diff: DifficultyDef = DIFFICULTY_
     view: { hw: 640, hh: 360 },
     events: Array.from({ length: N.events }, () => ({ type: 'dmg' as SimEventType, x: 0, y: 0, a: 0, b: 0, c: 0, d: 0, s: '' })), evN: 0, evDropped: 0,
     hitStop: 0, executeStopT: 0, uid: 1, cheats: { god: false, noSpawn: false, noXp: false, last: false, bossLock: false, blink: false, noBoss: false, oneHit: false, freeRoll: false },
-    scratch: Array.from({ length: 6 }, () => new Int32Array(N.enemies)), depth: 0, dt: 1 / 60, duel: null, pvp: null, ghosts: [], ghost: 0,
+    scratch: Array.from({ length: 6 }, () => new Int32Array(N.enemies)), depth: 0, dt: 1 / 60, duel: null, pvp: null, ghosts: [], ghost: 0, host: null, side: 0, team: null, log: newLog(),
   };
 }
 export const DEFAULT_START: WeaponId = STARTERS[0];

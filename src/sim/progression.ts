@@ -11,6 +11,8 @@ import { areaMult, calcCooldown, chestWeights, diminish, moveSpeed, overlevelDmg
 import { SET, schoolOf, type Mods } from '../config/schools';
 import { allSets, ampBoost, guardCut, guardHp, modsFor, noMods, setPowerOf } from './schools';
 import { returnPassive, returnWeapon } from './boons';
+import { poolOf, putEvolved, putShared } from './team';
+import { say } from './coop';
 import { emit, emptyRaw, type AutoPlan, type World } from './world';
 
 // ── 屬性彙算 ──────────────────────────────────────────────
@@ -41,7 +43,7 @@ export function refreshStats(w: World): void {
   // 收藏加成：種類越多越強
   const kinds = kindsOf(w); raw.dmg += COLLECT.dmg * Math.max(0, kinds.w - COLLECT.from) + raw.collect * (kinds.w + kinds.p); raw.hp += COLLECT.hp * Math.max(0, kinds.p - COLLECT.from);
   w.raw = raw;
-  w.sets = allSets(w.weapons, setPowerOf(own));
+  w.sets = allSets(poolOf(w), setPowerOf(own));
   const s = w.player.stats, oldMax = s.maxHp, G = GROWTH.raw;
   s.ex = exStats(raw);
   const am = areaMult(raw.area);
@@ -67,7 +69,7 @@ function applyDelta(s: WStat, d: StatDelta): void {
 }
 /** 由 config 複製出執行期數值，永不回寫 config */
 export function computeWeapon(w: World, i: WeaponInst): void {
-  const m = modsFor(w.weapons, activePassives(w), i.id, w.player.stats.armor), r = weaponStatsFor(i.def, i.level, i.evolved, w.player.stats, m, ampBoost(w.sets));
+  const m = modsFor(w.weapons, activePassives(w), i.id, w.player.stats.armor, w.sets), r = weaponStatsFor(i.def, i.level, i.evolved, w.player.stats, m, ampBoost(w.sets));
   i.s = r.s; i.p = r.p; i.mCrit = m.crit; i.mBoss = m.boss;
 }
 const NO_MODS = noMods();
@@ -104,9 +106,9 @@ export const findWeapon = (w: World, id: string): WeaponInst | undefined => w.we
 export const findPassive = (w: World, id: string): PassiveInst | undefined => w.passives.find((x) => x.id === id && !x.temp);
 export function grantWeapon(w: World, id: WeaponId): WeaponInst {
   let i = findWeapon(w, id);
-  if (i) i.level++;
+  if (i) { i.level++; putShared(w, id); }
   else {
-    i = newWeapon(w, id); if (w.pvp) i.level = PVP.newLv; returnWeapon2(w, id); w.weapons.push(i);
+    i = newWeapon(w, id); if (w.pvp || w.host?.pvp) i.level = PVP.newLv; returnWeapon2(w, id); w.weapons.push(i); putShared(w, id, i.level);
   }
   refreshStats(w);
   return i;
@@ -119,6 +121,7 @@ export function newWeapon(w: World, id: WeaponId): WeaponInst {
 }
 export function grantPassive(w: World, id: PassiveId): void {
   const p = findPassive(w, id);
+  if (!p || p.level < passiveCap(id)) putShared(w, id);
   if (p) p.level = Math.min(p.level + 1, passiveCap(id)); else { if (w.passives.some((x) => x.temp && x.id === id)) returnPassive(w); w.passives.push({ id, level: 1 }); }
   refreshStats(w);
 }
@@ -144,7 +147,7 @@ export function evolve(w: World, i: WeaponInst): boolean {
     for (const p of w.projectiles.live) if (p.src === o) p.alive = false;
     for (const z of w.zones.live) if (z.src === o) z.alive = false;
   }
-  i.evolved = true; i.cdT = 0; i.t = 0; i.n = 0;
+  i.evolved = true; i.cdT = 0; i.t = 0; i.n = 0; putEvolved(w, i.id);
   for (const p of w.projectiles.live) if (p.src === i) p.alive = false;
   w.companions = w.companions.filter((c) => w.weapons.includes(c.src) && c.src !== i);
   w.stats.evolutions++;
@@ -154,7 +157,7 @@ export function evolve(w: World, i: WeaponInst): boolean {
 }
 export const weaponName = (i: WeaponInst): string => (i.evolved ? i.def.evo.name : i.def.name);
 const rowOf = (w: World, i: WeaponInst): DamageRow => ({ id: i.id, name: weaponName(i), evolved: i.evolved, level: i.level, dmg: i.dmgDone, dps: 0, kills: i.kills, bossDmg: i.bossDmg, bossDps: 0, boss60: boss60(w, i), ownDps: i.dmgDone / Math.max(1, w.time - i.gotAt), ownBossDps: i.bossDmg / Math.max(1, w.stats.bossTime - i.bossAt) });
-/** 傷害帳本。藍色符文石借來的武器不列入（舊存檔裡的借用紀錄也略過）。dps／bossDps 的分母一律是整局時間／整局首領在場時間，因此各列相加必等於總 DPS */
+/** 傷害帳本。黃色符文石借來的武器不列入（舊存檔裡的借用紀錄也略過）。dps／bossDps 的分母一律是整局時間／整局首領在場時間，因此各列相加必等於總 DPS */
 export function damageRows(w: World): DamageRow[] {
   const T = Math.max(1, w.time), B = Math.max(1, w.stats.bossTime);
   const rows = [...w.weapons.filter((i) => !i.temp).map((i) => rowOf(w, i)), ...w.retired.filter((r) => !r.loan).map((r) => ({ ...r, boss60: r.ring ? boss60(w, r.ring) : 0 }))];
@@ -178,7 +181,7 @@ export function describeDelta(d: StatDelta): string {
 }
 
 export function weaponChoice(w: World, id: WeaponId): Choice {
-  const d = WEAPON_MAP[id], o = findWeapon(w, id), to = o ? o.level + 1 : w.pvp ? PVP.newLv : 1;
+  const d = WEAPON_MAP[id], o = findWeapon(w, id), to = o ? o.level + 1 : w.pvp || w.host?.pvp ? PVP.newLv : 1;
   let desc: string;
   if (!o) desc = d.desc;
   else if (to <= WEAPON_MAX) desc = describeDelta(d.levels[to - 2]);
@@ -216,14 +219,14 @@ export function candidates(w: World, ownedOnly = false): Cand[] {
     if (o) {
       const wt = o.level < WEAPON_MAX ? W.ownedWeapon : o.evolved ? W.overEvolved : W.unevolvedOver;
       out.push({ c: weaponChoice(w, d.id), w: wt });
-    } else if (openW) {
+    } else if (openW && !w.team?.taken.has(d.id)) {
       const partner = d.evo.partner ? findWeapon(w, d.evo.partner) : undefined;
       if (partner) out.push({ c: weaponChoice(w, d.id), w: W.evoMissing * (0.4 + 0.12 * Math.min(5, partner.level)) });
       else newW.push({ c: weaponChoice(w, d.id), w: (d.evo.passive && findPassive(w, d.evo.passive) ? W.pairedWeapon : 1) * lean(w, d.id) });
     }
   }
   for (const d of PASSIVES) {
-    if (w.banished.has(d.id)) continue;
+    if (w.banished.has(d.id) || ((w.pvp || w.host?.pvp) && d.id === 'undying_oath')) continue; // 對戰不會抽到不滅誓約
     const o = findPassive(w, d.id);
     const need = w.weapons.filter((i) => !i.temp && !i.evolved && i.def.evo.passive === d.id).reduce((m, i) => Math.max(m, i.level), 0);
     if (o) { if (o.level < passiveCap(d.id)) out.push({ c: passiveChoice(w, d.id), w: o.level < PASSIVE_MAX ? W.ownedPassive * (need ? W.evoPassiveBoost : 1) : d.id === 'undying_oath' ? W.ownedPassive : W.overPassive }); }
@@ -287,7 +290,7 @@ export function settlePhase(w: World): void {
 /** 跳過回血目前能回復的比例：短時間連續使用會越回越少 */
 export const skipFatigue = (w: World): number => Math.max(0, w.healFat - (w.time - w.healFatT) / LEVELUP.skipRecover);
 export const skipPct = (w: World): number => LEVELUP.skipHealPct * Math.pow(LEVELUP.skipDecay, skipFatigue(w));
-function skipHeal(w: World): number { const k = skipPct(w), n = skipFatigue(w); w.healFat = n + 1; w.healFatT = w.time; heal(w, w.player.stats.maxHp * k); return k; }
+function skipHeal(w: World): number { const k = skipPct(w), n = skipFatigue(w); w.healFat = n + 1; w.healFatT = w.time; heal(w, w.player.stats.maxHp * k); if (w.coop) say(w, { k: 'heal', v: k }); return k; }
 // ── 依比例自動升級 ──
 export const itemLevel = (w: World, id: string): number => findWeapon(w, id)?.level ?? findPassive(w, id)?.level ?? w.blessings.get(id) ?? 0;
 export const ratioOf = (A: AutoPlan, id: string): number => Math.max(0.01, A.ratio?.[id] ?? 1);
@@ -387,7 +390,7 @@ export function skipLevelUp(w: World): boolean {
 // ── 寶箱 ──────────────────────────────────────────────────
 export function rollChestTier(w: World): 1 | 3 | 5 {
   // 對戰：獎數只看種子與第幾個寶箱（不看幸運），所有人相同
-  const P = w.pvp, c = chestWeights(P ? 0 : Math.max(w.player.stats.luck, w.coop?.luck ?? 0)), r = (P ? ((Math.imul(w.seed ^ (++P.chests * 0x5bd1e995), 0x9e3779b1) >>> 8) % 10007) / 10007 : w.rng.next()) * (c.one + c.three + c.five);
+  const P = w.pvp, c = chestWeights(P ? 0 : Math.max(w.player.stats.luck, (w.coop ?? w.host?.coop)?.luck ?? 0)), r = (P ? ((Math.imul(w.seed ^ (++P.chests * 0x5bd1e995), 0x9e3779b1) >>> 8) % 10007) / 10007 : w.rng.next()) * (c.one + c.three + c.five);
   return r < c.five ? 5 : r < c.five + c.three ? 3 : 1;
 }
 export function openChest(w: World, force?: 1 | 3 | 5): void {

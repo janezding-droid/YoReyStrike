@@ -11,10 +11,12 @@ import { arcLine, TAU, type Ctx } from './draw';
 import { blit, blitRot, type SpriteCache } from './spriteCache';
 
 const DOCTOR = LEGENDS.findIndex((x) => x.id === 'doctor');
+/** 蓋掉場外露出來的樹石：畫在單位之後，留一圈讓場邊的角色完整 */
+export function drawArenaDark(c: Ctx, w: World): void { const P = w.pvp; if (!P?.on) return; c.beginPath(); c.arc(P.cx, P.cy, PVP.arenaR + 2600, 0, TAU); c.arc(P.cx, P.cy, PVP.arenaR + 58, 0, TAU, true); c.fillStyle = '#000'; c.fill(); }
 /** 對戰模式的決鬥場邊界與中央的瘟疫醫生 */
 export function drawArena(c: Ctx, w: World, cam: Camera, sp: SpriteCache, t: number): void {
   const P = w.pvp; if (!P?.on) return; const hot = P.left < PVP.rampAt, col = hot ? '#ff6a4a' : '#c8bcff', R = PVP.arenaR + 13;
-  c.globalAlpha = 0.5; c.beginPath(); c.arc(P.cx, P.cy, R + 800, 0, TAU); c.arc(P.cx, P.cy, R, 0, TAU, true); c.fillStyle = '#07060a'; c.fill();
+  c.globalAlpha = 1; c.beginPath(); c.arc(P.cx, P.cy, R + 2600, 0, TAU); c.arc(P.cx, P.cy, R, 0, TAU, true); c.fillStyle = '#000'; c.fill();
   c.globalAlpha = 0.9; arcLine(c, P.cx, P.cy, R, 0, TAU, '#0c0a0c', 10); arcLine(c, P.cx, P.cy, R, 0, TAU, col, 4); c.globalAlpha = 0.6;
   for (let i = 0; i < 12; i++) arcLine(c, P.cx, P.cy, R + 12, t * 0.25 + (i / 12) * TAU, t * 0.25 + (i / 12) * TAU + 0.22, col, 5); c.globalAlpha = 1;
   // 正中央的瘟疫醫生：不動、不死、沒有血條，也不會被索敵

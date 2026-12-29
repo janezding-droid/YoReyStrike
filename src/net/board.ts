@@ -34,8 +34,8 @@ const PASSIVE_IDS = new Set<string>([...PASSIVES.map((p) => p.id), ...Object.key
 /** 開局這麼多秒內就結束的局，不以任何形式計入 */
 export { MIN_RUN };
 /** 由結束的世界整理出上傳資料；用過除錯功能的局回傳 null */
-export function runUpload(w: World): RunUpload | null {
-  if (w.stats.tainted || w.time < MIN_RUN || (w.stats.ai && !honored(w)) || isAdmin()) return null;
+export function runUpload(w: World, any = false): RunUpload | null {
+  if (w.stats.tainted || w.time < MIN_RUN || (!any && w.stats.ai && !honored(w)) || isAdmin()) return null;
   const me = profile(), dmg: Record<string, number> = {}, evo: string[] = [];
   const rows = damageRows(w), ld: LoadoutItem[] = [];
   let tot = 0, btot = 0;
@@ -75,6 +75,8 @@ export async function submitCoopRun(w: World): Promise<void> {
   await fetchMine(); await transact<DiffStats>('stats/coopAll', (cur) => mergeStats(cur, r)); await addPlay('coopAll', r); if (!lead) return;
   const l = r.lg ?? {}; if (Object.keys(l).length) await transact<LegendTally>('stats/legends', (cur) => addLegends(cur, l)); await sendFights(r.lf);
 }
+/** 每一局 AI 模式都計入數據總覽的 AI 分頁；榮譽榜另有門檻 */
+export async function submitAiRun(w: World): Promise<void> { if (!w.stats.ai) return; const r = runUpload(w, true); if (!r) return; await fetchMine(); await transact<DiffStats>('stats/aiAll', (cur) => mergeStats(cur, r)); await addPlay('aiAll', honored(w) ? r : { ...r, lg: {}, lf: {} }); }
 /** 對戰與合作局平常標記為不上榜，這裡只借用整理資料的流程 */
 function modeRun(w: World): RunUpload | null { const was = w.stats.tainted; w.stats.tainted = false; const r = runUpload(w); w.stats.tainted = was; return r; }
 const blank = (): ItemStat => ({ offer: 0, pick: 0, own: 0, dmg: 0, evo: 0 });
@@ -113,8 +115,8 @@ async function send(r: RunUpload): Promise<boolean> {
   // 排行只保留個人最佳：規則會拒絕較差成績，這裡先比對省一次寫入
   const at = rowAt(r), prev = await get<BoardRow>(at);
   if (!prev || prev.time <= r.time) await put(at, { ...me, ts: SERVER_TIME });
-  await transact<DiffStats>(`stats/${r.diff}`, (cur) => mergeStats(cur, r));
-  await addPlay(r.diff, r, r.at); await sendFights(r.lf);
+  // AI 模式只計入自己的分頁（結算時已另外送出），不混進難度分頁
+  if (!r.ai) { await transact<DiffStats>(`stats/${r.diff}`, (cur) => mergeStats(cur, r)); await addPlay(r.diff, r, r.at); } await sendFights(r.lf);
   if (killerKey(r.kb) && r.build !== EARLY_KB.build) await transact<KillTally>('stats/killers', (cur) => addKill(cur, r.kb));
   if (r.lg && Object.keys(r.lg).length) await transact<LegendTally>('stats/legends', (cur) => addLegends(cur, r.lg!));
   if (killerKey(r.kb)) await addOwn(r);

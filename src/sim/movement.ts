@@ -44,7 +44,7 @@ export function resolveMap(map: WorldMap, x: number, y: number, r: number): bool
 }
 
 /** 目前移動速度（不含緩速） */
-export const moveSpeed = (w: World): number => w.player.stats.moveSpeed * (w.field.root > w.time ? LEGEND_FX.root.slow : 1);
+export const moveSpeed = (w: World): number => w.player.stats.moveSpeed * (w.player.fastT > 0 ? BLINK.fast : 1) * (w.field.root > w.time ? LEGEND_FX.root.slow : 1);
 /** 空間行者的結界：不能離開鎖定的畫面 */
 export function confine(w: World): void {
   const L = w.field.lock, p = w.player, m = LEGEND_FX.walker.pad; if (!L) return;
@@ -67,7 +67,7 @@ export function updatePlayer(w: World, input: SimInput, dt: number): void {
   if (resolveMap(w.map, p.x, p.y, PLAYER.radius)) { p.x = sep.x; p.y = sep.y; }
   confine(w);
   const cap = blinkMax(w); if (p.blinkN > cap) p.blinkN = cap; else if (p.blinkN < cap && (p.blinkCd += dt) >= BLINK.cd) { p.blinkCd = 0; p.blinkN++; }
-  p.blinkT = Math.max(0, p.blinkT - dt); p.blueT = Math.max(0, p.blueT - dt);
+  p.blinkT = Math.max(0, p.blinkT - dt); p.fastT = Math.max(0, p.fastT - dt); p.blueT = Math.max(0, p.blueT - dt);
   if (input.blink) { input.blink = false; blink(w, mx, my); }
   p.iframe = Math.max(0, p.iframe - dt); p.shotT = Math.max(0, p.shotT - dt); p.hurtFlash = Math.max(0, p.hurtFlash - dt);
   p.slowT = Math.max(0, p.slowT - dt); p.stunT = Math.max(0, p.stunT - dt); p.ccImmuneT = Math.max(0, p.ccImmuneT - dt); p.leechCd = Math.max(0, p.leechCd - dt);
@@ -80,7 +80,7 @@ export function blink(w: World, mx: number, my: number): boolean {
   // 由遠到近找一個站得下的位置；都不行就留在原地（仍有震開與無敵）
   for (let d = reach; d > 0; d -= 19) if (!w.map.hitsObstacle(x0 + ux * d, y0 + uy * d, PLAYER.radius + 1)) { p.x = x0 + ux * d; p.y = y0 + uy * d; break; }
   if (p.blinkN >= blinkMax(w)) p.blinkCd = 0;
-  if (!w.cheats.blink) p.blinkN--; p.blinkT = BLINK.iframe; p.px = p.x; p.py = p.y; p.stunT = 0;
+  if (!w.cheats.blink) p.blinkN--; p.blinkT = BLINK.iframe; p.fastT += BLINK.fastT; p.px = p.x; p.py = p.y; p.stunT = 0;
   shove(w, x0, y0); shove(w, p.x, p.y);
   emit(w, 'blink', x0, y0, p.x, p.y, BLINK.pushR);
   blinkThroughBlue(w, x0, y0); sweepPath(w, x0, y0, p.x, p.y);

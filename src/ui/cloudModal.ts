@@ -9,7 +9,8 @@ import { short } from '../render/fxRenderer';
 import { renameBoard, fetchBoard, fetchKills, fetchOwnKills, fetchStats, flushOutbox, pendingUploads, type BoardId, type BoardRow, type ItemStat } from '../net/board';
 import { PASSIVE_MAX } from '../config/passives';
 import { WEAPON_MAX } from '../config/weapons';
-import { fetchMine, fetchRecent, lastHours, type StatTab, WEEK } from '../net/tally';
+import { fetchMine, fetchRecent, lastHours, sinceDay, type StatTab, WEEK } from '../net/tally';
+import { expandable, hrs, killLines, statLines } from './playerDetail';
 import { legendPanel } from './legendStats';
 import { isAdmin, profile, nameLocked, setName } from '../net/cloud';
 import { fetchLadder } from '../net/pvp';
@@ -17,7 +18,7 @@ import { ladderList } from './pvpLobby';
 import { btn, clock, editable, el, iconEl, Modal } from './dom';
 
 export type CloudTab = 'board' | 'stats';
-type View = DifficultyId | 'honor' | 'kills' | 'pvp' | 'coop' | 'legends';
+type View = DifficultyId | 'honor' | 'kills' | 'pvp' | 'coop' | 'ai' | 'legends';
 const pct = (a: number, b: number): string => (b > 0 ? `${((a / b) * 100).toFixed(1)}%` : '—');
 
 /** 封神榜單人詳情：武器組合、總 DPS、對首領 DPS；舊紀錄沒有這些資料 */
@@ -46,14 +47,14 @@ export class CloudModal extends Modal {
   private render(): void {
     this.gen++;
     const p = el('div', 'panel wide' + (this.tab === 'stats' ? ' full' : '')), tabs = el('div', 'tabs');
-    for (const [k, n] of [['board', '封神榜'], ['stats', '數據總覽']] as const) tabs.append(btn(n, 'tab' + (k === this.tab ? ' on' : ''), () => { this.tab = k; if (this.view === 'kills' || this.view === 'honor' || this.view === 'legends' || this.view === 'coop') this.view = this.getDiff(); this.render(); }));
+    for (const [k, n] of [['board', '封神榜'], ['stats', '數據總覽']] as const) tabs.append(btn(n, 'tab' + (k === this.tab ? ' on' : ''), () => { this.tab = k; if (this.view === 'kills' || this.view === 'honor' || this.view === 'legends' || this.view === 'coop' || this.view === 'ai') this.view = this.getDiff(); this.render(); }));
     const who = el('div', 'who'), name = el('input', 'namein'); name.maxLength = 16; name.placeholder = '輸入單機暱稱（封神榜顯示）'; name.value = profile().name;
     name.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') name.blur(); });
     name.addEventListener('change', () => { const was = profile().name; name.value = setName(name.value).name; if (name.value && name.value !== was) void this.renamed(); }); if (nameLocked()) { name.disabled = true; name.title = '本局結束後才能改名'; }
     who.append(el('span', '', '暱稱'), name, btn('關閉', 'btn small', () => this.close()));
     const dr = el('div', 'diffs');
     const pick = (v: View, n: string, col = ''): void => { const q = btn(n, 'dbtn' + (v === this.view ? ' on' : ''), () => { this.view = v; this.render(); }); if (col) q.style.setProperty('--dc', col); dr.append(q); };
-    for (const x of DIFFICULTIES) pick(x.id, x.name, x.color); pick('pvp', this.tab === 'board' ? '對戰積分' : '對戰', '#c08aff'); if (this.tab === 'board') { pick('kills', '擊殺總榜'); pick('honor', '榮譽榜', '#e6c25a'); } else { pick('coop', '合作', '#6ac07a'); pick('legends', '傳奇統計'); }
+    for (const x of DIFFICULTIES) pick(x.id, x.name, x.color); pick('pvp', this.tab === 'board' ? '對戰積分' : '對戰', '#c08aff'); if (this.tab === 'board') { pick('kills', '擊殺總榜'); pick('honor', '榮譽榜', '#e6c25a'); } else { pick('coop', '合作', '#6ac07a'); pick('ai', 'AI', '#7ab8ff'); pick('legends', '傳奇統計'); }
     this.body = el('div', 'body');
     p.append(tabs, who, dr, this.body); this.root.replaceChildren(p);
     if (this.view === 'legends') this.body.append(legendPanel()); else if (this.tab === 'stats') void this.stats(); else if (this.view === 'kills') void this.killBoard(); else if (this.view === 'pvp') void this.ladder(); else void this.board();
@@ -86,19 +87,19 @@ export class CloudModal extends Modal {
     if (!rows) return this.fail();
     if (!rows.length) { this.body.replaceChildren(el('p', 'note', '還沒有人被擊殺過。')); return; }
     const t = el('div', 'kchart'), top = rows[0][1], legends = new Set(LEGENDS.map((x) => x.name));
-    for (const [name, n] of rows) { const q = el('div', 'krow'), bar = el('i'); bar.style.width = `${(n / top) * 100}%`; bar.style.setProperty('--kc', legends.has(name) ? '#7a6ad0' : name === '精英' || name === '雜兵' ? '#6a6670' : '#a23a34'); const mine = Math.min(n, own[name] ?? 0), num = el('span', '', String(n)); if (mine) { const u = el('u'); u.style.width = `${(mine / n) * 100}%`; bar.append(u); num.append(el('em', '', `（${mine}）`)); } q.append(el('b', '', name), bar, num); q.setAttribute('aria-label', `${name} ${n} 次${mine ? `，其中你 ${mine} 次` : ''}`); t.append(q); }
+    for (const [name, n] of rows) { const q = el('div', 'krow'), bar = el('i'); bar.style.width = `${(n / top) * 100}%`; bar.style.setProperty('--kc', legends.has(name) ? '#7a6ad0' : name === '精英' || name === '雜兵' ? '#6a6670' : '#a23a34'); const mine = Math.min(n, own[name] ?? 0), num = el('span', '', String(n)); if (mine) { const u = el('u'); u.style.width = `${(mine / n) * 100}%`; bar.append(u); num.append(el('em', '', `（${mine}）`)); } const nm = el('b', '', name); if (isAdmin()) expandable(nm, () => q, ['玩家', `被${name}擊殺`], (l) => killLines(name, l)); q.append(nm, bar, num); q.setAttribute('aria-label', `${name} ${n} 次${mine ? `，其中你 ${mine} 次` : ''}`); t.append(q); }
     this.body.replaceChildren(t, el('p', 'hint', '三個難度合計，從 12 月 24 日晚間的版本開始統計。紅＝首領、紫＝地方傳奇、灰＝精英與雜兵；黃色與括號內的數字是你自己被擊殺的次數。擊殺數相同時，地方傳奇在前，其次是越晚登場的首領。'));
   }
   private async stats(): Promise<void> {
-    const tab: StatTab = this.view === 'pvp' ? 'pvpAll' : this.view === 'coop' ? 'coopAll' : (this.view as DifficultyId), g = this.loading(), [s, near, mine] = await Promise.all([fetchStats(tab), fetchRecent(tab), fetchMine()]); if (g !== this.gen) return;
-    if (!s || !s.games) { this.body.replaceChildren(el('p', 'note', this.view === 'pvp' ? '對戰尚無資料。打完一場真人對戰就會計入。' : this.view === 'coop' ? '合作尚無資料。打完一局合作就會計入。' : `${DIFFICULTY_MAP[this.view as DifficultyId].name}尚無資料。打完一局（未使用除錯功能）就會計入。`)); return; }
+    const tab: StatTab = this.view === 'pvp' ? 'pvpAll' : this.view === 'coop' ? 'coopAll' : this.view === 'ai' ? 'aiAll' : (this.view as DifficultyId), g = this.loading(), [s, near, mine] = await Promise.all([fetchStats(tab), fetchRecent(tab), fetchMine()]); if (g !== this.gen) return;
+    if (!s || !s.games) { this.body.replaceChildren(el('p', 'note', this.view === 'pvp' ? '對戰尚無資料。打完一場真人對戰就會計入。' : this.view === 'coop' ? '合作尚無資料。打完一局合作就會計入。' : this.view === 'ai' ? 'AI 模式尚無資料。打完一局 AI 模式就會計入。' : `${DIFFICULTY_MAP[this.view as DifficultyId].name}尚無資料。打完一局（未使用除錯功能）就會計入。`)); return; }
     const dl = el('dl', 'stats');
-    const m = mine?.tab[tab], h = mine?.h?.[tab], now = Date.now(), hrs = (v: number): string => (v < 3600 ? `${Math.round(v / 60)} 分` : `${(v / 3600).toFixed(1)} 小時`), w0 = lastHours(h, now, WEEK), d0 = lastHours(h, now, 24);
+    const m = mine?.tab[tab], h = mine?.h?.[tab], now = Date.now(), w0 = lastHours(h, now, WEEK), d0 = sinceDay(h, now), admin = isAdmin();
     // 第三欄＝自己的數字，沒有紀錄就留白
     const rows: [string, string, string | false | undefined][] = [
-      ['總遊戲次數', s.games.toLocaleString(), m && m.g.toLocaleString()], ['總遊玩時間', hrs(s.timeSum), m && hrs(m.t)], ['一週內遊玩時間', hrs(near.week), w0 > 0 && hrs(w0)], ['24 小時內遊玩時間', hrs(near.day), d0 > 0 && hrs(d0)],
+      ['總遊戲次數', s.games.toLocaleString(), m && m.g.toLocaleString()], ['總遊玩時間', hrs(s.timeSum), m && hrs(m.t)], ['一週內遊玩時間', hrs(near.week), w0 > 0 && hrs(w0)], ['本日遊玩時間', hrs(near.day), d0 > 0 && hrs(d0)],
       ['平均存活', clock(s.timeSum / s.games), m && clock(m.t / m.g)], ['平均擊殺', Math.round(s.killSum / s.games).toLocaleString(), m && Math.round(m.k / m.g).toLocaleString()], ['平均擊破首領', (s.bossSum / s.games).toFixed(1), m && (m.b / m.g).toFixed(1)], ['平均等級', (s.levelSum / s.games).toFixed(1), m && (m.l / m.g).toFixed(1)], ['提早結算比例', pct(s.early, s.games), m && pct(m.e, m.g)]];
-    for (const [a, b, c] of rows) { const r = el('div'), v = el('dd', '', b); if (c) v.append(el('em', '', `(${c})`)); r.append(el('dt', '', a), v); dl.append(r); }
+    for (const [a, b, c] of rows) { const r = el('div'), v = el('dd', '', b); if (c) v.append(el('em', '', `(${c})`)); r.append(el('dt', '', a), v); if (admin && statLines[a]) expandable(r, () => dl, ['玩家', a], (l) => statLines[a](tab, l)); dl.append(r); }
     const table = (title: string, data: Record<string, ItemStat>, weapon: boolean): HTMLElement => {
       const box = el('div'), t = el('div', 'itable' + (weapon ? '' : ' p')), head = el('div', 'irow head');
       for (const h of weapon ? ['', '名稱', '出現', '選取率', '持有局數', '平均傷害', '進化率'] : ['', '名稱', '出現', '選取率', '持有率']) head.append(el('span', '', h));
@@ -114,12 +115,12 @@ export class CloudModal extends Modal {
       }
       box.append(el('h3', '', title), t); return box;
     };
-    this.body.replaceChildren(dl, el('p', 'hint', `括號內是你自己的數字。${tab === 'pvpAll' || tab === 'coopAll' ? '個人紀錄與近期時間從這次更新後開始累計。' : ''}`), table('武器（選取率＝升級時出現新武器而被選走的比例）', s.w ?? {}, true), table('被動', s.p ?? {}, false));
+    this.body.replaceChildren(dl, el('p', 'hint', `括號內是你自己的數字。本日從早上 7 點起算。${tab === 'aiAll' ? 'AI 模式每一局都計入這裡，不算進難度分頁。' : ''}${admin ? '點有底線的項目可看每位玩家的數字。' : ''}`), table('武器（選取率＝升級時出現新武器而被選走的比例）', s.w ?? {}, true), table('被動', s.p ?? {}, false));
   }
   /** 對戰模式積分與勝敗場數 */
   private async ladder(): Promise<void> {
     const g = this.loading(), rows = await fetchLadder(); if (g !== this.gen) return; if (!rows) return this.fail(); if (!rows.length) { this.body.replaceChildren(el('p', 'note', '目前還沒有對戰紀錄。')); return; }
-    this.body.replaceChildren(ladderList(rows), el('p', 'hint', '依杯數排序；勝敗場數包含 1v1、2v2、3v3 與大亂鬥，大亂鬥第一名才算勝。'));
+    this.body.replaceChildren(ladderList(rows), el('p', 'hint', '依杯數排序；勝敗場數包含 1v1、NvN 與大亂鬥，大亂鬥第一名才算勝。'));
   }
   key(code: string): boolean { if (!this.open) return false; if (code === 'Escape') this.close(); return true; }
 }

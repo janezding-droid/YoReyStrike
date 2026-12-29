@@ -113,7 +113,7 @@ export function legendDown(w: World, e: Enemy, value: number): void {
   legendClear(w, e); st.bossKills++; st.bossLifeSum += w.time - L.born; st.defeated.push(name); noteFelled(w, L.i, !!s.half); bossPrize(w);
   // 原封印處化為符文石陣；提前掙脫的只剩空地
   const chests = (s.half ? LEGEND.half.chests : LEGEND.chests) + (w.pvp ? PVP.legendChest : 0); s.state = 2; w.map.dropChunk(s.cx, s.cy);
-  if (w.coop) { coopReward(w, e, e.boss, L.i, value, chests, name); return; }
+  if (w.coop) { coopReward(w, e, e.boss, L.i, value, chests, name, rt.ls); return; }
   for (let i = 0; i < 16; i++) { const a = (i / 16) * TAU; dropGem(w, e.x + Math.cos(a) * 60, e.y + Math.sin(a) * 60, value / 16); }
   for (let i = 0; i < chests; i++) { const a = -TAU / 4 + (i / chests) * TAU; dropPickup(w, 'chest', e.x + Math.cos(a) * 54, e.y + Math.sin(a) * 54); }
   w.hitStop = Math.max(w.hitStop, HITSTOP.bossKill);

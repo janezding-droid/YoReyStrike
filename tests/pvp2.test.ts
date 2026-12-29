@@ -16,8 +16,8 @@ import { match } from './pvpHarness';
 const still = { mx: 0, my: 0, aim: false, ax: 1, ay: 0 };
 const open = (id = 'knight_sword', pool: string[] = []): World => { const w = createWorld(31, id as never, PVP.diff); w.pvp = newPvp(0, 2); openPvp(w, pool); return w; };
 describe('對戰開局', () => {
-  it('每一把起始武器都直接是進化＋超限 1，進化條件齊全，從 1 分鐘開始', () => {
-    for (const d of WEAPONS) { const w = open(d.id), i = findWeapon(w, d.fusesInto ?? d.id)!; expect(i.evolved, d.name).toBe(true); expect(i.level).toBe(6); expect(w.weapons.length).toBe(1); if (i.def.evo.passive) expect(findPassive(w, i.def.evo.passive)).toBeTruthy(); expect(w.time).toBe(60); expect(w.player.hp).toBe(w.player.stats.maxHp); }
+  it('每一把起始武器都直接是進化＋超限 1，進化條件齊全，從第一位首領登場的時刻開始', () => {
+    for (const d of WEAPONS) { const w = open(d.id), i = findWeapon(w, d.fusesInto ?? d.id)!; expect(i.evolved, d.name).toBe(true); expect(i.level).toBe(6); expect(w.weapons.length).toBe(1); if (i.def.evo.passive) expect(findPassive(w, i.def.evo.passive)).toBeTruthy(); expect(w.time).toBe(PVP.startTime); expect(w.player.hp).toBe(w.player.stats.maxHp); }
   });
   it('第一位首領半分鐘內登場', () => { const w = open(); w.cheats.god = true; let t = 0; for (; t < 60 * 40 && !w.wave.bossesAlive; t++) { w.xpNext = 1e9; w.chestQueue = 0; step(w, still); if (w.phase !== 'playing') w.phase = 'playing'; } expect(t / 60).toBeLessThan(30); });
   it('之後拿到的新武器從 Lv.3 開始，單機仍是 Lv.1', () => { const w = open(); expect(weaponChoice(w, 'fire_pot').toLevel).toBe(3); expect(grantWeapon(w, 'fire_pot').level).toBe(3); expect(weaponChoice(w, 'fire_pot').toLevel).toBe(4); expect(grantWeapon(createWorld(1), 'fire_pot').level).toBe(1); });
@@ -31,7 +31,7 @@ describe('對戰數值', () => {
     enterClash(w, 0, 40, [{ side: 1, name: 'a', pw: 40, sc: 'free', bl: 0 }]); w.pvp!.hp = 50; for (let i = 0; i < 60; i++) { w.pvp!.left = 39; w.pvp!.doc = 99; step(w, still); } expect(w.pvp!.hp).toBeCloseTo(50 + 100 / w.player.stats.maxHp, 1);
   });
   it('地方傳奇：2 倍一般首領生命、沒有死前鎖血', () => {
-    const w = open(), e = spawnLegend(w, 0, -1, 300, 0)!; expect(e.maxHp).toBeCloseTo(foeBossHp(w, 0) * 2 * TIER1.hp, 3); e.bossRt!.grey = 0; hurtEnemy(w, e, 1e12, null, 0, 0, 0, 4); expect(e.bossRt!.lg!.lockT).toBeUndefined(); expect(e.alive).toBe(false);
+    const w = open(), e = spawnLegend(w, 0, -1, 300, 0)!; expect(e.maxHp).toBeCloseTo(foeBossHp(w, 0) * 2 * PVP.bossHp * TIER1.hp, 3); e.bossRt!.grey = 0; hurtEnemy(w, e, 1e12, null, 0, 0, 0, 4); expect(e.bossRt!.lg!.lockT).toBeUndefined(); expect(e.alive).toBe(false);
     const s = createWorld(31, 'knight_sword', 'normal'), q = spawnLegend(s, 0, -1, 300, 0)!; hurtEnemy(s, q, 1e12, null, 0, 0, 0, 4); expect(q.bossRt!.lg!.lockT).toBe(LEGEND.deathLock);
   });
 });

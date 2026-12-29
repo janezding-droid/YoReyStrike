@@ -1,7 +1,7 @@
 /** 傷害結算：命中、爆擊、盾弧、破甲、吸血、異常狀態、範圍打擊、玩家受傷。 */
 import { BOSS_SHOT, CAPS, ENEMY, EX_RULE, FATIGUE, HITSTOP, KNOCKBACK, MAP, PARRY, PLAYER_CC, SUSTAIN, TRAITS } from '../config/balance';
 import { refreshStats } from './progression';
-import { coopDown, idle, isGuest, rtOf, say } from './coop';
+import { coopBless, coopDown, idle, isGuest, mateOf, rtOf, say } from './coop';
 import { claimKill } from './coopGuest';
 import { greyFill, greyStart, inGrey } from './grey';
 import { actAs, unact } from './coopHost';
@@ -9,6 +9,8 @@ import { dying, startDive } from './legendAI2';
 import { pvpDown, pvpDrain, pvpHurt } from './pvp';
 import { noteLegendHit } from './pvpLegends';
 import { COOP } from '../config/coop';
+import { botEvent } from './bots';
+import { lifeEnd, lifeStart } from './runLog';
 import { OATH_COST, OATH_FULL } from '../config/passives';
 import { BOSS, GREY } from '../config/bosses';
 import { LEGEND, LEGEND_FX } from '../config/legends';
@@ -76,10 +78,9 @@ export function hurtEnemy(w: World, e: Enemy, raw: number, src: WeaponInst | nul
   const ash = inGrey(e), dealt = ash ? Math.min(dmg, e.maxHp * (1 - e.bossRt!.gf)) : Math.min(dmg, e.hp), guest = isGuest(w);
   if (!ash) e.hp -= dmg; else if (!guest) greyFill(e, dmg); if (guest) { const D = rtOf(w).dmg; D.set(e.uid, (D.get(e.uid) ?? 0) + dmg); }
   if (w.pvp?.on && e.bossRt?.lg) noteLegendHit(w, e, dealt);
-  if (src) { src.dmgDone += dealt; if (e.role === 'boss') { addBossDmg(w, src, dealt); const B = e.bossRt?.by; if (B && !src.temp) B[src.id] = (B[src.id] ?? 0) + dealt; if (e.bossRt?.lg) src.lgDmg = (src.lgDmg ?? 0) + dealt; } }
-  e.dmgAcc += dmg;
-  if (tier > e.dmgTier) e.dmgTier = tier;
-  if (e.dmgT <= 0) e.dmgT = ENEMY.dmgTextWindow;
+  if (e.bossRt) e.bossRt.ls = w.host ? w.side : w.coop?.side ?? 0;
+  if (src) { src.dmgDone += dealt; if (e.role === 'boss') { addBossDmg(w, src, dealt); const B = e.bossRt?.by; if (B && !src.temp && !w.host) B[src.id] = (B[src.id] ?? 0) + dealt; if (e.bossRt?.lg) src.lgDmg = (src.lgDmg ?? 0) + dealt; } }
+  if (!w.host) { e.dmgAcc += dmg; if (tier > e.dmgTier) e.dmgTier = tier; if (e.dmgT <= 0) e.dmgT = ENEMY.dmgTextWindow; } // 人機的傷害不跳數字
   if (!(flags & F_DOT)) {
     // 同一敵人的閃白有最短間隔，避免多武器連擊時整片敵群持續全白
     if (e.flash <= -ENEMY.flashGap && !(flags & F_NOFLASH)) e.flash = ENEMY.flash;
@@ -95,9 +96,9 @@ export function hurtEnemy(w: World, e: Enemy, raw: number, src: WeaponInst | nul
   }
   // 合作跟隨端：首領的生死由帶隊者決定
   if (guest && e.role === 'boss') { if (e.hp < 1) e.hp = 1; if (src && !(flags & (F_DOT | F_PROC))) onWeaponHit(w, e, src, dmg, critHit); return false; }
-  if (e.hp <= 0 && saved(w, e)) return false;
+  if (e.hp <= 0 && saved(w.host ?? w, e)) return false;
   if (e.hp <= 0) {
-    e.hp = 0; e.alive = false; if (w.coop && e.role !== 'boss') { if (guest) claimKill(w, e); else rtOf(w).kills.push(e.uid, w.coop.side); }
+    e.hp = 0; e.alive = false; if (w.host) { if (e.role !== 'boss') rtOf(w.host).kills.push(e.uid, w.side); } else if (w.coop && e.role !== 'boss') { if (guest) claimKill(w, e); else rtOf(w).kills.push(e.uid, w.coop.side); }
     flushDamageText(w, e);
     if (src) src.kills++;
     onEnemyKilled(w, e, src);
@@ -321,6 +322,10 @@ export const parryCap = (w: World, i: WeaponInst): number => PARRY.cap * (1 + w.
 /** 每 tick 回補：每把武器各算各的 */
 export function refillParry(w: World, dt: number): void { const v = PARRY.regen * (1 + w.player.stats.ex.parry) * dt; for (const i of w.weapons) { const m = parryCap(w, i); i.parry = Math.min(m, (i.parry ?? m) + v * (i.id === 'sanctum_pillar' ? PARRY.wall : 1)); } }
 const quota = (w: World, i: WeaponInst): number => (i.parry ??= parryCap(w, i));
+/** NvN 決鬥：全隊共用同一種武器的額度，記下用量告訴隊友 */
+function spend(w: World, i: WeaponInst, n: number): void { const P = w.pvp; if (P?.on && P.teams.length) P.used[i.id] = (P.used[i.id] ?? 0) + n; }
+/** 隊友用掉的額度從我同一種武器上扣 */
+export function teamSpent(w: World, id: string, n: number): void { for (const i of w.weapons) if (i.id === id) i.parry = Math.max(0, quota(w, i) - n); }
 /** 攔截圓內敵彈，回傳數量；消耗這把武器自己的額度，額度不足就穿過去。首領、傳奇與對戰對手的攻擊耗 PARRY.boss */
 export const clearShots = (w: World, src: WeaponInst, x: number, y: number, r: number, fn?: ShotFn): number => sweepShots(w, src, x, y, r, null, fn);
 /** 攔截碰到線段的敵彈 */
@@ -338,7 +343,7 @@ function sweepShots(w: World, src: WeaponInst, x: number, y: number, r: number, 
     const s = w.shots.items[buf[i]];
     const cost = s.heavy ? PARRY.boss : 1;
     if (!s.alive || src.parry! < cost || (test && !test(s.x, s.y, s.r))) continue;
-    s.alive = false; c++; src.parry! -= cost; w.stats.parried++;
+    s.alive = false; c++; src.parry! -= cost; spend(w, src, cost); w.stats.parried++;
     fn?.(s.x, s.y, s.vx, s.vy, s.dmg);
     emit(w, 'block', s.x, s.y, 1);
   }
@@ -352,7 +357,7 @@ function clearRivalShots(w: World, src: WeaponInst, x: number, y: number, r: num
     if (!G.on || !w.pvp!.rivals.some((q) => q.side === G.side)) continue;
     for (const s of G.w.projectiles.live) {
       if (src.parry! < PARRY.boss) return c; if (!s.alive || !parryable(s) || (test ? !test(s.x, s.y, s.r) : (s.x - x) ** 2 + (s.y - y) ** 2 > (r + s.r) ** 2)) continue;
-      s.alive = false; c++; src.parry! -= PARRY.boss; w.stats.parried++; fn?.(s.x, s.y, s.vx, s.vy, s.dmg); emit(w, 'block', s.x, s.y, 1);
+      s.alive = false; c++; src.parry! -= PARRY.boss; spend(w, src, PARRY.boss); w.stats.parried++; fn?.(s.x, s.y, s.vx, s.vy, s.dmg); emit(w, 'block', s.x, s.y, 1);
     }
   }
   return c;
@@ -363,7 +368,7 @@ function clearRivalShots(w: World, src: WeaponInst, x: number, y: number, r: num
 /** blue：地方傳奇的藍色攻擊，閃避被動無效，也不吃其他攻擊（含閃避）留下的無敵時間 */
 export function hurtPlayer(w: World, raw: number, fromX: number, fromY: number, heavy = false, by = '', blue = false, own: Enemy | null = null): boolean {
   const p = w.player;
-  if (w.coop && (w.coop.me || idle(w))) return false; // 隊友的命中由他自己的裝置判定；暫停、選牌、倒下時無敵
+  if (w.coop && (w.coop.me || w.coop.won || idle(w))) return false; // 隊友的命中由他自己的裝置判定；暫停、選牌、倒下時無敵
   if (w.pvp?.on) return pvpHurt(w, raw, blue);
   if ((blue ? p.blueT : heavy ? p.shotT : p.iframe) > 0 || (p.blinkT > 0 && !blue) || w.cheats.god || w.phase !== 'playing' || !(raw > 0)) return false;
   // 閃現時碰上藍色攻擊：無敵無效，所有閃現次數一起進入冷卻
@@ -376,12 +381,12 @@ export function hurtPlayer(w: World, raw: number, fromX: number, fromY: number, 
   w.stats.damageTaken += d;
   if (d > 0) emit(w, 'playerHurt', p.x, p.y, d, fromX, fromY); else emit(w, 'block', p.x, p.y, 1);
   if (p.hp <= 1 && w.cheats.last) p.hp = 1;
-  const oath = p.hp <= 0 ? w.passives.find((x) => x.id === 'undying_oath' && x.level >= (w.coop ? COOP.oathMin : OATH_FULL)) : undefined;
+  const duo = w.coop !== null || w.host !== null, oath = p.hp <= 0 ? w.passives.find((x) => x.id === 'undying_oath' && x.level >= (duo ? COOP.oathMin : OATH_FULL)) : undefined;
   if (oath) {
     // 不滅誓約：圓滿才會觸發；再起後扣 5 級，須重新升滿。合作時 4 級起就能復活自己，每次扣 3 級
-    const all = w.coop && oath.level >= OATH_FULL; oath.level = Math.max(1, oath.level - (w.coop ? COOP.oathCost : OATH_COST)); p.hp = 1; refreshStats(w);
+    const all = duo && oath.level >= OATH_FULL; lifeEnd(w); lifeStart(w); oath.level = Math.max(1, oath.level - (duo ? COOP.oathCost : OATH_COST)); p.hp = 1; refreshStats(w);
     p.hp = p.stats.maxHp * EX_RULE.reviveHp; p.plagueT = p.gasT = p.stunT = p.slowT = 0; p.iframe = p.shotT = p.blueT = EX_RULE.reviveIframe;
-    emit(w, 'revive', p.x, p.y); if (all) say(w, { k: 'bless' }); // 合作圓滿：全隊復活並回滿血
+    emit(w, 'revive', p.x, p.y); if (all) { if (w.host) { say(w.host, { k: 'bless', _f: w.side }); coopBless(w.host, mateOf(w.host, w.side)?.name ?? ''); botEvent(w.host, -1, { k: 'bless' }, w.side); } else say(w, { k: 'bless' }); } // 合作圓滿：全隊復活並回滿血
     return true;
   }
   if (p.hp <= 0 && w.coop) { w.stats.killer = by || '雜兵'; coopDown(w); }

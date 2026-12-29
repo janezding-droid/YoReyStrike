@@ -10,7 +10,6 @@ import { pickSpawnPos, spawnPos } from '../sim/waveDirector';
 import type { World } from '../sim/world';
 import { fetchOnline, gmTarget, SEALED, sendGm, type GmCmd, type OnlineRow } from '../net/online';
 import { isAdmin } from '../net/cloud';
-import { fetchPlay, hm } from '../net/playtime';
 import { bossList, summon } from './debugPanel';
 import { btn, clock, el, iconEl } from './dom';
 
@@ -33,7 +32,7 @@ export function onlinePanel(watch: (pid: string, name: string) => void): HTMLEle
     if (!rows) { note.textContent = '暫時連不上雲端。'; return; } note.textContent = rows.length ? `${rows.length} 人在線。` : '目前沒有其他人在線。';
     list.replaceChildren(...rows.map((r) => {
       const c = el('div', 'gmrow' + (r.gm ? ' can' : '')), h = el('div', 'gmhead'); h.append(el('b', '', r.name)); c.append(h);
-      if (r.menu) { h.append(el('span', '', r.mode || '主選單')); return c; }
+      if (r.menu) { h.append(el('span', '', (r.mode || '主選單') + (r.idle ? '（離線）' : ''))); return c; } if (r.pz) h.append(el('span', '', r.idle ? '暫停（離線）' : '暫停'));
       const inter = isAdmin() && !!r.gm && gmTarget(r.name), open = inter && sel === r.pid, g = loadParse(r.g), off = new Set((r.off ?? '').split(','));
       const same = r.v === __BUILD__, v = btn(same ? '觀看' : '版本不同，無法觀看', 'btn small' + (same ? ' primary' : ''), () => watch(r.pid, r.name)); v.disabled = !same; h.append(v); if (inter) h.append(btn(open ? '收起' : '互動', 'btn small', () => { sel = open ? '' : r.pid; draw(rows); }));
       c.append(el('p', 'gmline', `${r.mode}・${r.diff}　${clock(r.t)}　Lv.${r.lv}　生命 ${r.hp}／${r.mhp}　擊殺 ${r.k}`));
@@ -49,10 +48,4 @@ export function onlinePanel(watch: (pid: string, name: string) => void): HTMLEle
   };
   const load = (): void => { void fetchOnline().then((r) => { if (document.activeElement instanceof HTMLSelectElement && box.contains(document.activeElement)) return; draw(r); }); };
   load(); timer = window.setInterval(() => { if (!box.isConnected) { clearInterval(timer); return; } load(); }, 5000); box.append(note, list); return box;
-}
-/** 各玩家最近 48 小時累計在線時間；打開面板時讀一次 */
-export function playPanel(): HTMLElement {
-  const box = el('div', 'gmplay', '讀取中…');
-  void fetchPlay().then((l) => { if (!l?.length) { box.textContent = '還沒有資料：玩家更新後每 5 分鐘記錄一次。'; return; } box.replaceChildren(...l.map((r) => { const q = el('div', 'gprow'); q.append(el('b', '', r.name), el('span', '', hm(r.sec))); return q; })); });
-  return box;
 }

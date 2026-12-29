@@ -12,7 +12,7 @@ import { spawnTwins } from '../sim/twins';
 import { jumpToMinute, pickSpawnPos, spawnPos } from '../sim/waveDirector';
 import type { World } from '../sim/world';
 import { btn, el, iconEl } from './dom';
-import { mob, onlinePanel, playPanel } from './gm';
+import { mob, onlinePanel } from './gm';
 import { schoolGroups } from './schoolUi';
 
 export interface DebugState { scale: number; /** 只供自動化測試使用，面板上沒有開關 */ auto: boolean; perf: boolean; lod: number }
@@ -49,7 +49,7 @@ export function debugPanel(w: World, h: DebugHooks): HTMLElement {
   const seg = <T>(cur: T, opts: [T, string][], set: (v: T) => void): HTMLElement => { const g = el('div', 'seg'); for (const [v, n] of opts) g.append(btn(n, v === cur ? 'on' : '', act(() => set(v)))); return g; };
   box.append(el('p', 'note', note || '不掉經驗，請用下方的按鈕升級。'));
 
-  sec('線上玩家', onlinePanel(h.watch)); sec('最近 48 小時在線時間', playPanel());
+  sec('線上玩家', onlinePanel(h.watch));
   sec('遊戲速度與狀態', seg(S.scale, [[0.5, '0.5×'], [1, '1×'], [3, '3×'], [5, '5×'], [10, '10×']], (v) => { S.scale = v; }),
     row(btn('無敵', 'btn small' + (w.cheats.god ? ' on' : ''), act(() => { w.cheats.god = !w.cheats.god; })), btn('一擊必殺', 'btn small' + (w.cheats.oneHit ? ' on' : ''), act(() => { w.cheats.oneHit = !w.cheats.oneHit; })), btn('停止產怪', 'btn small' + (w.cheats.noSpawn ? ' on' : ''), act(() => { w.cheats.noSpawn = !w.cheats.noSpawn; })), btn('停止隨時間出王', 'btn small' + (w.cheats.noBoss ? ' on' : ''), act(() => { w.cheats.noBoss = !w.cheats.noBoss; return w.cheats.noBoss ? '首領不再隨時間登場，倒數已暫停；下方仍可手動生成' : '首領恢復隨時間登場'; })), btn('效能資訊', 'btn small' + (S.perf ? ' on' : ''), () => { S.perf = !S.perf; redraw(); })));
 

@@ -30,7 +30,7 @@ describe('合作模式：共用戰場', () => {
     slow(twin(b, e.uid)!, 0.5, 3); run(0.4); expect(e.slowT).toBeGreaterThan(1);
   });
   it('首領由全隊一起打：倒下後每人拿到等量經驗與相同獎數的寶箱；人越多越硬', () => {
-    const { ps: [a, b, c], run } = party(3); run(1); for (const p of [a, b, c]) { p.w.weapons.length = 0; p.w.cheats.god = true; } expect(bossScale(a.w)).toBeCloseTo(1 + 2 * COOP.bossHp); const e = spawnBoss(a.w, 0, 500, 0)!; e.bossRt!.grey = 0; a.w.wave.bossOrder = 1; run(0.6); const q = twin(c, e.uid)!; expect(q.bossRt!.def.id).toBe(e.bossRt!.def.id);
+    const { ps: [a, b, c], run } = party(3); run(1); for (const p of [a, b, c]) { p.w.weapons.length = 0; p.w.cheats.god = true; } expect(bossScale(a.w)).toBeCloseTo(COOP.boss * (1 + 2 * COOP.bossHp)); const e = spawnBoss(a.w, 0, 500, 0)!; e.bossRt!.grey = 0; a.w.wave.bossOrder = 1; run(0.6); const q = twin(c, e.uid)!; expect(q.bossRt!.def.id).toBe(e.bossRt!.def.id);
     const tiers: number[][] = [[], [], []], x0 = [a, b, c].map((p) => p.w.stats.xpGained); hurtEnemy(c.w, q, e.maxHp * 3, null, 0, 0, 0, 4); expect(q.alive).toBe(true); run(0.6, () => [a, b, c].forEach((p, i) => { if (p.w.chest) tiers[i].push(p.w.chest.tier); })); expect([a, b, c].map((p) => p.w.stats.bossKills)).toEqual([1, 1, 1]); expect(e.alive).toBe(false); expect(twin(b, e.uid)).toBeUndefined();
     const g = [a, b, c].map((p, i) => p.w.stats.xpGained - x0[i]); expect(g[0]).toBeGreaterThan(50); expect(g[1]).toBeCloseTo(g[0], 5); expect(g[2]).toBeCloseTo(g[0], 5); expect(tiers[0].length).toBeGreaterThan(0); expect(tiers[1][0]).toBe(tiers[0][0]); expect(tiers[2][0]).toBe(tiers[0][0]);
   });
@@ -76,7 +76,7 @@ describe('合作模式：共用戰場', () => {
   });
   it('退出送戰報；全倒才結束；存檔可讀回', () => {
     const { ps: [a, b], run, d } = party(2); run(1); const r = loadWorld(saveWorld(b.w)); expect(r.coop!.side).toBe(1); for (const p of [a, b]) { p.w.player.iframe = p.w.player.shotT = 0; hurtPlayer(p.w, 1e6, 0, 0); } run(2); expect(a.w.phase).toBe('gameover'); expect(b.w.phase).toBe('gameover'); expect(d.state).toBe('over');
-    const q = party(2); q.run(1); q.ps[1].g.quit(q.ps[1].w); q.ps[1].off = true; q.run(0.5); expect(q.ps[0].say.some((x) => x.includes('退出了遊戲'))).toBe(true); expect(q.ps[0].w.mates.length).toBe(0); expect(bossScale(q.ps[0].w)).toBe(1);
+    const q = party(2); q.run(1); q.ps[1].g.quit(q.ps[1].w); q.ps[1].off = true; q.run(0.5); expect(q.ps[0].say.some((x) => x.includes('退出了遊戲'))).toBe(true); expect(q.ps[0].w.mates.length).toBe(0); expect(bossScale(q.ps[0].w)).toBe(COOP.boss);
   });
   it('兩個機器人同玩 4 分鐘：時間、首領進度與敵人一致，流量合理；雲端備援也能玩', () => {
     for (const p2p of [true, false]) { const { ps: [a, b], run } = party(2, { quiet: false, p2p }); for (const p of [a, b]) p.w.cheats.god = true; const bot = new Bot(4); run(240, undefined, bot); expect(a.w.wave.bossOrder).toBe(b.w.wave.bossOrder); expect(a.w.wave.bossOrder).toBeGreaterThan(1); expect(Math.abs(a.w.stats.bossKills - b.w.stats.bossKills)).toBeLessThanOrEqual(1); expect(Math.abs(a.w.time - b.w.time)).toBeLessThan(1); expect(b.w.level).toBeGreaterThan(4); expect(a.bytes / 240).toBeLessThan(120_000); }

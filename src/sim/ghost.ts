@@ -22,7 +22,7 @@ import { updateZones } from './zoneSystem';
 export interface Ghost { side: number; w: World; load: string; /** 正在重現（在場且站著） */ on: boolean }
 export function newGhost(w: World, side: number, mode: 1 | 2, load: string): Ghost {
   const g = createWorldState((w.seed ^ Math.imul(side + 1, 0x9e3779b1)) >>> 0, w.diff, true); g.map = w.map; g.ghost = mode;
-  if (mode === 1) { g.pvp = newPvp(side, w.pvp?.n ?? 2, w.pvp?.mode); g.pvp.on = true; } else { g.enemies = w.enemies; g.grid = w.grid; }
+  if (mode === 1) { g.pvp = newPvp(side, w.pvp?.n ?? 2, w.pvp?.mode); g.pvp.on = true; } else { g.enemies = w.enemies; g.grid = w.grid; g.team = w.team; }
   const G: Ghost = { side, w: g, load: '-', on: true }; loadGhost(G, load); return G;
 }
 /** 換上他目前的裝備；沒變就不動 */

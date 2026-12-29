@@ -14,24 +14,30 @@ import { SHELVED } from './legends';
 import { closeChest, evolve, findPassive, findWeapon, grantPassive, grantWeapon, refreshStats } from './progression';
 import { spawnHazard, spawnEnemy, spawnRivalBody, spawnShot, spawnTelegraph } from './spawn';
 import { pickSpawnPos, spawnPos } from './waveDirector';
+import type { CoopSim } from './coop';
 import { emit, type LegendField, newField, type World } from './world';
 
-export interface PvpRival { side: number; name: string; /** 網路送來的最新位置與速度，已外插 */ tx: number; ty: number; vx: number; vy: number; hp: number; pw: number; sc: string; bl: number; inv: boolean; down: boolean; uid: number; /** 裝備摘要、面向、螢幕大小、武器冷卻：在本機重現他的攻擊 */ load: string; f: number; vw: number; vh: number; cds: number[] | null; /** 累積尚未結算的傷害與計時 */ acc: number; accT: number }
+export interface PvpRival { side: number; bot?: boolean; name: string; /** 網路送來的最新位置與速度，已外插 */ tx: number; ty: number; vx: number; vy: number; hp: number; pw: number; sc: string; bl: number; inv: boolean; down: boolean; uid: number; /** 裝備摘要、面向、螢幕大小、武器冷卻：在本機重現他的攻擊 */ load: string; f: number; vw: number; vh: number; cds: number[] | null; /** 累積尚未結算的傷害與計時 */ acc: number; accT: number }
 export interface PvpSim {
   side: number; n: number; /** 正在決鬥 */ on: boolean; k: number; left: number; hp: number; t: number; cx: number; cy: number; bx: number; by: number;
   /** 還能承受的武器傷害額度（%） */ cap: number; out: number[]; rivals: PvpRival[]; will: number; blade: number; guard: number; deaths: number;
   /** 獵場火力量測；ratio：對單一對手的火力是獵場 DPS 的幾倍（每輪實測更新）；pw：估計的單體火力 */ dmg0: number; t0: number; hunt: number; ratio: number; pw: number; /** 本輪共同參考火力 */ ref: number; curseT: number; /** 中央瘟疫醫生已施法次數 */ doc: number; /** 已開寶箱數：獎數只看種子與順序，各端相同 */ chests: number; mode: PvpMode; /** 進場前的符文增益暫存 */ off: RuneOff | null; /** 對戰剔除池：這一局不會抽到的裝備 */ pool: string[]; /** 傳送時還沒選的升級牌 */ held: Choice[] | null;
   /** 最後一局的封印陣；lr：牠們專用的亂數狀態；alt：傳奇思考別人時暫存真正的自己 */ leg: ArenaLegend[]; lr: number; alt: Player | null;
+  /** NvN：各座位的隊伍（其他模式為空）、決鬥期間收起來的合作狀態、這一輪各武器用掉的攔截額度 */ teams: number[]; coop: CoopSim | null; used: Record<string, number>;
 }
 interface RuneOff { at: number; wide: number; /** 自己解封的傳奇造成的場地影響：只屬於自己的獵場，不帶進決鬥場 */ field?: LegendField }
-export const newPvp = (side: number, n: number, mode: PvpMode = n === 2 ? 'duel' : 'ffa'): PvpSim => ({ side, n, mode, doc: 0, chests: 0, off: null, held: null, leg: [], lr: 0, alt: null, pool: [], on: false, k: -1, left: 0, hp: 100, t: 0, cx: 0, cy: 0, bx: 0, by: 0, cap: PVP.capBurst, out: new Array<number>(n).fill(0), rivals: [], will: PVP.will.start, blade: 0, guard: 0, deaths: 0, dmg0: 0, t0: 0, hunt: 16, ratio: PVP.duelRatio, pw: 40, ref: 40, curseT: 0 });
+export const newPvp = (side: number, n: number, mode: PvpMode = n === 2 ? 'duel' : 'ffa'): PvpSim => ({ side, n, mode, doc: 0, chests: 0, off: null, held: null, leg: [], lr: 0, alt: null, teams: [], coop: null, used: {}, pool: [], on: false, k: -1, left: 0, hp: 100, t: 0, cx: 0, cy: 0, bx: 0, by: 0, cap: PVP.capBurst, out: new Array<number>(n).fill(0), rivals: [], will: PVP.will.start, blade: 0, guard: 0, deaths: 0, dmg0: 0, t0: 0, hunt: 16, ratio: PVP.duelRatio, pw: 40, ref: 40, curseT: 0 });
 
-/** 對戰開局：起始武器直接進化並超限 1 級（含進化所需的被動或素材），時刻從 1 分鐘起算，第一位首領很快登場 */
+/** 對戰開局：起始武器直接進化並超限 1 級（含進化所需的被動或素材），時刻從第一位首領登場時起算 */
 export function openPvp(w: World, pool: readonly string[] = []): void {
-  const P = w.pvp!, d = w.weapons[0].def, id = d.fusesInto ?? d.id, E = WEAPON_MAP[id].evo, full = (k: WeaponId): void => { while ((findWeapon(w, k)?.level ?? 0) < WEAPON_MAX) grantWeapon(w, k); };
+  openGear(w); w.player.hp = w.player.stats.maxHp;
+  const P = w.pvp!; w.time = P.t0 = PVP.startTime; w.log.born = w.time; for (const x of w.weapons) x.gotAt = w.time; w.evN = 0; setPool(w, pool);
+}
+/** 起始武器直接進化並超限 1 級，含進化所需的被動或素材 */
+export function openGear(w: World): void {
+  const d = w.weapons[0].def, id = d.fusesInto ?? d.id, E = WEAPON_MAP[id].evo, full = (k: WeaponId): void => { while ((findWeapon(w, k)?.level ?? 0) < WEAPON_MAX) grantWeapon(w, k); };
   full(id); if (E.partner) full(E.partner); else if (E.passive && !findPassive(w, E.passive)) grantPassive(w, E.passive);
-  const i = findWeapon(w, id)!; evolve(w, i); i.level = PVP.startLv; refreshStats(w); w.player.hp = w.player.stats.maxHp;
-  w.time = P.t0 = PVP.startTime; for (const x of w.weapons) x.gotAt = w.time; w.evN = 0; setPool(w, pool);
+  const i = findWeapon(w, id)!; evolve(w, i); i.level = PVP.startLv; refreshStats(w);
 }
 /** 套用剔除池：已持有的不受影響；移出清單的恢復可抽 */
 export function setPool(w: World, pool: readonly string[]): void {
@@ -48,13 +54,15 @@ export function arenaAt(m: WorldMap, k: number): { x: number; y: number } {
   const C = MAP.chunk;
   for (let i = 0; i < 40; i++) {
     const cx = i, cy = -PVP.far - k * 7; let ok = true;
-    for (let dy = -1; dy < 2 && ok; dy++) for (let dx = -1; dx < 2 && ok; dx++) { const c = m.chunk(cx + dx, cy + dy); if (c.crates.some((q) => q.kind === 'shrine') || m.sites.some((s) => s.cx === cx + dx && s.cy === cy + dy)) ok = false; }
+    for (let dy = -1; dy < 2 && ok; dy++) for (let dx = -1; dx < 2 && ok; dx++) if (m.marked(cx + dx, cy + dy)) ok = false; /* 只看種子：清過場地之後再算也是同一座 */
     if (ok) return { x: (cx + 0.5) * C, y: (cy + 0.5) * C };
   }
   return { x: C / 2, y: (-PVP.far - k * 7 + 0.5) * C };
 }
-export function standAt(m: WorldMap, k: number, side: number, n: number): { x: number; y: number } {
-  const c = arenaAt(m, k), a = (side / n) * TAU - TAU / 4; resolveMap(m, c.x + Math.cos(a) * PVP.startR, c.y + Math.sin(a) * PVP.startR, PLAYER.radius + 2); return { x: sep.x, y: sep.y };
+/** 進場站位：各自平均分佈；NvN 整隊站在同一點，兩隊隔著場中央相望 */
+export function standAt(m: WorldMap, k: number, side: number, n: number, teams: readonly number[] = []): { x: number; y: number } {
+  const T = teams.length ? teams[side] : -1, c = arenaAt(m, k), a = T >= 0 ? T * Math.PI - TAU / 4 : (side / n) * TAU - TAU / 4, j = T >= 0 ? teams.slice(0, side).filter((t) => t === T).length : 0, b = j * 2.4, r = j ? PVP.pack * Math.sqrt(j) : 0;
+  resolveMap(m, c.x + Math.cos(a) * PVP.startR + Math.cos(b) * r, c.y + Math.sin(a) * PVP.startR + Math.sin(b) * r, PLAYER.radius + 2); return { x: sep.x, y: sep.y };
 }
 /** 決鬥場內沒有符文石與可破壞物，正中央留給瘟疫醫生；各端以相同規則清空 */
 export function clearArena(m: WorldMap, k: number): void {
@@ -74,22 +82,22 @@ function runesOn(w: World): void {
   const o = w.pvp!.off; if (!o) return; const d = w.time - o.at; w.pvp!.off = null; if (o.field) { const F = w.field; w.field = o.field; w.field.told ||= F.told; } if (o.wide) w.wideT = o.wide + d;
   if (w.loan) { w.loan.until += d; for (const i of w.weapons) if (i.temp) i.offUntil = 0; for (const i of w.passives) if (i.temp) i.offUntil = 0; } refreshStats(w);
 }
-export function enterClash(w: World, k: number, left: number, rivals: { side: number; name: string; pw: number; sc: string; bl: number; load?: string }[], mates: { side: number; name: string; load?: string }[] = []): void {
+export function enterClash(w: World, k: number, left: number, rivals: { side: number; bot?: boolean; name: string; pw: number; sc: string; bl: number; load?: string }[], mates: { side: number; bot?: boolean; name: string; load?: string }[] = []): void {
   const P = w.pvp!, p = w.player; measurePower(w);
-  if (w.phase === 'gameover') return;
+  if (w.phase === 'gameover') return; const fell = !!w.coop?.down; if (w.coop) { w.coop.down = false; w.coop.res = 0; if (w.log.born < 0) w.log.born = w.time; P.coop = w.coop; w.coop = null; }
   // 決鬥不等人：選到一半的牌原封不動留到離場再選（決鬥中 settlePhase 不處理升級與寶箱）
   P.on = true; if (w.phase === 'levelup') { P.held = w.choices; w.choices = []; w.phase = 'playing'; } else if (w.phase === 'chest') closeChest(w);
-  P.doc = 0; clearArena(w.map, k); runesOff(w); P.k = k; P.cap = PVP.capBurst; P.left = left; P.t = 0; P.hp = 100; p.hp = p.stats.maxHp; P.out.fill(0); P.bx = p.x; P.by = p.y;
+  P.doc = 0; clearArena(w.map, k); runesOff(w); P.k = k; P.cap = PVP.capBurst; P.left = left; P.t = 0; P.hp = fell ? PVP.halfHp : 100; P.used = {}; p.hp = p.stats.maxHp; P.out.fill(0); P.bx = p.x; P.by = p.y;
   const all = [P.pw, ...rivals.map((r) => Math.max(20, r.pw))]; P.ref = Math.exp(all.reduce((a, b) => a + Math.log(b), 0) / all.length);
-  sweepField(w); const c = arenaAt(w.map, k), s = standAt(w.map, k, P.side, P.n); P.cx = c.x; P.cy = c.y; setupLegends(w, k); moveTo(w, s.x, s.y); p.blinkT = 0.6;
-  P.rivals = rivals.map((r) => { const q = standAt(w.map, k, r.side, P.n), e = spawnRivalBody(w, r.side, q.x, q.y); return { ...r, load: r.load ?? '', f: Math.atan2(c.y - q.y, c.x - q.x), vw: 640, vh: 360, cds: null, acc: 0, accT: 0, tx: q.x, ty: q.y, vx: 0, vy: 0, hp: 100, inv: false, down: false, uid: e?.uid ?? 0 }; });
-  w.mates = mates.map((m) => { const q = standAt(w.map, k, m.side, P.n); const n = newMate(m.side, m.name, q.x, q.y); n.load = m.load ?? ''; return n; });
+  sweepField(w); const c = arenaAt(w.map, k), s = standAt(w.map, k, P.side, P.n, P.teams); P.cx = c.x; P.cy = c.y; setupLegends(w, k); moveTo(w, s.x, s.y); p.blinkT = 0.6;
+  P.rivals = rivals.map((r) => { const q = standAt(w.map, k, r.side, P.n, P.teams), e = spawnRivalBody(w, r.side, q.x, q.y); return { ...r, load: r.load ?? '', f: Math.atan2(c.y - q.y, c.x - q.x), vw: 640, vh: 360, cds: null, acc: 0, accT: 0, tx: q.x, ty: q.y, vx: 0, vy: 0, hp: 100, inv: false, down: false, uid: e?.uid ?? 0 }; });
+  w.mates = mates.map((m) => { const q = standAt(w.map, k, m.side, P.n, P.teams); const n = newMate(m.side, m.name, q.x, q.y); n.load = m.load ?? ''; n.bot = !!m.bot; return n; });
   w.ghosts = [];
   emit(w, 'pvp', c.x, c.y, 0, k);
 }
 /** 離開決鬥場，回到原本的獵場位置 */
 export function leaveClash(w: World): void {
-  const P = w.pvp!; if (!P.on) return; clearLegends(w); P.on = false; w.mates = []; w.ghosts = []; runesOn(w);
+  const P = w.pvp!; if (!P.on) return; clearLegends(w); P.on = false; w.mates = []; w.ghosts = []; if (P.coop) { w.coop = P.coop; P.coop = null; } w.player.hp = w.player.stats.maxHp; runesOn(w);
   // 實測這一輪的單體火力，作為之後的依據
   if (P.t > 1.5) { let s = 0; for (const v of P.out) s += v; if (s > 0) P.ratio = Math.min(PVP.ratioMax, Math.max(PVP.ratioMin, s / P.t / P.hunt)); } P.blade = P.guard = 0; P.rivals = [];
   for (const e of w.enemies.live) if (e.rival >= 0) e.alive = false;
@@ -117,9 +125,9 @@ export function pvpHurt(w: World, raw: number, blue = false): boolean {
   if (p.stats.dodge > 0 && w.rng.next() < p.stats.dodge) { p.iframe = 0.25; emit(w, 'dodge', p.x, p.y); return false; }
   p.iframe = 0.45; lose(w, raw * (1 - PVP.guard * P.guard) * toughness(w) * ramp(P)); return true;
 }
-/** 獵場倒下：失去一半戰意並重生 */
+/** 決鬥前倒下：扣分由控制器送出，原地滿血再起 */
 export function pvpDown(w: World): void {
-  const P = w.pvp!, p = w.player; P.deaths++; P.will = Math.floor(P.will * (1 - PVP.downWill)); p.hp = p.stats.maxHp * PVP.reviveHp; p.iframe = p.shotT = p.blueT = p.blinkT = PVP.reviveIframe; p.plagueT = 0; emit(w, 'pvp', p.x, p.y, 2);
+  const P = w.pvp!, p = w.player; P.deaths++; w.log.lives.push(w.time - w.log.born); w.log.born = w.time; p.hp = p.stats.maxHp; p.iframe = p.shotT = p.blueT = p.blinkT = PVP.reviveIframe; p.plagueT = 0; emit(w, 'pvp', p.x, p.y, 2);
 }
 export const rivalOf = (w: World, side: number): PvpRival | undefined => w.pvp?.rivals.find((r) => r.side === side);
 /** 每 tick：決鬥場邊界、對手移動、流派彈幕 */

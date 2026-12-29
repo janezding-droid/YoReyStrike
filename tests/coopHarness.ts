@@ -7,6 +7,7 @@ import { newCoop } from '../src/sim/coop';
 import { createWorld, step } from '../src/sim/engine';
 import { settlePhase } from '../src/sim/progression';
 import type { World } from '../src/sim/world';
+import { ALL_STARTS } from '../src/config/weapons';
 import { CoopGame } from '../src/ui/coopGame';
 
 export const still = { mx: 0, my: 0, aim: false, ax: 1, ay: 0 };
@@ -23,15 +24,15 @@ class FakeLink implements CoopLink {
   send(s: Omit<CoopSnap, 'at'>): void { this.data.s![this.side] = { ...(JSON.parse(JSON.stringify(s)) as CoopSnap), at: this.hub.t }; }
   async over(): Promise<void> { this.data.state = 'over'; } bye(b: object): void { this.data.q![this.side] = { ...b, at: this.hub.t } as never; this.close(); } close(): void { this.closed = true; }
 }
-export interface Party { ps: P[]; d: CoopRoom; hub: { t: number; p2p: boolean }; run(s: number, each?: () => void, bot?: Bot): void }
-export function party(n: number, o: { quiet?: boolean; p2p?: boolean; diff?: DifficultyId; seed?: number; lag?: number } = {}): Party {
-  const { quiet = true, p2p = true, diff = 'normal', seed = 5, lag = 60 } = o, d: CoopRoom = { kind: 'coop', state: 'coop', cid: 'x', code: '123', seed, diff, build: '', created: 0, n, u: {}, s: {}, q: {} };
-  const hub = { t: 1e6, q: [] as [number, () => void][], links: [] as FakeLink[], p2p, lag }; for (let i = 0; i < n; i++) { d.u[i] = { pid: 'p' + i, name: '玩家' + i, starter: 'knight_sword' }; hub.links.push(new FakeLink(i, d, hub)); }
-  const ps = hub.links.map((link, i): P => { const w = createWorld(seed, 'knight_sword', diff); w.coop = newCoop(i); w.stats.tainted = true; if (quiet) w.cheats.noSpawn = true; const say: string[] = []; return { w, g: new CoopGame(link, { say: (x) => say.push(x), over: () => undefined }), say, hold: false, off: false, bytes: 0, move: { mx: 0, my: 0 } }; });
-  return { ps, d, hub, run(s, each, bot) {
+export interface Party { ps: P[]; d: CoopRoom; hub: { t: number; p2p: boolean }; /** 半路加入或頂替人機 */ join(i: number): P; run(s: number, each?: () => void, bot?: Bot): void }
+export function party(n: number, o: { quiet?: boolean; p2p?: boolean; diff?: DifficultyId; seed?: number; lag?: number; /** 人機數 */ bots?: number } = {}): Party {
+  const { quiet = true, p2p = true, diff = 'normal', seed = 5, lag = 60, bots = 0 } = o, d: CoopRoom = { kind: 'coop', state: 'coop', cid: 'x', code: '123', seed, diff, build: '', created: 0, n, u: {}, s: {}, q: {} };
+  const hub = { t: 1e6, q: [] as [number, () => void][], links: [] as FakeLink[], p2p, lag }; for (let i = 0; i < n; i++) { d.u[i] = { pid: 'p' + i, name: '玩家' + i, starter: 'knight_sword' }; hub.links.push(new FakeLink(i, d, hub)); } for (let i = n; i < n + bots; i++) d.u[i] = { pid: 'bot' + i, name: '人機' + i, starter: ALL_STARTS[1 + (i % (ALL_STARTS.length - 1))], bot: 1 };
+  const make = (link: FakeLink, i: number, fresh = false): P => { const w = createWorld(seed, 'knight_sword', diff); w.coop = newCoop(i); w.coop.fresh = fresh; w.stats.tainted = true; if (quiet) w.cheats.noSpawn = true; const say: string[] = []; return { w, g: new CoopGame(link, { say: (x) => say.push(x), over: () => undefined }), say, hold: false, off: false, bytes: 0, move: { mx: 0, my: 0 } }; }, ps = hub.links.map((l, i) => make(l, i));
+  return { ps, d, hub, join(i) { d.u[i] = { pid: 'p' + i, name: '玩家' + i, starter: 'war_axe' }; const l = new FakeLink(i, d, hub); hub.links[i] = l; const p = make(l, i, true); ps[i] = p; return p; }, run(s, each, bot) {
     for (let k = 0; k < s * 60; k++) {
       hub.t += 1000 / 60; hub.q.sort((a, b) => a[0] - b[0]); while (hub.q.length && hub.q[0][0] <= hub.t) hub.q.shift()![1]();
-      ps.forEach((p, i) => { if (p.off) return; p.w.evN = 0; p.g.update(p.w, 1 / 60, p.hold); if (!p.hold && p.w.phase !== 'playing' && p.w.phase !== 'gameover') { if (bot) bot.resolve(p.w); else { p.w.phase = 'playing'; p.w.pendingLevels = 0; p.w.chestQueue = 0; settlePhase(p.w); } } step(p.w, p.hold ? { ...still } : bot ? bot.think(p.w) : { ...still, ...p.move }); p.bytes = hub.links[i].bytes; }); each?.();
+      ps.forEach((p, i) => { if (p.off) return; p.w.evN = 0; p.g.update(p.w, 1 / 60, p.hold); if (!p.hold && p.w.phase !== 'playing' && p.w.phase !== 'gameover') { if (bot) bot.resolve(p.w); else { p.w.phase = 'playing'; p.w.pendingLevels = 0; p.w.chestQueue = 0; settlePhase(p.w); } } step(p.w, p.hold ? { ...still } : bot ? bot.think(p.w) : { ...still, ...p.move }); p.bytes = hub.links[i].bytes; for (const G of p.w.ghosts) G.w.evN = 0; }); each?.();
     }
   } };
 }

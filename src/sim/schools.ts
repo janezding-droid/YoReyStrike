@@ -89,8 +89,8 @@ export function fitFor(aid: string, lv: number, wid: WeaponId): { stat: ModKey; 
   return { stat: f.stat, v: f.v * (best ? 1 : AMP_OTHER) * setScale(lv) };
 }
 /** 一把武器得到的全部流派加成；護甲供守護流派換算傷害 */
-export function modsFor(weapons: Owned, passives: Owned, wid: WeaponId, armor = 0): Mods {
-  const sets = allSets(weapons, setPowerOf(passives)), own = schoolOf(wid), src = own ?? mainSchool(sets), m = src ? setMods(src, sets[src]) : noMods();
+export function modsFor(weapons: Owned, passives: Owned, wid: WeaponId, armor = 0, sets = allSets(weapons, setPowerOf(passives))): Mods {
+  const own = schoolOf(wid), src = own ?? mainSchool(sets), m = src ? setMods(src, sets[src]) : noMods();
   if (!own) { for (const k in m) m[k as ModKey] *= src === 'amp' ? SET.freeShareAmp : SET.freeShare; m.pierce = Math.floor(m.pierce); m.count = Math.floor(m.count); }
   for (const p of passives) { const a = affinityFor(p.id, p.level, wid); if (a) m[a.stat] += a.v; }
   for (const o of weapons) { const a = fitFor(o.id, o.level, wid); if (a) m[a.stat] += a.v; }
@@ -232,7 +232,7 @@ export const schoolName = (id: string): string => { const s = schoolOf(id); retu
 export function affinityText(pid: string, lv: number): { pair: string; ally: string } {
   const a = PASSIVE_AFFINITY[pid as keyof typeof PASSIVE_AFFINITY], k = setScale(lv);
   const names = Object.values(WEAPON_MAP).filter((d) => d.evo.passive === pid).map((d) => d.name).join('、');
-  return { pair: `${names}：${modText(a.stat, a.pair * k)}`, ally: `其他${schoolName(pid)}武器：${modText(a.stat, a.ally * k)}` };
+  return { pair: names ? `${names}：${modText(a.stat, a.pair * k)}` : '目前沒有以它進化的武器', ally: `其他${schoolName(pid)}武器：${modText(a.stat, a.ally * k)}` };
 }
 /** 七件奧義 */
 export function ultText(id: SchoolId, lv: number, pw = 1): string {

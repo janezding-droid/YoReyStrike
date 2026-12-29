@@ -177,7 +177,7 @@ export const HITSTOP = { execute: 0.03, bomb: 0.05, bossKill: 0.06, max: 0.06, e
 /** 地形攔截我方飛行物：判定半徑上限（大型劍氣以中心為準，不會擦邊就消失）；多近才噴火花 */
 export const TERRAIN = { shotR: 14, sparkD: 700 };
 /** 閃現：冷卻、儲存次數、距離（再乘上目前移速相對基礎移速的倍率）、無敵秒數、震開半徑與力道、讓雜兵停頓的秒數 */
-export const BLINK = { cd: 10, max: 3, /** 疾行皮靴到這些等級時，存量上限各加一 */ boots: [1, 5], dist: 285, iframe: 0.45, /** 吸取路徑兩側多遠以內的掉落物 */ sweep: 70, pushR: 150, push: 620, stun: 0.35 };
+export const BLINK = { cd: 8, /** 用過後移速倍率與持續秒數；連用時秒數累加、倍率不疊 */ fast: 1.2, fastT: 5, max: 3, /** 疾行皮靴到這些等級時，存量上限各加一 */ boots: [1, 5], dist: 285, iframe: 0.45, /** 吸取路徑兩側多遠以內的掉落物 */ sweep: 70, pushR: 150, push: 620, stun: 0.35 };
 /** 開局未滿這麼多秒的局，不以任何形式計入紀錄 */
 export const MIN_RUN = 60;
 /** AI 模式：難度固定；擊敗二階右鋭才列入榮譽榜與數據總覽（world.ts 的 honored），否則完全不留紀錄 */

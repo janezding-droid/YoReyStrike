@@ -68,14 +68,14 @@ describe('整場對戰', () => {
   }, 90000);
   it('2v2 練習場：隊友是分身而不是目標；決鬥場清空、醫生施法、符文效果停用；寶箱獎數相同', () => {
     let mates = 0, foes = 0; const p = practice(4, 'throwing_dagger', 9, 'team'); expect(new Set(p.s.order!.slice(0, 2).map((i) => i % 2)).size).toBe(1); void mates; void foes;
-    const w = createWorld(31, 'knight_sword', PVP.diff); w.pvp = newPvp(0, 4, 'team'); w.wideT = w.time + 20; enterClash(w, 0, 40, [{ side: 1, name: 'a', pw: 40, sc: 'free', bl: 0, load: 'ballista_bolt:8:0,moon_glaive:8:0||' }, { side: 3, name: 'b', pw: 40, sc: 'free', bl: 0 }], [{ side: 2, name: 'c' }]);
+    const w = createWorld(31, 'knight_sword', PVP.diff); w.pvp = newPvp(0, 4, 'team'); w.pvp.teams = [0, 1, 0, 1]; w.wideT = w.time + 20; enterClash(w, 0, 40, [{ side: 1, name: 'a', pw: 40, sc: 'free', bl: 0, load: 'ballista_bolt:8:0,moon_glaive:8:0||' }, { side: 3, name: 'b', pw: 40, sc: 'free', bl: 0 }], [{ side: 2, name: 'c' }]);
     for (const r of w.pvp.rivals) r.vw = r.vh = 3000; mates = w.mates.length; foes = w.enemies.live.filter((e) => e.rival >= 0).length; expect([mates, foes]).toEqual([1, 2]); expect(w.wideT).toBe(0); let doc = 0, red = 0; const side = new Set<string>();
     for (let i = 0; i < 60 * 20; i++) { w.pvp.left = 40 - i / 60; w.pvp.hp = 100; w.evN = 0; w.pvp.rivals[0].tx = w.player.x + 200; w.pvp.rivals[0].ty = w.player.y; step(w, still); for (const t of w.telegraphs.live) { red++; expect(t.side).toBe(DOC_SIDE); } for (const G of w.ghosts) for (const q of G.w.projectiles.live) side.add(q.src.id); doc = w.pvp.doc; }
     expect(doc).toBeGreaterThanOrEqual(5); expect(red).toBeGreaterThan(0); expect(side.has('ballista_bolt')).toBe(true); expect(side.has('moon_glaive')).toBe(true); leaveClash(w); expect(w.wideT).toBeGreaterThan(w.time); expect(w.mates.length).toBe(0);
     const roll = (luck: number): number[] => { const q = createWorld(77, 'knight_sword', PVP.diff); q.pvp = newPvp(0, 2); q.player.stats.luck = luck; q.rng.next(); return Array.from({ length: 30 }, () => rollChestTier(q)); }; expect(roll(0)).toEqual(roll(80)); expect(new Set(roll(0)).size).toBeGreaterThan(1);
   }, 60000);
   it('練習場可以打完一場', () => { const p = practice(3, 'throwing_dagger', 9); expect(p.s.order!.length).toBe(3); expect(p.secs).toBeGreaterThan(200); expect(p.secs).toBeLessThan(620); }, 60000);
-  it('獵場倒下不會結束遊戲，失去戰意並重生', () => { const w = createWorld(4, 'knight_sword', 'normal'); w.pvp = newPvp(0, 2); w.player.hp = 1; w.cheats.noSpawn = true; hurtPlayer(w, 999, 0, 0); expect(w.phase).toBe('playing'); expect(w.pvp.deaths).toBe(1); expect(w.pvp.will).toBe(Math.floor(PVP.will.start * (1 - PVP.downWill))); expect(w.player.hp).toBeGreaterThan(50); expect(hurtPlayer(w, 999, 0, 0)).toBe(false); });
+  it('決鬥前倒下不會結束遊戲：戰意不變、滿血再起', () => { const w = createWorld(4, 'knight_sword', 'normal'); w.pvp = newPvp(0, 2); w.player.hp = 1; w.cheats.noSpawn = true; hurtPlayer(w, 999, 0, 0); expect(w.phase).toBe('playing'); expect(w.pvp.deaths).toBe(1); expect(w.pvp.will).toBe(PVP.will.start); expect(w.player.hp).toBe(w.player.stats.maxHp); expect(hurtPlayer(w, 999, 0, 0)).toBe(false); });
 });
 describe('真實武器互打', () => {
   const duel = (load: string, d: number, hw = 640): { w: ReturnType<typeof createWorld>; go: (s: number, move?: (i: number) => void) => number } => {

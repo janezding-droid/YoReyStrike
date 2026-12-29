@@ -166,7 +166,7 @@ export class Hud {
       else if (e.type === 'bossKill') this.banner(e.b ? `${e.s}已被討伐` : `${e.s} 已伏誅`, 'good');
       else if (e.type === 'exBoss') { if (w.level < EX_NOTICE_LV) this.banner(e.s, 'ex'); }
       else if (e.type === 'evolve') this.banner(`超武覺醒：${e.s}`, 'good');
-      else if (e.type === 'revive') this.banner('不滅誓約：再起！誓約退回 Lv.1', 'good');
+      else if (e.type === 'revive') this.banner(w.coop ? '不滅誓約：再起！誓約降 3 級' : '不滅誓約：再起！誓約退回 Lv.1', 'good');
       else if (e.type === 'shrine') { if (e.b) this.banner(e.s, 'good'); }
       else if (e.type === 'coop') this.banner(coopText(e.a, e.s), e.a === 1 || e.a === 2 || e.a === 5 ? 'good' : 'boss-in');
       else if (e.type === 'rift') this.banner('空間裂隙：首領闖進結界', 'boss-in');

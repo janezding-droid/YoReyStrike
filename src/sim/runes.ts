@@ -1,4 +1,4 @@
-/** 三色符文石：紅＝懸賞敵群、藍＝借武、綠＝攻擊範圍；每兩分鐘全圖刷新。 */
+/** 三色符文石：紫＝懸賞敵群、黃＝借武、綠＝攻擊範圍；每兩分鐘全圖刷新。 */
 import { BOUNTY, RUNE_EVERY, RUNE_KINDS, runeKindOf, RUNES, SHRINE } from '../config/biomes';
 import { MAP, PLAYER } from '../config/balance';
 import { grantLoan, updateBoons } from './boons';
@@ -23,7 +23,7 @@ export function bounty(w: World, c: { x: number; y: number }): void {
 }
 export function breakRune(w: World, c: Crate): void {
   let k = runeKindOf(c.v ?? 0), txt = RUNES[k].desc, got: string | null = null;
-  w.map.useRune(RUNE_KINDS.indexOf(k));
+  w.map.useRune(c.x, c.y, RUNE_KINDS.indexOf(k));
   // 已持有全部武器時沒有可借的，改給攻擊範圍
   if (k === 'loan') { got = grantLoan(w); if (got) txt = got; else { k = 'range'; txt = RUNES.range.desc; } }
   if (k === 'range') { w.wideT = w.time + SHRINE.dur; refreshStats(w); }

@@ -9,8 +9,8 @@ import { isLegend, LEGENDS } from '../config/legends';
 import { loadCode } from '../sim/pvpRules';
 import { ADMIN, get, isAdmin, patch, profile, put, SERVER_TIME, serverOffset } from './cloud';
 
-export const GM = { target: '定逾', every: 10_000, poll: 2000, fresh: 35_000, menu: 30_000 };
-export interface OnlineRow { name: string; at: number; mode: string; diff: string; t: number; lv: number; hp: number; mhp: number; k: number; g: string; /** 本人已允許互動 */ gm?: boolean; /** 詳細數值 */ st?: Record<string, string>; /** 上一位擊殺的隨時間首領 */ lb?: string; /** 本局擊殺的地方傳奇 */ kl?: Record<string, number>; /** 不在局內：只有狀態 */ menu?: boolean; /** 遊戲版本：兩邊相同才能觀看 */ v?: string; /** 被封印的武器 */ off?: string; sp?: number }
+export const GM = { target: '定逾', every: 10_000, poll: 2000, fresh: 35_000, menu: 30_000, /** 多久沒操作算離線 */ idle: 300_000 };
+export interface OnlineRow { name: string; at: number; mode: string; diff: string; t: number; lv: number; hp: number; mhp: number; k: number; g: string; /** 本人已允許互動 */ gm?: boolean; /** 詳細數值 */ st?: Record<string, string>; /** 上一位擊殺的隨時間首領 */ lb?: string; /** 本局擊殺的地方傳奇 */ kl?: Record<string, number>; /** 不在局內：只有狀態 */ menu?: boolean; /** 停在主選單或暫停畫面超過五分鐘沒有操作 */ idle?: boolean; /** 暫停中 */ pz?: boolean; /** 遊戲版本：兩邊相同才能觀看 */ v?: string; /** 被封印的武器 */ off?: string; sp?: number }
 export interface GmCmd { a: 'mob' | 'boss' | 'legend' | 'blink' | 'speed' | 'seal' | 'last' | 'heal' | 'plague' | 'bosslock'; v: number | string; at: number }
 export const gmTarget = (name = profile().name): boolean => name.includes(GM.target);
 export const modeText = (w: World): string => (w.pvp ? '對戰' : w.coop ? '合作' : w.stats.ai ? 'AI' : '單機');
@@ -27,13 +27,13 @@ export const SEALED = 5e8;
 /** 本局擊殺的封印傳奇（隨時間登場的那幾位算一般首領，不列入） */
 export function legendKills(w: World): Record<string, number> { const o: Record<string, number> = {}; for (const n of w.stats.defeated) if (LEGENDS.some((l) => l.name === n)) o[n] = (o[n] ?? 0) + 1; for (const k of w.wave.defeated) if (tailOf(k) >= 0) { const n = bossName(k); if (--o[n] <= 0) delete o[n]; } return o; }
 export class Presence {
-  private t = 0; private pt = 0; private busy = false; private seen = 0; private primed = false; private on = false;
+  private t = 0; private pt = 0; private busy = false; private seen = 0; private primed = false; private mark = ''; private on = false;
   /** 每幀呼叫：w＝null 代表不在局內 */
-  update(w: World | null, gm: boolean, speed: number, run: (c: GmCmd) => void, lobby = '主選單'): void {
-    const now = Date.now();
+  update(w: World | null, gm: boolean, speed: number, run: (c: GmCmd) => void, lobby = '主選單', paused = false, last = Date.now()): void {
+    const now = Date.now(), idle = now - last > GM.idle, mark = `${paused}${idle}`; if (mark !== this.mark) { this.mark = mark; this.t = Math.min(this.t, now - GM.menu - 1); } // 狀態一變就更新
     // 不在局內：只更新狀態，間隔較長
-    if (!w || w.phase === 'gameover') { if (this.on || now - this.t > GM.menu) { this.on = false; this.t = now; void put(`stats/online/${profile().pid}`, { name: profile().name || '無名騎士', at: SERVER_TIME, menu: true, mode: lobby }); } this.primed = false; return; }
-    if (!this.on) { this.on = true; this.t = 0; } if (now - this.t > (gm ? 2500 : GM.every)) { this.t = now; void put(`stats/online/${profile().pid}`, { ...onlineRow(w, gm, speed), at: SERVER_TIME }); }
+    if (!w || w.phase === 'gameover') { if (this.on || now - this.t > GM.menu) { this.on = false; this.t = now; void put(`stats/online/${profile().pid}`, { name: profile().name || '無名騎士', at: SERVER_TIME, menu: true, mode: lobby, ...(idle ? { idle: true } : {}) }); } this.primed = false; return; }
+    if (!this.on) { this.on = true; this.t = 0; } if (now - this.t > (gm ? 2500 : GM.every)) { this.t = now; void put(`stats/online/${profile().pid}`, { ...onlineRow(w, gm, speed), ...(paused ? { pz: true, ...(idle ? { idle: true } : {}) } : {}), at: SERVER_TIME }); }
     if (!gm || this.busy || now - this.pt < GM.poll) return; this.pt = now; this.busy = true;
     void get<Record<string, GmCmd>>(`stats/gm/${profile().pid}`).then((d) => {
       this.busy = false; const l = Object.values(d ?? {}).filter((c) => c && typeof c.at === 'number').sort((a, b) => a.at - b.at), top = l.at(-1)?.at ?? 0;

@@ -27,7 +27,7 @@ export function setupLegends(w: World, k: number): void {
   const P = w.pvp!; P.leg = []; if (k !== PVP.rounds - 1) return;
   const h = hash2(k, 77, w.map.seed), r = new SeededRng(h), pool = LEGENDS.flatMap((d, i) => (BAN.has(d.id) ? [] : [i])), C = MAP.chunk; P.lr = hash2(k, 131, w.map.seed);
   // 從幾個方向裡挑離所有起始站位最遠的，避免一進場就踩到
-  let a0 = 0, best = -1; for (let q = 0; q < 12; q++) { const a = r.angle(); let near = Infinity; for (let s = 0; s < P.n; s++) for (const o of [0, Math.PI]) { const b = (s / P.n) * TAU - TAU / 4; near = Math.min(near, Math.hypot(Math.cos(a + o) * A.r - Math.cos(b) * PVP.startR, Math.sin(a + o) * A.r - Math.sin(b) * PVP.startR)); } if (near > best) { best = near; a0 = a; } }
+  const T = P.teams; let a0 = 0, best = -1; for (let q = 0; q < 12; q++) { const a = r.angle(); let near = Infinity; for (let s = 0; s < P.n; s++) for (const o of [0, Math.PI]) { const b = T.length ? T[s] * Math.PI - TAU / 4 : (s / P.n) * TAU - TAU / 4; near = Math.min(near, Math.hypot(Math.cos(a + o) * A.r - Math.cos(b) * PVP.startR, Math.sin(a + o) * A.r - Math.sin(b) * PVP.startR)); } if (near > best) { best = near; a0 = a; } }
   for (let j = 0; j < 2; j++) {
     const i = pool.splice(r.int(pool.length), 1)[0], x = P.cx + Math.cos(a0 + j * Math.PI) * A.r, y = P.cy + Math.sin(a0 + j * Math.PI) * A.r, box = LEGEND.plateR + 60;
     w.map.clearBox({ x, y, hw: box, hh: box }); w.map.sites.push({ i, cx: Math.floor(x / C), cy: Math.floor(y / C), x, y, state: 0, mask: 0, t: 0, a0: 0 });
@@ -51,7 +51,7 @@ export function arenaDown(w: World, e: Enemy): void {
   const L = w.pvp!.leg.find((q) => q.uid === e.uid); if (L) { L.dead = true; w.map.sites[L.site].i = -1; } /* 陣地只是不再畫出來；標成「已倒下」會讓區塊長出符文石 */ w.wave.legendsAlive--; legendClear(w, e); cancelTelegraphs(w, e.uid); dropAttacks(w, e); bossPrize(w); emit(w, 'bossKill', e.x, e.y, e.boss, 1, 0, 0, LEGENDS[e.bossRt!.lg!.i].name);
 }
 /** 座位最前面、還站著的人：由他的畫面校正會移動的傳奇 */
-export const anchorOf = (P: PvpSim, mates: World['mates']): number => { let s = P.hp > 0 ? P.side : 99; for (const r of P.rivals) if (!r.down) s = Math.min(s, r.side); for (const m of mates) if (!m.down) s = Math.min(s, m.side); return s; };
+export const anchorOf = (P: PvpSim, mates: World['mates']): number => { let s = P.hp > 0 ? P.side : 99; for (const r of P.rivals) if (!r.down && !r.bot) s = Math.min(s, r.side); for (const m of mates) if (!m.down && !m.bot) s = Math.min(s, m.side); return s; };
 // ── 替身：傳奇以最近的一位玩家為目標，想完就換回自己 ──
 const stand = new WeakMap<World, Player>();
 export function arenaAim(w: World, e: Enemy, dt: number): void {

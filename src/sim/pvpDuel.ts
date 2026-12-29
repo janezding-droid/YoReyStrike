@@ -6,7 +6,7 @@ import { dropBody, ghostBody, loadGhost, newGhost, poseGhost, stepGhost, syncCd 
 import { rivalOf, takeHits, type PvpSim } from './pvp';
 import type { World } from './world';
 
-const team = (P: PvpSim, i: number): number => (P.mode === 'team' ? i % 2 : i);
+const team = (P: PvpSim, i: number): number => (P.teams.length ? P.teams[i] : i);
 /** 在本機重現每一位玩家的武器：打到我的身體就算數，打到別人只是畫面 */
 export function updateDuel(w: World, dt: number): void {
   const P = w.pvp!, p = w.player; if (!P.on) return;

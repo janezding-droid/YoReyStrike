@@ -14,6 +14,7 @@ import type { Mate } from './mates';
 import { TAU } from './math';
 import { rollChestTier } from './progression';
 import { bounty } from './runes';
+import { botEvent, moveBot } from './bots';
 import { baseStats, emit, type World } from './world';
 
 // ── 替身：把 w.player 暫時換成某位隊友，既有的首領與產怪程式不必改 ──
@@ -58,27 +59,28 @@ export function gather(w: World): void {
   say(w, { k: 'gather', x: Math.round(x), y: Math.round(y), s }); if (s !== c.side) moveSelf(w, x, y, COOP.gatherR, (c.side / COOP.max) * TAU); placeMates(w, x, y, s); emit(w, 'coop', x, y, 3, 0, 0, 0, s === c.side ? '你' : nameOf(w, s)); actAs(w, s);
 }
 /** 先把隊友的分身放到集合點，之後以本人回報為準 */
-export function placeMates(w: World, x: number, y: number, skip = -1): void { for (const m of w.mates) if (m.side !== skip) { const a = (m.side / COOP.max) * TAU; m.x = m.px = m.tx = x + Math.cos(a) * COOP.gatherR; m.y = m.py = m.ty = y + Math.sin(a) * COOP.gatherR; m.vx = m.vy = 0; if (m.body) { m.body.x = m.x; m.body.y = m.y; } } }
+export function placeMates(w: World, x: number, y: number, skip = -1): void { for (const m of w.mates) if (m.side !== skip) { const a = (m.side / COOP.max) * TAU; m.x = m.px = m.tx = x + Math.cos(a) * COOP.gatherR; m.y = m.py = m.ty = y + Math.sin(a) * COOP.gatherR; m.vx = m.vy = 0; if (m.bot) { moveBot(w, m.side, m.x, m.y); } if (m.body) { m.body.x = m.x; m.body.y = m.y; } } }
+/** 人機不會去踩壓力板 */
 export function hostLegends(w: World, dt: number): void {
-  w.map.scan(w.player.x, w.player.y, w.mates); for (const s of [...eligible(w)]) { actAs(w, s); revealSites(w); } unact(w); wakeSites(w, dt);
+  w.map.scan(w.player.x, w.player.y, w.mates); for (const s of [...eligible(w)]) if (!mateOf(w, s)?.bot) { actAs(w, s); revealSites(w); } unact(w); wakeSites(w, dt);
 }
 /** 有人踩滿壓力板：全體戰報 */
-export function announceLegend(w: World, i: number): void { const c = w.coop!, who = c.cur, n = LEGENDS[i].name; for (const s of [c.side, ...w.mates.map((m) => m.side)]) { const t = `${who === c.side ? (s === c.side ? '你' : '') : nameOf(w, who)}|${n}`; if (s === c.side) emit(w, 'coop', 0, 0, 4, 0, 0, 0, t); else say(w, { k: 'call', who, n }, s); } }
+export function announceLegend(w: World, i: number): void { const c = w.coop!, who = c.cur, n = LEGENDS[i].name; if (who === c.side) w.log.seals++; for (const s of [c.side, ...w.mates.map((m) => m.side)]) { const t = `${who === c.side ? (s === c.side ? '你' : '') : nameOf(w, who)}|${n}`; if (s === c.side) emit(w, 'coop', 0, 0, 4, 0, 0, 0, t); else say(w, { k: 'call', who, n }, s); } }
 /** 首領或傳奇倒下：全隊拿到完整且等量的經驗與寶箱，獎數相同 */
-export function coopReward(w: World, e: { uid: number; x: number; y: number }, order: number, legend: number, value: number, chests: number, name: string): void {
-  const tiers = Array.from({ length: chests }, () => rollChestTier(w)), d = { k: 'boss', u: e.uid, x: Math.round(e.x), y: Math.round(e.y), o: order, g: legend, v: value, c: tiers, n: name }; say(w, d); coopGrant(w, d);
+export function coopReward(w: World, e: { uid: number; x: number; y: number }, order: number, legend: number, value: number, chests: number, name: string, by = 0): void {
+  const tiers = Array.from({ length: chests }, () => rollChestTier(w)), d = { k: 'boss', u: e.uid, x: Math.round(e.x), y: Math.round(e.y), o: order, g: legend, v: value, c: tiers, n: name, s: by }; say(w, d); coopGrant(w, d); botEvent(w, -1, d, -1);
 }
 
 // ── 隊友送來的傷害與控場 ──
 function hit(w: World, e: Enemy, dmg: number, side: number): void {
   if (!e.alive || e.tide || e.phantom || dying(e) || (e.bossRt?.lg?.lockT ?? 0) > 0 || !(dmg > 0)) return;
-  if (inGrey(e)) greyFill(e, dmg); else e.hp -= dmg; if (e.hp > 0) return; if (saved(w, e)) return; fall(w, e, side);
+  if (e.bossRt) e.bossRt.ls = side; if (inGrey(e)) greyFill(e, dmg); else e.hp -= dmg; if (e.hp > 0) return; if (saved(w, e)) return; fall(w, e, side);
 }
 /** 由隊友擊倒：雜兵的經驗與掉落由那位隊友自己處理 */
 function fall(w: World, e: Enemy, side: number): void { if (e.role === 'boss') { killEnemy(w, e, null); return; } e.hp = 0; e.alive = false; rtOf(w).kills.push(e.uid, side); tideTurn(w, e); emit(w, 'kill', e.x, e.y, 0, e.r, e.boss, 0, e.def.id); }
 /** 各跟隨者已處理到第幾批傷害 */
 const acks = new WeakMap<World, number[]>();
-export const ackOf = (w: World): number[] => { let a = acks.get(w); if (!a) acks.set(w, (a = [0, 0, 0, 0])); return a; };
+export const ackOf = (w: World): number[] => { let a = acks.get(w); if (!a) acks.set(w, (a = new Array<number>(COOP.max).fill(0))); return a; };
 export function onGuestHits(w: World, side: number, d: CoopEvent): void {
   const by = new Map<number, Enemy>(); for (const e of w.enemies.live) if (e.alive) by.set(e.uid, e);
   const l = d.l as number[] | undefined, c = d.c as number[] | undefined, s = d.s as number[] | undefined, b = d.b as number[] | undefined; ackOf(w)[side] = Math.max(ackOf(w)[side], Number(d.q) || 0);

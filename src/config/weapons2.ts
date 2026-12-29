@@ -44,7 +44,7 @@ export const WEAPONS2: readonly WeaponDef[] = [
   { id: 'sanctum_pillar', name: '庇護石柱', color: '#d8cba8', evoColor: '#ffe27a', desc: '在身邊立起石柱，持續放出震退敵人的衝擊；石柱之間連起光壁，擋下雜兵與敵彈，並拖慢精英。',
     base: B(25, 6.5, 2, 0, 0, 92, 115, 5.5, 130, 0.85), levels: [{ dmg: 1.3 }, { count: 1 }, { dmg: 1.25, radius: 1.12 }, { count: 1 }],
     p: { wallSlow: 0.5 }, maxCount: 6,
-    evo: { name: '聖域巨陣', desc: '光壁碰到的敵人會持續受傷。', passive: 'undying_oath', mul: { dmg: 1.3, count: 1, dur: 1.2 }, p: { link: 0.55 } } },
+    evo: { name: '聖域巨陣', desc: '光壁碰到的敵人會持續受傷。', passive: 'mirror_plate', mul: { dmg: 1.3, count: 1, dur: 1.2 }, p: { link: 0.55 } } },
   // ── 災厄
   { id: 'venom_serpent', name: '噬毒蛇影', color: '#8fdc6a', evoColor: '#d86aff', desc: '放出毒蛇之影，在敵群中穿梭撕咬並疊加劇毒。',
     base: B(13, 2.6, 1, 999, 300, 15, 520, 3.4, 0, 0.35), levels: [{ dmg: 1.3 }, { count: 1 }, { dmg: 1.3, speed: 1.12 }, { count: 1 }],

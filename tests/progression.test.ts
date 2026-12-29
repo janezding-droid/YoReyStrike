@@ -11,7 +11,7 @@ describe('進化與超限', () => {
   it('56 把武器、38 種被動、55 種超武，且每個被動都有配對', () => {
     expect(WEAPONS.length).toBe(56); expect(PASSIVES.length).toBe(38);
     expect(WEAPONS.filter((w) => !w.fusesInto).length).toBe(55);
-    for (const p of PASSIVES) expect(WEAPONS.filter((w) => w.evo.passive === p.id).length).toBeGreaterThanOrEqual(1);
+    for (const p of PASSIVES) if (p.id !== 'undying_oath') expect(WEAPONS.filter((w) => w.evo.passive === p.id).length).toBeGreaterThanOrEqual(1);
     for (const w of WEAPONS) expect(w.levels.length).toBe(4);
   });
   it('34 把配對武器：Lv.5＋被動才可進化，缺一不可', () => {

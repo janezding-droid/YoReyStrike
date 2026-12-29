@@ -17,7 +17,7 @@ import { schoolOf } from '../config/schools';
 import { schoolGroups } from './schoolUi';
 import { btn, clock, el, iconEl, Modal } from './dom';
 
-export const AI_NOTE = `如果要使用外接 AI 自動遊玩，請使用此模式。難度固定為超地獄，不能合作，可以對戰。擊敗 ${HONOR.need} 才會列入榮譽榜，否則不留任何紀錄。按「手動」就會恢復原本的設定。`;
+export const AI_NOTE = `如果要使用外接 AI 自動遊玩，請使用此模式。難度固定為超地獄，不能合作，可以對戰。擊敗 ${HONOR.need} 才會列入榮譽榜；每一局都只計入數據總覽的「AI」分頁。按「手動」就會恢復原本的設定。`;
 export class GameOverModal extends Modal {
   constructor(host: HTMLElement, private again: (seed?: number) => void, private title: () => void) { super(host, 'over'); }
   /** AI 模式沒撐到門檻：只有兩行大字 */
@@ -25,9 +25,11 @@ export class GameOverModal extends Modal {
     const p = el('div', 'panel narrow shame'), bar = el('div', 'bar'); bar.append(btn('再戰一場', 'btn primary', () => this.again()), btn('回到標題', 'btn', () => this.title()));
     p.append(el('h2', '', '戰死沙場'), el('h2', '', '你超菜'), bar); this.root.replaceChildren(p); this.show();
   }
-  present(w: World, rec: { best: RunRecord | null; isBest: boolean }): void {
+  /** 合作：全隊統計取代單人戰報，仍可看自己的武器傷害 */
+  coop(w: World, stats: HTMLElement[]): void { this.present(w, { best: null, isBest: false }, stats); }
+  present(w: World, rec: { best: RunRecord | null; isBest: boolean }, team?: HTMLElement[]): void {
     const s = w.stats, p = el('div', 'panel wide'), head = el('header');
-    head.append(el('h2', '', w.stats.endedEarly ? '提早結算' : '戰死沙場'), el('p', '', s.ai ? '已列入榮譽榜' : rec.isBest ? `${w.diff.name}新紀錄！` : rec.best ? `${w.diff.name}最佳：${clock(rec.best.time)}，擊殺 ${rec.best.kills.toLocaleString()}` : ''));
+    head.append(el('h2', '', w.coop?.won ? '成功通關' : w.stats.endedEarly ? '提早結算' : '戰死沙場'), el('p', '', s.ai ? '已列入榮譽榜' : rec.isBest ? `${w.diff.name}新紀錄！` : rec.best ? `${w.diff.name}最佳：${clock(rec.best.time)}，擊殺 ${rec.best.kills.toLocaleString()}` : ''));
     const dl = el('dl', 'stats'), rows: [string, string][] = [['難度', w.diff.name], ['存活時間', clock(w.time)], ['等級', String(w.level)], ...(s.endedEarly ? [] : [['擊殺者', s.killer || '—'] as [string, string]]), ['擊殺總數', s.kills.toLocaleString()], ['擊破首領', String(s.bossKills)], ['最高階舊王', s.topEx >= 0 ? BOSSES[s.topEx % BOSSES.length].name : '無'], ['開啟寶箱', String(s.chests)]];
     for (const [a, b] of rows) { const r = el('div'); r.append(el('dt', '', a), el('dd', '', b)); dl.append(r); }
     // 出傷分頁：全部／對王／最後一個王
@@ -39,14 +41,14 @@ export class GameOverModal extends Modal {
       const title = tab === 'all' ? '總 DPS' : tab === 'boss' ? '對王 DPS' : `對 ${lb?.name ?? '—'} DPS`;
       dbox.replaceChildren(subTabs(tab, [['all', '全部出傷'], ['boss', '對王的 DPS'], ['last', '最後一個王']], draw), el('p', 'note', sum ? `${title} ${short(sum / Math.max(1, sec))}　傷害 ${short(sum)}　${tab === 'all' ? '存活' : '交戰'} ${clock(sec)}` : tab === 'all' ? '沒有造成傷害。' : '這局還沒有和首領交手。'), tb);
     }; draw('all');
-    const body = el('div', 'body'); body.append(dl); if (s.defeated.length) body.append(el('h3', '', '擊破首領'), el('p', 'names', s.defeated.join('、'))); body.append(el('h3', '', '武器傷害'), dbox);
+    const body = el('div', 'body'); if (team) body.append(...team); else body.append(dl); if (s.defeated.length) body.append(el('h3', '', '擊破首領'), el('p', 'names', s.defeated.join('、'))); body.append(el('h3', '', team ? '我的武器傷害' : '武器傷害'), dbox);
     const seed = el('div', 'seedrow'), cp = btn('複製種子碼', 'btn small', () => { void navigator.clipboard?.writeText(String(w.seed)).then(() => (cp.textContent = '已複製')).catch(() => (cp.textContent = String(w.seed))); }); seed.append(el('span', '', `種子碼 ${w.seed}`), cp); body.append(seed);
-    const bar = el('div', 'bar'); bar.append(btn('再戰一場', 'btn primary', () => this.again()), btn('同種子重玩', 'btn', () => this.again(w.seed)), btn('回到標題', 'btn', () => this.title()));
+    const bar = el('div', 'bar'); bar.append(btn('再戰一場', 'btn primary', () => this.again()), ...(team ? [] : [btn('同種子重玩', 'btn', () => this.again(w.seed))]), btn('回到標題', 'btn', () => this.title()));
     p.append(head, body, bar); this.root.replaceChildren(p); this.show();
   }
 }
 export class TitleModal extends Modal {
-  private pick: WeaponId = STARTERS[0]; private picked = false;
+  private pick: WeaponId = STARTERS[0]; private picked = false; /** 種子碼欄位的內容：回到標題也不清掉，直到玩家更改或開戰 */ private seedText = '';
   constructor(host: HTMLElement, private store: Store, private diag: () => void, private start: (w: WeaponId, seed: string, d: DifficultyId) => void, private resume: (s: Slot) => void, private cloud: (t: 'board' | 'stats') => void, private feedback: () => void, private pvp: () => void, private coop: () => void, private guide: () => void, private aiNote: () => void, private online: () => void) { super(host, 'title'); }
   present(keepSeed = ''): void {
     // 老玩家沿用上次的武器；完全沒有紀錄的新玩家預設騎士長劍
@@ -61,8 +63,8 @@ export class TitleModal extends Modal {
     // 起始武器：全部武器可選
     const cards = el('div', 'starters all');
     cards.append(...schoolGroups(WEAPONS, (x) => x.id, (x) => { const c = btn('', 'starter' + (x.id === this.pick ? ' on' : ''), () => { this.pick = x.id; this.store.starter = x.id; still(c, sync); }); c.dataset.w = x.id; c.title = x.name; c.append(iconEl(x.id), el('b', '', x.name)); return c; }));
-    const go = btn('開戰', 'btn primary big', () => this.start(this.pick, seed.value.trim(), this.store.diff)), seed = el('input', 'seedin'); seed.placeholder = '種子碼（選填）'; seed.setAttribute('aria-label', '種子碼'); seed.maxLength = 24; seed.value = keepSeed; seed.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') go.click(); });
-    const see = btn('查看在線', 'btn small', () => this.online()), seedRow = el('div', 'seedline'), peep = (): void => { see.hidden = seed.value.trim() !== ADMIN; }; seedRow.append(seed, see); seed.addEventListener('input', peep); peep();
+    const go = btn('開戰', 'btn primary big', () => { const v = seed.value.trim(); this.seedText = ''; this.start(this.pick, v, this.store.diff); }), seed = el('input', 'seedin'); seed.placeholder = '種子碼（選填）'; seed.setAttribute('aria-label', '種子碼'); seed.maxLength = 24; if (keepSeed) this.seedText = keepSeed; seed.value = this.seedText; seed.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') go.click(); });
+    const see = btn('查看在線玩家', 'btn small', () => this.online()), seedRow = el('div', 'seedline'), peep = (): void => { see.hidden = seed.value.trim() !== ADMIN; }; seedRow.append(seed); seed.addEventListener('input', () => { this.seedText = seed.value; peep(); }); peep();
     const dr = el('div', 'diffs'); for (const x of DIFFICULTIES) { const q = btn(x.name, 'dbtn', () => { if (this.store.ai) return; this.store.diff = x.id; still(q, sync); }); q.dataset.d = x.id; q.style.setProperty('--dc', x.color); dr.append(q); }
     const best = el('p', 'best'), pd = el('span', 'pickdesc'), dd = el('p', 'desc dd');
     // AI 模式：難度鎖定、不能合作；再按一次回到原本的手動設定
@@ -78,7 +80,7 @@ export class TitleModal extends Modal {
     const still = (at: HTMLElement, f: () => void): void => { const y = at.getBoundingClientRect().top; f(); this.root.scrollTop += at.getBoundingClientRect().top - y; };
     sync();
     const line = PROMOS[Math.floor(Math.random() * PROMOS.length)], promo = el('div', 'promo'); promo.append(el('p', 'tagline', line.tag)); const pts = el('div', 'points'); for (const x of SELLING) pts.append(el('span', '', x)); promo.append(pts);
-    const sh = shareButton(line); const two = el('div', 'sharerow'); two.append(sh.button, ai); promo.append(two, sh.note);
+    const sh = shareButton(line); const two = el('div', 'sharerow'); two.append(sh.button, ai, see); promo.append(two, sh.note);
     const launch = el('div', 'launch'); launch.append(dr, btn('對戰', 'btn big versus', () => this.pvp()), duo, go); // 固定在底部：不必捲動就能選難度與開戰
     // 有進行中的一局：放在暱稱正下方
     const back = soloRuns().map(({ slot, m }) => btn(`繼續上一局　${m.ai ? 'AI　' : ''}${DIFFICULTY_MAP[m.diff].name}　${clock(m.time)}　Lv.${m.level}`, 'btn resume', () => this.resume(slot)));
