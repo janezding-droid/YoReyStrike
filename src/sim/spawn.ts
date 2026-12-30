@@ -13,7 +13,7 @@ import { eased, foeBossHp, foeDmg, foeHp, foeSpeed, kbResistBonus, tenacity } fr
 import { bossCount, type World } from './world';
 
 /** 擊殺玩家者的顯示名稱：首領與地方傳奇用名字，其餘統稱 */
-export const foeName = (e: Enemy): string => (e.role === 'boss' ? bossName(e.boss) : e.role === 'elite' || e.role === 'exElite' ? '精英' : '雜兵');
+export const foeName = (e: Enemy): string => (e.tide && e.role !== 'boss' ? '黑潮燈塔' : e.role === 'boss' ? bossName(e.boss) : e.role === 'elite' || e.role === 'exElite' ? '精英' : '雜兵');
 export function spawnProjectile(w: World, vis: string, motion: Motion, x: number, y: number, vx: number, vy: number, src: WeaponInst): Projectile | null {
   const p = w.projectiles.acquire();
   if (!p) return null;
@@ -40,7 +40,7 @@ export function resetEnemy(w: World, e: Enemy, x: number, y: number): void {
   e.slowT = 0; e.slowMul = 1; e.stunT = 0; e.frozen = false; e.ten = 0; e.stunCd = e.kbFat = 0; e.vulnT = e.vuln = e.markT = e.mark = e.shredT = e.shred = e.silenceT = 0;
   e.burnT = e.burnDps = e.poisonT = e.poisonN = e.poisonDps = e.bleedT = e.bleedN = e.bleedDps = 0;
   e.burnSrc = e.poisonSrc = e.bleedSrc = null; e.statusT = w.rng.next() * ENEMY.statusTick;
-  e.shoveT = 0; e.shoveDmg = 0; e.shoveSrc = null; e.flash = -1; e.dmgAcc = e.dmgTier = e.dmgT = 0; e.bossRt = null; e.bounty = 0; e.group = 0; e.phantom = e.tide = false; e.rival = -1; e.tgt = w.coop ? w.coop.cur : -1; e.tgtT = 0; e.net = null;
+  e.shoveT = 0; e.shoveDmg = 0; e.shoveSrc = null; e.flash = -1; e.dmgAcc = e.dmgTier = e.dmgT = 0; e.bossRt = null; e.bounty = 0; e.group = 0; e.phantom = e.tide = false; e.dieAt = 0; e.rival = -1; e.tgt = w.coop ? w.coop.cur : -1; e.tgtT = 0; e.net = null;
 }
 export function spawnEnemy(w: World, id: EnemyId, x: number, y: number, role: EnemyRole = 'normal', density = 0, boss = -1): Enemy | null {
   const e = w.enemies.acquire();
@@ -61,7 +61,7 @@ export function spawnEnemy(w: World, id: EnemyId, x: number, y: number, role: En
     e.atkCd = 1.5 + w.rng.next() * 3;
   }
   if (w.pvp) e.speed *= PVP.mobSpeed; else if (w.coop) e.speed *= COOP.mobSpeed;
-  if (w.coop) { e.hp *= mobHpScale(w); }
+  if (w.coop) e.hp *= role === 'normal' || role === 'exGrunt' ? mobHpScale(w) : bossScale(w);
   e.maxHp = e.hp;
   e.ten = tenacity(w); e.kbResist = Math.min(0.95, e.kbResist + kbResistBonus(w));
   w.grid.insert(e.idx, x, y, e.r);
@@ -102,7 +102,7 @@ export function spawnLegend(w: World, i: number, site: number, x: number, y: num
   const D = LEGENDS[i]; let ref = Math.max(0, w.wave.bossOrder - 1); while (tailOf(ref) >= 0) ref--; const e = spawnBoss(w, ref, x, y); // 輪替傳奇的階段以最後一位具名首領為基準
   if (!e) return null;
   w.wave.bossesAlive--; w.wave.legendsAlive++;
-  e.boss = LEGEND_BASE + i; e.hp = e.maxHp = foeBossHp(w, ref) * (w.pvp ? PVP.legendHp * bossScale(w) * (cycleOf(ref) ? 1 : TIER1.hp) : LEGEND.hp) * (1 + cycleOf(ref) * BOSS.cyclePower);
+  e.boss = LEGEND_BASE + i; e.hp = e.maxHp = foeBossHp(w, ref) * (w.pvp ? PVP.legendHp * bossScale(w) * (cycleOf(ref) ? 1 : TIER1.hp) : LEGEND.hp * bossScale(w)) * (1 + cycleOf(ref) * BOSS.cyclePower);
   e.r = D.r; e.speed = D.speed * Math.min(1.35, foeSpeed(w)); e.dmg = BOSS.touchDmg * D.dmg * foeDmg(w); e.xp *= LEGEND.xp;
   const rt = e.bossRt!; rt.def = D; rt.cycle = 0; rt.order = e.boss; rt.grey = 0; asLegend(w, e, i, site);
   w.stats.peakBosses = Math.max(w.stats.peakBosses, bossCount(w));

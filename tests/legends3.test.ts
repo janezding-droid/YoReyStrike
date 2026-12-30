@@ -52,10 +52,10 @@ describe('各傳奇的新機制', () => {
     const { w, e } = wake('walker'); const p = w.player; w.cheats.god = false; const hit = (blue: boolean, hp: number): number => { p.hp = hp; p.iframe = p.blueT = p.shotT = p.blinkT = 0; w.phase = 'playing'; hurtPlayer(w, 1e6, 0, 0, false, 'x', blue, e); return Math.max(0, p.hp); };
     expect(hit(true, 9)).toBe(0); expect(hit(true, 60)).toBe(1); expect(hit(true, 60)).toBe(0); w.field.mercy = 0; expect(hit(false, 60)).toBe(0);
   });
-  it('黑潮燈塔：菁英必定、雜兵約 15% 化為黑潮，有數量上限，燈塔倒下後一起消失', () => {
+  it('黑潮燈塔：菁英必定、雜兵約 15% 化為黑潮，有數量上限，燈塔倒下 10 秒後一起消失', () => {
     const { w, e } = wake('lighthouse'); run(w, 0.2); const s = spawnEnemy(w, 'serf', 400, 0, 'elite')!; kill2(w, s); const tide = (): number => w.enemies.live.filter((q) => q.alive && q.tide).length; expect(tide()).toBe(1);
     for (let i = 0; i < 200; i++) kill2(w, spawnEnemy(w, 'serf', 400, 0)!); expect(tide()).toBeGreaterThan(15); expect(tide()).toBeLessThan(50); for (let i = 0; i < 80; i++) kill2(w, spawnEnemy(w, 'serf', 400, 0, 'elite')!); expect(tide()).toBe(LEGEND_FX.tide.mobs);
-    e.bossRt!.lg!.lockT = 0; kill(w, e); expect(tide()).toBe(0);
+    e.bossRt!.lg!.lockT = 0; kill(w, e); expect(tide()).toBeGreaterThan(0); w.cheats.god = true; run(w, 10.3); expect(tide()).toBe(0);
   });
 });
 const kill2 = (w: World, e: Enemy): void => { e.armor = 0; hurtEnemy(w, e, 1e12, null, 0, 0, 0, 4); };

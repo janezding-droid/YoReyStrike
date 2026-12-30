@@ -3,6 +3,7 @@
  * 帶隊端在 coopHost.ts，跟隨端在 coopGuest.ts，網路收送在 ui/coopGame.ts。
  */
 import { COOP } from '../config/coop';
+import { fxMul } from '../config/multiFx';
 import { PVP } from '../config/pvp';
 import { PLAYER } from '../config/balance';
 import { LEGENDS } from '../config/legends';
@@ -34,12 +35,17 @@ export function say(w: World, d: CoopEvent, to = -1): void { if (w.coop) rtOf(w)
 /** 合作：把空間禁制傳給隊友的格式 */
 export const packWalls = (w: World): number[][] => w.map.seals.map((o) => [Math.round(o.x * 10) / 10, Math.round(o.y * 10) / 10, o.hw, o.hh, o.v]);
 export const isGuest = (w: World): boolean => w.coop !== null && !w.coop.lead;
-export const bossScale = (w: World): number => (w.pvp || w.host?.pvp ? (w.pvp?.mode === 'team' ? PVP.bossHpTeam : PVP.bossHp) : w.coop ? COOP.boss * (1 + COOP.bossHp * (w.coop.pow - 1)) : 1);
+export const bossScale = (w: World): number => (w.pvp || w.host?.pvp ? ((w.host ?? w).pvp?.mode !== 'team' ? PVP.bossHp : crowd(w)) : w.coop ? crowd(w) : 1);
+/** 合作與 NvN：雜兵以外的敵人生命＝1＋每人 hpPer；人數含人機，NvN 只算自己這一隊 */
+const crowd = (w: World): number => 1 + COOP.hpPer * (w.mates.length + 1);
 export const spawnScale = (w: World): number => (w.coop ? 1 + COOP.spawn * (w.coop.pow - 1) : 1);
 export const mobHpScale = (w: World): number => { const n = w.coop ? w.coop.pow - 1 : 0; return 1 + (COOP.mobHp * n + COOP.mobHp2 * n * n) * ramp(w); };
 export const foeDmgScale = (w: World): number => (w.coop ? 1 + COOP.foeDmg * (w.coop.pow - 1) * ramp(w) : 1);
 const ramp = (w: World): number => COOP.ramp0 + (1 - COOP.ramp0) * Math.min(1, w.time / 60 / COOP.rampMin);
-export const capOf = (w: World): number => (w.coop ? Math.round(w.diff.cap * Math.min(COOP.capMax, 1 + COOP.cap * (w.coop.pow - 1))) : w.diff.cap);
+export const capOf = (w: World): number => (w.coop ? Math.min(COOP.capTop, Math.round(w.diff.cap * Math.min(COOP.capMax, 1 + COOP.cap * (w.coop.pow - 1)))) : w.diff.cap);
+/** 救援需要的秒數與半徑（受多人增益影響） */
+export const reviveSec = (w: World): number => COOP.reviveSec * fxMul(w.fx, 'rtime');
+export const reviveR = (w: World): number => COOP.reviveR * fxMul(w.fx, 'rrange');
 /** 自己現在能不能行動 */
 export const idle = (w: World): boolean => { const c = w.coop; return !!c && (c.down || c.hold || w.phase !== 'playing'); };
 export const canAct = (m: Mate): boolean => !m.down && !m.hold;
@@ -53,8 +59,9 @@ export function seatPos(w: World, side: number): { x: number; y: number } { cons
 /** 生命歸零：不結束遊戲，等隊友救援。所有武器與它們留在場上的東西一起停掉，直到復活 */
 export function coopDown(w: World): void {
   const c = w.coop!, p = w.player; if (c.down) return; c.down = true; c.downs++; c.res = 0; c.xp0 = []; for (const m of w.mates) if (!m.down) c.xp0[m.side] = m.xg;
+  if (w.pvp) w.pvp.deaths++; // NvN：決鬥前倒下一樣扣自己的分
   for (const i of w.weapons) clearWeapon(w, i); for (const e of w.enemies.live) e.burnT = e.poisonT = e.bleedT = 0;
-  lifeEnd(w); p.hp = 0; p.moving = false; p.pushX = p.pushY = 0; emit(w, 'coop', p.x, p.y, 0);
+  lifeEnd(w); w.log.kb = w.stats.killer; say(w, { k: 'fell', by: w.stats.killer }); p.hp = 0; p.moving = false; p.pushX = p.pushY = 0; emit(w, 'coop', p.x, p.y, 0);
 }
 /** 倒下期間該補的經驗：站著的人裡拿到最少的那一份 */
 export function reviveGain(w: World, xp0: readonly number[], side: number): number { const c = w.coop!; let g = Infinity; if (!c.down && side !== c.side && xp0[c.side] != null) g = Math.max(0, w.stats.xpGained - xp0[c.side]); for (const m of w.mates) if (m.side !== side && !m.down && xp0[m.side] != null) g = Math.min(g, Math.max(0, m.xg - xp0[m.side])); return Number.isFinite(g) ? g : 0; }
@@ -66,9 +73,9 @@ export function coopRevive(w: World, hp: number, by = '', kind = 1): void {
 }
 /** 倒下的人自己計算被救進度：圈內有人就前進（兩人快一倍），圈內的人都在選牌或暫停就停住，沒人才倒退 */
 function rescue(w: World, dt: number): void {
-  const c = w.coop!, p = w.player, d = (m: Mate): number => Math.hypot(m.x - p.x, m.y - p.y), near = w.mates.filter((m) => !m.down && d(m) <= COOP.reviveR), act = near.filter((m) => !m.hold).sort((a, b) => d(a) - d(b));
+  const c = w.coop!, p = w.player, d = (m: Mate): number => Math.hypot(m.x - p.x, m.y - p.y), near = w.mates.filter((m) => !m.down && d(m) <= reviveR(w)), act = near.filter((m) => !m.hold).sort((a, b) => d(a) - d(b));
   if (!near.length) { c.res = Math.max(0, c.res - dt * COOP.reviveBack); return; } if (!act.length) return;
-  if ((c.res += dt * Math.min(COOP.reviveMax, act.length)) < COOP.reviveSec) return;
+  if ((c.res += dt * Math.min(COOP.reviveMax, act.length)) < reviveSec(w)) return;
   // 離得最近的人分出一半目前生命
   const m = act[0]; say(w, { k: 'gave' }, m.side); coopRevive(w, m.hp * m.mh * COOP.share, m.name);
 }
@@ -84,7 +91,7 @@ export function moveSelf(w: World, x: number, y: number, r: number, a: number): 
 }
 /** 傳送到隊友身旁；回傳不能傳送的原因 */
 export function coopWarp(w: World, side: number): string {
-  const c = w.coop!, m = mateOf(w, side), L = legendLock(w); if (!m) return '隊友不在線上'; if (c.down) return '倒下時不能傳送'; if (m.down) return '不能傳送到倒下的隊友身旁'; if (w.field.lock) return '空間行者的結界內不能傳送';
+  const c = w.coop!, m = mateOf(w, side), L = legendLock(w); if (!m) return '隊友不在線上'; if (c.down) return '倒下時不能傳送'; if (m.down) return '不能傳送到倒下的隊友身旁'; if (w.field.lock) return '空間行者的結界內不能傳送'; if (w.field.lawEnd.length) return '五大法則異常，暫時不能傳送';
   if (L) return `${L} 出場已超過 ${COOP.legendWarp} 秒，不能傳送`; if (c.warpT > 0) return `${Math.ceil(c.warpT)} 秒後可再傳送`;
   moveSelf(w, m.x, m.y, COOP.warpR, w.rng.angle()); c.warpT = COOP.warpCd; return '';
 }

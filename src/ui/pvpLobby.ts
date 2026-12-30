@@ -1,4 +1,5 @@
 /** 對戰大廳：選人數、開房與加入、練習場；段位排行與規則說明。 */
+import { COOP } from '../config/coop';
 import { ELO, modeName, PVP, SHOP, SIDE_COLORS, TEAM_NAMES, TIERS, type PvpMode } from '../config/pvp';
 import { ALL_STARTS, WEAPON_MAP, type WeaponId } from '../config/weapons';
 import { cleanName, profile, pvpName, setPvpName } from '../net/cloud';
@@ -6,6 +7,8 @@ import { createPvp, fetchLadder, joinPvp, keyName, myRecord, notReady, type PvpL
 import { PvpBots } from '../net/pvpBots';
 import { sidesOf, teamOf, tierOf, tierText } from '../sim/pvpRules';
 import { btn, editable, el, Modal } from './dom';
+import { fxNow } from './boost';
+import { invitePanel } from './invite';
 
 /** 對戰段位表：名字 段位 杯數 勝敗（大廳與封神榜共用） */
 export function ladderList(rows: LadderRow[]): HTMLElement {
@@ -21,9 +24,13 @@ const size = (): number => (mode === 'duel' ? 2 : PVP.max);
 const sizes = (): readonly number[] => (mode === 'duel' ? [2] : mode === 'team' ? [4, 6, 8, 10] : [3, 4, 6, 8, 10]);
 const HINT: Record<PvpMode, string> = { duel: '兩位真人到齊就自動開打。', team: '自由選隊，兩隊人數相同、每隊至少一位真人就能開打；人不夠可以加入人機。發育階段全隊同一張地圖，決鬥整隊一起上。', ffa: `最多 ${PVP.max} 人，房主想開就開；人不夠可以加入人機，人機不計分也不下注。` };
 export class PvpLobby extends Modal {
-  private tab: Tab = 'play'; private body = el('div', 'body'); private room: PvpNet | null = null; private timer = 0; private gen = 0; private rec: PvpRecord | null = null; private busy = false; private msg = '';
+  private tab: Tab = 'play'; private body = el('div', 'body'); private room: PvpNet | null = null; private timer = 0; private gen = 0; private rec: PvpRecord | null = null; private busy = false; private msg = ''; private inv: HTMLElement | null = null; private fx: HTMLElement | null = null; private enter: (t: string, f: () => Promise<PvpNet | string>) => void = () => undefined;
   constructor(host: HTMLElement, private starter: () => WeaponId, private go: (l: PvpLink) => void, private onClose: () => void, private pool: () => HTMLElement) { super(host, 'cloud'); }
-  present(tab: Tab = 'play'): void { this.tab = tab; this.msg = ''; this.rec = null; this.render(); this.show(); void myRecord().then((r) => { this.rec = r; if (this.open && !this.room && !this.busy && this.tab === 'play') this.render(); }); }
+  present(tab: Tab = 'play'): void { this.tab = tab; this.fx = null; this.msg = ''; this.rec = null; this.render(); this.show(); void myRecord().then((r) => { this.rec = r; if (this.open && !this.room && !this.busy && this.tab === 'play') this.render(); }); }
+  /** 正在等待室裡 */
+  get busyRoom(): boolean { return this.open && this.room !== null; }
+  /** 直接用房號加入（收到邀請） */
+  join(code: string): void { this.present(); this.enter('加入中…', () => joinPvp(code, this.starter())); }
   close(): void { this.drop(); this.hide(); this.onClose(); }
   key(code: string): boolean { if (!this.open) return false; if (code === 'Escape') this.close(); return true; }
   private drop(): void { clearInterval(this.timer); const r = this.room; this.room = null; if (r) void r.leaveLobby(); }
@@ -41,7 +48,7 @@ export class PvpLobby extends Modal {
     const g = el('div', 'seg big'); for (const m of ['duel', 'team', 'ffa'] as const) g.append(btn(modeName(m, 0), m === mode ? 'on' : '', () => { mode = m; this.render(); }));
     if (!sizes().includes(pracN)) pracN = sizes()[0]; const g2 = el('select', 'pracn'); g2.setAttribute('aria-label', '練習場人數'); for (const n of sizes()) { const o = el('option', '', mode === 'team' ? modeName('team', n) : `${n} 人`); o.value = String(n); o.selected = n === pracN; g2.append(o); } g2.addEventListener('change', () => (pracN = Number(g2.value))); g2.hidden = mode === 'duel';
     const note = el('p', 'note warn', this.msg), need = (): boolean => { if (cleanName(pvpName())) return true; note.textContent = '請先在上方輸入對戰暱稱。'; return false; };
-    const run = (t: string, f: () => Promise<PvpNet | string>): void => { if (!need()) return; note.textContent = t; for (const x of b.querySelectorAll('button')) (x as HTMLButtonElement).disabled = true; const gen = this.gen; this.busy = true; void f().then((x) => { this.busy = false; if (gen !== this.gen || !this.open) { if (typeof x !== 'string') void x.leaveLobby(); return; } if (typeof x === 'string') { this.msg = x; this.render(); return; } this.msg = ''; this.room = x; this.render(); this.timer = window.setInterval(() => this.tick(), 300); }); };
+    const run = (this.enter = (t: string, f: () => Promise<PvpNet | string>): void => { if (!need()) return; note.textContent = t; for (const x of b.querySelectorAll('button')) (x as HTMLButtonElement).disabled = true; const gen = this.gen; this.busy = true; void f().then((x) => { this.busy = false; if (gen !== this.gen || !this.open) { if (typeof x !== 'string') void x.leaveLobby(); return; } if (typeof x === 'string') { this.msg = x; this.render(); return; } this.msg = ''; this.room = x; this.inv = invitePanel('pvp', x.code, () => Object.values(x.data.u).map((u) => u.pid)); this.render(); this.timer = window.setInterval(() => this.tick(), 300); }); });
     const code = el('input', 'namein'); code.placeholder = '三位數房號'; code.maxLength = 3; code.inputMode = 'numeric'; code.setAttribute('aria-label', '房號'); code.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') join.click(); });
     const join = btn('加入', 'btn', () => run('加入中…', () => joinPvp(code.value, this.starter()))), r1 = el('div', 'bar'), r2 = el('div', 'bar');
     r1.append(btn('建立房間', 'btn primary', () => run('建立中…', () => createPvp(mode, size(), this.starter()))), btn('練習場（對電腦）', 'btn', () => { this.hide(); this.go(new PvpBots(mode, mode === 'duel' ? 2 : pracN, this.starter())); }), g2); r2.append(code, join);
@@ -64,7 +71,7 @@ export class PvpLobby extends Modal {
       const in_ = us.filter((i) => teamOf(d, i) === t), h = el('div', 'teamhead'), go = btn('加入這隊', 'btn small', () => this.act(go, (n) => n.pickTeam(t))), add = btn('加入人機', 'btn small', () => this.act(add, (n) => n.addBot(ALL_STARTS, t))); go.hidden = teamOf(d, r.side) === t; add.disabled = us.length >= d.n; h.append(el('b', '', `${TEAM_NAMES[t]}　${in_.length} 人`), go, add); l.append(h, ...in_.map((i, k) => row(i, String(k + 1))));
     } else { l.append(...(open ? us : sidesOf(d)).map((i, k) => row(i, String(k + 1)))); }
     st.append(l); if (d.mode === 'ffa') { const add = btn('加入人機', 'btn', () => this.act(add, (n) => n.addBot(ALL_STARTS))); add.disabled = us.length >= d.n; st.append(add); }
-    if (open) { const why = notReady(d); if (r.side === 0) { const go = btn(why || `開始（${us.length} 人）`, 'btn primary', () => this.act(go, (n) => n.begin())); go.disabled = !!why; st.append(go); } else st.append(el('p', 'note', why || '等房主開始…')); } if (this.msg) st.append(el('p', 'note warn', this.msg)); if (r.error) st.append(el('p', 'note warn', r.error)); st.append(btn('離開房間', 'btn', () => { this.drop(); this.msg = ''; this.waitSig = ''; this.render(); })); this.body.replaceChildren(st);
+    if (open) { const why = notReady(d); if (r.side === 0) { const go = btn(why || `開始（${us.length} 人）`, 'btn primary', () => this.act(go, (n) => n.begin())); go.disabled = !!why; st.append(go); } else st.append(el('p', 'note', why || '等房主開始…')); } if (this.msg) st.append(el('p', 'note warn', this.msg)); if (r.error) st.append(el('p', 'note warn', r.error)); st.append(btn('離開房間', 'btn', () => { this.drop(); this.msg = ''; this.waitSig = ''; this.render(); })); this.fx ??= fxNow('pvp'); if (this.inv) st.append(this.inv); st.append(this.fx); this.body.replaceChildren(st);
   }
   private async ladder(): Promise<void> {
     const g = this.gen, b = this.body; b.replaceChildren(el('p', 'note', '讀取中…')); const rows = await fetchLadder(); if (g !== this.gen) return;
@@ -74,9 +81,9 @@ export class PvpLobby extends Modal {
   private rules(): void {
     const s = (x: number): string => `${x / 1000} 秒`, d = el('dl', 'glossary');
     for (const [a, t] of [
-      ['流程', `一律超地獄難度，從第一位首領（右鋭）登場的時刻開始；首領生命 ${PVP.bossHp * 100}%（NvN ${PVP.bossHpTeam * 100}%），雜兵與精英移速 ${PVP.mobSpeed * 100}%。起始武器直接是進化＋超限 1 級，之後新拿的武器從 Lv.${PVP.newLv} 開始。先在自己的獵場清怪 ${s(PVP.firstHunt)}，之後每 ${s(PVP.hunt)}全員被傳進同一座決鬥場打 ${s(PVP.clash)}，最多 ${PVP.rounds} 輪。所有人的地圖相同，第幾個寶箱開出幾獎也相同。`],
-      ['勝負', `1v1 與 NvN 先贏 ${PVP.goal} 輪獲勝；NvN 看全隊誰撐得久、剩餘生命多。大亂鬥每輪贏過一位真人得 1 分，先到（真人數−1）×${PVP.goal} 分或五輪後依總分排名。決鬥前每倒下一次扣 ${PVP.downPts} 分並滿血再起（NvN 不扣分）。`],
-      ['NvN', `發育階段全隊同一張地圖：倒下不扣分，等隊友救；沒救起來就以半血進決鬥。新武器不會抽到隊友已有的，守護類武器與被動全隊共用。決鬥時全隊從同一點進場，同一種武器的攔截額度也全隊共用；倒下的人等這一輪結束再一起回獵場。`],
+      ['流程', `一律超地獄難度，從第一位首領（右鋭）登場的時刻開始；首領生命 ${PVP.bossHp * 100}%（NvN 改為雜兵以外的敵人生命 100%＋隊上每人 ${COOP.hpPer * 100}%），雜兵與精英移速 ${PVP.mobSpeed * 100}%。起始武器直接是進化＋超限 1 級，之後新拿的武器從 Lv.${PVP.newLv} 開始。先在自己的獵場清怪 ${s(PVP.firstHunt)}，之後每 ${s(PVP.hunt)}全員被傳進同一座決鬥場打 ${s(PVP.clash)}，最多 ${PVP.rounds} 輪。所有人的地圖相同，第幾個寶箱開出幾獎也相同。`],
+      ['勝負', `1v1 與 NvN 先贏 ${PVP.goal} 輪獲勝；NvN 看全隊誰撐得久、剩餘生命多。大亂鬥每輪贏過一位真人得 1 分，先到（真人數−1）×${PVP.goal} 分或五輪後依總分排名。決鬥前每倒下一次扣自己 ${PVP.downPts} 分；NvN 最後以全隊個人分數相加分勝負。`],
+      ['NvN', `發育階段全隊同一張地圖：倒下扣自己 ${PVP.downPts} 分並等隊友救；沒救起來就以半血進決鬥。新武器不會抽到隊友已有的，守護類被動全隊共用；守護類武器自己每升 ${COOP.shareEvery} 級，隊友也多 1 級，進化要靠自己。決鬥時全隊從同一點進場，同一種武器的攔截額度也全隊共用；倒下的人等這一輪結束再一起回獵場。`],
       ['人機', `大亂鬥與 NvN 人不夠時可以加入，最多 ${PVP.max} 人；房間滿了有真人要進來會自動讓位。人機不計分、不下注。場上只剩你一位真人時，暫停或選牌會讓整場停住。`],
       ['決鬥', '你的武器會自動攻擊對手，真的打中才算；「對首領傷害」有效，符文石的效果不能帶進場。你看到的劍氣、箭矢、法陣都是對手真正的武器打出來的，碰到才會受傷，走位或閃現可以躲；腳下的色環是他的座位顏色。自動索敵只會鎖定螢幕範圍內的對手。進場時一律滿血。'],
       ['瘟疫醫生', '站在場地正中央，不會動也打不倒，會對所有人施放相同的攻擊（綠色）。藍色擴散環站著不動就沒事。'],

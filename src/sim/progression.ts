@@ -11,6 +11,7 @@ import { areaMult, calcCooldown, chestWeights, diminish, moveSpeed, overlevelDmg
 import { SET, schoolOf, type Mods } from '../config/schools';
 import { allSets, ampBoost, guardCut, guardHp, modsFor, noMods, setPowerOf } from './schools';
 import { returnPassive, returnWeapon } from './boons';
+import { fxMul } from '../config/multiFx';
 import { poolOf, putEvolved, putShared } from './team';
 import { say } from './coop';
 import { emit, emptyRaw, type AutoPlan, type World } from './world';
@@ -48,12 +49,12 @@ export function refreshStats(w: World): void {
   s.ex = exStats(raw);
   const am = areaMult(raw.area);
   // 綠色符文與其他範圍加成相乘，不受其上限稀釋
-  s.areaMult = am * (w.time < w.wideT ? SHRINE.range : 1);
+  s.areaMult = am * (w.time < w.wideT ? SHRINE.range : 1) * fxMul(w.fx, 'reach');
   s.dmgMult = 1 + diminish(raw.dmg, G.dmg);
   s.critRate = PLAYER.critRate + raw.crit; s.critMult = PLAYER.critMult;
   s.projSpeed = 1 + Math.min(1, raw.projSpeed); s.amount = raw.amount; s.pierce = raw.pierce; s.armor = capCurve(raw.armor, SUSTAIN.armor);
-  s.durMult = 1 + Math.min(2, raw.dur); s.moveSpeed = moveSpeed(PLAYER.speed, raw.move); s.maxHp = PLAYER.hp * (1 + diminish(raw.hp, G.hp)) * (1 + guardHp(w.sets));
-  s.haste = diminish(raw.haste, G.haste); s.kbMult = 1 + Math.min(2, raw.kb); s.leech = raw.leech;
+  s.durMult = 1 + Math.min(2, raw.dur); s.moveSpeed = moveSpeed(PLAYER.speed, raw.move) * fxMul(w.fx, 'cmove') * fxMul(w.fx, 'pmove'); s.maxHp = PLAYER.hp * (1 + diminish(raw.hp, G.hp)) * (1 + guardHp(w.sets));
+  s.haste = (1 + diminish(raw.haste, G.haste)) * fxMul(w.fx, 'reach') - 1; s.kbMult = 1 + Math.min(2, raw.kb); s.leech = raw.leech;
   s.luck = diminish(raw.luck, G.luck); s.xpMult = 1 + diminish(raw.xp, G.xp); s.regenFlat = capCurve(raw.regen, SUSTAIN.regenFlat) * w.diff.heal; s.regenPct = capCurve(raw.regenPct, SUSTAIN.regenPct) * w.diff.heal; s.pickupRadius = PLAYER.pickup;
   s.bossDmg = diminish(raw.bossDmg, G.bossDmg); s.execDmg = diminish(raw.exec, G.exec); s.rage = diminish(raw.rage, G.rage);
   s.dodge = capCurve(raw.dodge, TRAITS.dodge); s.ccRes = capCurve(raw.tough, TRAITS.tough); s.iframe = PLAYER.iframe * (1 + s.ccRes * TRAITS.toughIframe);

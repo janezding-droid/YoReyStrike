@@ -30,7 +30,7 @@ export class Presence {
   private t = 0; private pt = 0; private busy = false; private seen = 0; private primed = false; private mark = ''; private on = false;
   /** 每幀呼叫：w＝null 代表不在局內 */
   update(w: World | null, gm: boolean, speed: number, run: (c: GmCmd) => void, lobby = '主選單', paused = false, last = Date.now()): void {
-    const now = Date.now(), idle = now - last > GM.idle, mark = `${paused}${idle}`; if (mark !== this.mark) { this.mark = mark; this.t = Math.min(this.t, now - GM.menu - 1); } // 狀態一變就更新
+    const now = Date.now(), idle = now - last > GM.idle, mark = `${paused}${idle}${profile().name}`; if (mark !== this.mark) { this.mark = mark; this.t = Math.min(this.t, now - GM.menu - 1); } // 狀態一變就更新
     // 不在局內：只更新狀態，間隔較長
     if (!w || w.phase === 'gameover') { if (this.on || now - this.t > GM.menu) { this.on = false; this.t = now; void put(`stats/online/${profile().pid}`, { name: profile().name || '無名騎士', at: SERVER_TIME, menu: true, mode: lobby, ...(idle ? { idle: true } : {}) }); } this.primed = false; return; }
     if (!this.on) { this.on = true; this.t = 0; } if (now - this.t > (gm ? 2500 : GM.every)) { this.t = now; void put(`stats/online/${profile().pid}`, { ...onlineRow(w, gm, speed), ...(paused ? { pz: true, ...(idle ? { idle: true } : {}) } : {}), at: SERVER_TIME }); }

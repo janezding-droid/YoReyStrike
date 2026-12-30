@@ -1,6 +1,7 @@
 /** 對戰模式的連線：房間、即時串流（斷線時改輪詢）、名次結算與 Elo 紀錄。資料放在 duels/<代碼>，段位在 stats/pvp/<玩家>。 */
 import { ELO, modeName, PVP, type PvpMode } from '../config/pvp';
 import { eloDeltas, realsOf, scorers, sidesOf, teamOf, type PvpRoom, type PvpSnap, type PvpUser } from '../sim/pvpRules';
+import { roomFx } from './boost';
 import { Mesh, type MeshHooks, type RtcNode } from './rtc';
 import { ADMIN, patch, get, isAdmin, profile, put, pvpName, serverOffset, SERVER_TIME, shownName, streamUrl, transact } from './cloud';
 
@@ -98,7 +99,7 @@ export class PvpNet implements PvpLink {
   addBot(starters: readonly string[], t?: number): Promise<string> { return this.room((d) => { const i = sidesOf(d).find((k) => !d.u[k]); if (i === undefined) return `最多 ${d.n} 人`; return { ...d, u: { ...d.u, [i]: botUser(i, Object.values(d.u), starters[Math.floor(Math.random() * starters.length)], t) } }; }); }
   dropBot(i: number): Promise<string> { return this.room((d) => { if (!d.u[i]?.bot) return '已經不在了'; const u = { ...d.u }; delete u[i]; return { ...d, u }; }); }
   pickTeam(t: number): Promise<string> { return this.room((d) => ({ ...d, u: { ...d.u, [this.side]: { ...d.u[this.side], t } } })); }
-  begin(): Promise<string> { return this.room((d) => notReady(d) || seal(d)); }
+  async begin(): Promise<string> { const fx = await roomFx('pvp'); return this.room((d) => { const why = notReady(d); return why || { ...seal(d), fx }; }); }
   /** 開打後座位可能重排：用玩家代碼找回自己 */
   reseat(): void { const pid = profile().pid, i = sidesOf(this.data).find((k) => this.data.u[k]?.pid === pid); if (i !== undefined) this.side = i; }
   /** 等人時離開：房主離開＝關房，其他人只讓出位置 */
@@ -120,7 +121,7 @@ export const botUser = (i: number, on: readonly PvpUser[], starter: string, t?: 
 export async function myRecord(): Promise<PvpRecord> { const p = profile(); return (await get<PvpRecord>(`stats/pvp/${p.pid}`)) ?? { name: pvpName(), elo: ELO.start, g: 0, w: 0 }; }
 export async function fetchLadder(): Promise<LadderRow[] | null> {
   const d = await get<Record<string, PvpRecord>>('stats/pvp'); if (d === null) return null;
-  return Object.entries(d).map(([pid, r]) => ({ ...r, pid })).filter((r) => r.g > 0 && r.name !== ADMIN).sort((a, b) => b.elo - a.elo || b.w - a.w);
+  return Object.entries(d).map(([pid, r]) => ({ ...r, pid })).filter((r) => (r.g > 0 || r.elo !== ELO.start) && r.name !== ADMIN).sort((a, b) => b.elo - a.elo || b.w - a.w);
 }
 async function meUser(starter: string): Promise<PvpUser> { const p = profile(), r = await myRecord(); return { pid: p.pid, name: shownName(pvpName()), elo: r.elo, g: r.g, starter, ...(isAdmin() || pvpName() === ADMIN ? { x: 1 } : {}) }; }
 /** 找一個沒人在用的三位數房號：已關閉、已結算或開超過一小時的舊房間可以重複使用 */
@@ -140,7 +141,7 @@ export async function createPvp(mode: PvpMode, n: number, starter: string): Prom
 }
 export async function joinPvp(code: string, starter: string): Promise<PvpNet | string> {
   code = code.trim(); if (!/^\d{3}$/.test(code)) return '房號是三位數字。';
-  const u = await meUser(starter); let why = '', side = -1;
+  const u = await meUser(starter), fx = await roomFx('pvp'); let why = '', side = -1;
   const r = await transact<PvpRoom>(`duels/${code}`, (d) => {
     why = ''; side = -1;
     if (!d || d.kind !== 'pvp') { why = '找不到這個對戰房。'; return null; }
@@ -149,7 +150,7 @@ export async function joinPvp(code: string, starter: string): Promise<PvpNet | s
     const us: Record<string, PvpUser> = d.u ?? {}; if (Object.values(us).some((x) => x?.pid === u.pid)) { why = '不能重複加入同一個房間。'; return null; }
     side = sidesOf(d).find((i) => !us[i]) ?? sidesOf(d).filter((i) => us[i].bot).at(-1) ?? -1; if (side < 0) { why = '房間已滿。'; return null; } // 滿員但有人機：讓出一位
     const t = us[side]?.t ?? (teamSize({ ...d, u: us }, 1) < teamSize({ ...d, u: us }, 0) ? 1 : 0), nu: Record<string, PvpUser> = { ...us, [side]: { ...u, ...(d.mode === 'team' ? { t } : {}) } };
-    return { ...d, u: nu, ...(d.mode === 'duel' && sidesOf(d).every((i) => nu[i]) ? { state: 'ready' as const, readyAt: SERVER_TIME as unknown as number } : {}) };
+    return { ...d, u: nu, ...(d.mode === 'duel' && sidesOf(d).every((i) => nu[i]) ? { state: 'ready' as const, fx, readyAt: SERVER_TIME as unknown as number } : {}) };
   });
   if (why) return why; if (!r || side < 0) return '加入失敗，請再試一次。';
   const l = new PvpNet(code, side, r); await l.open(); return l;

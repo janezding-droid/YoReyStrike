@@ -95,7 +95,7 @@ export interface Enemy extends Poolable {
   /** 對戰模式的對手座位，-1＝不是 */ rival: number; phantom: boolean;
   /** 合作：目前追誰（座位）與多久後重新挑選；net＝這是帶隊者送來的副本 */ tgt: number; tgtT: number; net: NetEnemy | null;
   /** 黑潮型態：不死、傷害減半，燈塔倒下才消散 */
-  tide: boolean;
+  tide: boolean; /** 到這個時間就消失（五大法則召來的），不給獎勵；0＝一般敵人 */ dieAt: number;
 }
 
 export interface BossRuntime { /** 合作：最後一位打到牠的座位 */ ls?: number;
@@ -245,7 +245,7 @@ export interface Gem extends Poolable {
 }
 export type PickupKind = 'meat' | 'bomb' | 'coin' | 'chest';
 export interface Pickup extends Poolable {
-  kind: PickupKind; x: number; y: number; t: number; value: number; /** 合作：全隊共用的編號（0＝單機） */ nid: number; /** 首領登場時被吸向玩家 */ pull: boolean;
+  kind: PickupKind; x: number; y: number; t: number; value: number; /** 合作：全隊共用的編號（0＝單機） */ nid: number;
 }
 
 // ── 武器執行期 ────────────────────────────────────────────
@@ -260,8 +260,8 @@ export interface WeaponInst {
   parry?: number;
   /** 殉道血印：本次爆發由受傷觸發 */
   venge?: boolean;
-  /** 符文石借來的；offUntil／offCd：被逆編輯者禁用到何時、何時才會再被禁；lgDmg：近期對傳奇傷害 */
-  temp?: boolean; offUntil?: number; offCd?: number; lgDmg?: number;
+  /** 符文石借來的；offUntil：被禁用到何時；lgDmg：近期對傳奇傷害 */
+  temp?: boolean; offUntil?: number; lgDmg?: number;
   def: WeaponDef; id: WeaponId;
   level: number; evolved: boolean;
   cdT: number; t: number; seq: number; n: number;
@@ -294,7 +294,7 @@ export interface Chunk { cx: number; cy: number; key: number; biome: number; see
 export type SimEventType =
   | 'dmg' | 'kill' | 'bossKill' | 'playerHurt' | 'playerCC' | 'heal' | 'gem' | 'levelup' | 'pickup' | 'shot'
   | 'arc' | 'line' | 'burst' | 'ring' | 'chain' | 'crate' | 'bomb' | 'bossSpawn' | 'bossRage'
-  | 'exBoss' | 'slam' | 'evolve' | 'gameover' | 'block' | 'execute' | 'chestOpen' | 'toast' | 'dash' | 'dodge' | 'autoUp' | 'ult' | 'revive' | 'shrine' | 'plate' | 'legendWake' | 'shotBlock' | 'sealHit' | 'timeStop' | 'devour' | 'tideRise' | 'tideEnd' | 'blueHint' | 'ban' | 'plague' | 'prismHit' | 'prismSplit' | 'blink' | 'blinkLost' | 'warp' | 'rift' | 'splat' | 'deathLock' | 'coop' | 'pvp' | 'greyBlood' | 'greyEnd' | 'vacuum' | 'twinFall' | 'twinRise' | 'sig';
+  | 'exBoss' | 'slam' | 'evolve' | 'gameover' | 'block' | 'execute' | 'chestOpen' | 'toast' | 'dash' | 'dodge' | 'autoUp' | 'ult' | 'revive' | 'shrine' | 'plate' | 'legendWake' | 'law' | 'shotBlock' | 'sealHit' | 'timeStop' | 'devour' | 'tideRise' | 'tideEnd' | 'blueHint' | 'ban' | 'plague' | 'prismHit' | 'prismSplit' | 'blink' | 'blinkLost' | 'warp' | 'rift' | 'splat' | 'deathLock' | 'coop' | 'pvp' | 'greyBlood' | 'greyEnd' | 'vacuum' | 'twinFall' | 'twinRise' | 'sig';
 export interface SimEvent {
   type: SimEventType; x: number; y: number;
   a: number; b: number; c: number; d: number; s: string;

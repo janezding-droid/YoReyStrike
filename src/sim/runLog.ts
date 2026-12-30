@@ -1,7 +1,7 @@
 /** 合作結算用的個人紀錄：每一條命的長短、救人、解封、最後一擊。 */
 import type { World } from './world';
 
-export interface RunLog { /** 目前這條命從何時開始；倒下時為 −1 */ born: number; lives: number[]; saves: number; seals: number; boss: number; /** 累計「人人都有」的寶箱數 */ all: number; /** 頂替人機或交接前累計的輸出、對王輸出 */ old: [number, number] }
+export interface RunLog { /** 目前這條命從何時開始；倒下時為 −1 */ born: number; lives: number[]; saves: number; seals: number; boss: number; /** 累計「人人都有」的寶箱數 */ all: number; /** 頂替人機或交接前累計的輸出、對王輸出 */ old: [number, number]; /** 全隊最近一位倒下的人死於誰 */ kb?: string }
 export const newLog = (): RunLog => ({ born: 0, lives: [], saves: 0, seals: 0, boss: 0, all: 0, old: [0, 0] });
 /** 這條命結束（倒下、不滅誓約觸發） */
 export function lifeEnd(w: World): void { const L = w.log; if (L.born < 0) return; L.lives.push(Math.max(0, w.time - L.born)); L.born = -1; }

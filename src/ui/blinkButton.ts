@@ -1,5 +1,5 @@
 /** 畫面右側的閃現按鈕：顯示剩餘次數與充能進度。與左側搖桿互不干擾，可同時按。 */
-import { BLINK } from '../config/balance';
+import { blinkCd } from '../sim/movement';
 import { blinkMax, type World } from '../sim/world';
 import { el } from './dom';
 
@@ -19,7 +19,7 @@ export class BlinkButton {
   flash(): void { this.root.classList.add('hit'); setTimeout(() => this.root.classList.remove('hit'), 160); }
   update(w: World | null): void {
     const on = !!w && w.phase === 'playing'; if (this.root.hidden === on) this.root.hidden = !on; if (!w || !on) return;
-    const p = w.player, k = p.blinkN >= blinkMax(w) ? 1 : p.blinkCd / BLINK.cd, off = w.field.lock !== null, sig = `${off}|${w.cheats.blink}|${p.blinkN}|${Math.floor(k * 60)}`; if (sig === this.sig) return; this.sig = sig;
+    const p = w.player, k = p.blinkN >= blinkMax(w) ? 1 : p.blinkCd / blinkCd(w), off = w.field.lock !== null, sig = `${off}|${w.cheats.blink}|${p.blinkN}|${Math.floor(k * 60)}`; if (sig === this.sig) return; this.sig = sig;
     this.n.textContent = w.cheats.blink ? '∞' : String(p.blinkN); this.root.classList.toggle('empty', p.blinkN === 0 && !w.cheats.blink); this.root.classList.toggle('ban', off); this.root.style.setProperty('--k', `${(k * 360).toFixed(0)}deg`);
   }
 }

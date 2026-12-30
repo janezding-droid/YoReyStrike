@@ -25,8 +25,9 @@ import { Pool } from './pool';
 import { SeededRng } from './rng';
 import { SpatialGrid } from './spatialGrid';
 
-export interface LegendField { dark: { x: number; y: number; r: number } | null; /** 枯竭沙漏指定的遊戲倍速；0＝未受影響 */ speed: number; /** 大於目前時間＝投擲物會被釘在原地 */ stop: number; /** 黑潮燈塔存在中 */ tide: boolean; told: boolean; /** 本局已介紹過機制的傳奇（位元） */ met: number; /** 本局已介紹過功能的符文石（位元） */ runes: number; /** 空間行者的結界（鎖住視角）、兩座傳送門與玩家的傳送冷卻 */ lock: { x: number; y: number; hw: number; hh: number } | null; portals: { x: number; y: number }[]; /** 用過、等人離開後變成禁制的傳送門 */ spent: { x: number; y: number }[]; portT: number; /** 廚餘飛鳥自爆的痕跡 */ splats: { x: number; y: number }[]; /** 踩在枯藤老樹的樹根上（到何時為止） */ root: number; /** 已手下留情過一次的空間行者 */ mercy: number; /** 擊殺首領後的指引箭頭顯示到何時 */ guideT: number }
-export const newField = (): LegendField => ({ dark: null, speed: 0, stop: 0, tide: false, told: false, met: 0, runes: 0, lock: null, portals: [], spent: [], portT: 0, splats: [], root: 0, mercy: 0, guideT: 0 });
+type FxSet = import('../config/multiFx').FxSet;
+export interface LegendField { dark: { x: number; y: number; r: number } | null; /** 枯竭沙漏指定的遊戲倍速；0＝未受影響 */ speed: number; /** 大於目前時間＝投擲物會被釘在原地 */ stop: number; /** 黑潮燈塔存在中 */ tide: boolean; told: boolean; /** 本局已介紹過機制的傳奇（位元） */ met: number; /** 本局已介紹過功能的符文石（位元） */ runes: number; /** 空間行者的結界（鎖住視角）、兩座傳送門與玩家的傳送冷卻 */ lock: { x: number; y: number; hw: number; hh: number } | null; portals: { x: number; y: number }[]; /** 用過、等人離開後變成禁制的傳送門 */ spent: { x: number; y: number }[]; portT: number; /** 廚餘飛鳥自爆的痕跡 */ splats: { x: number; y: number }[]; /** 踩在枯藤老樹的樹根上（到何時為止） */ root: number; /** 已手下留情過一次的空間行者 */ mercy: number; /** 擊殺首領後的指引箭頭顯示到何時 */ guideT: number; /** 黑潮何時退去；0＝沒有排定 */ ebb: number; /** 五大法則：用過的板子、各次結束的時間、正踩著哪一塊與秒數、倍速相位 */ laws: number[]; lawEnd: number[]; lawK: number; lawP: number; lawPh: number }
+export const newField = (): LegendField => ({ dark: null, speed: 0, stop: 0, tide: false, told: false, met: 0, runes: 0, lock: null, portals: [], spent: [], portT: 0, splats: [], root: 0, mercy: 0, guideT: 0, ebb: 0, laws: [], lawEnd: [], lawK: 0, lawP: 0, lawPh: 0 });
 /** 場上首領總數（含交戰中的地方傳奇） */
 export const bossCount = (w: World): number => w.wave.bossesAlive + w.wave.legendsAlive;
 export interface ChestPrize { choice: Choice }
@@ -110,7 +111,7 @@ export interface World {
   /** 其他玩家的武器在本機重現的小世界；ghost：這個世界本身就是重現用（1＝對戰，會打到本機玩家；2＝合作，只有畫面） */
   /** 3＝人機的小世界：真的會打到 host 的敵人；side：它的座位 */
   ghosts: Ghost[]; ghost: 0 | 1 | 2 | 3; host: World | null; side: number;
-  /** 全隊共用的裝備（合作、NvN 發育） */ team: Team | null; log: RunLog;
+  /** 全隊共用的裝備（合作、NvN 發育） */ team: Team | null; log: RunLog; /** 多人增益：開局當下的設定 */ fx: FxSet | null;
 }
 
 const base = { idx: 0, livePos: -1, alive: false };
@@ -121,7 +122,7 @@ const newEnemy = (): Enemy => ({
   slowT: 0, slowMul: 1, stunT: 0, frozen: false, ten: 0, stunCd: 0, kbFat: 0, vulnT: 0, vuln: 0, markT: 0, mark: 0, shredT: 0, shred: 0, silenceT: 0,
   burnT: 0, burnDps: 0, burnSrc: null, poisonT: 0, poisonN: 0, poisonDps: 0, poisonSrc: null,
   bleedT: 0, bleedN: 0, bleedDps: 0, bleedSrc: null, statusT: 0, shoveT: 0, shoveDmg: 0, shoveSrc: null,
-  flash: 0, dmgAcc: 0, dmgTier: 0, dmgT: 0, bossRt: null, bounty: 0, group: 0, phantom: false, tide: false, rival: -1, tgt: -1, tgtT: 0, net: null,
+  flash: 0, dmgAcc: 0, dmgTier: 0, dmgT: 0, bossRt: null, bounty: 0, group: 0, phantom: false, tide: false, dieAt: 0, rival: -1, tgt: -1, tgtT: 0, net: null,
 });
 const NO_SRC = null as unknown as WeaponInst;
 const newProjectile = (): Projectile => ({
@@ -169,7 +170,7 @@ export function createWorldState(seed: number, diff: DifficultyDef = DIFFICULTY_
     telegraphs: new Pool<Telegraph>(N.telegraphs, () => ({ ...base, shape: 'circle', x: 0, y: 0, ang: 0, r: 0, w: 0, t: 0, dur: 1, dmg: 0, owner: -1, ownerUid: 0, arrow: false, burstN: 0, burstSpd: 0, hazard: 0, pull: 0, stun: 0, slow: 0, slowT: 0, volley: 0, blue: false, inv: false, side: -1, sent: false })),
     hazards: new Pool<Hazard>(N.hazards, () => ({ ...base, kind: 'pool', x: 0, y: 0, r: 0, ang: 0, spin: 0, len: 0, dmg: 0, t: 0, dur: 0, owner: -1, ownerUid: 0, slow: 0, cut: Infinity, blue: false, arm: 0, vx: 0, vy: 0, touch: false, sent: false })),
     gems: new Pool<Gem>(N.gems, () => ({ ...base, x: 0, y: 0, px: 0, py: 0, value: 0, tier: 0, state: 0, t: 0, vx: 0, vy: 0, spd: 0 })),
-    pickups: new Pool<Pickup>(N.pickups, () => ({ ...base, kind: 'meat', x: 0, y: 0, t: 0, value: 0, pull: false, nid: 0 })),
+    pickups: new Pool<Pickup>(N.pickups, () => ({ ...base, kind: 'meat', x: 0, y: 0, t: 0, value: 0, nid: 0 })),
     companions: [],
     grid: new SpatialGrid(GRID.enemyCell, N.enemies, B), gemGrid: new SpatialGrid(GRID.gemCell, N.gems, B),
     shotGrid: new SpatialGrid(GRID.shotCell, N.shots, lite ? 128 : 1024),
@@ -181,7 +182,7 @@ export function createWorldState(seed: number, diff: DifficultyDef = DIFFICULTY_
     view: { hw: 640, hh: 360 },
     events: Array.from({ length: N.events }, () => ({ type: 'dmg' as SimEventType, x: 0, y: 0, a: 0, b: 0, c: 0, d: 0, s: '' })), evN: 0, evDropped: 0,
     hitStop: 0, executeStopT: 0, uid: 1, cheats: { god: false, noSpawn: false, noXp: false, last: false, bossLock: false, blink: false, noBoss: false, oneHit: false, freeRoll: false },
-    scratch: Array.from({ length: 6 }, () => new Int32Array(N.enemies)), depth: 0, dt: 1 / 60, duel: null, pvp: null, ghosts: [], ghost: 0, host: null, side: 0, team: null, log: newLog(),
+    scratch: Array.from({ length: 6 }, () => new Int32Array(N.enemies)), depth: 0, dt: 1 / 60, duel: null, pvp: null, ghosts: [], ghost: 0, host: null, side: 0, team: null, log: newLog(), fx: null,
   };
 }
 export const DEFAULT_START: WeaponId = STARTERS[0];

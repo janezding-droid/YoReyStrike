@@ -1,10 +1,10 @@
 /** 地方傳奇的封印地：壓力板、解封、擊敗後的獎勵與符文石陣地。 */
 import { PVP } from '../config/pvp';
 import { rtOf } from './coop';
-import { announceLegend, coopReward } from './coopHost';
+import { coopReward } from './coopHost';
 import { cancelTelegraphs } from './enemyAttacks';
 import { HITSTOP, MAP } from '../config/balance';
-import { LEGEND, LEGEND_BASE, LEGENDS } from '../config/legends';
+import { LEGEND, LEGEND_BASE, LEGEND_FX, LEGENDS } from '../config/legends';
 import type { Enemy } from './contracts';
 import { bossPrize, dropGem, dropPickup } from './loot';
 import { TAU } from './math';
@@ -25,11 +25,13 @@ export function chooseLegend(w: World, s: SealSite): number {
   return l[(hash2(s.cx, s.cy, w.map.seed ^ 0x2545) >>> 0) % l.length];
 }
 /** 目前玩家附近的封印地：決定身分、踩壓力板 */
-export function revealSites(w: World): void {
+/** only：合作時只決定身分，踩板子由 plates.ts 處理 */
+export function revealSites(w: World, only = false): void {
   const p = w.player;
   for (let j = 0; j < w.map.sites.length; j++) {
     const s = w.map.sites[j]; if (s.state !== 0) continue;
     if (s.i < 0) { if (Math.abs(p.x - s.x) > w.view.hw + LEGEND.reveal || Math.abs(p.y - s.y) > w.view.hh + LEGEND.reveal) continue; s.i = chooseLegend(w, s); w.born[s.i]++; }
+    if (only) continue;
     if (Math.abs(p.x - s.x) > LEGEND.plateR + 60 || Math.abs(p.y - s.y) > LEGEND.plateR + 60) continue;
     for (let k = 0; k < LEGEND.plates; k++) {
       if (s.mask & (1 << k)) continue;
@@ -38,11 +40,12 @@ export function revealSites(w: World): void {
       s.mask |= 1 << k; emit(w, 'plate', plate.x, plate.y, platesDone(s), LEGEND.plates, 0, 0, LEGENDS[s.i].name);
     }
     const half = LEGEND.half.sets.includes(s.mask);
-    if (half || platesDone(s) === LEGEND.plates) { s.half = half; s.state = 3; s.t = LEGEND.wake; emit(w, 'legendWake', s.x, s.y, s.i, half ? 1 : 0, 0, 0, LEGENDS[s.i].name); if (w.coop) announceLegend(w, s.i); }
+    if (half || platesDone(s) === LEGEND.plates) { s.half = half; s.state = 3; s.t = LEGEND.wake; emit(w, 'legendWake', s.x, s.y, s.i, half ? 1 : 0, 0, 0, LEGENDS[s.i].name); }
   }
 }
 /** 封印崩解倒數與登場 */
 export function wakeSites(w: World, dt: number): void {
+  ebb(w);
   for (let j = 0; j < w.map.sites.length; j++) {
     const s = w.map.sites[j]; if (s.state !== 3 || (s.t -= dt) > 0) continue;
     // 同一位傳奇仍在場時先等牠倒下，專屬機制才不會互相覆蓋
@@ -80,7 +83,7 @@ export const eaten = (i: { offUntil?: number }): boolean => (i.offUntil ?? 0) >=
 /** 清掉虛影 */
 export function clearPhantoms(w: World, order: number): void { for (const q of w.enemies.live) if (q.phantom && q.alive && q.boss === order) q.alive = false; }
 /** 解除一位傳奇對場地與裝備的影響；其他還在場的傳奇不受影響 */
-export function legendClear(w: World, e: Enemy): void {
+export function legendClear(w: World, e: Enemy, away = false): void {
   const f = w.field, id = e.bossRt!.def.id; clearPhantoms(w, e.boss);
   if (id === 'archer') f.dark = null;
   else if (id === 'hourglass') { f.speed = f.stop = 0; for (const p of w.projectiles.live) if (p.pin > 0) p.alive = false; }
@@ -88,8 +91,13 @@ export function legendClear(w: World, e: Enemy): void {
   else if (id === 'walker') { w.map.seals = []; f.lock = null; f.portals = []; f.spent = []; f.portT = 0; }
   else if (id === 'lighthouse') {
     f.tide = false; for (const i of w.weapons) if (i.offUntil === EATEN) i.offUntil = 0;
-    for (const q of w.enemies.live) if (q.tide && q.alive) { q.alive = false; cancelTelegraphs(w, q.uid); emit(w, 'tideEnd', q.x, q.y); }
+    f.ebb = w.time + (away ? 0 : LEGEND_FX.tide.linger); // 黑潮再留一會兒才退去
   }
+}
+/** 燈塔倒下一段時間後，所有黑潮一起消失 */
+function ebb(w: World): void {
+  const f = w.field; if (!f.ebb) return; if (f.tide) { f.ebb = 0; return; } if (w.time < f.ebb) return; f.ebb = 0;
+  for (const q of w.enemies.live) if (q.tide && q.alive && !q.dieAt) { q.alive = false; cancelTelegraphs(w, q.uid); emit(w, 'tideEnd', q.x, q.y); }
 }
 /** 收掉一位首領還在場上的飛彈與地面傷害 */
 export function dropAttacks(w: World, e: Enemy): void {
@@ -102,7 +110,7 @@ export function noteFight(w: World, e: Enemy): void { const f = (w.stats.fights 
 /** 脫戰：傳奇消失，封印地恢復原狀；下次解封以當下的強度滿血重生 */
 export function reseal(w: World, e: Enemy): void {
   const s = w.map.sites[e.bossRt!.lg!.site], name = e.bossRt!.def.name; w.wave.legendsAlive--; noteFight(w, e);
-  legendClear(w, e); cancelTelegraphs(w, e.uid); dropAttacks(w, e); e.alive = false; s.state = 0; s.mask = 0; s.t = 0; s.half = false;
+  legendClear(w, e, true); cancelTelegraphs(w, e.uid); dropAttacks(w, e); e.alive = false; s.state = 0; s.mask = 0; s.t = 0; s.half = false;
   emit(w, 'toast', e.x, e.y, 0, 0, 0, 0, `${name}重新被封印`);
 }
 /** 記下擊敗的封印傳奇：之後隨時間登場的傳奇會因此變弱 */

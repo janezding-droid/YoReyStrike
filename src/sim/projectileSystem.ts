@@ -240,6 +240,8 @@ export function updateProjectiles(w: World, dt: number): void {
       case Motion.Bounce: {
         p.x += p.vx * dt; p.y += p.vy * dt; p.spin += dt * 20;
         const o = w.map.hitsObstacle(p.x, p.y, p.r);
+        // 空間行者的禁制與傳送門：飛輪碰到就消失，不反彈
+        if (o?.kind === 'seal' || atGate(w, p)) { emit(w, 'shotBlock', p.x, p.y, Math.min(9, p.r)); p.alive = false; break; }
         if (o && separateCircleBox(p.x, p.y, p.r, o)) { p.x = sep.x; p.y = sep.y; const vn = p.vx * sep.nx + p.vy * sep.ny; if (vn < 0) { p.vx -= 2 * vn * sep.nx; p.vy -= 2 * vn * sep.ny; ramp(w, p); aimNext(w, p, 0); } }
         const L = pl.x - w.view.hw, R = pl.x + w.view.hw, T = pl.y - w.view.hh, B = pl.y + w.view.hh;
         if (p.x < L + p.r) { p.x = L + p.r; if (p.vx < 0) { p.vx = -p.vx; ramp(w, p); } } else if (p.x > R - p.r) { p.x = R - p.r; if (p.vx > 0) { p.vx = -p.vx; ramp(w, p); } }
@@ -274,6 +276,7 @@ export function updateProjectiles(w: World, dt: number): void {
     if (p.alive && p.age >= p.life) { p.alive = false; end(w, p); }
   }
 }
+const atGate = (w: World, p: Projectile): boolean => { const f = w.field, r = LEGEND_FX.walker.portalR + p.r * 0.5; return f.lock !== null && [f.portals, f.spent].some((l) => l.some((q) => (q.x - p.x) ** 2 + (q.y - p.y) ** 2 < r * r)); };
 /** 沿途留下地面區域；b 為計時 */
 function tail(w: World, p: Projectile, dt: number, kind: 'ember' | 'poison', every: number, r: number, dur: number, dmg: number): void {
   if ((p.b += dt) < every || w.zones.count > 300) return;

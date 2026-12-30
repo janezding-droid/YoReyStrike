@@ -1,4 +1,5 @@
 /** 對戰模式的純規則：時程、計分、名次、Elo。所有玩家用同一份房間資料各自推算，結果必定一致。 */
+import { fxMul, type FxSet } from '../config/multiFx';
 import { ELO, PVP, TIERS, type PvpMode } from '../config/pvp';
 
 export interface PvpUser { pid: string; name: string; elo: number; g: number; starter: string; /** 不列入段位 */ x?: number; /** 人機 */ bot?: 1; /** NvN 的隊伍 */ t?: number }
@@ -19,6 +20,7 @@ export interface PvpRoom {
   /** 決鬥前倒下被扣的分數 */ dd?: Record<string, number>;
   /** 離開或離線的座位 */ q?: Record<string, boolean>;
   /** 賽點加注：主動方座位與比例，先寫入的人算數 */ rb?: { side: number; pct: number };
+  /** 開打當下的對戰效果 */ fx?: FxSet;
   /** 結算名次（座位依序），由第一個完成的人寫入 */ res?: number[];
 }
 export const sidesOf = (d: PvpRoom): number[] => Array.from({ length: d.n }, (_, i) => i);
@@ -53,14 +55,16 @@ export function clashPoints(d: PvpRoom, k: number): number[] {
 }
 export interface PvpState { phase: 'hunt' | 'clash' | 'over'; k: number; at: number; times: number[]; pts: number[]; resolved: number; /** 賽點：剩最後一輪且同分 */ mp: boolean }
 export function pvpState(d: PvpRoom, startAt: number, now: number): PvpState {
-  const times = clashTimes(d, startAt), pts = sidesOf(d).map((i) => (d.mode === 'team' ? 0 : 0 - (d.dd?.[i] ?? 0) * PVP.downPts)), goal = goalOf(d); let resolved = 0;
+  const times = clashTimes(d, startAt), pts = sidesOf(d).map((i) => 0 - (d.dd?.[i] ?? 0) * PVP.downPts), goal = goalOf(d), won = sidesOf(d).map(() => 0), top = (): number => Math.max(...(d.mode === 'team' ? won : pts)); let resolved = 0; // NvN 先贏幾輪看整隊勝場，不受個人扣分影響
   const alive = new Set(scorers(d).filter((i) => present(d, i)).map((i) => teamOf(d, i))).size;
-  while (resolved < PVP.rounds && clashDone(d, resolved, times[resolved], now)) { clashPoints(d, resolved).forEach((p, i) => (pts[i] += p)); resolved++; if (Math.max(...pts) >= goal) break; }
-  const over = !!d.res || alive <= 1 || resolved >= PVP.rounds || (resolved > 0 && Math.max(...pts) >= goal), S = scorers(d);
+  while (resolved < PVP.rounds && clashDone(d, resolved, times[resolved], now)) { clashPoints(d, resolved).forEach((p, i) => { pts[i] += p; won[i] += p; }); resolved++; if (top() >= goal) break; }
+  const over = !!d.res || alive <= 1 || resolved >= PVP.rounds || (resolved > 0 && top() >= goal), S = scorers(d);
   // 仍在這一輪的時間內就算決鬥中（自己先倒下的人由控制器放回獵場）
   const k = Math.min(resolved, PVP.rounds - 1), on = !over && now >= times[k] && now < times[k] + PVP.clash;
-  return { phase: over ? 'over' : on ? 'clash' : 'hunt', k, at: times[k], times, pts, resolved, mp: !over && d.mode !== 'ffa' && resolved === PVP.rounds - 1 && S.every((i) => pts[i] === pts[S[0]]) };
+  return { phase: over ? 'over' : on ? 'clash' : 'hunt', k, at: times[k], times, pts, resolved, mp: !over && d.mode !== 'ffa' && resolved === PVP.rounds - 1 && S.every((i) => teamPts(d, pts, i) === teamPts(d, pts, S[0])) };
 }
+/** 整隊的總分（NvN 為全隊個人分數相加，其餘就是自己的分數） */
+export const teamPts = (d: PvpRoom, pts: readonly number[], i: number): number => sidesOf(d).reduce((a, j) => a + (teamOf(d, j) === teamOf(d, i) ? pts[j] : 0), 0);
 /** 賽點期間的倍速：只看種子與時刻，所有人相同 */
 export function mpRate(seed: number, now: number): number {
   let h = (seed ^ Math.imul(Math.floor(now / PVP.rateEvery), 0x9e3779b1)) >>> 0; h = Math.imul(h ^ (h >>> 15), 0x85ebca6b) >>> 0; h ^= h >>> 13;
@@ -70,7 +74,7 @@ export function mpRate(seed: number, now: number): number {
 export function finalOrder(d: PvpRoom, pts: readonly number[]): number[] {
   const S = scorers(d), out = (i: number): number => Number(d.mode === 'ffa' && !S.includes(i)), gone = (i: number): number => Number(sidesOf(d).filter((j) => teamOf(d, j) === teamOf(d, i)).every((j) => !!d.q?.[j]));
   const kills = (i: number): number => d.s?.[i]?.k ?? 0, team = (i: number): number => sidesOf(d).reduce((a, j) => a + (teamOf(d, j) === teamOf(d, i) ? kills(j) : 0), 0);
-  return sidesOf(d).sort((a, b) => out(a) - out(b) || gone(a) - gone(b) || pts[b] - pts[a] || team(b) - team(a) || teamOf(d, a) - teamOf(d, b) || Number(!!d.q?.[a]) - Number(!!d.q?.[b]) || kills(b) - kills(a) || a - b);
+  return sidesOf(d).sort((a, b) => out(a) - out(b) || gone(a) - gone(b) || teamPts(d, pts, b) - teamPts(d, pts, a) || team(b) - team(a) || teamOf(d, a) - teamOf(d, b) || pts[b] - pts[a] || Number(!!d.q?.[a]) - Number(!!d.q?.[b]) || kills(b) - kills(a) || a - b);
 }
 /** 這一場的 K 值：依每個人的場次與杯數決定後取平均。新人升降快，高段較穩 */
 export const kOf = (d: PvpRoom): number => { const l = scorers(d).map((i) => d.u[i]); return l.reduce((a, u) => a + (u.g < ELO.fresh ? ELO.kNew : u.elo >= ELO.high ? ELO.kHigh : ELO.k), 0) / l.length; };
@@ -78,7 +82,7 @@ export const kOf = (d: PvpRoom): number => { const l = scorers(d).map((i) => d.u
 export function stakesOf(d: PvpRoom): number[] {
   const S = scorers(d), avg = (t: number): number => { const m = S.filter((i) => teamOf(d, i) === t); return m.reduce((a, i) => a + d.u[i].elo, 0) / m.length; }, ts = [...new Set(S.map((i) => teamOf(d, i)))], R = new Map(ts.map((t) => [t, avg(t)]));
   return sidesOf(d).map((i) => {
-    if (!S.includes(i)) return 0; const t = teamOf(d, i), foes = ts.filter((x) => x !== t), e = foes.reduce((a, x) => a + 1 / (1 + Math.pow(10, (R.get(x)! - R.get(t)!) / 400)), 0) / Math.max(1, foes.length), base = Math.max(2, Math.round(kOf(d) * e));
+    if (!S.includes(i)) return 0; const t = teamOf(d, i), foes = ts.filter((x) => x !== t), e = foes.reduce((a, x) => a + 1 / (1 + Math.pow(10, (R.get(x)! - R.get(t)!) / 400)), 0) / Math.max(1, foes.length), base = Math.max(1, Math.round(Math.max(2, Math.round(kOf(d) * e)) * fxMul(d.fx, 'cup')));
     return base + (d.rb && d.mode !== 'ffa' ? Math.round((base * d.rb.pct * (teamOf(d, d.rb.side) === t ? 1 : 0.5)) / 100) : 0);
   });
 }

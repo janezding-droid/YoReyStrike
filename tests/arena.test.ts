@@ -64,9 +64,9 @@ describe('瘟疫、符文、寶箱', () => {
     for (let k = 0; k < 2; k++) { w.evN = 0; breakRune(w, c); got.push(w.events.slice(0, w.evN).find((e) => e.type === 'shrine')!.s); }
     expect(got[0]).toContain('30 秒'); expect(got[1]).toBe('');
   });
-  it('首領登場當下吸取全圖寶箱，早 3 秒的吸經驗不會動到', () => {
+  it('首領登場當下全圖寶箱直接到手，早 3 秒的吸經驗不會動到', () => {
     const w = quiet(); w.cheats.noSpawn = false; w.time = 40; w.wave.nextBoss = 45; dropPickup(w, 'chest', 2500, 1800); const c = w.pickups.live[0]; let at = -1; w.cheats.god = true;
-    for (let i = 0; i < 60 * 12 && c.alive; i++) { w.evN = 0; const x = c.x; step(w, still); if (at < 0 && c.x !== x) at = w.time; w.phase = 'playing'; w.pendingLevels = 0; w.chestQueue = 0; }
+    for (let i = 0; i < 60 * 12 && c.alive; i++) { w.evN = 0; step(w, still); if (at < 0 && !c.alive) at = w.time; w.phase = 'playing'; w.pendingLevels = 0; w.chestQueue = 0; }
     expect(w.wave.bossOrder).toBe(1); expect(at).toBeGreaterThanOrEqual(45); expect(at).toBeLessThan(45.2); expect(c.alive).toBe(false);
   });
 });

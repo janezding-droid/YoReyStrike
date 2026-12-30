@@ -2,7 +2,11 @@
 import { ROOTS } from './rootArt';
 import { LEGEND, LEGEND_BASE, LEGEND_FX, LEGENDS } from '../config/legends';
 import type { Enemy } from '../sim/contracts';
+import { LAW } from '../config/laws';
+import { nearHurts } from '../sim/legendAI';
+import { lawsIn } from '../sim/laws';
 import { dying } from '../sim/legendAI2';
+import { inArena } from '../sim/pvpLegends';
 import { platePos, plate, platesDone } from '../sim/legends';
 import type { World } from '../sim/world';
 import type { Camera } from './camera';
@@ -54,8 +58,10 @@ function drawLinks(c: Ctx, w: World, cam: Camera): void {
 }
 /** 封印陣（單位腳下） */
 export function drawSites(c: Ctx, w: World, cam: Camera, sp: SpriteCache, t: number): void {
-  drawLinks(c, w, cam); drawRealm(c, w, sp, t);
+  drawLinks(c, w, cam); drawLaws(c, w, cam, sp, t); drawRealm(c, w, sp, t);
   for (const e of w.enemies.live) if (e.alive && !e.tide && e.bossRt?.def.id === 'tree' && cam.visible(e.x, e.y, LEGEND_FX.root.r)) ROOTS(c, sp, e.x, e.y, t);
+  // 靠近就失血的範圍；錯位棱鏡的虛影也畫，才看不出本體
+  const N = LEGEND.near.r; for (const e of w.enemies.live) if (e.alive && !e.tide && !dying(e) && (e.phantom || (e.bossRt?.lg && nearHurts(e) && (!w.pvp?.on || inArena(w, e)))) && cam.visible(e.x, e.y, N)) { c.globalAlpha = 0.16 + 0.05 * Math.sin(t * 5); circ(c, e.x, e.y, N, '#c01828', null); c.globalAlpha = 0.6; c.setLineDash([14, 9]); c.lineDashOffset = -t * 26; arcLine(c, e.x, e.y, N, 0, TAU, '#ff5a4a', 2.5); c.setLineDash([]); c.globalAlpha = 1; }
   for (const s of w.map.sites) {
     if (!cam.visible(s.x, s.y, LEGEND.plateR + 120)) continue;
     if (s.i < 0 || s.state === 2) continue; // 尚未決定身分；或已化為符文石陣
@@ -70,6 +76,17 @@ export function drawSites(c: Ctx, w: World, cam: Camera, sp: SpriteCache, t: num
       if (!on) { c.globalAlpha = 0.45 + 0.35 * Math.sin(t * 4 + k); arcLine(c, x, y, 38 * LEGEND.plateScale, 0, TAU, col, 3); c.globalAlpha = 1; }
       blit(c, plateSprite(sp, col, on, alt), x, y, LEGEND.plateScale);
     }
+  }
+}
+/** 五大法則壓力板：兩倍大、更厚的紅色石板；踩住時外圈轉滿 */
+function drawLaws(c: Ctx, w: World, cam: Camera, sp: SpriteCache, t: number): void {
+  if (!w.coop || w.pvp) return; const f = w.field, R = LAW.r + 40, s = LEGEND.plateScale * LAW.scale;
+  for (const q of lawsIn(w.map, cam.x - cam.hw - R, cam.y - cam.hh - R, cam.x + cam.hw + R, cam.y + cam.hh + R)) {
+    if (f.laws.includes(q.k)) continue; const on = f.lawK === q.k && f.lawP > 0;
+    c.globalAlpha = 0.3 + 0.12 * Math.sin(t * 3); blit(c, sp.disc('law', LAW.color, 0.6, 0), q.x, q.y, (LAW.r * 3) / 128); c.globalAlpha = 0.7; blitRot(c, sp.runeRing(LAW.color), q.x, q.y, (LAW.r * 2.5) / 128, -t * 0.3); c.globalAlpha = 1;
+    for (let k = 0; k < 3; k++) oval(c, q.x, q.y + (5 * LAW.thick - k * 3.5) * s * 0.6, 31 * s, 19.5 * s, k ? '#4a1512' : '#2a0c0c', INK, 2); // 側面
+    blit(c, plateSprite(sp, LAW.color, on, false), q.x, q.y - 3 * LAW.thick, s); c.globalAlpha = 0.6; arcLine(c, q.x, q.y, LAW.r, 0, TAU, LAW.color, 3); c.globalAlpha = 1;
+    if (on) arcLine(c, q.x, q.y, LAW.r, -TAU / 4, -TAU / 4 + TAU * Math.min(1, f.lawP / LAW.hold), '#ffe0d8', 9);
   }
 }
 /** 被封印的石像、鎖鏈與名字（單位之上） */

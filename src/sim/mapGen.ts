@@ -9,7 +9,7 @@ const KEY_OFF = 1 << 20;
 const keyOf = (cx: number, cy: number): number => (cx + KEY_OFF) * (KEY_OFF * 2) + (cy + KEY_OFF);
 
 /** 地方傳奇的封印地。i：哪一位，-1＝玩家還沒靠近、尚未決定；state：0 封印、3 甦醒中、1 開戰、2 已擊敗（化為符文石陣；half 則只剩空地）；mask＝踩過的壓力板 */
-export interface SealSite { i: number; cx: number; cy: number; x: number; y: number; state: 0 | 1 | 2 | 3; mask: number; t: number; a0: number; /** 只踩滿一種顏色而提前掙脫 */ half?: boolean }
+export interface SealSite { i: number; cx: number; cy: number; x: number; y: number; state: 0 | 1 | 2 | 3; mask: number; t: number; a0: number; /** 只踩滿一種顏色而提前掙脫 */ half?: boolean; /** 合作：下次可以再通知帶隊者解封的時間 */ ask?: number }
 /** 兩座封印地之間的地面刻線 */
 export interface SealLink { ax: number; ay: number; bx: number; by: number }
 interface Special { cx: number; cy: number; site: boolean }
@@ -148,6 +148,16 @@ export class WorldMap {
     const add = (cx: number, cy: number): void => { const x = midOf(cx), y = midOf(cy); if (x < x0 || x > x1 || y < y0 || y > y1 || this.runeGone.has(keyOf(cx, cy) * 8)) return; o.push({ x, y, v: this.runeFn(cx, cy, 0) }); };
     for (let gy = Math.floor(y0 / g); gy <= Math.floor(y1 / g); gy++) for (let gx = Math.floor(x0 / g); gx <= Math.floor(x1 / g); gx++) { const q = landmark(gx, gy, this.seed); if (q && !q.site && !(q.cx === 0 && q.cy === 0) && !this.voids.some((v) => Math.abs(midOf(q.cx) - v.x) < v.hw && Math.abs(midOf(q.cy) - v.y) < v.hh)) add(q.cx, q.cy); }
     for (const q of this.sites) if (q.state === 2 && !q.half) add(q.cx, q.cy); return o;
+  }
+  /** 五大法則壓力板：每 every 顆符文石挑一顆，在同一格的另一端找一塊沒有障礙物的地方；只看種子 */
+  lawCells(x0: number, y0: number, x1: number, y1: number, every: number): { k: number; x: number; y: number }[] {
+    const o: { k: number; x: number; y: number }[] = [], C = MAP.chunk, n = LANDMARK.cell, g = n * C;
+    for (let gy = Math.floor(y0 / g); gy <= Math.floor(y1 / g); gy++) for (let gx = Math.floor(x0 / g); gx <= Math.floor(x1 / g); gx++) {
+      if ((hash2(gx, gy, this.seed ^ 0x51a7) >>> 0) % every !== 0 || Math.max(Math.abs(gx), Math.abs(gy)) < 1) continue; const q = landmark(gx, gy, this.seed); if (!q || q.site) continue;
+      const cx = gx * n + n - 1, cy = gy * n + n - 1; if (this.marked(cx, cy)) continue; let x = midOf(cx), y = midOf(cy); for (let i = 0; i < 25 && this.hitsObstacle(x, y, 90); i++) { x = midOf(cx) + ((i % 5) - 2) * 70; y = midOf(cy) + (Math.floor(i / 5) - 2) * 70; }
+      if (x < x0 || x > x1 || y < y0 || y > y1) continue; o.push({ k: gx * 100003 + gy, x, y });
+    }
+    return o;
   }
   /**
    * 舊存檔：地標改用新規則重算，並讓下一個 tick 立即刷新符文石。

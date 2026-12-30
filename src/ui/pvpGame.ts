@@ -52,7 +52,7 @@ export class PvpGame {
     const now = L.now(); if (now < L.startAt) return;
     this.w = w; const bots = this.driver.pump(d, this.mine(), w, raw, now, L.startAt, this.snap);
     if (!P.on) { for (const m of w.mates) if (m.bot) { if (m.down) this.fell.add(m.side); else this.fell.delete(m.side); } }
-    if (d.mode !== 'team' && P.deaths > this.docked) { this.docked = P.deaths; L.dock(P.deaths); this.h.say(`決鬥前倒下：扣 ${PVP.downPts} 分，滿血再起`, 'boss-in'); }
+    if (P.deaths > this.docked) { this.docked = P.deaths; L.dock(P.deaths); this.h.say(`決鬥前倒下：扣${d.mode === 'team' ? '自己' : ''} ${PVP.downPts} 分${d.mode === 'team' ? '，等隊友救援' : '，滿血再起'}`, 'boss-in'); }
     const st = (this.st = pvpState(d, L.startAt, now)), k = st.k;
     if (d.q?.[this.side] || st.phase === 'over') { this.finish(w, st); return; }
     if (st.resolved > this.told) { this.settleRound(w, this.told); this.told++; }

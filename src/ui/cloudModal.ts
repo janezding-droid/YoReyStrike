@@ -11,7 +11,9 @@ import { PASSIVE_MAX } from '../config/passives';
 import { WEAPON_MAX } from '../config/weapons';
 import { fetchMine, fetchRecent, lastHours, sinceDay, type StatTab, WEEK } from '../net/tally';
 import { expandable, hrs, killLines, statLines } from './playerDetail';
+import { fetchWins } from '../net/teamLog';
 import { legendPanel } from './legendStats';
+import { teamPanel } from './teamDetail';
 import { isAdmin, profile, nameLocked, setName } from '../net/cloud';
 import { fetchLadder } from '../net/pvp';
 import { ladderList } from './pvpLobby';
@@ -115,7 +117,8 @@ export class CloudModal extends Modal {
       }
       box.append(el('h3', '', title), t); return box;
     };
-    this.body.replaceChildren(dl, el('p', 'hint', `括號內是你自己的數字。本日從早上 7 點起算。${tab === 'aiAll' ? 'AI 模式每一局都計入這裡，不算進難度分頁。' : ''}${admin ? '點有底線的項目可看每位玩家的數字。' : ''}`), table('武器（選取率＝升級時出現新武器而被選走的比例）', s.w ?? {}, true), table('被動', s.p ?? {}, false));
+    const more: HTMLElement[] = []; if (tab === 'coopAll') { const r = el('div'), v = el('dd', '', '…'); r.append(el('dt', '', '通關次數'), v); dl.prepend(r); void fetchWins().then((n) => (v.textContent = n.toLocaleString())); let on: HTMLElement | null = null; const b = btn('詳情：撐過 30 分鐘的隊伍', 'btn small', () => { if (on) { on.remove(); on = null; } else b.after((on = teamPanel())); }); more.push(b); }
+    this.body.replaceChildren(dl, ...more, el('p', 'hint', `括號內是你自己的數字。本日從早上 7 點起算。${tab === 'aiAll' ? 'AI 模式每一局都計入這裡，不算進難度分頁。' : ''}${admin ? '點有底線的項目可看每位玩家的數字。' : ''}`), table('武器（選取率＝升級時出現新武器而被選走的比例）', s.w ?? {}, true), table('被動', s.p ?? {}, false));
   }
   /** 對戰模式積分與勝敗場數 */
   private async ladder(): Promise<void> {

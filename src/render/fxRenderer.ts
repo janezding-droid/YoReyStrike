@@ -125,6 +125,7 @@ export class FxRenderer {
       case 'revive': this.totemT = 3; cam.addShake(9); this.bombFlash = 0.25; this.shape('pillar', e.x, e.y, 60, 0, 0, 0, 1.2, '#ffe8b0'); for (let i = 0; i < 3; i++) this.shape('ring', e.x, e.y, 160 + i * 120, 0, 0, 0, 0.6 + i * 0.15, '#ffe8b0'); this.spray(e.x, e.y, 60, 420, '#ffe8b0', 5, 1); break;
       case 'shrine': { const k = RUNES[runeKindOf(e.a)].color; this.shape('pillar', e.x, e.y, 36, 0, 0, 0, 0.9, k); this.shape('sigil', e.x, e.y, 90, 0, 0, 0, 0.9, k); this.spray(e.x, e.y, 40, 300, k, 5, 0.8, -60); break; }
       case 'plate': cam.addShake(2); this.shape('ring', e.x, e.y, 80, 0, 0, 0, 0.45, '#e8e0ff'); this.spray(e.x, e.y, 16, 170, '#e8e0ff', 4, 0.5, -60); break;
+      case 'law': cam.addShake(12); for (let i = 0; i < 4; i++) this.shape('ring', e.x, e.y, 140 + i * 120, 0, 0, 0, 0.5 + i * 0.2, '#ff3b30'); break;
       case 'legendWake': cam.addShake(9); { const k = LEGENDS[e.a].color; for (let i = 0; i < 4; i++) this.shape('ring', e.x, e.y, 150 + i * 110, 0, 0, 0, 0.6 + i * 0.2, k); this.shape('pillar', e.x, e.y, 90, 0, 0, 0, 1.8, k); this.spray(e.x, e.y - 40, 60, 320, '#8a8698', 6, 1.2, 260); } break;
       case 'plague': this.spray(e.x, e.y - 14, 30, 200, '#9ad05a', 5, 0.8, -30); this.spray(e.x, e.y - 14, 12, 160, '#17141f', 7, 0.7, 60); break;
       case 'timeStop': cam.addShake(6); for (let i = 0; i < 4; i++) this.shape('ring', e.x, e.y, 180 + i * 150, 0, 0, 0, 0.7 + i * 0.12, '#ffcf6a'); this.spray(e.x, e.y - 30, 50, 340, '#ffe29a', 4, 1, 120); break;

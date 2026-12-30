@@ -93,8 +93,7 @@ export function updatePickups(w: World, dt: number): void {
     it.t += dt;
     const dx = p.x - it.x, dy = p.y - it.y, d = Math.hypot(dx, dy);
     if (w.field.lock && it.kind === 'chest') continue; // 結界內的寶箱由 repel 推開
-    if (it.pull && d > 1) { const s = Math.min(d, (PICKUPS.vacSpeed + d) * dt); it.x += (dx / d) * s; it.y += (dy / d) * s; }
-    else if (d < (it.kind === 'chest' ? PICKUPS.chestPull : PICKUPS.pull) && d > 1) { const s = Math.min(d, 260 * dt); it.x += (dx / d) * s; it.y += (dy / d) * s; }
+    if (d < (it.kind === 'chest' ? PICKUPS.chestPull : PICKUPS.pull) && d > 1) { const s = Math.min(d, 260 * dt); it.x += (dx / d) * s; it.y += (dy / d) * s; }
     if (d < PICKUPS.itemRadius + PLAYER.radius) { it.alive = false; if (it.nid) say(w, { k: 'p-', i: it.nid }); collect(w, it.kind, it.value); }
   }
 }
@@ -111,7 +110,7 @@ function repel(w: World, dt: number): void {
     return true;
   };
   for (const g of w.gems.live) { if (!g.alive) continue; if (g.state !== 0) { g.state = 0; g.vx = g.vy = g.spd = 0; w.gemGrid.insert(g.idx, g.x, g.y, PICKUPS.gem.radius); } if (push(g)) w.gemGrid.update(g.idx, g.x, g.y, PICKUPS.gem.radius); }
-  for (const it of w.pickups.live) if (it.alive && it.kind === 'chest') { it.pull = false; push(it); }
+  for (const it of w.pickups.live) if (it.alive && it.kind === 'chest') push(it);
 }
 /** 閃現掃過的掉落物：經驗飛過來，道具與寶箱直接拿到 */
 export function sweepPath(w: World, x0: number, y0: number, x1: number, y1: number): void {
@@ -120,10 +119,10 @@ export function sweepPath(w: World, x0: number, y0: number, x1: number, y1: numb
   for (const g of w.gems.live) if (g.alive && g.state === 0 && near(g)) attract(w, g);
   for (const it of w.pickups.live) if (it.alive && near(it)) { it.alive = false; if (it.nid) say(w, { k: 'p-', i: it.nid }); collect(w, it.kind, it.value); }
 }
-/** 吸取全場經驗（首領登場前） */
-export function attractAll(w: World): void { for (const g of w.gems.live) if (g.alive && g.state === 0) attract(w, g); }
-/** 首領登場當下吸取全圖寶箱 */
-export function attractChests(w: World): void { for (const p of w.pickups.live) if (p.alive && p.kind === 'chest') p.pull = true; }
+/** 首領登場前：全場經驗直接入帳，不必等它飛過來 */
+export function attractAll(w: World): void { let v = 0; for (const g of w.gems.live) if (g.alive) { v += g.value; g.alive = false; w.gemGrid.remove(g.idx); } if (v > 0) { emit(w, 'gem', w.player.x, w.player.y, gemTier(v), v); addXp(w, v * w.player.stats.xpMult); } }
+/** 首領登場當下：全圖寶箱直接到手 */
+export function attractChests(w: World): void { for (const p of w.pickups.live) if (p.alive && p.kind === 'chest') { p.alive = false; if (p.nid) say(w, { k: 'p-', i: p.nid }); collect(w, 'chest', p.value); } }
 export function attract(w: World, g: Gem): void {
   const p = w.player, dx = g.x - p.x, dy = g.y - p.y, d = Math.hypot(dx, dy) || 1;
   g.state = 1; g.t = 0;

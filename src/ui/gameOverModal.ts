@@ -1,5 +1,5 @@
 /** 標題畫面與陣亡戰報。 */
-import { PROMOS, SELLING, shareButton } from './share';
+import { shareButton } from './share';
 import { soloRuns, type Slot } from './runSave';
 import { BOSSES } from '../config/bosses';
 import { HONOR } from '../config/balance';
@@ -49,7 +49,12 @@ export class GameOverModal extends Modal {
 }
 export class TitleModal extends Modal {
   private pick: WeaponId = STARTERS[0]; private picked = false; /** 種子碼欄位的內容：回到標題也不清掉，直到玩家更改或開戰 */ private seedText = '';
-  constructor(host: HTMLElement, private store: Store, private diag: () => void, private start: (w: WeaponId, seed: string, d: DifficultyId) => void, private resume: (s: Slot) => void, private cloud: (t: 'board' | 'stats') => void, private feedback: () => void, private pvp: () => void, private coop: () => void, private guide: () => void, private aiNote: () => void, private online: () => void) { super(host, 'title'); }
+  constructor(host: HTMLElement, private store: Store, private diag: () => void, private start: (w: WeaponId, seed: string, d: DifficultyId) => void, private resume: (s: Slot) => void, private cloud: (t: 'board' | 'stats') => void, private feedback: () => void, private pvp: () => void, private coop: () => void, private guide: () => void, private aiNote: () => void, private online: () => void, private extra: { fx(): void; bounty(): void; rooms(): void }) { super(host, 'title'); }
+  private huntB: HTMLElement | null = null; private roomB: HTMLElement | null = null; private has = { rooms: false, bounty: false };
+  /** 有人在玩合作才出現「在線合作」；有懸賞時按鈕加上驚嘆號 */
+  live(rooms: boolean, bounty: boolean): void { this.has = { rooms, bounty }; if (this.roomB) this.roomB.hidden = !rooms; if (this.huntB) { this.huntB.textContent = bounty ? '懸賞！' : '懸賞'; this.huntB.classList.toggle('hot', bounty); } }
+  /** 種子碼欄位目前的內容 */
+  get code(): string { return this.seedText; }
   present(keepSeed = ''): void {
     // 老玩家沿用上次的武器；完全沒有紀錄的新玩家預設騎士長劍
     if (!this.picked) { this.picked = true; const s = this.store.starter as WeaponId | undefined, old = this.store.history.length > 0 || DIFFICULTIES.some((d) => this.store.best(d.id)) || soloRuns().length > 0; if (old && s && WEAPON_MAP[s]) this.pick = s; else this.store.starter = this.pick; }
@@ -79,15 +84,14 @@ export class TitleModal extends Modal {
     /** 說明文字行數改變時補回捲動量，按到的那一格留在手指下 */
     const still = (at: HTMLElement, f: () => void): void => { const y = at.getBoundingClientRect().top; f(); this.root.scrollTop += at.getBoundingClientRect().top - y; };
     sync();
-    const line = PROMOS[Math.floor(Math.random() * PROMOS.length)], promo = el('div', 'promo'); promo.append(el('p', 'tagline', line.tag)); const pts = el('div', 'points'); for (const x of SELLING) pts.append(el('span', '', x)); promo.append(pts);
-    const sh = shareButton(line); const two = el('div', 'sharerow'); two.append(sh.button, ai, see); promo.append(two, sh.note);
+    const promo = el('div', 'promo'), sh = shareButton(), two = el('div', 'sharerow'), hunt = (this.huntB = btn('懸賞', 'btn small bountybtn', () => this.extra.bounty())); two.append(sh.button, ai, btn('多人增益', 'btn small', () => this.extra.fx()), hunt, see); promo.append(two, sh.note);
     const launch = el('div', 'launch'); launch.append(dr, btn('對戰', 'btn big versus', () => this.pvp()), duo, go); // 固定在底部：不必捲動就能選難度與開戰
     // 有進行中的一局：放在暱稱正下方
     const back = soloRuns().map(({ slot, m }) => btn(`繼續上一局　${m.ai ? 'AI　' : ''}${DIFFICULTY_MAP[m.diff].name}　${clock(m.time)}　Lv.${m.level}`, 'btn resume', () => this.resume(slot)));
-    const net = el('div', 'netrow'); net.append(btn('封神榜', 'btn small', () => this.cloud('board')), btn('數據總覽', 'btn small', () => this.cloud('stats')), btn('新手導引', 'btn small', () => this.guide()), btn('意見反饋', 'btn small', () => this.feedback()));
+    const net = el('div', 'netrow'); net.append(btn('封神榜', 'btn small', () => this.cloud('board')), btn('數據總覽', 'btn small', () => this.cloud('stats')), btn('新手導引', 'btn small', () => this.guide()), btn('意見反饋', 'btn small', () => this.feedback()), (this.roomB = btn('在線合作', 'btn small roombtn', () => this.extra.rooms()))); this.live(this.has.rooms, this.has.bounty);
     const tm = el('details', 'hist'); tm.append(el('summary', '', '名詞說明：進化、超限、地方傳奇…'), glossary());
     p.append(h, promo, net, who, ...back, cards, dd, launch, best, tm, seedRow);
-    const ver = el('div', 'ver'); ver.append(el('span', '', `版本 ${__BUILD__}`), btn('觸控診斷', 'linkbtn', () => this.diag())); p.append(ver, el('p', 'hint privacy', '遊玩時間會記錄在雲端。遊玩畫面可能被觀看，觀看期間畫面上會顯示「觀戰中」。'));
+    const ver = el('div', 'ver'); ver.append(el('span', '', `版本 ${__BUILD__}`), btn('觸控診斷', 'linkbtn', () => this.diag())); p.append(ver, el('p', 'hint privacy', '遊玩時間會記錄在雲端。遊玩畫面可能被觀看，觀看期間右上角會出現眼睛圖示，「設定」的測試工具也會註明。'));
     const hs = this.store.history; if (hs.length > 1) { const d = el('details', 'hist'); d.append(el('summary', '', '歷史紀錄')); for (const r of hs) d.append(el('div', '', `${DIFFICULTY_MAP[r.diff ?? 'ultra'].name}　${clock(r.time)}　Lv.${r.level}　擊殺 ${r.kills.toLocaleString()}　首領 ${r.bosses}`)); p.append(d); }
     this.root.replaceChildren(p); this.show(); this.root.scrollTop = 0;
   }

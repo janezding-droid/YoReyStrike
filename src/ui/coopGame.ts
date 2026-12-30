@@ -3,13 +3,15 @@ import { COOP } from '../config/coop';
 import { DIFFICULTY_MAP } from '../config/difficulty';
 import { RTC } from '../config/net';
 import { seats, type CoopLink } from '../net/coop';
+import { PARTY } from '../net/party';
 import { fromB64, toB64 } from '../net/rtc';
 import { short } from '../render/fxRenderer';
-import { botEvent, botRecs, botSides, botsYield, botWorld, clearBots, dropBot, ensureBot, type BotRec } from '../sim/bots';
+import { botEvent, botRecs, botSides, botsYield, botWorld, clearBots, dropBot, ensureBot, recOf, recOfMate, type BotRec } from '../sim/bots';
 import { heal } from '../sim/combat';
 import { holyBomb } from '../sim/pickupsSystem';
 import { fullCode, loadParse } from '../sim/pvpRules';
-import { sumOf } from '../sim/runLog';
+import { revived, type TeamLog, type TeamMember } from '../net/teamLog';
+import { readSum, sumOf } from '../sim/runLog';
 import { claimGear, newTeam, setPool, syncTeam } from '../sim/team';
 import { coopHello, coopWelcome, poseOf, takeBots, type Pose } from './coopKit';
 import { ROSTER } from '../config/bosses';
@@ -19,18 +21,20 @@ import { ackOf, flushFx, inSight, onGuestBounty, onGuestHits, statOf, type Known
 import { packSnap, readSnap, type SnapHead } from '../sim/coopWire';
 import { birdPop } from '../sim/legendAI2';
 import { spendGates } from '../sim/voidGates';
+import { lawBegin, lawStep } from '../sim/laws';
 import type { Mate } from '../sim/mates';
+import { onPlate } from '../sim/plates';
 import { emit, type World } from '../sim/world';
 import { clock } from './dom';
 
-export interface CoopHooks { say(t: string, c?: string): void; over(win?: boolean): void; /** 擊敗最後一位一階首領 */ win?(): void; /** 收到隊友訊息 */ chat?(side: number, name: string, text: string): void }
+export interface CoopHooks { say(t: string, c?: string): void; over(win?: boolean): void; /** 擊敗最後一位一階首領 */ win?(): void; /** 收到隊友訊息 */ chat?(side: number, name: string, text: string): void; /** 有人申請加入 */ ask?(pid: string, name: string): void; /** 隊伍結束（由帶隊者或最後離開的人回報） */ record?(r: Omit<TeamLog, 'at'>, won: boolean): void }
 export const dpsOf = (w: World): number => { let s = 0; for (const i of w.weapons) if (!i.temp) s += i.dmgDone; for (const r of w.retired) if (!r.loan) s += r.dmg; return s / Math.max(1, w.time); };
 const TAU = Math.PI * 2;
 /** 對全隊生效、人機也要處理的事件 */
 const ALL = new Set(['bless', 'heal', 'bomb']);
 export class CoopGame {
   private gone = new Set<number>(); private back = new Set<number>(); private ended = false; private first = true; private pose: (Pose | undefined)[] = []; private seen: number[] = []; private inbox: [number, CoopEvent][] = []; private snaps: [number, ArrayBuffer][] = []; private slow: CoopEvent[][] = Array.from({ length: COOP.max }, () => []);
-  private tm = { pose: 0, world: 0, fx: 0, beat: 0, slow: 0, key: 0, gear: 0, hit: 0, bots: 0, sum: 0, cds: 0 }; private known = new Map<number, Known>(); private leadAt: number; private gear = ''; private votes = new Map<number, number>(); private granted = new Set<number>(); private hidden = false; private beater = 0; private last: World | null = null; private chatAt = 0; private botGear = new Map<number, string>(); private poolSig = ''; private winAt = 0; /** 被頂替的人機進度：等那位玩家來領 */ private hand = new Map<number, BotRec>(); private helloAt = 0; /** 各座位的結算統計 */ readonly sums = new Map<number, number[]>();
+  private tm = { pose: 0, world: 0, fx: 0, beat: 0, slow: 0, key: 0, gear: 0, hit: 0, bots: 0, sum: 0, cds: 0 }; private known = new Map<number, Known>(); private leadAt: number; private gear = ''; private votes = new Map<number, number>(); private granted = new Set<number>(); private hidden = false; private beater = 0; private last: World | null = null; private chatAt = 0; private botGear = new Map<number, string>(); private poolSig = ''; private winAt = 0; private listAt = 0; private standing = new Set<number>(); private asked = new Map<string, number>(); /** 我是回來接手自己的座位 */ returning = false; /** 被頂替的人機進度：等那位玩家來領 */ private hand = new Map<number, BotRec>(); private helloAt = 0; /** 各座位的結算統計 */ readonly sums = new Map<number, number[]>();
   /** nvn：對戰的整隊發育，沒有通關與全滅，只共用守護類 */
   constructor(readonly net: CoopLink, private h: CoopHooks, private nvn = false) {
     this.leadAt = net.now();
@@ -60,9 +64,24 @@ export class CoopGame {
     N.tick(this.others()); const lv = this.syncMates(w, now); this.receive(w, now, lv); this.elect(w, now);
     if (!this.nvn && c.down && w.mates.every((m) => m.down)) { this.finish(w); void N.over(); return; }
     if (!this.nvn && c.lead && !c.won && w.wave.bossOrder >= ROSTER && this.cleared(w)) { this.post({ k: 'clear' }); this.clear(w); }
-    if (c.fresh && !c.lead && now > this.helloAt) { this.helloAt = now + 1500; this.post(coopHello(), c.leadSide); }
+    if (c.fresh && !c.lead && now > this.helloAt) { this.helloAt = now + 1500; this.post(coopHello(this.returning), c.leadSide); }
+    if (!this.nvn) { this.doorbell(now); if (c.lead && now > this.listAt) { this.listAt = now + PARTY.list; N.announce?.(w.time); } }
     this.team(w); this.speed(w, now); this.send(w, dt, now); this.first = false;
   }
+  /** 有人申請加入：每一份申請跳一次戰報 */
+  private doorbell(now: number): void { for (const [pid, a] of Object.entries(this.net.data.a ?? {})) { if (!a || a.ok || !a.at || now - a.at > PARTY.askFresh || this.asked.get(pid) === a.at) continue; this.asked.set(pid, a.at); this.h.ask?.(pid, a.n); } }
+  /** 帶隊者：離線或退出的座位改由人機代打，名字前面加上「人機」 */
+  private standIn(w: World, i: number, now: number): void {
+    const N = this.net, d = N.data, u = d.u[i], q = d.q?.[i]; if (this.nvn || !N.standIn || this.standing.has(i) || w.coop!.won) return; if (this.who[i] !== u.pid) { this.who[i] = u.pid; this.since[i] = now; } const seen = Math.max(d.s?.[i]?.at ?? 0, this.pose[i]?.at ?? 0), t = seen > this.since[i] ? seen : this.since[i] + 15_000; if (!q && now - t < COOP.stale) return;
+    this.standing.add(i); let r: BotRec | null = null; try { r = q?.rec ? { ...(JSON.parse(q.rec) as BotRec), side: i } : null; } catch { r = null; } const m = this.lost.get(i) ?? mateOf(w, i); r ??= m ? recOfMate(w, m, this.sums.get(i)) : null;
+    // 進度要先放好：雲端的回音可能比寫入的回應更早到
+    const C = w.coop!; if (r) { C.bots = [...C.bots.filter((b) => b.side !== i), r]; if (w.team) w.team.by[i] = { ...r.own }; }
+    void N.standIn(i, { pid: `bot${i}`, name: `人機${u.name}`.slice(0, 18), starter: u.starter, bot: 1, was: u.pid, wn: u.name }).then((ok) => { this.standing.delete(i); if (!ok || this.ended) return; this.gone.delete(i); this.back.delete(i); this.lost.delete(i); this.h.say(`${u.name} 離開，由人機代打`, ''); });
+  }
+  /** 各座位是誰、從何時開始算：剛坐下的人有一段連線時間 */
+  private who: string[] = []; private since: number[] = [];
+  /** 剛斷線的隊友最後的樣子 */
+  private lost = new Map<number, Mate>();
   /** 所有一階首領（含隨時間登場的傳奇）都已擊敗 */
   private cleared(w: World): boolean { const s = new Set(w.wave.defeated); for (let k = 0; k < ROSTER; k++) if (!s.has(k)) return false; return true; }
   private clear(w: World): void { if (this.winAt) return; w.coop!.won = true; this.winAt = this.net.now() + COOP.winMs; this.h.win?.(); }
@@ -70,7 +89,7 @@ export class CoopGame {
   private team(w: World): void {
     const T = w.team!, c = w.coop!, me = fullCode(w), sig = me + w.mates.map((m) => m.side + m.load).join('/') + JSON.stringify(T.by); if (sig === this.poolSig) return; this.poolSig = sig; syncTeam(w);
     const real = w.mates.filter((m) => !m.bot).map((m) => loadParse(m.load).w), every = w.mates.map((m) => loadParse(m.load).w); setPool(w, every, real); for (const G of w.ghosts) if (G.w.ghost === 2) { G.w.team = T; }
-    if (!c.lead) return; const mine = loadParse(me).w; botsYield(w, [...mine, ...real.flat()]);
+    if (!c.lead) return; const mine = loadParse(me).w; botsYield(w, [...mine, ...real.flat()], botSides(w).filter((s) => !!this.net.data.u[s]?.was));
     for (const s of botSides(w)) { const g = botWorld(w, s)!, o = [mine, ...w.mates.filter((m) => m.side !== s).map((m) => (m.bot ? loadParse(fullCode(botWorld(w, m.side) ?? w)).w : loadParse(m.load).w))]; syncTeam(g); setPool(g, o, o); }
   }
   /** 隊友的位置與狀態；回傳隊友平均等級 */
@@ -78,10 +97,11 @@ export class CoopGame {
     const c = w.coop!, d = this.net.data; let n = 0, lv = 0, pow = 1, luck = w.player.stats.luck; if (!c.lead) clearBots(w); this.takeOver(w);
     for (const i of seats(d)) {
       if (i === c.side) continue; const q = d.q?.[i], u = d.u[i], s = d.s?.[i], p = this.pose[i];
+      if (u.bot) { this.who[i] = u.pid; this.gone.delete(i); this.back.delete(i); } else if (c.lead) this.standIn(w, i, now);
       if (q && !this.gone.has(i)) { this.gone.add(i); this.back.delete(i); if (!this.first) this.h.say(`${u.name} 退出了遊戲｜存活 ${clock(q.t)}　Lv.${q.lv}　擊殺 ${q.k.toLocaleString()}　首領 ${q.bk}　DPS ${short(q.dps)}`, 'ex'); }
       else if (!q && this.gone.has(i)) { this.gone.delete(i); this.h.say(`${u.name} 回來了`, 'good'); this.gear = ''; }
-      if (!this.online(i) || (!s && !p && !(u.bot && c.lead))) { w.mates = w.mates.filter((m) => m.side !== i); this.known.delete(i); if (s && !q && !this.back.has(i) && !this.first) { this.back.add(i); this.h.say(`${u.name} 暫時離線`, ''); } continue; }
-      if (this.back.delete(i)) this.gear = ''; const m = mateOf(w, i) ?? addMate(w, i, u.name, p?.x ?? s?.x ?? w.player.x + Math.cos(i * 2.4) * 150, p?.y ?? s?.y ?? w.player.y + Math.sin(i * 2.4) * 150), at = Math.max(p?.at ?? 0, s?.at ?? 0); m.bot = !!u.bot; pow += u.bot ? COOP.botWeight : 1; if (!u.bot) n++; if (u.bot && c.lead) { ensureBot(w, m, u.starter); luck = Math.max(luck, m.luck); continue; }
+      if (!this.online(i) || (!s && !p && !(u.bot && c.lead))) { const gone = mateOf(w, i); if (gone && !gone.bot) this.lost.set(i, gone); w.mates = w.mates.filter((m) => m.side !== i); this.known.delete(i); if (s && !q && !this.back.has(i) && !this.first) { this.back.add(i); this.h.say(`${u.name} 暫時離線`, ''); } continue; }
+      this.lost.delete(i); if (this.back.delete(i)) this.gear = ''; const m = mateOf(w, i) ?? addMate(w, i, u.name, p?.x ?? s?.x ?? w.player.x + Math.cos(i * 2.4) * 150, p?.y ?? s?.y ?? w.player.y + Math.sin(i * 2.4) * 150), at = Math.max(p?.at ?? 0, s?.at ?? 0); m.bot = !!u.bot; m.name = u.name; pow += u.bot ? COOP.botWeight : 1; if (!u.bot) n++; if (u.bot && c.lead) { ensureBot(w, m, u.starter); luck = Math.max(luck, m.luck); continue; }
       if (at !== this.seen[i]) { this.seen[i] = at; if (p && p.at === at) this.apply(m, p, now); else if (s) { m.tx = s.x; m.ty = s.y; m.vx = m.vy = 0; m.hp = s.hp; m.lv = s.lv; m.hold = s.hold; m.down = s.down; m.dn = s.dn; } }
       if (p) m.luck = p.lk; if (!u.bot) lv += m.lv; luck = Math.max(luck, m.luck);
     }
@@ -118,12 +138,16 @@ export class CoopGame {
       case 'heal': if (!c.down) heal(w, w.player.stats.maxHp * Number(d.v)); break;
       case 'bomb': if (!c.down) holyBomb(w); break;
       case 'clear': this.clear(w); break;
-      case 'hello': if (lead) { this.post(coopWelcome(w, i, this.hand.get(i) ?? c.bots.find((b) => b.side === i)), i); } break;
+      case 'hello': if (lead) { const m = d.o ? this.lost.get(i) ?? mateOf(w, i) : undefined; this.post(coopWelcome(w, i, this.hand.get(i) ?? c.bots.find((b) => b.side === i) ?? (m?.load ? recOfMate(w, m, this.sums.get(i)) : undefined)), i); } break;
       case 'welcome': if (c.fresh) { takeBots(w, d); this.gear = ''; this.h.say(d.r ? `接手 ${String(d.n)} 的進度` : `已加入戰局：等級 ${w.level}`, 'good'); } break;
       case 'gather': if (from) { if (d.s !== c.side) moveSelf(w, x, y, COOP.gatherR, (c.side / COOP.max) * TAU); if (!d.q) emit(w, 'coop', x, y, 3, 0, 0, 0, d.s === c.side ? '你' : nameOf(w, Number(d.s))); } break;
       case 'tp': { const p = w.player; emit(w, 'warp', p.x, p.y, x, y); p.x = p.px = x; p.y = p.py = y; p.pushX = p.pushY = 0; w.field.portT = 1.2; break; }
       case 'gate': if (lead) { const l = d.l as number[], m = mateOf(w, i); if (m) { m.x = m.px = m.tx = l[2]; m.y = m.py = m.ty = l[3]; } spendGates(w, { x: l[0], y: l[1] }, { x: l[2], y: l[3] }); } break;
       case 'pop': birdPop(w); break;
+      case 'fell': w.log.kb = String(d.by); break;
+      case 'pl': case 'wake': case 'open': if (d.k !== 'open' || from) onPlate(w, i, d); break;
+      case 'lawq': if (lead) lawStep(w, Number(d.c), i); break;
+      case 'law': if (from) lawBegin(w, Number(d.c), Number(d.s)); break;
       case 'call': if (d.who === c.side) w.log.seals++; emit(w, 'coop', 0, 0, 4, 0, 0, 0, `${d.who === c.side ? '你' : nameOf(w, Number(d.who))}|${String(d.n)}`); break;
       case 'p+': case 'p-': onPickup(w, d); break;
       case 'crate': onCrate(w, d); break;
@@ -184,12 +208,12 @@ export class CoopGame {
     const b = l.filter((e) => e.bossRt && !e.phantom).map((e) => { const t = e.bossRt!, q = t.lg; return [e.uid, r(e.maxHp), t.phase, r(t.grey), r(t.guardT), r(t.enraging), q ? (q.lockT === undefined ? -1 : r(q.lockT)) : -1, q?.fight ? 1 : 0, q ? r(q.split) : 0, q?.gate ?? 0, q ? r(w.time - q.born) : 0, q ? r(q.a) : 0, r(t.gf)]; });
     return packSnap({ t: r(w.time), at: now, n: w.coop!.term, s: w.coop!.speed, z: w.coop!.frozen ? 1 : 0, a: ackOf(w).slice(), f: f.speed, l: L ? [L.x, L.y, L.hw, L.hh, f.portals.length, ...[...f.portals, ...f.spent].flatMap((q) => [q.x, q.y])].map(r) : 0, b, w: [v.nextBoss, v.bossOrder, v.vacT, v.lastBossAt, v.nextHeavy, v.nextSurge, v.nextExElite, v.nextChest].map(r), o: [Math.round(ms[0]?.x ?? 0), Math.round(ms[0]?.y ?? 0)], c: 0, tw: w.twins }, l);
   }
-  private keyOut(w: World): CoopEvent { const m = w.map; return { k: 'key', s: m.sites.map((s) => [s.cx, s.cy, s.i, s.state, s.mask, Math.round(s.t * 10) / 10, s.half ? 1 : 0]), b: w.born, d: w.wave.defeated, h: m.runeLog(), w: packWalls(w), a: w.log.all, bt: w.coop!.bots }; }
+  private keyOut(w: World): CoopEvent { const m = w.map; return { k: 'key', s: m.sites.map((s) => [s.cx, s.cy, s.i, s.state, s.mask, Math.round(s.t * 10) / 10, s.half ? 1 : 0]), b: w.born, d: w.wave.defeated, h: m.runeLog(), w: packWalls(w), a: w.log.all, bt: w.coop!.bots, lw: w.field.laws }; }
   /** 空間禁制：內容沒變就不換，避免重畫 */
   private walls(w: World, l: number[][] | undefined): void { const m = w.map, v = l ?? []; if (v.length === m.seals.length && v.every((q, i) => q[0] === m.seals[i].x && q[1] === m.seals[i].y)) return; m.seals = v.map(([x, y, hw, hh, k]) => ({ x, y, hw, hh, kind: 'seal' as const, v: k })); }
   private keyIn(w: World, d: CoopEvent): void {
-    const m = w.map; if (d.bt) w.coop!.bots = (d.bt as BotRec[]) ?? []; w.log.all = Math.max(w.log.all, Number(d.a) || 0); w.born = (d.b as number[]).slice(); w.wave.defeated = (d.d as number[]).slice(); m.syncRunes(d.h as number[]); this.walls(w, d.w as number[][]);
-    for (const [cx, cy, i, state, mask, t, half] of d.s as number[][]) { let s = m.sites.find((q) => q.cx === cx && q.cy === cy); if (!s) { m.scan(w.player.x, w.player.y); m.chunk(cx, cy); s = m.sites.find((q) => q.cx === cx && q.cy === cy); } if (!s) continue; const was = s.state; s.i = i; s.state = state as 0; s.mask = mask; s.t = t; s.half = half > 0; if (was !== state && (state === 2 || was === 2)) m.dropChunk(cx, cy); }
+    const m = w.map; for (const k of (d.lw as number[] | undefined) ?? []) if (!w.field.laws.includes(k)) w.field.laws.push(k); if (d.bt) w.coop!.bots = (d.bt as BotRec[]) ?? []; w.log.all = Math.max(w.log.all, Number(d.a) || 0); w.born = (d.b as number[]).slice(); w.wave.defeated = (d.d as number[]).slice(); m.syncRunes(d.h as number[]); this.walls(w, d.w as number[][]);
+    for (const [cx, cy, i, state, mask, t, half] of d.s as number[][]) { let s = m.sites.find((q) => q.cx === cx && q.cy === cy); if (!s) { m.scan(w.player.x, w.player.y); m.chunk(cx, cy); s = m.sites.find((q) => q.cx === cx && q.cy === cy); } if (!s) continue; const was = s.state; s.i = i; s.state = state as 0; s.mask = was === 0 && state === 0 ? s.mask | mask : mask; s.t = t; s.half = half > 0; if (was !== state && (state === 2 || was === 2)) m.dropChunk(cx, cy); }
   }
   /** 切到背景：交出帶隊權，只維持存活訊號 */
   away(w: World): void {
@@ -197,10 +221,15 @@ export class CoopGame {
     this.leadAt = this.net.now(); const s = JSON.stringify({ p: this.poseOf(w, true) }); let far = false; for (const m of w.mates) if (m.bot) continue; else if (this.net.linked(m.side)) this.net.state(m.side, s); else far = true; if (far) this.net.relay(s); this.beat(w);
   }
   /** 結算：先把最後的統計送出去，晚一點才斷線，隊友的統計也才收得到 */
-  private finish(w: World, win = false): void { if (this.ended) return; this.report(w); this.stop(); setTimeout(() => this.net.close(), 2500); w.coop!.won = win; w.coop!.down = false; if (!win) w.player.hp = 0; w.phase = 'gameover'; this.h.over(win); }
+  private finish(w: World, win = false): void { if (this.ended) return; this.report(w); this.stop(); if (w.coop!.lead) { this.net.unlist?.(); this.h.record?.(this.teamLog(w, win), win); } setTimeout(() => this.net.close(), 2500); w.coop!.won = win; w.coop!.down = false; if (!win) w.player.hp = 0; w.phase = 'gameover'; this.h.over(win); }
   /** 對戰結束：直接收掉，不送戰報 */
   close(): void { if (!this.ended) { this.stop(); this.net.close(); } }
   private stop(): void { this.ended = true; if (this.beater) clearInterval(this.beater); }
+  /** 長局紀錄：每位成員的裝備與統計；中途退出、由人機代打的仍記本名 */
+  private teamLog(w: World, won: boolean): Omit<TeamLog, 'at'> {
+    const d = this.net.data, me = w.coop!.side, u = seats(d).map((i): TeamMember => { const q = d.u[i], b = botWorld(w, i), s = readSum(i === me ? sumOf(w) : b ? sumOf(b) : this.sums.get(i) ?? []), g = i === me ? fullCode(w) : b ? fullCode(b) : (mateOf(w, i) ?? this.lost.get(i))?.load ?? ''; return { n: q.wn ?? q.name, ...(q.bot && !q.wn ? { bot: 1 as const } : {}), lv: s.lv, g, k: s.kills, rv: revived(s), sv: s.saves }; });
+    return { t: Math.round(w.time), won, ...(w.fx && Object.keys(w.fx).length ? { fx: w.fx } : {}), kb: w.log.kb ?? w.stats.killer, b: w.stats.bossKills, u };
+  }
   /** 退出：發送戰報，進度保留在本機的合作存檔 */
-  quit(w: World): void { if (this.ended) return; if (w.coop!.lead) { this.keep(w); this.post(this.keyOut(w)); this.post({ k: 'yield' }); } this.stop(); this.net.bye({ t: Math.round(w.time), lv: w.level, k: w.stats.kills, bk: w.stats.bossKills, dps: Math.round(dpsOf(w)) }); }
+  quit(w: World): void { if (this.ended) return; if (w.coop!.lead) { this.keep(w); this.post(this.keyOut(w)); this.post({ k: 'yield' }); } const rec = JSON.stringify(recOf(w, w.coop!.side, w.team?.by[w.coop!.side] ?? {}, w.coop!.down)); if (!this.others().some((i) => this.online(i))) { this.net.unlist?.(); this.h.record?.(this.teamLog(w, false), false); } this.stop(); this.net.bye({ rec, t: Math.round(w.time), lv: w.level, k: w.stats.kills, bk: w.stats.bossKills, dps: Math.round(dpsOf(w)) }); }
 }

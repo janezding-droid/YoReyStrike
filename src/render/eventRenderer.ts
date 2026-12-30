@@ -1,10 +1,10 @@
 /** 場地事件的繪製：雙生首領的殘魂倒數。 */
-import { COOP } from '../config/coop';
 import { LEGENDS } from '../config/legends';
 import { PVP, SIDE_COLORS } from '../config/pvp';
 import { legendSprite } from './legendRenderer';
 import { ROSTER, tailOf } from '../config/bosses';
 import { PAL } from '../config/palette';
+import { reviveR, reviveSec } from '../sim/coop';
 import type { World } from '../sim/world';
 import type { Camera } from './camera';
 import { arcLine, TAU, type Ctx } from './draw';
@@ -24,17 +24,17 @@ export function drawArena(c: Ctx, w: World, cam: Camera, sp: SpriteCache, t: num
 }
 /** 隊友：與自己同樣的造型，加上座位顏色、名字與狀態；倒下時顯示遺體與救援圈 */
 /** 救援圈與進度：施救者、倒下的人與其他隊友看到的都一樣 */
-function rescueRing(c: Ctx, sp: SpriteCache, x: number, y: number, col: string, res: number): void {
-  const R = COOP.reviveR; c.globalAlpha = 0.16; blit(c, sp.disc('mres', col, 0.8, 0.3), x, y, (R * 2) / 128); c.globalAlpha = 0.9; c.setLineDash([12, 9]); arcLine(c, x, y, R, 0, TAU, col, 3); c.setLineDash([]);
-  if (res > 0) { arcLine(c, x, y, R, -TAU / 4, -TAU / 4 + TAU * Math.min(1, res / COOP.reviveSec), '#fff6c8', 8); c.font = '900 24px "Noto Serif TC", "Songti TC", "PMingLiU", serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round'; c.strokeStyle = '#0c0a0c'; c.lineWidth = 6; const s = `${Math.min(100, Math.round((res / COOP.reviveSec) * 100))}%`; c.strokeText(s, x, y - R * 0.55); c.fillStyle = '#fff6c8'; c.fillText(s, x, y - R * 0.55); }
+function rescueRing(c: Ctx, sp: SpriteCache, w: World, x: number, y: number, col: string, res: number): void {
+  const R = reviveR(w), S = reviveSec(w); c.globalAlpha = 0.16; blit(c, sp.disc('mres', col, 0.8, 0.3), x, y, (R * 2) / 128); c.globalAlpha = 0.9; c.setLineDash([12, 9]); arcLine(c, x, y, R, 0, TAU, col, 3); c.setLineDash([]);
+  if (res > 0) { arcLine(c, x, y, R, -TAU / 4, -TAU / 4 + TAU * Math.min(1, res / S), '#fff6c8', 8); c.font = '900 24px "Noto Serif TC", "Songti TC", "PMingLiU", serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round'; c.strokeStyle = '#0c0a0c'; c.lineWidth = 6; const s = `${Math.min(100, Math.round((res / S) * 100))}%`; c.strokeText(s, x, y - R * 0.55); c.fillStyle = '#fff6c8'; c.fillText(s, x, y - R * 0.55); }
   c.globalAlpha = 1;
 }
 export function drawMates(c: Ctx, w: World, cam: Camera, sp: SpriteCache, t: number, alpha: number): void {
-  if (w.coop?.down) rescueRing(c, sp, w.player.x, w.player.y, SIDE_COLORS[w.coop.side] ?? '#fff', w.coop.res);
+  if (w.coop?.down) rescueRing(c, sp, w, w.player.x, w.player.y, SIDE_COLORS[w.coop.side] ?? '#fff', w.coop.res);
   for (const m of w.mates) {
     const x = m.px + (m.x - m.px) * alpha, y = m.py + (m.y - m.py) * alpha, col = SIDE_COLORS[m.side] ?? '#fff'; if (!cam.visible(x, y, 80)) continue;
     const s = sp.player(Math.hypot(m.vx, m.vy) > 20 && !m.down ? Math.floor(t * 9) & 3 : 1, m.vx < 0);
-    if (m.down) { if (w.coop) rescueRing(c, sp, x, y, col, m.res); c.globalAlpha = 0.6; blitRot(c, s, x, y, 0.95, Math.PI / 2); c.globalAlpha = 1; }
+    if (m.down) { if (w.coop) rescueRing(c, sp, w, x, y, col, m.res); c.globalAlpha = 0.6; blitRot(c, s, x, y, 0.95, Math.PI / 2); c.globalAlpha = 1; }
     else { c.globalAlpha = 0.6; arcLine(c, x, y + 9, 19, 0, TAU, col, 3); c.globalAlpha = m.inv || m.hold ? 0.55 : 1; blit(c, s, x, y + 11, 0.95); c.globalAlpha = 1; }
     c.fillStyle = '#0c0a0c'; c.fillRect(x - 27, y - 46, 54, 7); c.fillStyle = m.down ? '#6a6670' : '#5ac86a'; c.fillRect(x - 25.5, y - 44.5, 51 * Math.max(0, Math.min(1, m.hp)), 4);
     c.font = '700 14px "Noto Sans TC", "PingFang TC", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'alphabetic'; c.lineJoin = 'round'; c.strokeStyle = '#0c0a0c'; c.lineWidth = 4; const nm = m.name + (m.down ? '（倒下）' : m.hold ? '（暫停）' : ''); c.strokeText(nm, x, y - 51); c.fillStyle = col; c.fillText(nm, x, y - 51);

@@ -9,7 +9,7 @@ import { clock, el } from './dom';
 interface Row { name: string; bot: boolean; me: boolean; s: Sum }
 const n0 = (v: number): string => Math.round(v).toLocaleString(), n1 = (v: number): string => (Math.round(v * 10) / 10).toLocaleString();
 export function resultRows(g: CoopGame, w: World): Row[] {
-  const d = g.net.data, me = w.coop!.side; return Object.keys(d.u).map(Number).filter((i) => !!d.u[i]).flatMap((i) => { const l = i === me ? sumOf(w) : g.sums.get(i); return l ? [{ name: d.u[i].name, bot: !!d.u[i].bot, me: i === me, s: readSum(l) }] : []; });
+  const d = g.net.data, me = w.coop!.side; return Object.keys(d.u).map(Number).filter((i) => !!d.u[i]).flatMap((i) => { const l = i === me ? sumOf(w) : g.sums.get(i); return l ? [{ name: d.u[i].wn ?? d.u[i].name, bot: !!d.u[i].bot && !d.u[i].wn, me: i === me, s: readSum(l) }] : []; });
 }
 /** 某一項最高（或最低）的人；同分並列 */
 export function topOf(rows: readonly Row[], v: (s: Sum) => number, low = false): { names: string; v: number } | null {

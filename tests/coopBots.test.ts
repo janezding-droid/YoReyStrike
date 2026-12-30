@@ -15,12 +15,12 @@ import { party } from './coopHarness';
 
 const up = (f: () => void, n: number): void => { for (let i = 0; i < n; i++) f(); };
 describe('合作：全隊共用', () => {
-  it('守護類與指定被動共用等級（含進化），兩人投入的等級相加；不滅誓約與其他裝備不共用', () => {
-    const { ps: [a, b], run } = party(2); run(1); grantWeapon(a.w, 'holy_shield'); grantPassive(a.w, 'vital_chalice'); grantPassive(a.w, 'undying_oath'); grantPassive(a.w, 'might_crest'); grantWeapon(a.w, 'war_axe'); run(1.5);
-    expect(findWeapon(b.w, 'holy_shield')!.level).toBe(1); expect(findPassive(b.w, 'vital_chalice')!.level).toBe(1); for (const id of ['undying_oath', 'might_crest']) expect(findPassive(b.w, id)).toBeUndefined(); expect(findWeapon(b.w, 'war_axe')).toBeUndefined();
-    grantWeapon(a.w, 'holy_shield'); grantWeapon(b.w, 'holy_shield'); grantWeapon(b.w, 'holy_shield'); run(1.5); expect([a, b].map((p) => findWeapon(p.w, 'holy_shield')!.level)).toEqual([4, 4]);
-    grantWeapon(b.w, 'holy_shield'); run(1.5); const i = findWeapon(a.w, 'holy_shield')!; grantPassive(a.w, i.def.evo.passive!); expect(evolve(a.w, i)).toBe(true); run(1.5); expect(findWeapon(b.w, 'holy_shield')!.evolved).toBe(true);
-    const r = loadWorld(saveWorld(b.w)); expect(findWeapon(r, 'holy_shield')!.level).toBe(5); expect(r.team!.by[0].holy_shield).toBe(2);
+  it('守護類武器每升 4 級分給隊友 1 級、進化各自來；守護被動與指定被動完全共用；其他不共用', () => {
+    const { ps: [a, b], run } = party(2); run(1); const lv = (p: typeof a): number => findWeapon(p.w, 'holy_shield')?.level ?? 0; up(() => grantWeapon(a.w, 'holy_shield'), 3); grantPassive(a.w, 'vital_chalice'); grantPassive(a.w, 'undying_oath'); grantPassive(a.w, 'might_crest'); grantWeapon(a.w, 'war_axe'); run(1.5);
+    expect([a, b].map(lv)).toEqual([3, 0]); expect(findPassive(b.w, 'vital_chalice')!.level).toBe(1); for (const id of ['undying_oath', 'might_crest']) expect(findPassive(b.w, id)).toBeUndefined(); expect(findWeapon(b.w, 'war_axe')).toBeUndefined();
+    grantWeapon(a.w, 'holy_shield'); run(1.5); expect([a, b].map(lv)).toEqual([4, 1]); up(() => grantWeapon(b.w, 'holy_shield'), 4); run(1.5); expect([a, b].map(lv)).toEqual([5, 5]);
+    const i = findWeapon(a.w, 'holy_shield')!; grantPassive(a.w, i.def.evo.passive!); expect(evolve(a.w, i)).toBe(true); run(1.5); expect(findWeapon(a.w, 'holy_shield')!.evolved).toBe(true); expect(findWeapon(b.w, 'holy_shield')!.evolved).toBe(false);
+    const r = loadWorld(saveWorld(b.w)); expect(findWeapon(r, 'holy_shield')!.level).toBe(5); expect(r.team!.by[0].holy_shield).toBe(4);
   });
   it('流派件數合併計算；新武器不出現隊友已有的，共用裝備與被動不限', () => {
     const { ps: [a, b], run } = party(2); run(1); grantWeapon(a.w, 'war_axe'); grantWeapon(b.w, 'throwing_dagger'); grantWeapon(b.w, 'moon_glaive'); grantPassive(b.w, 'might_crest'); run(1.5);
@@ -61,7 +61,7 @@ describe('合作：人機', () => {
     const lo = Math.min(...[a, b, c].map((p) => p.w.level)), q = P.join(3); q.w.cheats.god = true; q.hold = true; run(4); expect(q.w.level).toBe(lo); expect(q.w.chestQueue).toBe(a.w.log.all); expect(Math.hypot(q.w.player.x - a.w.player.x, q.w.player.y - a.w.player.y)).toBeLessThan(400);
   });
 });
-it('開打時人機的起始武器與任何人相同就更換', () => { const u = (starter: string, bot = false): CoopRoom['u'][string] => ({ pid: starter, name: starter, starter, ...(bot ? { bot: 1 as const } : {}) }), d = openRoom({ kind: 'coop', state: 'coopwait', cid: '', code: '', seed: 1, diff: 'ultra', build: '', created: 0, u: { 0: u('war_axe'), 1: u('war_axe', true), 2: u('fire_pot', true), 4: u('fire_pot', true) } }); expect(d.state).toBe('coop'); expect(d.n).toBe(4); expect(d.u[0].starter).toBe('war_axe'); expect(new Set(Object.values(d.u).map((x) => x.starter)).size).toBe(4); });
+it('開打時人機的起始武器與任何人相同就更換', () => { const u = (starter: string, bot = false): CoopRoom['u'][string] => ({ pid: starter, name: starter, starter, ...(bot ? { bot: 1 as const } : {}) }), d = openRoom({ kind: 'coop', state: 'coopwait', cid: '', code: '', seed: 1, diff: 'ultra', build: '', created: 0, u: { 0: u('war_axe'), 1: u('war_axe', true), 2: u('fire_pot'), 4: u('fire_pot', true) } }); expect(d.state).toBe('coop'); expect(d.n).toBe(4); expect(d.u[0].starter).toBe('war_axe'); expect(new Set(Object.values(d.u).map((x) => x.starter)).size).toBe(4); });
 describe('合作：結算', () => {
   it('擊敗全部一階首領：先報喜 3 秒，再以通關結束；統計與榜單正確', () => {
     const { ps: [a, b], run } = party(2, { bots: 1 }); run(1); for (const p of [a, b]) p.w.cheats.god = true; const e = spawnBoss(a.w, 0, 300, 0)!; e.bossRt!.grey = 0; run(0.5); const q = b.w.enemies.live.find((x) => x.uid === e.uid)!; hurtEnemy(b.w, q, e.maxHp * 9, null, 0, 0, 0, 4); run(1); expect([a, b].map((p) => p.w.log.boss)).toEqual([0, 1]);

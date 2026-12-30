@@ -3,8 +3,9 @@ import { LEGEND_FX } from '../config/legends';
 import { EState, type BossRuntime, type Enemy, type LegendRt } from './contracts';
 import { killEnemy } from './combat';
 import { COOP } from '../config/coop';
-import { idle, mateOf, moveSelf, say } from './coop';
+import { idle, moveSelf, say } from './coop';
 import { actAs, placeMates, unact } from './coopHost';
+import { moveBot } from './bots';
 import { PLAYER } from '../config/balance';
 import { cancelTelegraphs } from './enemyAttacks';
 import { addSeal, raiseWalls } from './voidWalls';
@@ -79,9 +80,16 @@ function pullIn(w: World, e: Enemy): void {
     if (ok) break;
   }
   if (!ok) return;
+  if (w.coop) { pullAll(w, spot.x, spot.y); trace(w, x0, y0); return; }
   p.x = p.px = spot.x; p.y = p.py = spot.y; p.pushX = p.pushY = 0; confine(w); f.portT = F.portalCd;
-  if (w.coop?.me) { say(w, { k: 'tp', x: Math.round(p.x), y: Math.round(p.y) }, w.coop.cur); const q = mateOf(w, w.coop.cur); if (q) { q.x = q.px = q.tx = p.x; q.y = q.py = q.ty = p.y; q.vx = q.vy = 0; } }
   emit(w, 'warp', x0, y0, p.x, p.y); trace(w, x0, y0);
+}
+/** 合作：站著的每一位（含人機）都被拉到同一點 */
+function pullAll(w: World, x: number, y: number): void {
+  const C = w.coop!, s = C.cur, body = w.player; body.x = body.px = x; body.y = body.py = y; body.pushX = body.pushY = 0; unact(w); const me = w.player, x0 = me.x, y0 = me.y;
+  if (!C.down) { me.x = me.px = x; me.y = me.py = y; me.pushX = me.pushY = 0; confine(w); w.field.portT = LEGEND_FX.walker.portalCd; if (s !== C.side) emit(w, 'warp', x0, y0, me.x, me.y); }
+  for (const m of w.mates) { if (m.down) continue; if (m.bot) moveBot(w, m.side, x, y); else say(w, { k: 'tp', x: Math.round(x), y: Math.round(y) }, m.side); m.x = m.px = m.tx = x; m.y = m.py = m.ty = y; m.vx = m.vy = 0; if (m.body) { m.body.x = x; m.body.y = y; } }
+  actAs(w, s);
 }
 /** gate：1＝等待、4＝舉刀（先藍後紅）、2＝藍斬讀條、3＝紅斬讀條；L.a 倒數；L.seq 決定輪到哪一招 */
 export function walkerAct(w: World, e: Enemy, rt: BossRuntime, L: LegendRt, nx: number, ny: number, d: number, dt: number, want: Vec, dmg: number): void {

@@ -106,7 +106,7 @@ const soul_lantern: WeaponBehavior = { update(w, i) {
 
 export function updateCompanions(w: World, dt: number): void {
   for (let k = w.companions.length - 1; k >= 0; k--) {
-    const c = w.companions[k];
+    const c = w.companions[k]; if (!c) continue; // 人機打倒首領當下就開箱進化，召喚物可能剛被收掉
     c.px = c.x; c.py = c.y;
     // 傳送保護：離玩家過遠直接召回
     if (Math.hypot(c.x - w.player.x, c.y - w.player.y) > 1200) { c.x = c.px = w.player.x; c.y = c.py = w.player.y; c.state = 0; }

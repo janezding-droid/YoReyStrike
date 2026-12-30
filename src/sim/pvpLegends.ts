@@ -54,11 +54,16 @@ export function arenaDown(w: World, e: Enemy): void {
 export const anchorOf = (P: PvpSim, mates: World['mates']): number => { let s = P.hp > 0 ? P.side : 99; for (const r of P.rivals) if (!r.down && !r.bot) s = Math.min(s, r.side); for (const m of mates) if (!m.down && !m.bot) s = Math.min(s, m.side); return s; };
 // ── 替身：傳奇以最近的一位玩家為目標，想完就換回自己 ──
 const stand = new WeakMap<World, Player>();
-export function arenaAim(w: World, e: Enemy, dt: number): void {
-  const P = w.pvp!, me = w.player, spots: { s: number; x: number; y: number; vx: number; vy: number }[] = [];
+/** 決鬥場上還站著的人（依座位） */
+export function arenaSpots(w: World): { s: number; x: number; y: number; vx: number; vy: number }[] {
+  const P = w.pvp!, me = P.alt ?? w.player, spots: { s: number; x: number; y: number; vx: number; vy: number }[] = [];
   if (P.hp > 0) spots.push({ s: P.side, x: me.x, y: me.y, vx: 0, vy: 0 });
   for (const r of P.rivals) if (!r.down) { const b = w.enemies.live.find((q) => q.alive && q.uid === r.uid); if (b) spots.push({ s: r.side, x: b.x, y: b.y, vx: r.vx, vy: r.vy }); }
   for (const m of w.mates) if (!m.down) spots.push({ s: m.side, x: m.x, y: m.y, vx: m.vx, vy: m.vy });
+  return spots.sort((a, b) => a.s - b.s);
+}
+export function arenaAim(w: World, e: Enemy, dt: number): void {
+  const P = w.pvp!, me = w.player, spots = arenaSpots(w);
   let q = spots.find((o) => o.s === e.tgt); if ((e.tgtT -= dt) <= 0 || !q) { e.tgtT = A.aim; q = spots.sort((a, b) => (a.x - e.x) ** 2 + (a.y - e.y) ** 2 - (b.x - e.x) ** 2 - (b.y - e.y) ** 2 || a.s - b.s)[0]; e.tgt = q?.s ?? P.side; }
   if (!q || q.s === P.side) return;
   let b = stand.get(w); if (!b) stand.set(w, (b = { ...me, pushX: 0, pushY: 0, slowT: 0, stunT: 0, plagueT: 0, stats: baseStats() }));

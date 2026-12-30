@@ -1,5 +1,6 @@
 /** 單位層：障礙、木箱、掉落物、敵人、玩家、召喚物依 y 排序繪製；我方投射物另層。 */
 import { SealRenderer } from './sealRenderer';
+import { PINNED } from '../config/legends';
 import { PVP, SIDE_COLORS } from '../config/pvp';
 import { isLegend } from '../config/legends';
 import { drawLegend, drawTideBack, drawTideFront } from './legendRenderer';
@@ -168,10 +169,10 @@ export class EntityRenderer {
     c.save(); c.translate(x, y + 9 - hop); c.scale(left ? -1 : 1, 1); c.rotate(run ? Math.sin(t * 11 + m.slot) * 0.09 : 0); blit(c, s, 0, 0, k); c.restore(); c.globalAlpha = 1;
   }
   /** 我方投射物 */
-  drawProjectiles(c: Ctx, w: World, cam: Camera, a: number, dense: number): void {
+  drawProjectiles(c: Ctx, w: World, cam: Camera, a: number, dense: number, /** 隊友的武器在時停中不畫離手的投擲物 */ halt = false): void {
     const P = w.player, plx = P.px + (P.x - P.px) * a, ply = P.py + (P.y - P.py) * a;
     for (const p of w.projectiles.live) {
-      if (p.motion === Motion.SpikeLine) continue;
+      if (p.motion === Motion.SpikeLine || (halt && PINNED.has(p.vis))) continue;
       const x = p.px + (p.x - p.px) * a, y = p.py + (p.y - p.py) * a;
       if (!cam.visible(x, y, 90)) continue;
       this.projectile(c, p, x, y, plx, ply, dense);

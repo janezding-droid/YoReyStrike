@@ -23,6 +23,8 @@ import { idle, updateCoop } from './coop';
 import { guestCollect, guestEnemies } from './coopGuest';
 import { collect, eligible, hostLegends, hostWaves, syncBodies } from './coopHost';
 import { mateGhosts } from './coopGhost';
+import { updateLaws } from './laws';
+import { localPlates } from './plates';
 import { updateSchools } from './schools';
 import { updateWeapons } from './weaponsSystem';
 import { bossCount, createWorldState, DEFAULT_START, type World } from './world';
@@ -54,7 +56,8 @@ export function step(w: World, input: SimInput): void {
   // 決鬥場內：獵場整個凍結，等人回來再繼續
   if (C) {
     updateRunes(w, dt); if (!rest) tickPlague(w, dt); coolPlague(w, dt);
-    if (C.lead) { syncBodies(w); hostWaves(w, dt, updateWaves); updateTwins(w, dt); hostLegends(w, dt); a0 = w.evN; updateEnemies(w, dt); a1 = w.evN; } else guestEnemies(w, dt);
+    updateLaws(w, dt);
+    if (C.lead) { syncBodies(w); hostWaves(w, dt, updateWaves); updateTwins(w, dt); hostLegends(w, dt); a0 = w.evN; updateEnemies(w, dt); a1 = w.evN; } else { w.map.scan(w.player.x, w.player.y, w.mates); localPlates(w); guestEnemies(w, dt); }
   } else if (!w.pvp?.on) { updateWaves(w, dt); updateTwins(w, dt); updateRunes(w, dt); updateLegends(w, dt); tickPlague(w, dt); updateEnemies(w, dt); } else for (const e of w.enemies.live) if (e.alive && e.rival >= 0) tickStatus(w, e, dt);
   updateTelegraphs(w, dt);
   updateShots(w, dt);

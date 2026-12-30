@@ -133,14 +133,14 @@ export function loadWorld(text: string): World {
   w.evN = 0; w.depth = 0;
   // 舊存檔沒有首領傷害欄位：補上預設值
   w.stats.bossTime ??= 0; w.stats.shotHits ??= 0; w.stats.parried ??= 0; w.player.shotT ??= 0;
-  for (const e of w.enemies.live) { e.stunCd ??= 0; e.kbFat ??= 0; e.bounty ??= 0; e.group ??= 0; e.phantom ??= false; e.tide ??= false; e.rival ??= -1; e.tgt ??= -1; e.tgtT ??= 0; e.net ??= null; if (e.bossRt) { e.bossRt.volT ??= 2; e.bossRt.grey ??= 0; e.bossRt.gf ??= 0; e.bossRt.foe ??= 0; e.bossRt.lg ??= null; e.bossRt.by ??= {}; } }
+  for (const e of w.enemies.live) { e.stunCd ??= 0; e.kbFat ??= 0; e.bounty ??= 0; e.group ??= 0; e.phantom ??= false; e.tide ??= false; e.dieAt ??= 0; e.rival ??= -1; e.tgt ??= -1; e.tgtT ??= 0; e.net ??= null; if (e.bossRt) { e.bossRt.volT ??= 2; e.bossRt.grey ??= 0; e.bossRt.gf ??= 0; e.bossRt.foe ??= 0; e.bossRt.lg ??= null; e.bossRt.by ??= {}; } }
   for (const t of w.telegraphs.live) { t.blue ??= false; t.inv ??= false; t.side ??= -1; t.sent ??= true; }
   for (const h of w.hazards.live) { h.blue ??= false; h.cut = Infinity; h.arm ??= 0; h.vx ??= 0; h.vy ??= 0; h.touch ??= false; h.sent ??= true; }
   for (const p of w.projectiles.live) { p.inWall ??= true; p.pin ??= 0; }
-  for (const p of w.pickups.live) { p.pull ??= false; p.nid ??= 0; }
+  for (const p of w.pickups.live) { p.nid ??= 0; }
   { const p = w.player; p.blueT ??= 0; p.gasT ??= 0; p.blinkN ??= BLINK.max; p.blinkCd ??= 0; p.blinkT ??= 0; p.fastT ??= 0; w.input.blink = false; }
   for (const s of w.shots.live) { s.by ??= ''; s.inWall ??= false; s.fuse ??= false; s.port ??= 0; s.hop ??= 0; s.side ??= -1; s.sent ??= true; s.tgt ??= -1; }
-  w.stats.killer ??= ''; w.player.plagueT ??= 0; w.wave.legendsAlive ??= 0; w.field ??= newField(); w.loan ??= null; w.wideT ??= 0; w.offT ??= 0; w.lastTop ??= ''; w.born ??= LEGENDS.map(() => 0); while (w.born.length < LEGENDS.length) w.born.push(0); w.field.lock ??= null; w.field.portals ??= []; w.field.spent ??= []; w.field.portT ??= 0; w.field.splats ??= []; w.map.voids ??= []; w.field.met ??= 0; w.field.runes ??= 0; w.field.root ??= 0; w.field.mercy ??= 0; w.field.guideT ??= 0; migrateRoster(w);
+  w.stats.killer ??= ''; w.player.plagueT ??= 0; w.wave.legendsAlive ??= 0; w.field ??= newField(); w.loan ??= null; w.wideT ??= 0; w.offT ??= 0; w.lastTop ??= ''; w.born ??= LEGENDS.map(() => 0); while (w.born.length < LEGENDS.length) w.born.push(0); w.field = { ...newField(), ...w.field }; w.field.lock ??= null; w.field.portals ??= []; w.field.spent ??= []; w.field.portT ??= 0; w.field.splats ??= []; w.map.voids ??= []; w.field.met ??= 0; w.field.runes ??= 0; w.field.root ??= 0; w.field.mercy ??= 0; w.field.guideT ??= 0; migrateRoster(w);
   const st = w.player.stats as unknown as Record<string, number>, def = baseStats() as unknown as Record<string, number>, raw = w.raw as unknown as Record<string, number>, raw0 = emptyRaw() as unknown as Record<string, number>;
   for (const k in def) st[k] ??= def[k];
   for (const k in raw0) raw[k] ??= 0;
@@ -154,7 +154,7 @@ export function loadWorld(text: string): World {
   const seals = w.enemies.live.flatMap((e) => (e.alive && e.bossRt?.lg ? [e.bossRt.lg] : [])), to = w.map.migrate(new Set(seals.map((l) => l.site)));
   if (to) { for (const l of seals) l.site = to.get(l.site) ?? 0; }
   w.pvp ??= null; w.twins ??= []; w.mates ??= []; w.coop ??= null; if (w.coop) w.coop = { ...newCoop(w.coop.side), bots: w.coop.bots ?? [],  down: w.coop.down, downs: w.coop.downs, xp0: w.coop.xp0 ?? [], tiers: w.coop.tiers ?? [], lead: false, term: 0 }; w.lastBoss ??= null; w.cheats.noXp ??= false; w.cheats.last ??= false; w.cheats.bossLock ??= false; w.cheats.blink ??= false; w.cheats.noBoss ??= false; w.cheats.oneHit ??= false; w.cheats.freeRoll ??= false; w.map.seals ??= []; { const o = w as unknown as Any; delete o.circles; w.map.runeUsed ??= new Map(); } w.wave.vacT ??= 0;
-  w.host = null; w.side ??= 0; w.team ??= null; w.log ??= newLog(); if (w.coop && !w.team) { w.team = newTeam(w.coop.side); claimGear(w); }
+  w.host = null; w.side ??= 0; w.team ??= null; w.log ??= newLog(); w.fx ??= null; if (w.coop && !w.team) { w.team = newTeam(w.coop.side); claimGear(w); }
   // 重算屬性：config 與流派加成可能已隨版本更新
   const hp = w.player.hp; refreshStats(w); w.player.hp = Math.min(hp, w.player.stats.maxHp);
   return w;

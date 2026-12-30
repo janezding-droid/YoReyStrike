@@ -2,6 +2,7 @@
 import { ENEMY, PLAYER } from '../config/balance';
 import { BOSS, bossDefAt } from '../config/bosses';
 import { ENEMIES, EX_BOSS } from '../config/enemies';
+import { LEGEND_FX } from '../config/legends';
 import { updateBoss } from './bossAI';
 import type { Enemy } from './contracts';
 import { EState } from './contracts';
@@ -35,6 +36,7 @@ export function updateEnemies(w: World, dt: number, only: ((e: Enemy) => boolean
     if (K && e.role !== 'boss' && (Math.abs(e.x - K.x) > K.hw || Math.abs(e.y - K.y) > K.hh)) { e.vx = e.vy = 0; continue; }
     // 死前鎖血：倒數不受暈眩與距離影響，時間一到就真正倒下
     { const L = e.bossRt?.lg; if (L && !e.tide) legendAura(w, e, L, dt); if (L?.lockT && (L.lockT = Math.max(0, L.lockT - dt)) === 0 && lockOver(w, e)) continue; }
+    if (e.dieAt > 0 && w.time >= e.dieAt) { e.alive = false; cancelTelegraphs(w, e.uid); emit(w, 'warp', e.x, e.y, e.x, e.y - 6); continue; }
     if (dying(e)) { e.stunT = 0; e.frozen = false; }
     tickStatus(w, e, dt);
     if (!e.alive) continue;
@@ -49,7 +51,7 @@ export function updateEnemies(w: World, dt: number, only: ((e: Enemy) => boolean
       w.grid.update(e.idx, e.x, e.y, e.r);
       dx = p.x - e.x; dy = p.y - e.y; d = Math.hypot(dx, dy) || 1;
     }
-    want.x = want.y = 0;
+    want.x = want.y = 0; if (e.tide) e.speed = p.stats.moveSpeed * LEGEND_FX.tide.speed; // 黑潮永遠比玩家快一點
     if (e.stunT > 0) {
       if (e.state === EState.Windup || e.state === EState.Cast) { e.state = EState.Chase; e.atkCd = 1; cancelTelegraphs(w, e.uid); }
       else if (e.state === EState.Dash && e.role !== 'boss') e.state = EState.Recover;

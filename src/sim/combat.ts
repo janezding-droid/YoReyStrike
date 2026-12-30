@@ -1,4 +1,5 @@
 /** 傷害結算：命中、爆擊、盾弧、破甲、吸血、異常狀態、範圍打擊、玩家受傷。 */
+import { fxMul } from '../config/multiFx';
 import { BOSS_SHOT, CAPS, ENEMY, EX_RULE, FATIGUE, HITSTOP, KNOCKBACK, MAP, PARRY, PLAYER_CC, SUSTAIN, TRAITS } from '../config/balance';
 import { refreshStats } from './progression';
 import { coopBless, coopDown, idle, isGuest, mateOf, rtOf, say } from './coop';
@@ -364,6 +365,8 @@ function clearRivalShots(w: World, src: WeaponInst, x: number, y: number, r: num
 }
 
 // ── 玩家受傷 ──────────────────────────────────────────────
+/** foeName 裡不算首領的名稱 */
+const MOBS = new Set(['雜兵', '精英', '黑潮燈塔']);
 /** heavy：首領飛行物走獨立命中間隔，不會被雜兵接觸的無敵時間吃掉 */
 /** blue：地方傳奇的藍色攻擊，閃避被動無效，也不吃其他攻擊（含閃避）留下的無敵時間 */
 export function hurtPlayer(w: World, raw: number, fromX: number, fromY: number, heavy = false, by = '', blue = false, own: Enemy | null = null): boolean {
@@ -374,6 +377,7 @@ export function hurtPlayer(w: World, raw: number, fromX: number, fromY: number, 
   // 閃現時碰上藍色攻擊：無敵無效，所有閃現次數一起進入冷卻
   if (blue && p.blinkT > 0) { p.blinkN = 0; p.blinkCd = 0; emit(w, 'blinkLost', p.x, p.y); }
   if (!blue && p.stats.dodge > 0 && w.rng.next() < p.stats.dodge) { if (heavy) p.shotT = TRAITS.dodgeIframe; else p.iframe = TRAITS.dodgeIframe; emit(w, 'dodge', p.x, p.y); return false; }
+  if (w.fx?.boss && (heavy || blue || own?.role === 'boss' || (by && !MOBS.has(by)))) raw *= fxMul(w.fx, 'boss'); // 多人增益：首領與傳奇的傷害
   let d = absorb(w, mitigate(raw, p.stats.armor) * (1 - p.stats.cut));
   // 空間行者的藍色攻擊：同一位只會手下留情一次，留下 1 滴
   if (blue && own?.bossRt?.def.id === 'walker' && d >= p.hp && p.hp > LEGEND_FX.walker.mercy && w.field.mercy !== own.uid) { w.field.mercy = own.uid; d = p.hp - 1; }

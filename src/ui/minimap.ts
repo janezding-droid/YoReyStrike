@@ -1,6 +1,8 @@
 /** 左上角的小地圖：範圍是畫面的五倍，自己與隊友藍點、陣亡隊友紅叉，對手、首領與地方傳奇紅點，符文石依顏色，傳奇之間以紫線相連。決鬥時改成涵蓋整座決鬥場。 */
 import { RUNES, runeKindOf } from '../config/biomes';
 import { PVP } from '../config/pvp';
+import { LAW } from '../config/laws';
+import { lawsIn } from '../sim/laws';
 import { inArena } from '../sim/pvpLegends';
 import type { World } from '../sim/world';
 import { el } from './dom';
@@ -18,6 +20,7 @@ export class Minimap {
     const c = this.root.getContext('2d'); if (!c) return;
     const p = w.player, P = w.pvp?.on ? w.pvp : null, ox = P ? P.cx : p.x, oy = P ? P.cy : p.y, s = P ? (Math.min(W, H) / 2 - 3) / PVP.arenaR : W / (2 * SPAN * Math.max(w.view.hw, w.view.hh)), X = (x: number): number => W / 2 + (x - ox) * s, Y = (y: number): number => H / 2 + (y - oy) * s;
     c.setTransform(k, 0, 0, k, 0, 0); c.clearRect(0, 0, W, H); c.fillStyle = COL.bg; c.fillRect(0, 0, W, H);
+    if (w.field.lawEnd.length && !P) { c.fillStyle = '#000'; c.fillRect(0, 0, W, H); return; } // 五大法則異常：小地圖全黑
     c.lineWidth = 1; if (P) { c.strokeStyle = COL.view; c.beginPath(); c.arc(W / 2, H / 2, PVP.arenaR * s, 0, 7); c.stroke(); } c.strokeStyle = COL.link;
     const down = (x: number, y: number): boolean => w.map.sites.some((q) => q.state === 2 && q.x === x && q.y === y);
     if (!P) for (const l of w.map.links) {
@@ -37,6 +40,7 @@ export class Minimap {
     c.strokeStyle = COL.view; c.lineWidth = 1; c.strokeRect(X(p.x) - w.view.hw * s, Y(p.y) - w.view.hh * s, w.view.hw * 2 * s, w.view.hh * 2 * s);
     if (!P) {
       const rx = W / 2 / s, ry = H / 2 / s; for (const q of w.map.runesIn(p.x - rx, p.y - ry, p.x + rx, p.y + ry)) dot(q.x, q.y, 2.1, RUNES[runeKindOf(q.v)].color);
+      if (w.coop && !w.pvp) for (const q of lawsIn(w.map, p.x - rx, p.y - ry, p.x + rx, p.y + ry)) if (!w.field.laws.includes(q.k)) { c.beginPath(); c.arc(X(q.x), Y(q.y), 3.4, 0, 7); c.strokeStyle = LAW.color; c.lineWidth = 1.6; c.stroke(); }
       for (const q of w.map.sites) if (q.state === 0 || q.state === 3) dot(q.x, q.y, 2.8, COL.foe);
     }
     for (const e of w.enemies.live) if (e.alive && e.role === 'boss' && !e.phantom && !e.tide && (e.rival >= 0 || !P || inArena(w, e))) dot(e.x, e.y, 2.8, COL.foe, true);

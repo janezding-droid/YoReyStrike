@@ -28,7 +28,7 @@ export class Hud {
   private xp = el('i'); private lv = el('b', 'lv'); private time = el('div', 'time'); private diff = el('div', 'diff'); private kills = el('div', 'kills'); private next = el('div', 'nextboss'); private duelt = el('div', 'duelt');
   private hp = el('i'); private hpT = el('span'); private ws = el('div', 'slots'); private ps = el('div', 'slots p'); private sch = el('div', 'schbar'); private tiers: Record<string, number> = {}; private bosses = el('div', 'bosses'); private banners = el('div', 'banners');
   private nextB = el('div', 'nextb'); private hl!: HTMLElement; private hr!: HTMLElement; private fitT = 0;
-  private bars: BossBar[] = []; private memo: Record<string, string> = {}; private sig = ''; private busy = 0; private hold = 0; private pin = 0; private eye = el('div', 'eye', '觀戰中'); private rates = el('div', 'rates'); private setRate: (v: number) => void = () => undefined;
+  private bars: BossBar[] = []; private memo: Record<string, string> = {}; private sig = ''; private busy = 0; private hold = 0; private pin = 0; private eye = el('div', 'eye'); private rates = el('div', 'rates'); private setRate: (v: number) => void = () => undefined;
   private lootEl = el('div', 'lootwrap'); private lootT = 0; private autoEl = el('div', 'autowrap'); private autoN: { t: number; e: HTMLElement }[] = [];
   private speed = el('button', 'speedbtn', '1×'); private map = new Minimap();
   constructor(host: HTMLElement, onPause: () => void, onSpeed: () => void, private onFx: (id: SchoolId) => void) {
@@ -38,7 +38,7 @@ export class Hud {
     const hp = el('div', 'hpbar'); hp.append(this.hp, this.hpT);
     const left = el('div', 'hud-l'); const row = el('div', 'hud-row'); row.append(this.lv, hp); left.append(row, this.ws, this.ps, this.sch, this.map.root);
     const right = el('div', 'hud-r'); const tr = el('div', 'hud-btns'); tr.append(this.speed, btn('暫停', 'pausebtn', onPause)); const dk = el('div', 'dk'); dk.append(this.diff, this.kills); right.append(tr, this.time, dk, this.next, this.duelt);
-    this.hl = left; this.hr = right; this.bosses.append(this.nextB); this.root.append(xp, left, right, this.bosses, this.banners, this.lootEl, this.autoEl, this.eye, this.rates); this.eye.hidden = this.rates.hidden = true; host.append(this.root);
+    this.hl = left; this.hr = right; this.bosses.append(this.nextB); this.root.append(xp, left, right, this.bosses, this.banners, this.lootEl, this.autoEl, this.rates); this.eye.title = '觀戰中'; this.eye.setAttribute('role', 'img'); this.eye.setAttribute('aria-label', '觀戰中'); this.eye.hidden = this.rates.hidden = true; tr.prepend(this.eye); host.append(this.root);
   }
   /** 測試身分的倍速列：直接在戰鬥畫面點選；null＝不顯示 */
   speeds(cur: number | null, set: (v: number) => void = () => undefined): void {
@@ -155,7 +155,7 @@ export class Hud {
       else if (e.type === 'plate') { if (e.a < e.b) this.banner(`${e.s}　封印 ${e.a}／${e.b}`, 'ex'); }
       else if (e.type === 'legendWake') this.banner(e.b ? `${e.s}正在掙脫束縛` : `${e.s} 的封印正在崩解`, 'boss-in');
       else if (e.type === 'blueHint') this.banner('藍色攻擊：站著不動就不會受傷', 'blue');
-      else if (e.type === 'ban') this.banner(`逆編輯者封印了【${e.s}】${e.b > 1 ? `等 ${e.b} 件` : ''}`, 'boss-in', this.hold > 0);
+      else if (e.type === 'ban') this.banner(`${e.c ? '法則異常禁用了' : '逆編輯者封印了'}【${e.s}】${e.b > 1 ? `等 ${e.b} 件` : ''}`, 'boss-in', this.hold > 0 || e.c > 0);
       else if (e.type === 'devour') this.banner(`黑潮吞噬了【${e.s}】`, 'boss-in', this.hold > 0);
       else if (e.type === 'tideRise') this.banner(`${e.s} 化為黑潮型態`, 'boss-in');
       else if (e.type === 'plague') this.banner('染上瘟疫', 'boss-in');
@@ -169,10 +169,11 @@ export class Hud {
       else if (e.type === 'revive') this.banner(w.coop ? '不滅誓約：再起！誓約降 3 級' : '不滅誓約：再起！誓約退回 Lv.1', 'good');
       else if (e.type === 'shrine') { if (e.b) this.banner(e.s, 'good'); }
       else if (e.type === 'coop') this.banner(coopText(e.a, e.s), e.a === 1 || e.a === 2 || e.a === 5 ? 'good' : 'boss-in');
+      else if (e.type === 'law') this.fixed(e.s, 3);
       else if (e.type === 'rift') this.banner('空間裂隙：首領闖進結界', 'boss-in');
       else if (e.type === 'blinkLost') this.banner('閃現碰到藍色攻擊：次數全部進入冷卻', 'boss-in');
       else if (e.type === 'toast') this.banner(e.s, 'boss-in');
-      else if (e.type === 'pvp') { if (e.a === 2) this.banner('倒下！失去一半戰意，原地重生', 'boss-in'); else if (e.a === 5) this.banner(`${e.s} 倒下了`, 'good', true); }
+      else if (e.type === 'pvp') { if (e.a === 2) this.banner('倒下！原地滿血再起', 'boss-in'); else if (e.a === 5) this.banner(`${e.s} 倒下了`, 'good', true); }
       else if (e.type === 'autoUp') { const [id, name, tag] = e.s.split('|'); this.autoNote(id, name, tag); }
     }
   }

@@ -9,6 +9,7 @@ import { coopGrant } from './coopGuest';
 import { greyFill, inGrey } from './grey';
 import { dying } from './legendAI2';
 import { revealSites, wakeSites } from './legends';
+import { localPlates } from './plates';
 import { tideTurn } from './loot';
 import type { Mate } from './mates';
 import { TAU } from './math';
@@ -62,10 +63,10 @@ export function gather(w: World): void {
 export function placeMates(w: World, x: number, y: number, skip = -1): void { for (const m of w.mates) if (m.side !== skip) { const a = (m.side / COOP.max) * TAU; m.x = m.px = m.tx = x + Math.cos(a) * COOP.gatherR; m.y = m.py = m.ty = y + Math.sin(a) * COOP.gatherR; m.vx = m.vy = 0; if (m.bot) { moveBot(w, m.side, m.x, m.y); } if (m.body) { m.body.x = m.x; m.body.y = m.y; } } }
 /** 人機不會去踩壓力板 */
 export function hostLegends(w: World, dt: number): void {
-  w.map.scan(w.player.x, w.player.y, w.mates); for (const s of [...eligible(w)]) if (!mateOf(w, s)?.bot) { actAs(w, s); revealSites(w); } unact(w); wakeSites(w, dt);
+  w.map.scan(w.player.x, w.player.y, w.mates); for (const s of [...eligible(w)]) if (!mateOf(w, s)?.bot) { actAs(w, s); revealSites(w, true); } unact(w); localPlates(w); wakeSites(w, dt);
 }
 /** 有人踩滿壓力板：全體戰報 */
-export function announceLegend(w: World, i: number): void { const c = w.coop!, who = c.cur, n = LEGENDS[i].name; if (who === c.side) w.log.seals++; for (const s of [c.side, ...w.mates.map((m) => m.side)]) { const t = `${who === c.side ? (s === c.side ? '你' : '') : nameOf(w, who)}|${n}`; if (s === c.side) emit(w, 'coop', 0, 0, 4, 0, 0, 0, t); else say(w, { k: 'call', who, n }, s); } }
+export function announceLegend(w: World, i: number, who: number): void { const c = w.coop!, n = LEGENDS[i].name; if (who === c.side) w.log.seals++; for (const s of [c.side, ...w.mates.map((m) => m.side)]) { const t = `${who === c.side ? (s === c.side ? '你' : '') : nameOf(w, who)}|${n}`; if (s === c.side) emit(w, 'coop', 0, 0, 4, 0, 0, 0, t); else say(w, { k: 'call', who, n }, s); } }
 /** 首領或傳奇倒下：全隊拿到完整且等量的經驗與寶箱，獎數相同 */
 export function coopReward(w: World, e: { uid: number; x: number; y: number }, order: number, legend: number, value: number, chests: number, name: string, by = 0): void {
   const tiers = Array.from({ length: chests }, () => rollChestTier(w)), d = { k: 'boss', u: e.uid, x: Math.round(e.x), y: Math.round(e.y), o: order, g: legend, v: value, c: tiers, n: name, s: by }; say(w, d); coopGrant(w, d); botEvent(w, -1, d, -1);
@@ -94,12 +95,12 @@ export function onGuestBounty(w: World, d: CoopEvent): void { bounty(w, { x: Num
 // ── 打包：敵人本體資料、敵方攻擊、場面演出 ──
 const r1 = (v: number): number => Math.round(v * 10) / 10, r2 = (v: number): number => Math.round(v * 100) / 100;
 export type Stat = (number | string)[];
-export const statOf = (w: World, e: Enemy): Stat => { const rt = e.bossRt, L = rt?.lg, s = L ? w.map.sites[L.site] : null; return [e.uid, e.def.id, e.role, e.boss, r1(e.maxHp), r1(e.r), r2(e.dmg), r1(e.armor), r1(e.speed), r2(e.xp), r2(e.density), r2(e.kbResist), r1(e.mass), r2(e.ten), e.bounty, e.group, (e.phantom ? 1 : 0) | (e.tide ? 2 : 0), rt ? rt.order : -1, rt ? rt.cycle : 0, rt ? r2(rt.foe) : 0, s ? s.cx : 0, s ? s.cy : 0, L ? r1(L.hx) : 0, L ? r1(L.hy) : 0]; };
+export const statOf = (w: World, e: Enemy): Stat => { const rt = e.bossRt, L = rt?.lg, s = L ? w.map.sites[L.site] : null; return [e.uid, e.def.id, e.role, e.boss, r1(e.maxHp), r1(e.r), r2(e.dmg), r1(e.armor), r1(e.speed), r2(e.xp), r2(e.density), r2(e.kbResist), r1(e.mass), r2(e.ten), e.bounty, e.group, (e.phantom ? 1 : 0) | (e.tide ? 2 : 0), rt ? rt.order : -1, rt ? rt.cycle : 0, rt ? r2(rt.foe) : 0, s ? s.cx : 0, s ? s.cy : 0, L ? r1(L.hx) : 0, L ? r1(L.hy) : 0, r1(e.dieAt)]; };
 const teleOf = (t: Telegraph): (number | string)[] => [0, t.shape, r1(t.x), r1(t.y), r2(t.ang), r1(t.r), r1(t.w), r2(t.dur), r2(t.dmg), t.ownerUid, r1(t.pull), r2(t.stun), r2(t.slow), r2(t.slowT), (t.arrow ? 1 : 0) | (t.blue ? 2 : 0) | (t.inv ? 4 : 0) | (t.volley ? 8 : 0), r2(t.t)];
 const shotOf = (s: EnemyShot): (number | string)[] => [1, s.vis, r1(s.x), r1(s.y), r1(s.vx), r1(s.vy), r1(s.r), r2(s.dmg), r2(s.life), r2(s.age), r2(s.turn), r2(s.homing), s.ownerUid, r1(s.orbitR), r2(s.orbitA), r2(s.slow), (s.heavy ? 1 : 0) | (s.fuse ? 2 : 0), s.by, s.tgt];
 const hazOf = (h: Hazard): (number | string)[] => [2, h.kind, r1(h.x), r1(h.y), r1(h.r), r2(h.ang), r2(h.spin), r1(h.len), r2(h.dmg), r2(h.dur), h.ownerUid, r2(h.slow), (h.blue ? 1 : 0), r2(h.arm), r1(h.vx), r1(h.vy), r2(h.t)];
 /** 全隊都要看到的演出 */
-const SHOW = new Set<SimEventType>(['bossSpawn', 'bossRage', 'exBoss', 'sig', 'prismSplit', 'tideRise', 'tideEnd', 'greyBlood', 'greyEnd', 'twinFall', 'twinRise', 'rift', 'deathLock', 'plate', 'legendWake', 'vacuum', 'dash', 'blueHint']);
+const SHOW = new Set<SimEventType>(['bossSpawn', 'bossRage', 'exBoss', 'sig', 'prismSplit', 'tideRise', 'tideEnd', 'greyBlood', 'greyEnd', 'twinFall', 'twinRise', 'rift', 'deathLock', 'legendWake', 'vacuum', 'dash', 'blueHint']);
 interface Pack { fx: { x: number; y: number; far: boolean; u: number; d: (number | string)[] }[]; ev: (number | string)[][] }
 const packs = new WeakMap<World, Pack>();
 const packOf = (w: World): Pack => { let p = packs.get(w); if (!p) packs.set(w, (p = { fx: [], ev: [] })); return p; };

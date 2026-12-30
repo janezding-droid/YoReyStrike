@@ -29,7 +29,7 @@
 - 有上限的被動：`max: CAP_LEVEL`，並在 `balance.ts` 設 `[最大值, 每級量×20, 指數]`。
 - 新雙生組：`config/bosses.ts` 的 `TWIN_PAIRS`，兩位在 BOSSES 內必須相鄰。靈魂系武器加 `p.soulHold`。
 - 首領序號一律經 `bossDefAt`／`tailOf`／`cycleOf`，不可寫 `% BOSSES.length`；改動 `BOSSES` 或 `TAIL` 的順序要把 `ROSTER_VER` 加 1，並在 `sim/migrate.ts` 補對照。
-- 會影響模擬但不是操作的變動（選牌、改設定、改裝備）要呼叫 `watched.dirty()`，觀看端才會同步；`sim` 裡不可有任何不確定的來源。被觀看時的「觀戰中」標記不可移除。
+- 會影響模擬但不是操作的變動（選牌、改設定、改裝備）要呼叫 `watched.dirty()`，觀看端才會同步；`sim` 裡不可有任何不確定的來源。被觀看時的標記（右上角的眼睛圖示＋設定裡的說明）不可移除。
 - 休息時段在 `config/rest.ts`；開局、讀檔、對戰、合作的新入口都要先過 `main.ts` 的 `closed()`。
 - 新地方傳奇：`config/legends.ts` 加資料、`render/legendFigures.ts` 加造型，專屬機制寫在 `sim/legendAI.ts` 的 `SPECIAL`。首領序號 ≥1000，取資料用 `bossDefAt`。
 - 灰血首領名單：`config/bosses.ts` 的 `GREY.ids`；流程在 `sim/grey.ts`（`grey`：-1 紅血、>0 灰血階段；`gf`：灰血佔整條的比例）。灰血階段的長度不可顯示在介面上。
@@ -39,10 +39,18 @@
 - 會瞄準的程式（含保留目標）一律先過 `targeting.ts` 的 `hidden()`。
 - 地標生成規則一改就要調高 `WorldMap.gen` 並在 `migrate` 對應更新。
 - 符文石與封印地的位置只看種子（`mapGen.ts` 的 `landmark`／`linksOf`，有快取）；同一位置的上一顆顏色記在 `runeUsed`，合作以 `runeLog`／`syncRunes` 對齊。決鬥場位置用 `m.marked`，不可看目前的區塊內容（清場後會變）。
-- 全隊共用裝備在 `sim/team.ts`：`w.team.by[座位]` 記各人投入的等級，總和就是全隊等級；升級一律走 `grantWeapon`／`grantPassive`／`evolve`，不要直接改 `level`。
+- 全隊共用裝備在 `sim/team.ts`：`w.team.by[座位]` 記各人投入的等級；被動直接相加，守護類武器自己的全算、隊友每 `COOP.shareEvery` 級才算 1 級，進化不共享；升級一律走 `grantWeapon`／`grantPassive`／`evolve`，不要直接改 `level`。
 - 合作人機在 `sim/bots.ts`：帶隊端的小世界（`ghost === 3`，`host` 指回主世界），共用敵人與格網；會改動敵人或掉落的程式要寫 `w.host ?? w`。交接資料是 `BotRec`。
 - 合作的事件若人機也要處理，加進 `coopGame.ts` 的 `ALL` 與 `bots.ts` 的 `botEvent`；`_b`／`_f` 是給人機、由人機發出的座位標記，欄位名稱不可與事件內容重複。
 - NvN 發育沿用合作（`ui/teamLink.ts` 把對戰房包成合作房）；決鬥期間 `w.coop` 收在 `pvp.coop`，離場時接回。對戰的人機由 `net/pvpBots.ts` 的 `BotDriver` 推算，真人至少兩位時不計分。
+- 傳奇壓力板：單機在 `legends.ts` 的 `revealSites`；合作與 NvN 在 `sim/plates.ts`，每台裝置自己判斷，踩滿就請帶隊者 `openSite`。人機一律不觸發任何壓力板。
+- 五大法則壓力板：數值 `config/laws.ts`、流程 `sim/laws.ts`（位置只看種子；`field.lawEnd` 非空＝異常中；召來的敵人用 `e.dieAt` 到期消失，不給獎勵）。
+- 傳奇的藍色長條對場上每個人各放一組（`legendAI.ts` 的 `everyone`），亂數次數不可隨人數改變，否則決鬥場各端會不同步。
+- 靠近傳奇失血在 `legendNear`；人機由 `bots.ts` 的 `auras` 呼叫。
+- 合作玩家離線或退出：帶隊者的 `standIn` 把座位改成 `人機xx`（`was`＝原玩家、`wn`＝原名），進度放進 `coop.bots`；要先放進度再寫雲端。回來走 `enterCoop`。
+- 找人一起玩：`net/party.ts`（在線合作清單 `stats/crooms`、邀請 `stats/inv`），申請寫在房間的 `a`。可點的戰報用 `ui/poke.ts`。
+- 多人增益：項目在 `config/multiFx.ts`、存 `stats/fx`，開打時抄進房間的 `fx`，模擬端只讀 `w.fx`（倍率用 `fxMul`）。懸賞在 `net/boost.ts`（`stats/bounty`）。
+- 合作長局紀錄 `net/teamLog.ts`（`stats/coopLog`、`stats/coopWins`），畫面 `ui/teamDetail.ts`。
 - 合作結算欄位在 `sim/runLog.ts` 的 `KEYS`（順序固定）；畫面在 `ui/coopResult.ts`。
 - 「本日」從台灣時間早上 7 點起算：`net/tally.ts` 的 `dayFrom`。AI 模式只寫 `stats/aiAll`。
 - 對戰模式：數值在 `config/pvp.ts`，規則純函式在 `sim/pvpRules.ts`，模擬端 `sim/pvp.ts`，真實武器互打 `sim/pvpDuel.ts`＋`sim/ghost.ts`，連線 `net/pvp.ts`（練習用電腦 `net/pvpBots.ts`），控制器與介面 `ui/pvp*.ts`。改完跑 `npx vitest run tests/pvp.test.ts` 、`tests/pvp3.test.ts` 與 `npx tsx scripts/pvp-bench.ts 2 5`、`4 2 team`、`2 2 ffa 8`（最後是人機數）。RTDB 會把連號鍵回傳成陣列、缺項為 null，判斷有無一律用 `!= null`。不可再加回模擬的對手攻擊。

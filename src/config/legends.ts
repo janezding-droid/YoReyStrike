@@ -11,7 +11,7 @@ export interface LegendDef extends BossDef { id: LegendId; color: string; /** �
 
 export const LEGEND = {
   /** 解封當下以最近一位一般首領為基準的生命倍率（各難度相同）；傷害與一般首領相同 */
-  /** 死前鎖血秒數 */ deathLock: 10, /** 擊殺首領後，指向最近封印地的箭頭顯示幾秒 */ guide: 3, hp: 3.6, xp: 2, chests: 3, /** 藍技能的額外傷害倍率 */ blueDmg: 1.5,
+  /** 死前鎖血秒數 */ deathLock: 10, /** 擊殺首領後，指向最近封印地的箭頭顯示幾秒 */ guide: 3, hp: 3.6, xp: 2, chests: 3, /** 藍技能的額外傷害倍率 */ blueDmg: 1.5, /** 靠近任何會動手的傳奇就持續失血：半徑（枯藤老樹領域的一半）與每秒比例；空間行者除外，枯藤老樹自有領域 */ near: { r: 120, pct: 0.1 },
   /** 壓力板：數量、離中心距離、觸發半徑；解封演出秒數 */
   plates: 6, plateR: 190, plateHit: 48, plateScale: 1.4, wake: 1.8,
   /** 兩種顏色交替的壓力板：偶數格原色、奇數格淺藍；只踩滿其中一色就提前掙脫，以 hp 比例的生命登場，只掉 chests 個寶箱，封印陣直接消失 */
@@ -30,16 +30,16 @@ export const LEGEND = {
   leave: 2,
   gap: 1.05, gapRage: 0.7,
   /** 每幾招施放一次藍技能（一般、狂暴） */
-  blueEvery: 3, blueEveryRage: 2, blueArm: 0.95, barLen: 1300, barFrom: 560,
+  blueEvery: 3, blueEveryRage: 2, blueArm: 0.95, barLen: 2600, barFrom: 560, /** 旋轉長臂的長度、擴散環的射程（後半段不占用出招時間） */ beamLen: 1900, waveFar: 1800, /** 長條同時瞄準所有玩家；離已瞄準的人這麼近就不重複放 */ barNear: 90,
 };
 /** 專屬機制數值 */
 export const LEGEND_FX = {
   /** dur：每次被夜鴉命中增加的秒數；max：疊加上限 */
   plague: { pct: 0.02, dur: 10, max: 50 },
   /** images：虛影數（另有一個本體）；虛影會被索敵但打不死 */
-  prism: { images: 3, r: 540, time: 24, dmgOut: 0.18, every: 1.25, /** 分裂時的藍色旋轉光：長度、寬度、轉速、秒數 */ beam: { len: 950, w: 40, spin: 0.55, dur: 4.4 } },
-  /** again：同一把武器多久內不會再被針對；per：每擁有幾種武器或被動就隨機多封一個 */
-  editor: { every: 10, dur: 10, again: 30, per: 5 },
+  prism: { images: 3, r: 540, time: 24, dmgOut: 0.18, every: 1.25, /** 分裂時的藍色旋轉光：長度、寬度、轉速、秒數 */ beam: { len: 1900, w: 40, spin: 0.55, dur: 4.4 } },
+  /** 對王輸出最高的一把必封，另外封 1／per 的武器與被動（分開算、向上取整） */
+  editor: { every: 10, dur: 10, per: 5 },
   /** area：黑暗佔畫面面積比例，開戰到倒下都不會散去 */
   night: { area: 0.1, /** 玩家待在黑暗裡的攻擊速度倍率、每秒失血比例；seek：靠向其他首領時的速度倍率 */ haste: 0.8, pct: 0.15, seek: 1.4 },
   /** 倍速以現實時間 period 秒為週期，在 min～max 之間照正弦平滑變化；flight：投射物離手多久後釘住；hold：釘住幾秒後消失；maxPins：同時釘住的數量上限 */
@@ -47,7 +47,7 @@ export const LEGEND_FX = {
   /** 枯藤老樹的樹根領域：每秒失血比例、移動速度倍率 */
   root: { r: 240, pct: 0.1, slow: 0.75 },
   /** dmg：黑潮型態的傷害倍率；max／mobs：首領與其他敵人同時存在上限；mob：雜兵化為黑潮的機率（菁英必定）；eat：每隔幾秒吞噬一種召喚武器 */
-  tide: { dmg: 0.5, max: 8, mobs: 60, mob: 0.1, eat: 1.2, first: 2 },
+  tide: { dmg: 0.5, max: 8, mobs: 60, mob: 0.1, eat: 1.2, first: 2, /** 移動速度＝玩家的幾倍；燈塔倒下後幾秒消失 */ speed: 1.2, linger: 10 },
   /**
    * 廚餘飛鳥。gas：毒霧的間距、半徑、持續秒數與每秒扣最大生命比例；bomb：每輪間隔、顆數、顆間間隔、速度、爆炸半徑；
    * dying：倒下後的俯衝速度、自爆前秒數、固定傷害
@@ -76,7 +76,7 @@ export const LEGENDS: readonly LegendDef[] = [
     [{ kind: 'spin', n: 3, w: 58, speed: 0.75, gap: 5 }, { kind: 'wave', n: 2, w: 74, speed: 300, gap: 0.9 }],
     [{ type: 'cross', n: 6, len: 760, w: 46, tele: 1.0 }, { type: 'snipe', n: 3, tele: 0.85, w: 44, len: 900, gap: 0.42 }, { type: 'mortar', n: 9, r: 58, tele: 1.0, spread: 250 }],
     [{ type: 'array', n: 5, gap: 116, len: 900, w: 42, tele: 0.95, zig: 1 }, { type: 'cross', n: 9, len: 820, w: 44, tele: 0.95 }, { type: 'mortar', n: 15, r: 60, tele: 0.95, spread: 320 }]),
-  L('doctor', '瘟疫醫生', '送葬的行醫人', '#9ad05a', 30, 92, 1, false, '生命的法則受到影響',
+  L('doctor', '瘟疫醫生', '送葬的行醫人', '#9ad05a', 30, 92, 1, false, '生命法則異常',
     [{ kind: 'field', n: 2, w: 430, speed: 0, gap: 1.1 }, { kind: 'bars', n: 2, w: 110, speed: 330, gap: 300 }],
     [{ type: 'fan', n: 4, arc: 1.1, speed: 185, waves: 2, vis: 'crow', homing: 1.3, tele: 0.6 }, { type: 'pools', n: 4, r: 66, dur: 3.5, tele: 1.0, spread: 170 }, { type: 'lead', n: 3, r: 68, tele: 0.85, gap: 0.35 }],
     [{ type: 'ring', n: 9, speed: 165, waves: 2, vis: 'crow', homing: 1.0, tele: 0.65 }, { type: 'fan', n: 6, arc: 1.5, speed: 200, waves: 2, vis: 'crow', homing: 1.2, tele: 0.6 }, { type: 'pools', n: 6, r: 70, dur: 4, tele: 0.95, spread: 220 }]),
@@ -84,7 +84,7 @@ export const LEGENDS: readonly LegendDef[] = [
     [{ kind: 'bars', n: 2, w: 96, speed: 350, gap: 270, cross: true }, { kind: 'spin', n: 4, w: 44, speed: 0.6, gap: 4.4 }],
     [{ type: 'cross', n: 6, len: 700, w: 40, tele: 0.95 }, { type: 'snipe', n: 4, tele: 0.8, w: 30, len: 900, gap: 0.32 }, { type: 'ring', n: 16, speed: 190, waves: 2, tele: 0.6 }],
     [{ type: 'array', n: 5, gap: 112, len: 900, w: 34, tele: 0.9, zig: 1 }, { type: 'ring', n: 22, speed: 200, waves: 3, tele: 0.6, spin: 0.14 }, { type: 'snipe', n: 6, tele: 0.75, w: 30, len: 900, gap: 0.26 }]),
-  L('editor', '逆編輯者', '刪改世界的手', '#ff6ab0', 30, 86, 1, false, '武器與被動受到影響',
+  L('editor', '逆編輯者', '刪改世界的手', '#ff6ab0', 30, 86, 1, false, '理之法則異常',
     [{ kind: 'bars', n: 4, w: 70, speed: 370, gap: 210 }, { kind: 'field', n: 1, w: 470, speed: 0, gap: 1 }],
     [{ type: 'array', n: 4, gap: 120, len: 860, w: 40, tele: 0.95 }, { type: 'gapwall', n: 18, gap: 3, speed: 190, waves: 2, tele: 0.75 }, { type: 'slam', n: 3, at: 'player', tele: 0.9, r: 92, gap: 0.35 }],
     [{ type: 'array', n: 5, gap: 116, len: 900, w: 40, tele: 0.9, zig: 1 }, { type: 'mortar', n: 14, r: 54, tele: 0.95, spread: 290 }, { type: 'gapwall', n: 20, gap: 3, speed: 205, waves: 3, tele: 0.7 }]),
@@ -92,15 +92,15 @@ export const LEGENDS: readonly LegendDef[] = [
     [{ kind: 'wave', n: 3, w: 70, speed: 330, gap: 0.8 }, { kind: 'bars', n: 3, w: 80, speed: 400, gap: 250 }],
     [{ type: 'snipe', n: 3, tele: 0.8, w: 28, len: 950, gap: 0.35 }, { type: 'fan', n: 5, arc: 0.7, speed: 260, waves: 2, vis: 'bolt', tele: 0.55 }, { type: 'lead', n: 3, r: 64, tele: 0.8, gap: 0.32 }],
     [{ type: 'ring', n: 22, speed: 215, waves: 2, vis: 'bolt', tele: 0.6 }, { type: 'snipe', n: 6, tele: 0.7, w: 28, len: 950, gap: 0.24 }, { type: 'mortar', n: 13, r: 50, tele: 0.9, spread: 270 }]),
-  L('hourglass', '枯竭沙漏', '倒數眾生之人', '#ffcf6a', 34, 0, 1, true, '時間的法則受到影響',
+  L('hourglass', '枯竭沙漏', '倒數眾生之人', '#ffcf6a', 34, 0, 1, true, '時間法則異常',
     [{ kind: 'field', n: 3, w: 380, speed: 0, gap: 0.95 }, { kind: 'wave', n: 2, w: 84, speed: 280, gap: 1.1 }],
     [{ type: 'slam', n: 3, at: 'player', tele: 0.95, r: 96, gap: 0.45 }, { type: 'quake', n: 3, w: 82, tele: 0.95 }, { type: 'cross', n: 5, len: 640, w: 46, tele: 0.95 }],
     [{ type: 'mortar', n: 11, r: 60, tele: 0.95, spread: 260 }, { type: 'sweep', n: 2, arc: 2.3, r: 260, tele: 0.9, gap: 0.6 }, { type: 'spiral', n: 3, dur: 2.4, speed: 180, spin: 2.1, tele: 0.6 }]),
-  L('lighthouse', '黑潮燈塔', '沉沒海岸的最後一盞燈', '#5ac8e8', 44, 0, 1, true, '死亡的法則受到影響',
+  L('lighthouse', '黑潮燈塔', '沉沒海岸的最後一盞燈', '#5ac8e8', 44, 0, 1, true, '死亡法則異常',
     [{ kind: 'spin', n: 2, w: 96, speed: 0.95, gap: 5.6 }, { kind: 'spin', n: 1, w: 150, speed: 1.5, gap: 5 }],
     [{ type: 'ring', n: 18, speed: 180, waves: 2, tele: 0.65 }, { type: 'mortar', n: 9, r: 62, tele: 1.0, spread: 230 }, { type: 'quake', n: 3, w: 84, tele: 0.95 }],
     [{ type: 'ring', n: 24, speed: 195, waves: 3, tele: 0.6, spin: 0.13 }, { type: 'slam', n: 5, at: 'player', tele: 0.85, r: 88, gap: 0.26 }, { type: 'mortar', n: 16, r: 60, tele: 0.95, spread: 300 }]),
   L('bird', '廚餘飛鳥', '剩飯堆裡的王', '#8ad04a', 32, 118, 1, false, '', [],
     [], [{ type: 'charge', n: 3, tele: 0.7, speed: 760, len: 640 }]),
-  L('walker', '空間行者', '折疊距離之人', '#b07aff', 32, 88, 1, false, '空間的法則受到影響', [], [], []),
+  L('walker', '空間行者', '折疊距離之人', '#b07aff', 32, 88, 1, false, '空間法則異常', [], [], []),
 ];

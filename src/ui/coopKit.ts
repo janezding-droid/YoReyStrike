@@ -12,7 +12,8 @@ export function poseOf(w: World, at: number, s: { d: boolean; h: boolean; bg: bo
   const p = w.player, r = Math.round, k = s.h || s.d || s.bg || !p.moving ? 0 : (p.slowT > 0 ? p.slowMul : 1) * moveSpeed(w) * s.sp;
   return { x: r(p.x * 10) / 10, y: r(p.y * 10) / 10, vx: r(w.input.mx * k), vy: r(w.input.my * k), f: r(Math.atan2(p.fy, p.fx) * 100) / 100, hp: r((1000 * p.hp) / p.stats.maxHp) / 1000, mh: r(p.stats.maxHp), lv: w.level, d: s.d, h: s.h, bg: s.bg, dn: s.dn, vw: r(w.view.hw), vh: r(w.view.hh), ms: r(p.stats.moveSpeed), lk: r(p.stats.luck), xg: r(w.stats.xpGained * 10) / 10, rs: r(s.rs * 100) / 100, cd: w.weapons.filter((i) => !i.temp).map((i) => r(i.cdT * 100) / 100), at };
 }
-export const coopHello = (): CoopEvent => ({ k: 'hello' });
+/** old：回到自己原本的座位 */
+export const coopHello = (old = false): CoopEvent => ({ k: 'hello', ...(old ? { o: 1 } : {}) });
 /** 帶隊者回覆半路加入的人：頂替人機就交出整份進度，否則給場上最低等級與先前人人都有的寶箱數 */
 export function coopWelcome(w: World, side: number, r?: BotRec): CoopEvent {
   const p = w.player; let lv = w.level; for (const m of w.mates) if (m.side !== side) lv = Math.min(lv, m.lv);

@@ -1,4 +1,5 @@
 /** 圓 vs AABB 分離與滑動、玩家移動。 */
+import { fxMul } from '../config/multiFx';
 import { BLINK, KNOCKBACK, PLAYER } from '../config/balance';
 import { LEGEND_FX } from '../config/legends';
 import type { SimInput } from './contracts';
@@ -44,6 +45,8 @@ export function resolveMap(map: WorldMap, x: number, y: number, r: number): bool
 }
 
 /** 目前移動速度（不含緩速） */
+/** 閃現冷卻秒數（受多人增益影響） */
+export const blinkCd = (w: World): number => BLINK.cd * fxMul(w.fx, 'pblink') * fxMul(w.fx, 'cblink');
 export const moveSpeed = (w: World): number => w.player.stats.moveSpeed * (w.player.fastT > 0 ? BLINK.fast : 1) * (w.field.root > w.time ? LEGEND_FX.root.slow : 1);
 /** 空間行者的結界：不能離開鎖定的畫面 */
 export function confine(w: World): void {
@@ -66,7 +69,7 @@ export function updatePlayer(w: World, input: SimInput, dt: number): void {
   p.pushX *= decay; p.pushY *= decay;
   if (resolveMap(w.map, p.x, p.y, PLAYER.radius)) { p.x = sep.x; p.y = sep.y; }
   confine(w);
-  const cap = blinkMax(w); if (p.blinkN > cap) p.blinkN = cap; else if (p.blinkN < cap && (p.blinkCd += dt) >= BLINK.cd) { p.blinkCd = 0; p.blinkN++; }
+  const cap = blinkMax(w); if (p.blinkN > cap) p.blinkN = cap; else if (p.blinkN < cap && (p.blinkCd += dt) >= blinkCd(w)) { p.blinkCd = 0; p.blinkN++; }
   p.blinkT = Math.max(0, p.blinkT - dt); p.fastT = Math.max(0, p.fastT - dt); p.blueT = Math.max(0, p.blueT - dt);
   if (input.blink) { input.blink = false; blink(w, mx, my); }
   p.iframe = Math.max(0, p.iframe - dt); p.shotT = Math.max(0, p.shotT - dt); p.hurtFlash = Math.max(0, p.hurtFlash - dt);

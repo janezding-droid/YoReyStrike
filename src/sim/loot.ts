@@ -8,7 +8,7 @@ import { isGuest, rtOf, say } from './coop';
 import { coopReward } from './coopHost';
 import { addXp, rollChestTier } from './progression';
 import { legendClear, legendDown, noteFight } from './legends';
-import { mergeCell, dropIntoExisting } from './pickupsSystem';
+import { collect, mergeCell, dropIntoExisting } from './pickupsSystem';
 import { PVP } from '../config/pvp';
 import { isBig } from './combat';
 import { gainWill } from './pvp';
@@ -42,10 +42,11 @@ export function dropPickup(w: World, kind: PickupKind, x: number, y: number, val
   if (w.host) { dropPickup(w.host, kind, x, y, value, nid); return; }
   if (w.cheats.noXp) return; // 測試身分：不掉任何物資
   if (kind === 'chest' && w.pvp && w.coop && !nid) { killChest(w, x, y); return; } // NvN 發育：寶箱直接歸打破的人
+  if (kind === 'chest' && w.pvp && !nid && !w.field.lock) { collect(w, kind, value); return; } // 對戰：寶箱不分遠近直接到手
   // 場上道具滿了：汰換離玩家最遠的一般道具，確保寶箱與新掉落一定看得到
   const p = w.pickups.acquire() ?? recyclePickup(w);
   if (!p) { if (kind === 'chest') w.chestQueue++; return; }
-  p.alive = true; p.kind = kind; p.x = x; p.y = y; p.t = 0; p.value = value; p.pull = kind === 'chest' && !!w.pvp; /* 對戰：寶箱直接飛向自己 */ p.nid = nid;
+  p.alive = true; p.kind = kind; p.x = x; p.y = y; p.t = 0; p.value = value; p.nid = nid;
   if (w.coop && !nid) { p.nid = (w.coop.side + 1) * 1e7 + (++rtOf(w).pid); say(w, { k: 'p+', i: p.nid, t: kind, x: Math.round(x), y: Math.round(y) }); }
   if (nid && kind === 'chest') w.wave.nextChest = Math.max(w.wave.nextChest, w.time + PICKUPS.chestGap);
 }

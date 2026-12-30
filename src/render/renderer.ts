@@ -65,7 +65,7 @@ export class Renderer {
   /** 觀看模式：地上的經驗不畫 */
   set gems(on: boolean) { this.ent.noGems = !on; }
   reset(): void { this.map.reset(); this.fx.reset(); }
-  consume(w: World): void { for (let i = 0; i < w.evN; i++) this.fx.handle(w.events[i], this.cam); for (const G of w.ghosts) { const g = G.w; const foe = !!w.pvp?.on && !w.mates.some((m) => m.side === G.side); if (G.on) for (let i = 0; i < g.evN; i++) this.fx.ghost(g.events[i], this.cam, SIDE_COLORS[G.side] ?? '#fff', foe ? 1 : 0.4); g.evN = 0; } }
+  consume(w: World): void { for (let i = 0; i < w.evN; i++) this.fx.handle(w.events[i], this.cam); for (const G of w.ghosts) { const g = G.w; const foe = !!w.pvp?.on && !w.mates.some((m) => m.side === G.side); if (G.on) for (let i = 0; i < g.evN; i++) this.fx.ghost(g.events[i], this.cam, SIDE_COLORS[G.side] ?? '#fff', foe ? 1 : 0.22); g.evN = 0; } }
   draw(w: World, alpha: number, dt: number): void {
     const t0 = performance.now(), c = this.c, cam = this.cam, p = w.player;
     this.time += dt; this.fx.update(dt); this.fx.totem(w.player.x, w.player.y, dt);
@@ -122,10 +122,10 @@ export class Renderer {
   private ghosts(w: World, alpha: number, t: number): void {
     const c = this.c, cam = this.cam, P = w.pvp;
     for (const G of w.ghosts) {
-      if (!G.on) continue; const g = G.w, col = SIDE_COLORS[G.side] ?? '#fff', foe = !!P && !w.mates.some((m) => m.side === G.side), k = foe ? 1 : 0.36;
+      if (!G.on) continue; const g = G.w, col = SIDE_COLORS[G.side] ?? '#fff', foe = !!P && !w.mates.some((m) => m.side === G.side), k = foe ? 1 : w.mates.length > 4 ? 0.16 : 0.24;
       this.zones.draw(g, cam, t, () => undefined, 0, k);
       if (foe) { for (const z of g.zones.live) if (cam.visible(z.x, z.y, z.r)) { c.globalAlpha = 0.55; arcLine(c, z.x, z.y, z.r, 0, Math.PI * 2, col, 2.5); } for (const p of g.projectiles.live) if (cam.visible(p.x, p.y, 60)) { c.globalAlpha = 0.5; blit(c, this.sprites.disc('gh' + G.side, col, 0.9, 0), p.px + (p.x - p.px) * alpha, p.py + (p.y - p.py) * alpha - p.z, Math.min(1.6, Math.max(0.3, (p.r * 3.4) / 128))); } c.globalAlpha = 1; }
-      this.ent.drawProjectiles(c, g, cam, alpha, k);
+      this.ent.drawProjectiles(c, g, cam, alpha, k, !foe && w.field.stop > w.time);
     }
   }
   /** 環境粒子（依生態區）與狂暴首領的火星 */

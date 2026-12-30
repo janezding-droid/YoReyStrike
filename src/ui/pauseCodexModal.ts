@@ -136,7 +136,7 @@ export class PauseModal extends Modal {
     d.append(el('p', 'hint', `你的武器把敵人推開的力道${S.kbCut ? `目前為原本的 ${100 - S.kbCut}%` : '目前為原值'}。覺得敵人被推出攻擊範圍時可以調低。`));
     grp('升級計算方式', S.detail ? 'on' : 'off', [['off', '收起'], ['on', '展開']], (v) => (S.detail = v === 'on'));
     grp('畫面震動', S.shake ? 'on' : 'off', [['on', '開啟'], ['off', '關閉']], (v) => (S.shake = v === 'on'));
-    const r = el('div', 'set'); r.append(el('b', '', '測試工具'), btn('觸控診斷', 'btn', () => this.h.diag())); if (this.h.watched?.()) r.append(el('span', 'eyeline', '觀戰中')); d.append(r);
+    const r = el('div', 'set'); r.append(el('b', '', '測試工具'), btn('觸控診斷', 'btn', () => this.h.diag())); if (this.h.watched?.()) r.append(el('span', 'eyeline', '觀戰中：有人正在觀看你的畫面')); d.append(r);
     d.append(el('p', 'hint', 'WASD／方向鍵移動。Esc 或 P 暫停。升級時按 1、2、3 選牌，R 重抽、X 排除、C 跳過、V 計算方式。戰鬥中按 Shift、空白鍵或滑鼠右鍵閃現。湊齊兩個以上流派時，按 G 或點左上角的流派標籤切換額外效果。遊戲速度：畫面右上角的倍速鈕或按 F 切換 1×／2×／3×。'));
     return d;
   }

@@ -6,7 +6,7 @@ import { hurtEnemy, hurtPlayer } from '../src/sim/combat';
 import type { Enemy } from '../src/sim/contracts';
 import { createWorld, step } from '../src/sim/engine';
 import { chooseLegend, platePos, plate } from '../src/sim/legends';
-import { sealGear } from '../src/sim/legendAI';
+import { legendNear, sealGear } from '../src/sim/legendAI';
 import { WorldMap } from '../src/sim/mapGen';
 import { grantWeapon, refreshStats } from '../src/sim/progression';
 import { loadWorld, saveWorld } from '../src/sim/saveState';
@@ -83,17 +83,20 @@ describe('專屬機制', () => {
     const { w, e } = wake('prism'); e.hp = e.maxHp * 0.49; run(w, 12, still, () => { if (e.bossRt!.lg!.split > 0) return; }); const im = w.enemies.live.filter((x) => x.phantom); expect(im.length).toBe(LEGEND_FX.prism.images); expect(new Set(im.map((x) => Math.round(x.r))).size).toBe(1);
     const k = w.stats.bossKills; hurtEnemy(w, im[0], 1e12, null, 0, 0, 0, 4); expect(im[0].alive).toBe(true); expect(im[0].hp).toBe(im[0].maxHp); expect(w.stats.bossKills).toBe(k); expect(w.gems.count).toBe(0); im.forEach((x) => expect(nearestEnemy(w, x.x, x.y, 60)).toBe(x)); e.armor = 0; hurtEnemy(w, e, e.maxHp * 0.2, null, 0, 0, 0, 4); run(w, 0.1); expect(w.enemies.live.some((x) => x.phantom)).toBe(false);
   });
-  it('逆編輯者：出場封印對上一位首領輸出最高的武器，之後封印對它傷害最高的；每五種多封一個', () => {
-    const { w, e } = wake('editor'), P = ['might_crest', 'eagle_eye', 'swift_boots', 'steel_cuirass', 'vital_chalice', 'herb_poultice', 'leech_fang', 'undying_oath'] as const; const a = grantWeapon(w, 'fire_pot'), b = grantWeapon(w, 'moon_glaive'), c = grantWeapon(w, 'knight_sword'); w.lastTop = 'moon_glaive'; for (const p of P) grantPassive(w, p);
-    const sum = new Map<string, number>(), aim: string[] = [], cd = new Map([['moon_glaive', 29.9]]), add = (i: typeof a, d: number): void => { if (!off(i)) { hurtEnemy(w, e, d, i, 0, 0, 0, 4); sum.set(i.id, (sum.get(i.id) ?? 0) + d); } };
-    const off = (i: { offUntil?: number }): boolean => (i.offUntil ?? 0) > w.time, hits: string[][] = [], base = w.player.stats.maxHp, dmg = w.player.stats.dmgMult; let was = 0, lowered = false;
-    run(w, 41, still, () => { e.hp = e.maxHp; const k = Math.max(...w.weapons.map((i) => i.offUntil ?? 0), ...w.passives.map((i) => i.offUntil ?? 0)); if (k !== was) { if (was) { const t = [...sum].filter(([id]) => (cd.get(id) ?? 0) <= w.time + 0.01).sort((x, y) => y[1] - x[1])[0]?.[0] ?? ''; aim.push(t); cd.set(t, w.time + 29.9); } sum.clear(); was = k; hits.push([...w.weapons, ...w.passives].filter((i) => (i.offUntil ?? 0) === k).map((i) => i.id)); expect(w.weapons.some((i) => !off(i))).toBe(true); } if (w.passives.some((p) => p.id === 'might_crest' && off(p))) lowered ||= w.player.stats.dmgMult < dmg; add(a, 50); add(b, 9); add(c, 1); });
-    expect(hits.length).toBe(5); expect(hits[0]).toContain('moon_glaive'); aim.forEach((t, k) => { if (t) expect(hits[k + 1]).toContain(t); }); expect(aim.filter(Boolean).length).toBeGreaterThan(1); for (const h of hits) { expect(h.length).toBeGreaterThanOrEqual(1); expect(h.length).toBeLessThanOrEqual(3); for (const id of P.slice(3)) expect(h).not.toContain(id); } expect(w.player.stats.maxHp).toBe(base);
-    e.armor = 0; fell(w, e); expect([...w.weapons, ...w.passives].some(off)).toBe(false); expect(w.player.stats.dmgMult).toBeCloseTo(dmg, 6); void lowered;
+  it('逆編輯者：必封對王輸出最高的一把，另外各封五分之一的武器與被動', () => {
+    const { w, e } = wake('editor'); const ids = ['fire_pot', 'moon_glaive', 'knight_sword', 'needle_fan', 'war_axe', 'war_harp'] as const, ws = ids.map((x) => grantWeapon(w, x)), n = w.weapons.length; w.lastTop = 'moon_glaive'; for (const p of ['might_crest', 'eagle_eye', 'swift_boots', 'steel_cuirass', 'vital_chalice', 'undying_oath'] as const) grantPassive(w, p);
+    const off = (i: { offUntil?: number }): boolean => (i.offUntil ?? 0) > w.time, base = w.player.stats.maxHp; const hits: { w: string[]; p: string[]; aim: string }[] = []; let was = 0, sum = new Map<string, number>();
+    run(w, 41, still, () => { e.hp = e.maxHp; const k = Math.max(...w.weapons.map((i) => i.offUntil ?? 0)); if (k !== was) { const aim = was ? [...sum].sort((x, y) => y[1] - x[1])[0]?.[0] ?? '' : 'moon_glaive'; sum = new Map(); was = k; hits.push({ w: w.weapons.filter(off).map((i) => i.id), p: w.passives.filter(off).map((i) => i.id), aim }); } ws.forEach((i, j) => { if (!off(i)) { hurtEnemy(w, e, 50 - j * 5, i, 0, 0, 0, 4); sum.set(i.id, (sum.get(i.id) ?? 0) + 50 - j * 5); } }); });
+    expect(hits.length).toBe(5); for (const h of hits) { expect(h.w.length).toBe(1 + Math.ceil(n / 5)); expect(h.w).toContain(h.aim); expect(h.p.length).toBe(2); expect(h.p).not.toContain('vital_chalice'); expect(h.p).not.toContain('undying_oath'); } expect(w.player.stats.maxHp).toBe(base);
+    e.armor = 0; fell(w, e); expect([...w.weapons, ...w.passives].some(off)).toBe(false);
   });
-  it('只剩生存類被動時不多封；總數不足五不隨機封', () => {
-    const w = quiet(), a = grantWeapon(w, 'fire_pot'); for (const p of ['steel_cuirass', 'vital_chalice', 'herb_poultice', 'stoic_seal', 'phantom_cloak', 'ward_totem'] as const) grantPassive(w, p); sealGear(w, null); expect(a.offUntil ?? 0).toBe(0); expect(w.passives.some((p) => (p.offUntil ?? 0) > 0)).toBe(false);
-    const q = quiet(), l = (['fire_pot', 'moon_glaive', 'knight_sword', 'needle_fan'] as const).map((x) => grantWeapon(q, x)); sealGear(q, l[0]); expect(l.map((i) => (i.offUntil ?? 0) > q.time)).toEqual([true, false, false, false]);
+  it('逆編輯者：只有一把就封那一把，兩把就都封，沒有輸出也照算；被動不足仍向上取整', () => {
+    const w = quiet(), a = grantWeapon(w, 'fire_pot'); grantPassive(w, 'might_crest'); sealGear(w, null); expect(a.offUntil ?? 0).toBeGreaterThan(w.time); expect(w.passives[0].offUntil ?? 0).toBeGreaterThan(w.time);
+    const q = quiet(), l = (['fire_pot', 'moon_glaive'] as const).map((x) => grantWeapon(q, x)); sealGear(q, null); expect(l.every((i) => (i.offUntil ?? 0) > q.time)).toBe(true);
+  });
+  it('靠近傳奇會失血、離開就停；空間行者沒有', () => {
+    const lose = (id: 'editor' | 'walker', d: number): number => { const { w, e } = wake(id); w.cheats.god = false; run(w, 0.05); const p = w.player; p.x = e.x + d; p.y = e.y; p.hp = p.stats.maxHp; legendNear(w, w, e, 1); return 1 - p.hp / p.stats.maxHp; };
+    expect(lose('editor', 60)).toBeCloseTo(LEGEND.near.pct, 3); expect(lose('editor', LEGEND.near.r + 5)).toBe(0); expect(lose('walker', 60)).toBe(0);
   });
   it('黑夜射手：開戰到倒下都在黑暗裡，貼身也無法索敵；沒有瞄準的攻擊仍打得到', () => {
     const { w, e } = wake('archer'); run(w, 26, still, () => { const k = w.field.dark!; expect(k).not.toBeNull(); expect(nearestEnemy(w, e.x, e.y, 400)).toBeNull(); expect((Math.PI * k.r ** 2) / (4 * w.view.hw * w.view.hh)).toBeCloseTo(0.1, 3); });
@@ -113,7 +116,7 @@ describe('專屬機制', () => {
     run(w, 6, still, () => { e.hp = e.maxHp; }); expect(w.weapons.filter((i) => (i.offUntil ?? 0) > w.time).map((i) => i.id).sort()).toEqual(['frost_wolves', 'scout_falcon']); expect(k.offUntil ?? 0).toBe(0); expect(w.companions.length).toBe(0);
     const b = spawnBoss(w, 0, e.x + 200, e.y)!, bk = w.stats.bossKills; hurtEnemy(w, b, 1e12, null, 0, 0, 0, 4); expect(w.stats.bossKills).toBe(bk + 1); expect(w.wave.bossesAlive).toBe(0); const t = w.enemies.live.find((x) => x.alive && x.tide)!; expect(t.boss).toBe(0); expect(hurtEnemy(w, t, 1e12, null, 0, 0, 0, 4)).toBe(false); expect(t.hp).toBe(t.maxHp);
     const r = loadWorld(saveWorld(w)); expect(r.field.tide).toBe(true); expect(r.enemies.live.some((x) => x.tide)).toBe(true);
-    fell(w, e); expect(w.enemies.live.some((x) => x.alive && x.tide)).toBe(false); expect(w.weapons.every((i) => !((i.offUntil ?? 0) > w.time))).toBe(true); expect(w.stats.bossKills).toBe(bk + 2);
+    fell(w, e); expect(w.enemies.live.some((x) => x.alive && x.tide)).toBe(true); run(w, 10.3); expect(w.enemies.live.some((x) => x.alive && x.tide)).toBe(false); expect(w.weapons.every((i) => !((i.offUntil ?? 0) > w.time))).toBe(true); expect(w.stats.bossKills).toBe(bk + 2);
   });
   it('黑潮與雙生：倒數照算，復活時收回黑潮型態；只有召喚武器時留一把', () => {
     const { w, e } = wake('lighthouse'); grantWeapon(w, 'frost_wolves'); grantWeapon(w, 'scout_falcon'); const i = BOSSES.findIndex((b) => b.id === TWIN_PAIRS[0][0]); spawnTwins(w, i, e.x + 200, e.y, e.x + 200, e.y + 150);

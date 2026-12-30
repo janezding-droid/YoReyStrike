@@ -2,7 +2,7 @@
 import { BOSS, type SkillSpec } from '../config/bosses';
 import { BOSS_PRESS } from '../config/balance';
 import { LEGEND, LEGEND_FX, LEGENDS, type BlueSpec, type LegendId } from '../config/legends';
-import { isSurvival, PASSIVE_MAP } from '../config/passives';
+import { isVital, PASSIVE_MAP } from '../config/passives';
 import { clearWeapon } from './boons';
 import { hunt } from './bossAI';
 import { schoolOf } from '../config/schools';
@@ -11,8 +11,9 @@ import { EState } from './contracts';
 import { cancelTelegraphs } from './enemyAttacks';
 import { isGuest } from './coop';
 import { drain } from './combat';
-import { birdAct, walkerAct } from './legendAI2';
+import { birdAct, dying, walkerAct } from './legendAI2';
 import { portals } from './voidGates';
+import { arenaSpots } from './pvpLegends';
 import { clearPhantoms, dropAttacks, EATEN, eaten, reseal } from './legends';
 import { pickSpawnPos, spawnPos } from './waveDirector';
 import { TAU } from './math';
@@ -88,17 +89,31 @@ function prismBlue(w: World, e: Enemy, rt: BossRuntime): number {
   cast(e, 4); for (const q of w.enemies.live) if (q.alive && q.phantom && q.boss === e.boss) cast(q, 2);
   emit(w, 'sig', e.x, e.y, rt.order, 1, 0x4aa8ff, 0, ''); return life + 0.15;
 }
+/** 場上每一位還站著的玩家（含人機）的位置 */
+export function everyone(w: World): { x: number; y: number }[] {
+  if (w.pvp?.on) return arenaSpots(w); const c = w.coop; if (!c) return [w.player];
+  return [...(c.down ? [] : [{ s: c.side, x: (c.me ?? w.player).x, y: (c.me ?? w.player).y }]), ...w.mates.filter((m) => !m.down).map((m) => ({ s: m.side, x: m.x, y: m.y }))].sort((a, b) => a.s - b.s);
+}
+/** 去掉站在一起的人 */
+const spread = (l: readonly { x: number; y: number }[]): { x: number; y: number }[] => { const o: { x: number; y: number }[] = []; for (const q of l) if (!o.some((k) => (k.x - q.x) ** 2 + (k.y - q.y) ** 2 < LEGEND.barNear ** 2)) o.push(q); return o; };
+/** 靠近傳奇就失血：錯位棱鏡分裂時本體與虛影都有，不會洩漏哪個是真的 */
+export const nearHurts = (e: Enemy): boolean => { const id = e.bossRt?.def.id; return id !== 'walker' && id !== 'tree' && !e.tide && e.bossRt?.lg?.fight !== false; };
+export function legendNear(w: World, src: World, e: Enemy, dt: number): void {
+  if (!nearHurts(e) || dying(e)) return; const p = w.player, N = LEGEND.near, hit = (q: Enemy): boolean => (p.x - q.x) ** 2 + (p.y - q.y) ** 2 < N.r * N.r; if (p.blinkT > 0) return;
+  let on = hit(e); if (!on && (e.bossRt?.lg?.split ?? 0) > 0) for (const q of src.enemies.live) if (q.alive && q.phantom && q.boss === e.boss && hit(q)) { on = true; break; } if (on) drain(w, N.pct, dt);
+}
 /** 施放藍技能，回傳持續秒數；期間不會施放紅技能 */
 function castBlue(w: World, e: Enemy, rt: BossRuntime, s: BlueSpec): number {
   const p = w.player, dmg = slamOf(w, rt), arm = LEGEND.blueArm;
   blueStart(w, e); let dur = 0;
   const haz = (kind: Hazard['kind'], x: number, y: number, r: number, t: number, delay = 0): Hazard | null => { const h = spawnHazard(w, kind, x, y, r, t, dmg, e); if (h) { h.blue = true; h.arm = arm + delay; } dur = Math.max(dur, t); return h; };
   const a0 = w.rng.angle();
-  if (s.kind === 'bars') for (let i = 0; i < s.n; i++) {
-    const a = a0 + (s.cross && i % 2 ? Math.PI / 2 : 0), back = LEGEND.barFrom + (s.cross ? Math.floor(i / 2) : i) * s.gap, h = haz('bar', p.x - Math.cos(a) * back, p.y - Math.sin(a) * back, s.w / 2, arm + (back + LEGEND.barFrom) / s.speed);
+  // 移動長條：同一時間對每一位玩家各放一組（角度相同，站在一起的只放一次）
+  if (s.kind === 'bars') for (const q of spread(everyone(w))) for (let i = 0; i < s.n; i++) {
+    const a = a0 + (s.cross && i % 2 ? Math.PI / 2 : 0), back = LEGEND.barFrom + (s.cross ? Math.floor(i / 2) : i) * s.gap, h = haz('bar', q.x - Math.cos(a) * back, q.y - Math.sin(a) * back, s.w / 2, arm + (back + LEGEND.barFrom) / s.speed);
     if (h) { h.ang = a + Math.PI / 2; h.len = LEGEND.barLen; h.vx = Math.cos(a) * s.speed; h.vy = Math.sin(a) * s.speed; }
-  } else if (s.kind === 'wave') for (let i = 0; i < s.n; i++) { const h = haz('wave', e.x, e.y, s.w / 2, arm + i * s.gap + 900 / s.speed, i * s.gap); if (h) { h.len = e.r; h.spin = s.speed; } }
-  else if (s.kind === 'spin') for (let i = 0; i < s.n; i++) { const h = haz('beam', e.x, e.y, s.w / 2, arm + s.gap); if (h) { h.len = 950; h.ang = a0 + (i / s.n) * TAU; h.spin = s.speed; } }
+  } else if (s.kind === 'wave') for (let i = 0; i < s.n; i++) { const h = haz('wave', e.x, e.y, s.w / 2, arm + i * s.gap + 900 / s.speed, i * s.gap); if (h) { h.dur = arm + i * s.gap + LEGEND.waveFar / s.speed; h.len = e.r; h.spin = s.speed; } }
+  else if (s.kind === 'spin') for (let i = 0; i < s.n; i++) { const h = haz('beam', e.x, e.y, s.w / 2, arm + s.gap); if (h) { h.len = LEGEND.beamLen; h.ang = a0 + (i / s.n) * TAU; h.spin = s.speed; } }
   else for (let i = 0; i < s.n; i++) { const t = spawnTelegraph(w, 'circle', p.x, p.y, 0, s.w, 0, Math.max(0.8, 1.15 * react(w)) + i * s.gap, dmg, e); if (t) { t.blue = true; dur = Math.max(dur, t.dur); } }
   emit(w, 'sig', e.x, e.y, rt.order, 1, 0x4aa8ff, 0, '');
   return dur + 0.15;
@@ -125,23 +140,26 @@ function split(w: World, e: Enemy, rt: BossRuntime, L: LegendRt): void {
   L.split = F.time; L.a = e.hp - e.maxHp * F.dmgOut; rt.skill = null; rt.gapT = 1;
   const bit = 1 << (16 + L.i), first = w.field.met & bit ? 0 : 1; w.field.met |= bit; emit(w, 'prismSplit', p.x, p.y, first);
 }
-/** 逆編輯者的一次封印：針對一把武器，另外每擁有 per 種武器或被動就隨機多封一個；生存與回復類被動除外 */
+/** 封印的共同步驟：回傳封了哪些 */
+function lockGear(w: World, list: readonly (WeaponInst | PassiveInst)[], dur: number, law = 0): string[] {
+  const until = w.time + dur, names: string[] = [];
+  for (const q of list) { q.offUntil = Math.max(q.offUntil ?? 0, until); if ('def' in q) { clearWeapon(w, q); names.push(weaponName(q)); } else { w.offT = Math.max(w.offT, until); names.push(PASSIVE_MAP[q.id].name); } }
+  if (names.length) { refreshStats(w); emit(w, 'ban', w.player.x, w.player.y, dur, names.length, law, 0, names[0]); } return names;
+}
+const draw = <T>(w: World, pool: T[], n: number, out: T[]): void => { for (; n > 0 && pool.length; n--) out.push(pool.splice(w.rng.int(pool.length), 1)[0]); };
+/** 逆編輯者的一次封印：對王輸出最高的一把必封（沒有輸出就取第一把），另外再封 1／per 的武器與 1／per 的被動，各自向上取整。復活與提升生命上限的被動除外 */
 export function sealGear(w: World, best: WeaponInst | null): void {
-  const F = LEGEND_FX.editor, until = w.time + F.dur, names: string[] = [], ok = (i: WeaponInst): boolean => (i.offUntil ?? 0) <= w.time;
-  // 上一輪的封印先全部解除，再決定這一輪
-  for (const i of w.weapons) if (!eaten(i)) i.offUntil = 0;
-  const had = w.offT > 0; for (const p of w.passives) if (!eaten(p)) p.offUntil = 0; w.offT = 0;
-  const seal = (i: WeaponInst): void => { i.offUntil = until; clearWeapon(w, i); names.push(weaponName(i)); };
-  if (best) { best.offCd = w.time + F.again - 0.1; seal(best); }
-  const pool: (WeaponInst | PassiveInst)[] = [...w.weapons.filter(ok), ...w.passives.filter((p) => !eaten(p) && !isSurvival(p.id))];
-  for (let n = Math.floor((w.weapons.length + w.passives.length) / F.per); n > 0 && pool.length;) {
-    const q = pool.splice(w.rng.int(pool.length), 1)[0];
-    if ('def' in q) { if (w.weapons.filter(ok).length <= 1) continue; seal(q); } // 至少留一把武器能用
-    else { q.offUntil = until; w.offT = until; names.push(PASSIVE_MAP[q.id].name); }
-    n--;
-  }
-  if (had || w.offT) refreshStats(w);
-  if (names.length) emit(w, 'ban', w.player.x, w.player.y, F.dur, names.length, 0, 0, names[0]);
+  const F = LEGEND_FX.editor, all = w.weapons.filter((i) => !eaten(i)), own = w.passives.filter((p) => !eaten(p)), out: (WeaponInst | PassiveInst)[] = [];
+  // 上一輪的封印先全部解除，再決定這一輪（五大法則的封印時間較長，不受影響）
+  for (const q of [...all, ...own]) if ((q.offUntil ?? 0) <= w.time + F.dur) q.offUntil = 0; const had = w.offT > 0; w.offT = Math.max(0, ...own.map((p) => p.offUntil ?? 0));
+  best ??= all[0] ?? null; if (best) { out.push(best); draw(w, all.filter((i) => i !== best), Math.ceil(all.length / F.per), out); }
+  draw(w, own.filter((p) => !isVital(p.id)), Math.ceil(own.length / F.per), out);
+  if (!lockGear(w, out, F.dur).length && had) refreshStats(w);
+}
+/** 五大法則：隨機禁用 1／per 的武器與 1／per 的被動（守護類被動除外） */
+export function lawSeal(w: World, per: number, dur: number): void {
+  const ws = w.weapons.filter((i) => !eaten(i)), ps = w.passives.filter((p) => !eaten(p) && schoolOf(p.id) !== 'guard'), out: (WeaponInst | PassiveInst)[] = [], a = Math.ceil(ws.length / per), b = Math.ceil(ps.length / per);
+  draw(w, ws, a, out); draw(w, ps, b, out); lockGear(w, out, dur, 1);
 }
 /** 專屬機制，每 tick 執行 */
 const SPECIAL: Partial<Record<LegendId, (w: World, e: Enemy, rt: BossRuntime, L: LegendRt, dt: number) => void>> = {
@@ -152,10 +170,10 @@ const SPECIAL: Partial<Record<LegendId, (w: World, e: Enemy, rt: BossRuntime, L:
   /** 出場立刻封印對上一位首領輸出最高的武器；之後每 10 秒封印這段時間對它傷害最高的一把 */
   editor(w, _e, _rt, L, dt) {
     const F = LEGEND_FX.editor, top = (v: (i: WeaponInst) => number): WeaponInst | null => { let b = null as WeaponInst | null; for (const i of w.weapons) if (!eaten(i) && v(i) > (b ? v(b) : 0)) b = i; return b; };
-    if (L.gate === 0) { L.gate = 1; L.cd = 0; sealGear(w, w.weapons.find((i) => i.id === w.lastTop && !eaten(i)) ?? top((i) => i.bossDmg) ?? top((i) => i.dmgDone)); return; }
+    if (L.gate === 0) { L.gate = 1; L.cd = 0; sealGear(w, w.weapons.find((i) => i.id === w.lastTop && !eaten(i)) ?? top((i) => i.bossDmg)); return; }
     if ((L.cd += dt) < F.every) return;
     L.cd -= F.every;
-    const best = top((i) => (w.time >= (i.offCd ?? 0) ? i.lgDmg ?? 0 : 0));
+    const best = top((i) => i.lgDmg ?? 0);
     for (const i of w.weapons) i.lgDmg = 0;
     sealGear(w, best);
   },
@@ -188,10 +206,10 @@ const SPECIAL: Partial<Record<LegendId, (w: World, e: Enemy, rt: BossRuntime, L:
   },
 };
 /** 會影響玩家本人裝備與畫面的機制：與敵人目標是誰無關，暈眩與狂暴演出期間也照常 */
-export function legendAura(w: World, e: Enemy, L: LegendRt, dt: number): void { const id = LEGENDS[L.i].id; if (L.fight && PERSONAL.has(id)) SPECIAL[id]?.(w, e, e.bossRt!, L, dt); }
+export function legendAura(w: World, e: Enemy, L: LegendRt, dt: number): void { const id = LEGENDS[L.i].id; if (!L.fight) return; legendNear(w, w, e, dt); if (PERSONAL.has(id)) SPECIAL[id]?.(w, e, e.bossRt!, L, dt); }
 /** 合作跟隨端：會影響自己裝備與畫面的專屬機制由自己的裝置處理 */
 const PERSONAL = new Set<LegendId>(['tree', 'editor', 'archer', 'hourglass', 'lighthouse']);
-export function legendPersonal(w: World, e: Enemy, rt: BossRuntime, L: LegendRt, dt: number): void { const id = LEGENDS[L.i].id; if (id === 'walker') { L.a -= dt; portals(w, dt); return; } if (L.fight && PERSONAL.has(id)) SPECIAL[id]?.(w, e, rt, L, dt); }
+export function legendPersonal(w: World, e: Enemy, rt: BossRuntime, L: LegendRt, dt: number): void { const id = LEGENDS[L.i].id; if (id === 'walker') { L.a -= dt; portals(w, dt); return; } if (L.fight) legendNear(w, w, e, dt); if (L.fight && PERSONAL.has(id)) SPECIAL[id]?.(w, e, rt, L, dt); }
 /** 瘟疫：每秒流失最大生命的比例，但不會直接致死 */
 export function tickPlague(w: World, dt: number): void {
   const p = w.player; if (p.plagueT <= 0 || w.cheats.god) return;

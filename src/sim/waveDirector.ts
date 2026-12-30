@@ -39,7 +39,7 @@ export function initWaves(w: World): void {
   const v = w.wave;
   v.nextBoss = WAVES.firstBoss; v.nextHeavy = WAVES.heavyFirst; v.nextSurge = WAVES.surge.first; v.nextExElite = 0; v.budget = WAVES.startBurst;
 }
-function rollKind(w: World, m: number): EnemyId {
+export function rollKind(w: World, m: number): EnemyId {
   let sum = 0;
   const wt = (x: (typeof WAVES.mix)[number]): number => {
     if (m < x.from) return 0;

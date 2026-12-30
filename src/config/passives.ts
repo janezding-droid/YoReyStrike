@@ -78,9 +78,8 @@ export const PASSIVES: readonly PassiveDef[] = [
 ];
 export const PASSIVE_MAP = Object.fromEntries(PASSIVES.map((p) => [p.id, p])) as Record<PassiveId, PassiveDef>;
 
-/** 生存與回復類屬性：含有其中任一項的被動不會被逆編輯者封印 */
-const SURVIVE: readonly (keyof RawBonus)[] = ['armor', 'hp', 'regen', 'regenPct', 'leech', 'dodge', 'tough', 'barrier', 'parry', 'undying', 'weaken', 'share'];
-export const isSurvival = (id: PassiveId): boolean => { const p = PASSIVE_MAP[id]; return [p.per, ...Object.values(p.at ?? {}), p.overEvery?.give ?? {}].some((g) => SURVIVE.some((k) => g[k])); };
+/** 復活與提升生命上限的被動：逆編輯者不會封印 */
+export const isVital = (id: PassiveId): boolean => { const p = PASSIVE_MAP[id]; return [p.per, ...Object.values(p.at ?? {}), p.overEvery?.give ?? {}].some((g) => !!g.hp || !!g.undying); };
 /** 等級上限；無上限回傳 Infinity */
 export const passiveCap = (id: PassiveId): number => PASSIVE_MAP[id]?.max ?? Infinity;
 /** 已移除的被動：只供舊封神榜與舊統計顯示名稱 */

@@ -4,7 +4,7 @@ export const MAX_FRAME_DT = 0.05;
 
 
 export const POOL = {
-  enemies: 640, projectiles: 1300, zones: 420, shots: 700, telegraphs: 160, hazards: 420,
+  enemies: 1200, projectiles: 1300, zones: 420, shots: 700, telegraphs: 160, hazards: 420,
   gems: 420, pickups: 64, events: 1024,
   particles: 900, texts: 160,
 };
