@@ -32,14 +32,14 @@ describe('各傳奇的新機制', () => {
     const go = (d: number): [number, number] => { const { w, e } = wake('tree'); e.bossRt!.gapT = 1e9; w.cheats.god = false; w.player.y = w.player.py = e.y; w.player.x = w.player.px = e.x + d; const x = w.player.x, hp = w.player.hp; run(w, 0.5, { ...still, mx: 1 }); return [(hp - w.player.hp) / w.player.stats.maxHp, w.player.x - x]; };
     const [a, m] = go(80), [b, n] = go(400); expect(a).toBeCloseTo(0.05, 2); expect(b).toBe(0); expect(m / n).toBeLessThan(0.8); expect(m / n).toBeGreaterThan(0.7);
   });
-  it('黑夜射手：黑暗裡每秒失血 15% 但不致死；會靠到不衝刺的首領旁邊', () => {
-    const { w, e } = wake('archer'); e.bossRt!.gapT = 1e9; w.cheats.god = false; run(w, 1, still, () => { e.x = w.player.x + 40; e.y = w.player.y; }); expect(1 - w.player.hp / w.player.stats.maxHp).toBeGreaterThan(0.12); run(w, 9, still, () => { w.player.iframe = 1; e.x = w.player.x + 40; e.y = w.player.y; }); expect(w.player.hp).toBeGreaterThan(0.9);
+  it('黑夜射手：黑暗裡每秒失血 10% 但不致死；會靠到不衝刺的首領旁邊', () => {
+    const { w, e } = wake('archer'); e.bossRt!.gapT = 1e9; w.cheats.god = false; run(w, 1, still, () => { e.x = w.player.x + 40; e.y = w.player.y; }); expect(1 - w.player.hp / w.player.stats.maxHp).toBeCloseTo(0.1, 1); run(w, 9, still, () => { w.player.iframe = 1; e.x = w.player.x + 40; e.y = w.player.y; }); expect(w.player.hp).toBeGreaterThan(0.9);
     const v = wake('archer'), k = BOSSES.findIndex((b) => !b.p1.some((s) => s.type === 'charge') && !b.p2.some((s) => s.type === 'charge')), b = spawnBoss(v.w, k, v.e.x + 260, v.e.y + 200)!; run(v.w, 6, still, () => { v.e.bossRt!.gapT = 1; b.bossRt!.gapT = 1; }); expect(Math.hypot(b.x - v.e.x, b.y - v.e.y)).toBeLessThan(v.w.field.dark!.r);
   });
-  it('錯位棱鏡：半血分裂出三個虛影；藍光本體四道、虛影各兩道；只介紹一次', () => {
+  it('錯位棱鏡：半血分裂出三個虛影；藍光本體四道、虛影各四道；只介紹一次', () => {
     const { w, e } = wake('prism'); let told = 0, body = 0, img = 0; e.hp = e.maxHp * 0.45;
     run(w, 14, still, () => { e.hp = Math.max(e.hp, e.maxHp * 0.44); for (let i = 0; i < w.evN; i++) if (w.events[i].type === 'prismSplit') told += w.events[i].a; const l = w.hazards.live.filter((h) => h.alive && h.kind === 'beam' && h.blue), n = l.filter((h) => h.ownerUid === e.uid).length; if (n) { body = Math.max(body, n); img = Math.max(img, l.length - n); } });
-    expect([told, body, img]).toEqual([1, 4, 6]); expect(w.enemies.live.filter((q) => q.alive && q.phantom).length).toBe(LEGEND_FX.prism.images);
+    expect([told, body, img]).toEqual([1, 4, 12]); expect(w.enemies.live.filter((q) => q.alive && q.phantom).length).toBe(LEGEND_FX.prism.images);
   });
   it('廚餘飛鳥：第三次衝刺偏向另一側，玩家留在三角形內', () => {
     const { w, e } = wake('bird'); e.hp = e.maxHp * 0.4; const at: number[][] = []; let was = 0, inTri = 0, sets = 0;

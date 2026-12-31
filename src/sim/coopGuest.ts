@@ -63,7 +63,7 @@ export function guestCollect(w: World): void {
   const R = rtOf(w); for (const e of w.enemies.live) {
     const n = e.net; if (!e.alive || !n) { e.kbx = e.kby = 0; continue; }
     if (e.stunT > n.st + 0.05 || e.slowT > n.sl + 0.05) R.cc.push(e.uid, Math.round(e.stunT * 100) / 100, e.frozen ? 1 : 0, Math.round(e.slowMul * 100) / 100, Math.round(Math.max(0, e.slowT) * 100) / 100); n.st = Math.max(0, e.stunT); n.sl = Math.max(0, e.slowT);
-    if (e.kbx * e.kbx + e.kby * e.kby > 25 && e.role !== 'boss') { const q = R.kb.get(e.uid); if (q) { q[0] += e.kbx; q[1] += e.kby; } else R.kb.set(e.uid, [e.kbx, e.kby]); } e.kbx = e.kby = 0;
+    if (e.kbx * e.kbx + e.kby * e.kby > 25 && !e.phantom) { const q = R.kb.get(e.uid); if (q) { q[0] += e.kbx; q[1] += e.kby; } else R.kb.set(e.uid, [e.kbx, e.kby]); } e.kbx = e.kby = 0;
   }
 }
 /** 取出要回報的傷害；沒有內容回傳 null */
@@ -79,7 +79,7 @@ export function applyFx(w: World, d: CoopEvent, lag: number): void {
   const x = (d.x as number[] | undefined) ?? []; for (let i = 0; i + 1 < x.length; i += 2) wipe(w, x[i], x[i + 1]);
   for (const s of (d.f as Row[] | undefined) ?? []) {
     if (s[0] === 0) { const o = N(s[9]) ? findUid(w, N(s[9])) : null, t = spawnTelegraph(w, s[1] as 'circle', N(s[2]), N(s[3]), N(s[4]), N(s[5]), N(s[6]), N(s[7]), N(s[8]), null); if (!t) continue; if (o) { t.owner = o.idx; t.ownerUid = o.uid; } t.pull = N(s[10]); t.stun = N(s[11]); t.slow = N(s[12]); t.slowT = N(s[13]); const g = N(s[14]); t.arrow = (g & 1) > 0; t.blue = (g & 2) > 0; t.inv = (g & 4) > 0; t.t = Math.min(N(s[15]) + lag, Math.max(N(s[15]), t.dur - 0.35)); t.sent = true; }
-    else if (s[0] === 1) { const o = N(s[12]) ? findUid(w, N(s[12])) : null, q = spawnShot(w, s[1] as 'orb', N(s[2]) + N(s[4]) * lag, N(s[3]) + N(s[5]) * lag, 0, 0, N(s[7]), null, N(s[6]), N(s[8])); if (!q) continue; q.vx = N(s[4]); q.vy = N(s[5]); q.age = N(s[9]) + lag; q.turn = N(s[10]); q.homing = N(s[11]); if (o) { q.owner = o.idx; q.ownerUid = o.uid; } q.orbitR = N(s[13]); q.orbitA = N(s[14]); q.slow = N(s[15]); const g = N(s[16]); q.heavy = (g & 1) > 0; q.fuse = (g & 2) > 0; q.by = String(s[17]); q.tgt = N(s[18]); q.sent = true; if (q.orbitR > 0 && !o) q.alive = false; }
+    else if (s[0] === 1) { const o = N(s[12]) ? findUid(w, N(s[12])) : null, q = spawnShot(w, s[1] as 'orb', N(s[2]) + N(s[4]) * lag, N(s[3]) + N(s[5]) * lag, 0, 0, N(s[7]), null, N(s[6]), N(s[8])); if (!q) continue; q.vx = N(s[4]); q.vy = N(s[5]); q.age = N(s[9]) + lag; q.turn = N(s[10]); q.homing = N(s[11]); if (o) { q.owner = o.idx; q.ownerUid = o.uid; } q.orbitR = N(s[13]); q.orbitA = N(s[14]); q.slow = N(s[15]); const g = N(s[16]); q.heavy = (g & 1) > 0; q.fuse = (g & 2) > 0; q.timed = (g & 4) > 0; q.by = String(s[17]); q.tgt = N(s[18]); q.sent = true; if (q.orbitR > 0 && !o) q.alive = false; }
     else { const o = N(s[10]) ? findUid(w, N(s[10])) : null, h = spawnHazard(w, s[1] as 'pool', N(s[2]), N(s[3]), N(s[4]), N(s[9]), N(s[8]), null); if (!h) continue; if (o) { h.owner = o.idx; h.ownerUid = o.uid; } h.ang = N(s[5]); h.spin = N(s[6]); h.len = N(s[7]); h.slow = N(s[11]); h.blue = N(s[12]) > 0; h.arm = N(s[13]); h.vx = N(s[14]); h.vy = N(s[15]); h.t = N(s[16]); h.sent = true; }
   }
   for (const e of (d.e as Row[] | undefined) ?? []) { if (e[0] === 'blueHint') { if (w.field.told) continue; w.field.told = true; } emit(w, e[0] as SimEventType, N(e[1]), N(e[2]), N(e[3]), N(e[4]), N(e[5]), N(e[6]), String(e[7])); }

@@ -16,8 +16,8 @@ const man = (i: number, t?: number): PvpUser => ({ pid: 'p' + i, name: '玩家' 
 const room = (mode: PvpRoom['mode'], u: PvpUser[]): PvpRoom => ({ kind: 'pvp', state: 'pvpwait', mode, n: u.length, created: 0, readyAt: 0, seed: 5, build: '', u: Object.fromEntries(u.map((x, i) => [i, x])) });
 const quiet = (mode: 'duel' | 'team' | 'ffa' = 'duel'): ReturnType<typeof createWorld> => { const w = createWorld(31, 'knight_sword', PVP.diff); w.pvp = newPvp(0, mode === 'team' ? 4 : 2, mode); if (mode === 'team') w.pvp.teams = [0, 1, 0, 1]; w.cheats.noSpawn = true; return w; };
 describe('對戰通用規則', () => {
-  it('首領生命 150%、NvN 依隊伍人數每人 +50%；雜兵與精英 120% 移速；不滅誓約不進選項', () => {
-    const base = createWorld(31, 'knight_sword', PVP.diff); const hp = spawnBoss(base, 0, 300, 0)!.maxHp; for (const [m, k] of [['duel', 1.5], ['team', 1.5]] as const) expect(spawnBoss(quiet(m), 0, 300, 0)!.maxHp / hp).toBeCloseTo(k, 5);
+  it('首領生命 150%、NvN 等於隊伍人數倍；雜兵與精英 120% 移速；不滅誓約不進選項', () => {
+    const base = createWorld(31, 'knight_sword', PVP.diff); const hp = spawnBoss(base, 0, 300, 0)!.maxHp; for (const [m, k] of [['duel', 1.5], ['team', 1]] as const) expect(spawnBoss(quiet(m), 0, 300, 0)!.maxHp / hp).toBeCloseTo(k, 5);
     const a = createWorld(9, 'knight_sword', PVP.diff), b = quiet(); const x = spawnEnemy(a, 'serf', 200, 0)!.speed; b.rng = new SeededRng(1); a.rng = new SeededRng(1); expect(spawnEnemy(b, 'serf', 200, 0)!.speed / spawnEnemy(a, 'serf', 200, 0)!.speed).toBeCloseTo(1.2, 5); expect(x).toBeGreaterThan(0);
     b.level = 60; expect(candidates(b).some((c) => c.c.id === 'undying_oath')).toBe(false); expect(candidates(a).some((c) => c.c.id === 'undying_oath')).toBe(true);
   });

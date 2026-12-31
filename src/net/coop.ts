@@ -55,12 +55,14 @@ export class CoopNet implements CoopLink {
     let why = ''; const r = await transact<CoopRoom>(this.path, (d) => { why = ''; if (!d || d.state !== 'coopwait') return null; const i = firstFree(d); if (i < 0) { why = `最多 ${COOP.max} 人`; return null; } if (seats(d).filter((k) => d.u[k].bot).length >= botRoom(d)) { why = `人機最多和真人一樣多（上限 ${COOP.botMax} 位）`; return null; } return { ...d, u: { ...d.u, [i]: botUser(d, i, pool) } }; }); if (r) this.data = r; return why;
   }
   async dropBot(i: number): Promise<void> { const r = await transact<CoopRoom>(this.path, (d) => { if (!d || d.state !== 'coopwait' || !d.u?.[i]?.bot) return null; const u = { ...d.u }; delete u[i]; return { ...d, u }; }); if (r) this.data = r; }
+  /** 在等待室改名 */
+  async rename(): Promise<void> { await transact<CoopRoom>(this.path, (d) => (!d?.u?.[this.side] || d.u[this.side].pid !== profile().pid ? null : { ...d, u: { ...d.u, [this.side]: { ...d.u[this.side], name: shownName(profile().name) } } })); }
   async over(): Promise<void> { await put(`${this.path}/state`, 'over'); }
   /** 退出（保留進度，之後可以繼續） */
   bye(b: Omit<CoopBye, 'at'>): void { void put(`${this.path}/q/${this.side}`, { ...b, at: SERVER_TIME }); this.close(); }
-  async leaveLobby(): Promise<void> { this.close(); await transact<CoopRoom>(this.path, (d) => { if (!d || d.state !== 'coopwait') return null; if (this.side === 0) return { ...d, state: 'gone' }; const u = { ...d.u }; delete u[this.side]; return trim({ ...d, u }); }); }
+  async leaveLobby(): Promise<void> { this.close(); if (this.side === 0 && this.data.state === 'coopwait') this.unlist(); await transact<CoopRoom>(this.path, (d) => { if (!d || d.state !== 'coopwait') return null; if (this.side === 0) return { ...d, state: 'gone' }; const u = { ...d.u }; delete u[this.side]; return trim({ ...d, u }); }); }
   async standIn(i: number, u: CoopUser): Promise<boolean> { const ok = await patch(this.path, { [`u/${i}`]: u, [`q/${i}`]: null }); if (ok) { this.data = { ...this.data, u: { ...this.data.u, [i]: u }, q: { ...(this.data.q ?? {}) } }; delete this.data.q![i]; } return ok; }
-  announce(t: number): void { const d = this.data; void announceRoom(this.cid, { u: seats(d).map((i) => [d.u[i].name, d.u[i].bot ? 1 : 0]), m: Object.keys(d.h ?? {}), t: Math.round(t), v: d.build }); }
+  announce(t: number): void { const d = this.data; void announceRoom(this.cid, { u: seats(d).map((i) => [d.u[i].name, d.u[i].bot ? 1 : 0]), m: Object.keys(d.h ?? {}), t: Math.round(t), v: d.build, ...(d.state === 'coopwait' ? { w: 1 as const } : {}) }); }
   unlist(): void { void unlistRoom(this.cid); }
   /** 同意某位玩家的申請 */
   approve(pid: string): void { void put(`${this.path}/a/${pid}/ok`, true); }

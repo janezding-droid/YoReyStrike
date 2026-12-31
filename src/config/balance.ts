@@ -4,7 +4,7 @@ export const MAX_FRAME_DT = 0.05;
 
 
 export const POOL = {
-  enemies: 1200, projectiles: 1300, zones: 420, shots: 700, telegraphs: 160, hazards: 420,
+  enemies: 1200, projectiles: 1300, zones: 420, shots: 700, telegraphs: 160, hazards: 600,
   gems: 420, pickups: 64, events: 1024,
   particles: 900, texts: 160,
 };
@@ -181,6 +181,8 @@ export const BLINK = { cd: 8, /** 用過後移速倍率與持續秒數；連用�
 /** 開局未滿這麼多秒的局，不以任何形式計入紀錄 */
 export const MIN_RUN = 60;
 /** AI 模式：難度固定；擊敗二階右鋭才列入榮譽榜與數據總覽（world.ts 的 honored），否則完全不留紀錄 */
+/** 封神榜上撐過幾秒就算老玩家：新手導引改放在暫停的設定 */
+export const VETERAN = 600;
 export const HONOR = { need: '右鋭・貳階', diff: 'ultra' as const, /** AI 模式敵方飛行物的速度倍率 */ shotSpeed: 1.25 };
 export const MAP = {
   chunk: 512, slots: 4, safeRadius: 240,

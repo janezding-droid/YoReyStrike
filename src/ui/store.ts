@@ -3,11 +3,11 @@ import { DEFAULT_DIFFICULTY, DIFFICULTY_MAP, type DifficultyId } from '../config
 import { HONOR, MIN_RUN } from '../config/balance';
 import type { Settings } from './pauseCodexModal';
 export interface RunRecord { time: number; level: number; kills: number; bosses: number; seed: number; diff?: DifficultyId }
-interface Data { bests: Partial<Record<DifficultyId, RunRecord>>; diff?: DifficultyId; starter?: string; history: RunRecord[]; settings: Partial<Settings>; slain?: number[]; /** 各種符文石的戰報還要靜音幾局 */ mute?: number[]; /** 已看過或略過新手導引 */ guided?: boolean; /** AI 模式 */ ai?: boolean }
+interface Data { bests: Partial<Record<DifficultyId, RunRecord>>; diff?: DifficultyId; starter?: string; history: RunRecord[]; settings: Partial<Settings>; slain?: number[]; /** 各種符文石的戰報還要靜音幾局 */ mute?: number[]; vet?: boolean; /** 已看過或略過新手導引 */ guided?: boolean; /** AI 模式 */ ai?: boolean }
 const KEY = 'yourui-tegong-v1';
 export class Store {
   private d: Data = { bests: {}, history: [], settings: {} };
-  constructor() { try { const s = localStorage.getItem(KEY); if (s) { const p = JSON.parse(s) as Partial<Data> & { best?: RunRecord }; this.d = { bests: p.bests ?? (p.best ? { ultra: p.best } : {}), diff: p.diff, starter: p.starter, guided: p.guided, history: Array.isArray(p.history) ? p.history : [], settings: p.settings ?? {}, slain: p.slain, mute: p.mute, ai: p.ai === true }; this.purge(); } } catch { /* 無儲存權限 */ } }
+  constructor() { try { const s = localStorage.getItem(KEY); if (s) { const p = JSON.parse(s) as Partial<Data> & { best?: RunRecord }; this.d = { bests: p.bests ?? (p.best ? { ultra: p.best } : {}), diff: p.diff, starter: p.starter, guided: p.guided, vet: p.vet, history: Array.isArray(p.history) ? p.history : [], settings: p.settings ?? {}, slain: p.slain, mute: p.mute, ai: p.ai === true }; this.purge(); } } catch { /* 無儲存權限 */ } }
   /** 刪除未滿一分鐘的本機紀錄 */
   private purge(): void { const d = this.d, n = d.history.length; d.history = d.history.filter((r) => r.time >= MIN_RUN); let hit = d.history.length !== n; for (const k of Object.keys(d.bests) as DifficultyId[]) if ((d.bests[k]?.time ?? MIN_RUN) < MIN_RUN) { delete d.bests[k]; hit = true; } if (hit) this.save(); }
   private save(): void { try { localStorage.setItem(KEY, JSON.stringify(this.d)); } catch { /* 同上 */ } }
@@ -17,6 +17,8 @@ export class Store {
   get ai(): boolean { return !!this.d.ai; } set ai(v: boolean) { this.d.ai = v; this.save(); }
   /** 實際開局用的難度：AI 模式固定，手動時的選擇不受影響 */
   get play(): DifficultyId { return this.ai ? HONOR.diff : this.diff; }
+  /** 封神榜上有 10 分鐘以上的紀錄（查過一次就記住） */
+  get vet(): boolean { return !!this.d.vet; } set vet(v: boolean) { this.d.vet = v; this.save(); }
   get guided(): boolean { return !!this.d.guided; } set guided(v: boolean) { this.d.guided = v; this.save(); }
   get starter(): string | undefined { return this.d.starter; } set starter(id: string | undefined) { this.d.starter = id; this.save(); }
   /** 各地方傳奇的累計擊敗次數：決定下次封印的是哪一位 */

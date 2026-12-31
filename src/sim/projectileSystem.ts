@@ -1,12 +1,13 @@
 /** 我方投射物：13 種運動模式 + 命中效果。 */
 import { LEGEND_FX, PINNED } from '../config/legends';
-import { TERRAIN } from '../config/balance';
+import { FATIGUE, KNOCKBACK, TERRAIN } from '../config/balance';
 import type { Enemy, Projectile } from './contracts';
 import { EState, Motion } from './contracts';
 import {
   F_CLEARSHOT, F_PIERCE_SHIELD, F_PROJ, clearShots, hitCrates, bleed, hurtEnemy, isBig, pinDown, shred, slow, strikeCircle, stun,
 } from './combat';
-import { angDiff, clamp, TAU } from './math';
+import { dying } from './legendAI2';
+import { angDiff, clamp, knockbackImpulse, TAU } from './math';
 import { separateCircleBox, sep } from './movement';
 import { spawnProjectile, spawnZone } from './spawn';
 import { hidden, nearestEnemy } from './targeting';
@@ -81,6 +82,13 @@ function blast(w: World, x: number, y: number, r: number, dmg: number, p: Projec
   emit(w, 'burst', x, y, r, 0, 0, 0, 'rock');
   strikeCircle(w, x, y, r, dmg, p.src, 60);
 }
+/** 流星錘：順著錘頭擺動的切線方向推開。精英與雜兵一樣推得動，首領是雜兵的 bossKb 倍 */
+function swing(w: World, p: Projectile, e: Enemy): void {
+  if (w.ghost === 2 || e.phantom || e.rival >= 0 || e.tide || dying(e)) return;
+  const d = Math.sign(p.angV) || 1, big = e.role === 'elite' || e.role === 'exElite' || e.role === 'boss' || e.def.ai === 'heavy', k = knockbackImpulse(p.kb * w.player.stats.kbMult * w.kbScale, big ? 0 : e.kbResist, big ? 1 : e.mass) / (1 + e.kbFat) * (e.role === 'boss' ? p.src.p.bossKb : 1);
+  e.kbFat = Math.min(FATIGUE.kbMax, e.kbFat + k / FATIGUE.kbUnit); e.kbx -= Math.sin(p.ang) * d * k; e.kby += Math.cos(p.ang) * d * k;
+  const s = Math.hypot(e.kbx, e.kby); if (s > KNOCKBACK.maxSpeed) { e.kbx *= KNOCKBACK.maxSpeed / s; e.kby *= KNOCKBACK.maxSpeed / s; }
+}
 function collide(w: World, p: Projectile): void {
   const buf = pushBuf(w);
   const n = w.grid.query(p.x, p.y, p.r, buf);
@@ -100,7 +108,8 @@ function collide(w: World, p: Projectile): void {
     remember(p, e.uid);
     onHit(w, p, e);
     // 千針飛扇：越近越痛
-    hurtEnemy(w, e, p.vis === 'needle_fan' ? p.dmg * (1 + p.src.p.close * Math.max(0, 1 - p.age / p.life)) : p.dmg, p.src, p.kb, dx, dy, p.flags);
+    hurtEnemy(w, e, p.vis === 'needle_fan' ? p.dmg * (1 + p.src.p.close * Math.max(0, 1 - p.age / p.life)) : p.dmg, p.src, p.motion === Motion.Flail ? 0 : p.kb, dx, dy, p.flags);
+    if (p.motion === Motion.Flail && e.alive) swing(w, p, e);
     if (p.vis === 'ballista_bolt' && p.c < p.src.p.skewerMax) { const k = p.src.p.skewer; p.dmg *= (1 + p.c + k) / (1 + p.c); p.c += k; }
     if (p.motion === Motion.Bounce) { bounceOff(w, p, e); break; }
     if (p.pierce-- <= 0 && p.rehit <= 0) { p.alive = false; end(w, p); }

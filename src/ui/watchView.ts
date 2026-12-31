@@ -21,7 +21,7 @@ export class WatchView {
   private net: WatcherNet; private tapes = new Map<number, InputTape>(); private next: { q: Omit<Key, 'd'>; w: World; at: number } | null = null; private g = -1; private acc = 0; private last: Pack | null = null; private heard = 0; private born = Date.now(); private marks = new Map<number, number>(); private syncT = 0; private gone = false; private input: SimInput = { mx: 0, my: 0, aim: false, ax: 1, ay: 0, blink: false }; private size = ''; private sentT = 0; private said: { t: string; hard: boolean; i: number; ok: boolean } | null = null; private err = ''; private n = 0;
   private top = el('div', 'vname'); private note = el('div', 'wnote'); private stick = el('div', 'stick on'); private knob = el('div', 'stick-knob'); private off = el('div', 'woff'); private send: HTMLButtonElement; private quit: HTMLButtonElement; private form = el('div', 'wform'); private menuBtn: HTMLButtonElement;
   private mirror = new Mirror(); private quick: ReportForm; private full: ReportForm;
-  constructor(host: HTMLElement, private r: Renderer, private hud: Hud, private menu: PauseModal, private who: { pid: string; name: string }, private h: { exit(): void; resize(): void; blink(w: World | null, hit: boolean): void }) {
+  constructor(host: HTMLElement, private r: Renderer, private hud: Hud, private menu: PauseModal, private who: { pid: string; name: string; /** 只能看，不能發送戰報 */ mute?: boolean }, private h: { exit(): void; resize(): void; blink(w: World | null, hit: boolean): void }) {
     this.stick.append(this.knob); this.send = btn('發送戰報', 'btn small wsend', () => this.compose()); this.form.hidden = this.off.hidden = true; this.quit = btn('退出觀看', 'btn wquit', () => this.h.exit());
     const hooks = { blocked: () => this.blocked(), send: (t: string, h: boolean) => this.report(t, h), wait: () => this.sentT - Date.now(), status: () => this.status() };
     this.quick = new ReportForm(hooks, [btn('取消', 'btn small', () => (this.form.hidden = true))], () => (this.form.hidden = true)); this.full = new ReportForm(hooks); this.form.append(this.quick.root); this.menuBtn = btn('觀看選單', 'btn small wmenu', () => this.pause());
@@ -84,7 +84,7 @@ export class WatchView {
   private leave(): void { if (this.gone) return; this.gone = true; this.form.hidden = true; this.net.drop(); if (this.said && !this.said.ok) this.said = null; const idle = this.last?.st === 3 && Date.now() - this.heard < WATCH.lost; const p = el('div', 'panel narrow'), bar = el('div', 'bar'); bar.append(btn('退出觀看', 'btn primary', () => this.h.exit())); p.append(el('p', 'msg big', idle ? '對方目前不在遊玩' : this.heard ? '該玩家已離線' : '連不上這位玩家'), ...(idle ? [el('p', 'msg', '對方還在遊戲裡，但沒有在打。重新開局後會自動接上。')] : this.heard ? [] : [el('p', 'msg', '對方可能剛離開、把遊戲切到背景，或網路不穩。稍後可以再試一次。')]), bar); this.off.replaceChildren(p); this.off.hidden = false; this.menu.hide(); }
   private back(): void { this.gone = false; this.off.hidden = true; }
   /** 觀看中的暫停：只看資訊，不影響對方 */
-  pause(): void { if (this.menu.open) { this.menu.hide(); return; } if (this.world && !this.gone) this.menu.present(this.world, 'dmg', { resume: () => this.menu.hide(), quit: () => this.h.exit(), report: this.full.root }); }
+  pause(): void { if (this.menu.open) { this.menu.hide(); return; } if (this.world && !this.gone) this.menu.present(this.world, 'dmg', { resume: () => this.menu.hide(), quit: () => this.h.exit(), report: this.who.mute ? null : this.full.root }); }
   // ── 自訂戰報 ──
   private blocked(): string { return !this.world ? '還沒接上對方的畫面' : this.gone || (this.last?.st ?? 0) >= 3 ? '對方不在遊玩中，無法發送' : ''; }
   private status(): string { const s = this.said; return !s ? '' : s.ok ? '已顯示在對方畫面上' : (this.last?.st ?? 0) > 0 ? '已送出，對方回到戰場時就會顯示' : '傳送中'; }
@@ -92,6 +92,6 @@ export class WatchView {
   /** 對方真的顯示了：這裡也顯示同一則 */
   private echo(p: Pack): void { const s = this.said; if (!s || s.ok || (p.sy ?? 0) < s.i) return; s.ok = true; if (s.hard) this.hud.fixed(s.t, WATCH.hard); else this.hud.banner(s.t, 'boss-in'); }
   private compose(): void { this.form.hidden = !this.form.hidden; if (!this.form.hidden) this.quick.focus(); }
-  private cool(now: number): void { const s = Math.ceil((this.sentT - now) / 1000), t = s > 0 ? `發送戰報（${s}）` : '發送戰報'; if (this.send.textContent !== t) this.send.textContent = t; const no = !!this.blocked(); this.send.hidden = no; if (no) this.form.hidden = true; this.quick.tick(); this.full.tick(); }
+  private cool(now: number): void { const s = Math.ceil((this.sentT - now) / 1000), t = s > 0 ? `發送戰報（${s}）` : '發送戰報'; if (this.send.textContent !== t) this.send.textContent = t; const no = !!this.who.mute || !!this.blocked(); this.send.hidden = no; if (no) this.form.hidden = true; this.quick.tick(); this.full.tick(); }
   close(): void { this.r.gems = true; this.net.close(); this.root.remove(); this.world = null; this.menu.hide(); }
 }

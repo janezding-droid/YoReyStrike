@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { PLAYER } from '../src/config/balance';
 import { LAW } from '../src/config/laws';
 import { LEGEND } from '../src/config/legends';
 import { schoolOf } from '../src/config/schools';
@@ -20,9 +21,9 @@ describe('五大法則壓力板', () => {
     // 人機站上去
     for (let k = 0; k < 7; k++) run(1, () => { bw().player.x = q.x; bw().player.y = q.y; }); expect(a.w.field.laws.length).toBe(0);
     put(a, q.x + 500, q.y); run(LAW.hold - 1.5, () => put(b, q.x, q.y)); expect(a.w.field.laws.length).toBe(0); const born = a.w.time; run(3, () => put(b, q.x, q.y)); for (const p of [a, b]) { expect(p.w.field.laws).toEqual([q.k]); expect(p.w.field.lawEnd.length).toBe(1); expect(p.w.player.blinkN).toBe(0); expect(p.w.player.plagueT).toBeGreaterThan(20); expect(coopWarp(p.w, p === a ? 1 : 0)).toContain('法則'); expect(p.w.weapons.filter((i) => (i.offUntil ?? 0) > p.w.time).length).toBe(Math.ceil(p.w.weapons.length / 5)); for (const x of p.w.passives) if (schoolOf(x.id) === 'guard') expect(x.offUntil ?? 0).toBe(0); }
-    expect(b.w.log.seals).toBe(1); expect(a.w.log.seals).toBe(0); expect(bw().player.plagueT).toBeGreaterThan(0); const foes = a.w.enemies.live.filter((e) => e.alive && e.dieAt > 0); expect(foes.length).toBeGreaterThan(500); expect(foes.filter((e) => e.tide).length).toBe(30); expect(b.w.enemies.count).toBeGreaterThan(300);
+    expect(b.w.log.seals).toBe(1); expect(a.w.log.seals).toBe(0); expect(bw().player.plagueT).toBeGreaterThan(0); const foes = a.w.enemies.live.filter((e) => e.alive && e.dieAt > 0); expect(foes.length).toBe(3 * LAW.tide); expect(foes.every((e) => e.tide)).toBe(true); expect(foes[0].speed).toBeCloseTo(PLAYER.speed * 1.2);
     const sp = new Set<number>(), box = [0, 0]; run(6, () => { sp.add(Math.round(b.w.field.speed * 10)); }); expect(Math.min(...sp)).toBeLessThanOrEqual(6); expect(Math.max(...sp)).toBeGreaterThanOrEqual(29);
-    run(30, () => { [a, b].forEach((p, i) => { for (let k = 0; k < p.w.evN; k++) if (p.w.events[k].type === 'toast' && p.w.events[k].s.includes('法則恢復')) box[i]++; }); }); expect(a.w.time - born).toBeGreaterThan(30); expect(box).toEqual([1, 1]); for (const p of [a, b]) { expect(p.w.field.lawEnd.length).toBe(0); expect(p.w.field.speed).toBe(0); } expect(a.w.enemies.live.some((e) => e.alive && e.dieAt > 0)).toBe(false);
+    for (const p of [a, b]) p.w.player.blinkN = 1; run(0.5); expect([a, b].map((p) => p.w.player.blinkN >= 1)).toEqual([true, true]); run(30, () => { [a, b].forEach((p, i) => { for (let k = 0; k < p.w.evN; k++) if (p.w.events[k].type === 'toast' && p.w.events[k].s.includes('法則恢復')) box[i]++; }); }); expect(a.w.time - born).toBeGreaterThan(30); expect(box).toEqual([1, 1]); for (const p of [a, b]) { expect(p.w.field.lawEnd.length).toBe(0); expect(p.w.field.speed).toBe(0); } expect(a.w.enemies.live.some((e) => e.alive && e.dieAt > 0)).toBe(false);
   }, 60000);
 });
 describe('合作：傳奇壓力板各自判定', () => {

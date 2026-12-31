@@ -26,8 +26,8 @@ import { SeededRng } from './rng';
 import { SpatialGrid } from './spatialGrid';
 
 type FxSet = import('../config/multiFx').FxSet;
-export interface LegendField { dark: { x: number; y: number; r: number } | null; /** 枯竭沙漏指定的遊戲倍速；0＝未受影響 */ speed: number; /** 大於目前時間＝投擲物會被釘在原地 */ stop: number; /** 黑潮燈塔存在中 */ tide: boolean; told: boolean; /** 本局已介紹過機制的傳奇（位元） */ met: number; /** 本局已介紹過功能的符文石（位元） */ runes: number; /** 空間行者的結界（鎖住視角）、兩座傳送門與玩家的傳送冷卻 */ lock: { x: number; y: number; hw: number; hh: number } | null; portals: { x: number; y: number }[]; /** 用過、等人離開後變成禁制的傳送門 */ spent: { x: number; y: number }[]; portT: number; /** 廚餘飛鳥自爆的痕跡 */ splats: { x: number; y: number }[]; /** 踩在枯藤老樹的樹根上（到何時為止） */ root: number; /** 已手下留情過一次的空間行者 */ mercy: number; /** 擊殺首領後的指引箭頭顯示到何時 */ guideT: number; /** 黑潮何時退去；0＝沒有排定 */ ebb: number; /** 五大法則：用過的板子、各次結束的時間、正踩著哪一塊與秒數、倍速相位 */ laws: number[]; lawEnd: number[]; lawK: number; lawP: number; lawPh: number }
-export const newField = (): LegendField => ({ dark: null, speed: 0, stop: 0, tide: false, told: false, met: 0, runes: 0, lock: null, portals: [], spent: [], portT: 0, splats: [], root: 0, mercy: 0, guideT: 0, ebb: 0, laws: [], lawEnd: [], lawK: 0, lawP: 0, lawPh: 0 });
+export interface LegendField { dark: { x: number; y: number; r: number } | null; /** 枯竭沙漏指定的遊戲倍速；0＝未受影響 */ speed: number; /** 大於目前時間＝投擲物會被釘在原地 */ stop: number; /** 黑潮燈塔存在中 */ tide: boolean; told: boolean; /** 本局已介紹過機制的傳奇（位元） */ met: number; /** 本局已介紹過功能的符文石（位元） */ runes: number; /** 空間行者的結界（鎖住視角）、兩座傳送門與玩家的傳送冷卻 */ lock: { x: number; y: number; hw: number; hh: number } | null; portals: { x: number; y: number }[]; /** 用過、等人離開後變成禁制的傳送門 */ spent: { x: number; y: number }[]; portT: number; /** 廚餘飛鳥自爆的痕跡 */ splats: { x: number; y: number }[]; /** 踩在枯藤老樹的樹根上（到何時為止） */ /** 已手下留情過一次的空間行者 */ mercy: number; /** 擊殺首領後的指引箭頭顯示到何時 */ guideT: number; /** 黑潮何時退去；0＝沒有排定 */ ebb: number; /** 五大法則：用過的板子、各次結束的時間、正踩著哪一塊與秒數、倍速相位 */ laws: number[]; lawEnd: number[]; lawK: number; lawP: number; lawPh: number }
+export const newField = (): LegendField => ({ dark: null, speed: 0, stop: 0, tide: false, told: false, met: 0, runes: 0, lock: null, portals: [], spent: [], portT: 0, splats: [], mercy: 0, guideT: 0, ebb: 0, laws: [], lawEnd: [], lawK: 0, lawP: 0, lawPh: 0 });
 /** 場上首領總數（含交戰中的地方傳奇） */
 export const bossCount = (w: World): number => w.wave.bossesAlive + w.wave.legendsAlive;
 export interface ChestPrize { choice: Choice }
@@ -158,7 +158,7 @@ export function createWorldState(seed: number, diff: DifficultyDef = DIFFICULTY_
     seed: s, diff, rng: new SeededRng(s ^ 0xa5a5a5a5), map: new WorldMap(s), tick: 0, time: 0, phase: 'playing',
     player: {
       x: 0, y: 0, px: 0, py: 0, fx: 1, fy: 0, moving: false, hp: PLAYER.hp, iframe: 0, hurtFlash: 0, leechCd: 0, plagueT: 0,
-      pushX: 0, pushY: 0, slowT: 0, slowMul: 1, stunT: 0, ccImmuneT: 0, shotT: 0, gasT: 0, blueT: 0, blinkN: BLINK.max, blinkCd: 0, blinkT: 0, fastT: 0, stats: baseStats(),
+      pushX: 0, pushY: 0, slowT: 0, slowMul: 1, stunT: 0, ccImmuneT: 0, shotT: 0, gasT: 0, mireT: 0, blueT: 0, blinkN: BLINK.max, blinkCd: 0, blinkT: 0, fastT: 0, stats: baseStats(),
     },
     input: { mx: 0, my: 0, aim: false, ax: 1, ay: 0, blink: false },
     weapons: [], passives: [], blessings: new Map(), consumed: new Set(), retired: [], banished: new Set(),
@@ -166,7 +166,7 @@ export function createWorldState(seed: number, diff: DifficultyDef = DIFFICULTY_
     choices: [], rerolls: LEVELUP.rerolls, banishes: LEVELUP.banishes,
     chestQueue: 0, chest: null,
     enemies: new Pool(N.enemies, newEnemy), projectiles: new Pool(N.projectiles, newProjectile), zones: new Pool(N.zones, newZone),
-    shots: new Pool<EnemyShot>(N.shots, () => ({ ...base, vis: 'orb', x: 0, y: 0, px: 0, py: 0, vx: 0, vy: 0, r: 0, dmg: 0, life: 0, age: 0, turn: 0, homing: 0, owner: -1, ownerUid: 0, orbitR: 0, orbitA: 0, slow: 0, heavy: false, by: '', inWall: false, fuse: false, port: 0, hop: 0, side: -1, sent: false, tgt: -1 })),
+    shots: new Pool<EnemyShot>(N.shots, () => ({ ...base, vis: 'orb', x: 0, y: 0, px: 0, py: 0, vx: 0, vy: 0, r: 0, dmg: 0, life: 0, age: 0, turn: 0, homing: 0, owner: -1, ownerUid: 0, orbitR: 0, orbitA: 0, slow: 0, heavy: false, by: '', inWall: false, fuse: false, timed: false, lane: null, port: 0, hop: 0, side: -1, sent: false, tgt: -1 })),
     telegraphs: new Pool<Telegraph>(N.telegraphs, () => ({ ...base, shape: 'circle', x: 0, y: 0, ang: 0, r: 0, w: 0, t: 0, dur: 1, dmg: 0, owner: -1, ownerUid: 0, arrow: false, burstN: 0, burstSpd: 0, hazard: 0, pull: 0, stun: 0, slow: 0, slowT: 0, volley: 0, blue: false, inv: false, side: -1, sent: false })),
     hazards: new Pool<Hazard>(N.hazards, () => ({ ...base, kind: 'pool', x: 0, y: 0, r: 0, ang: 0, spin: 0, len: 0, dmg: 0, t: 0, dur: 0, owner: -1, ownerUid: 0, slow: 0, cut: Infinity, blue: false, arm: 0, vx: 0, vy: 0, touch: false, sent: false })),
     gems: new Pool<Gem>(N.gems, () => ({ ...base, x: 0, y: 0, px: 0, py: 0, value: 0, tier: 0, state: 0, t: 0, vx: 0, vy: 0, spd: 0 })),

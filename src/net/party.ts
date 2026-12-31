@@ -1,5 +1,5 @@
 /**
- * 找人一起玩：正在進行的合作房清單（stats/crooms）、申請加入（房間資料的 a 欄位）、房間邀請（stats/inv）。
+ * 找人一起玩：進行中與等待中的合作房清單（stats/crooms）、申請加入（房間資料的 a 欄位）、房間邀請（stats/inv）。
  * 清單只放名字與時間，不放房號；申請要房內任何一位玩家點了戰報才算同意。
  */
 import { get, del, profile, put, serverOffset, SERVER_TIME, shownName, pvpName } from './cloud';
@@ -10,12 +10,16 @@ let skewP: Promise<number> | null = null;
 /** 伺服器現在時間 */
 export async function serverNow(): Promise<number> { skewP ??= serverOffset(`stats/clk/${profile().pid}`); return Date.now() + (await skewP); }
 
-export interface OpenRoom { cid: string; /** 名字與是否人機 */ u: [string, number][]; /** 目前與曾經的玩家：可以直接回來 */ m: string[]; t: number; at: number; v: string }
+export interface OpenRoom { cid: string; /** 名字與是否人機 */ u: [string, number][]; /** 目前與曾經的玩家：可以直接回來 */ m: string[]; t: number; at: number; v: string; /** 還在等待室 */ w?: 1 }
 export const announceRoom = (cid: string, r: Omit<OpenRoom, 'cid' | 'at'>): Promise<boolean> => put(`stats/crooms/${cid}`, { ...r, at: SERVER_TIME });
 export const unlistRoom = (cid: string): Promise<boolean> => del(`stats/crooms/${cid}`);
 export async function fetchRooms(): Promise<OpenRoom[] | null> {
   const d = await get<Record<string, Omit<OpenRoom, 'cid'>>>('stats/crooms'); if (!d) return d === null ? [] : null; const now = await serverNow();
   return Object.entries(d).map(([cid, r]) => ({ ...r, cid })).filter((r) => r.at && now - r.at < PARTY.fresh && Array.isArray(r.u)).sort((a, b) => b.t - a.t);
+}
+/** 還沒看過的新申請：[玩家編號, 名字]；等待室與局內共用 */
+export function newAsks(a: Record<string, { n: string; at: number; ok?: boolean }> | undefined, now: number, seen: Map<string, number>): [string, string][] {
+  const o: [string, string][] = []; for (const [pid, q] of Object.entries(a ?? {})) { if (!q || q.ok || !q.at || now - q.at > PARTY.askFresh || seen.get(pid) === q.at) continue; seen.set(pid, q.at); o.push([pid, q.n]); } return o;
 }
 export type RoomKind = 'coop' | 'pvp';
 export interface Invite { k: RoomKind; c: string; n: string; at: number }

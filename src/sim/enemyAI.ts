@@ -51,7 +51,7 @@ export function updateEnemies(w: World, dt: number, only: ((e: Enemy) => boolean
       w.grid.update(e.idx, e.x, e.y, e.r);
       dx = p.x - e.x; dy = p.y - e.y; d = Math.hypot(dx, dy) || 1;
     }
-    want.x = want.y = 0; if (e.tide) e.speed = p.stats.moveSpeed * LEGEND_FX.tide.speed; // 黑潮永遠比玩家快一點
+    want.x = want.y = 0; if (e.tide) e.speed = PLAYER.speed * LEGEND_FX.tide.speed; // 以玩家的基礎速度計，不隨加速改變
     if (e.stunT > 0) {
       if (e.state === EState.Windup || e.state === EState.Cast) { e.state = EState.Chase; e.atkCd = 1; cancelTelegraphs(w, e.uid); }
       else if (e.state === EState.Dash && e.role !== 'boss') e.state = EState.Recover;

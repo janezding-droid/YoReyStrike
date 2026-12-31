@@ -3,7 +3,7 @@ import { COOP } from '../config/coop';
 import { DIFFICULTY_MAP } from '../config/difficulty';
 import { RTC } from '../config/net';
 import { seats, type CoopLink } from '../net/coop';
-import { PARTY } from '../net/party';
+import { newAsks, PARTY } from '../net/party';
 import { fromB64, toB64 } from '../net/rtc';
 import { short } from '../render/fxRenderer';
 import { botEvent, botRecs, botSides, botsYield, botWorld, clearBots, dropBot, ensureBot, recOf, recOfMate, type BotRec } from '../sim/bots';
@@ -17,7 +17,7 @@ import { coopHello, coopWelcome, poseOf, takeBots, type Pose } from './coopKit';
 import { ROSTER } from '../config/bosses';
 import { addMate, coopBless, coopCatchUp, coopGave, idle, mateOf, moveSelf, nameOf, packWalls, rtOf, type CoopEvent } from '../sim/coop';
 import { applyFx, applySnap, askUnknown, coopGrant, flushHits, onCrate, onPickup } from '../sim/coopGuest';
-import { ackOf, flushFx, inSight, onGuestBounty, onGuestHits, statOf, type Known } from '../sim/coopHost';
+import { ackOf, flushFx, inSight, onGuestBounty, onGuestHits, statOf, tooFar, type Known } from '../sim/coopHost';
 import { packSnap, readSnap, type SnapHead } from '../sim/coopWire';
 import { birdPop } from '../sim/legendAI2';
 import { spendGates } from '../sim/voidGates';
@@ -69,7 +69,7 @@ export class CoopGame {
     this.team(w); this.speed(w, now); this.send(w, dt, now); this.first = false;
   }
   /** 有人申請加入：每一份申請跳一次戰報 */
-  private doorbell(now: number): void { for (const [pid, a] of Object.entries(this.net.data.a ?? {})) { if (!a || a.ok || !a.at || now - a.at > PARTY.askFresh || this.asked.get(pid) === a.at) continue; this.asked.set(pid, a.at); this.h.ask?.(pid, a.n); } }
+  private doorbell(now: number): void { for (const [pid, n] of newAsks(this.net.data.a, now, this.asked)) this.h.ask?.(pid, n); }
   /** 帶隊者：離線或退出的座位改由人機代打，名字前面加上「人機」 */
   private standIn(w: World, i: number, now: number): void {
     const N = this.net, d = N.data, u = d.u[i], q = d.q?.[i]; if (this.nvn || !N.standIn || this.standing.has(i) || w.coop!.won) return; if (this.who[i] !== u.pid) { this.who[i] = u.pid; this.since[i] = now; } const seen = Math.max(d.s?.[i]?.at ?? 0, this.pose[i]?.at ?? 0), t = seen > this.since[i] ? seen : this.since[i] + 15_000; if (!q && now - t < COOP.stale) return;
@@ -101,7 +101,7 @@ export class CoopGame {
       if (q && !this.gone.has(i)) { this.gone.add(i); this.back.delete(i); if (!this.first) this.h.say(`${u.name} 退出了遊戲｜存活 ${clock(q.t)}　Lv.${q.lv}　擊殺 ${q.k.toLocaleString()}　首領 ${q.bk}　DPS ${short(q.dps)}`, 'ex'); }
       else if (!q && this.gone.has(i)) { this.gone.delete(i); this.h.say(`${u.name} 回來了`, 'good'); this.gear = ''; }
       if (!this.online(i) || (!s && !p && !(u.bot && c.lead))) { const gone = mateOf(w, i); if (gone && !gone.bot) this.lost.set(i, gone); w.mates = w.mates.filter((m) => m.side !== i); this.known.delete(i); if (s && !q && !this.back.has(i) && !this.first) { this.back.add(i); this.h.say(`${u.name} 暫時離線`, ''); } continue; }
-      this.lost.delete(i); if (this.back.delete(i)) this.gear = ''; const m = mateOf(w, i) ?? addMate(w, i, u.name, p?.x ?? s?.x ?? w.player.x + Math.cos(i * 2.4) * 150, p?.y ?? s?.y ?? w.player.y + Math.sin(i * 2.4) * 150), at = Math.max(p?.at ?? 0, s?.at ?? 0); m.bot = !!u.bot; m.name = u.name; pow += u.bot ? COOP.botWeight : 1; if (!u.bot) n++; if (u.bot && c.lead) { ensureBot(w, m, u.starter); luck = Math.max(luck, m.luck); continue; }
+      this.lost.delete(i); if (this.back.delete(i)) this.gear = ''; if (!mateOf(w, i) && !u.bot) { this.gear = ''; this.botGear.clear(); } /* 新來的人：把自己與人機的裝備、投入等級再送一次，共用裝備才會到齊 */ const m = mateOf(w, i) ?? addMate(w, i, u.name, p?.x ?? s?.x ?? w.player.x + Math.cos(i * 2.4) * 150, p?.y ?? s?.y ?? w.player.y + Math.sin(i * 2.4) * 150), at = Math.max(p?.at ?? 0, s?.at ?? 0); m.bot = !!u.bot; m.name = u.name; pow += u.bot ? COOP.botWeight : 1; if (!u.bot) n++; if (u.bot && c.lead) { ensureBot(w, m, u.starter); luck = Math.max(luck, m.luck); continue; }
       if (at !== this.seen[i]) { this.seen[i] = at; if (p && p.at === at) this.apply(m, p, now); else if (s) { m.tx = s.x; m.ty = s.y; m.vx = m.vy = 0; m.hp = s.hp; m.lv = s.lv; m.hold = s.hold; m.down = s.down; m.dn = s.dn; } }
       if (p) m.luck = p.lk; if (!u.bot) lv += m.lv; luck = Math.max(luck, m.luck);
     }
@@ -140,7 +140,7 @@ export class CoopGame {
       case 'clear': this.clear(w); break;
       case 'hello': if (lead) { const m = d.o ? this.lost.get(i) ?? mateOf(w, i) : undefined; this.post(coopWelcome(w, i, this.hand.get(i) ?? c.bots.find((b) => b.side === i) ?? (m?.load ? recOfMate(w, m, this.sums.get(i)) : undefined)), i); } break;
       case 'welcome': if (c.fresh) { takeBots(w, d); this.gear = ''; this.h.say(d.r ? `接手 ${String(d.n)} 的進度` : `已加入戰局：等級 ${w.level}`, 'good'); } break;
-      case 'gather': if (from) { if (d.s !== c.side) moveSelf(w, x, y, COOP.gatherR, (c.side / COOP.max) * TAU); if (!d.q) emit(w, 'coop', x, y, 3, 0, 0, 0, d.s === c.side ? '你' : nameOf(w, Number(d.s))); } break;
+      case 'gather': if (from) { const far = d.s === c.side || !!d.q || tooFar(w.player, x, y); if (d.s !== c.side && far) moveSelf(w, x, y, COOP.gatherR, (c.side / COOP.max) * TAU); if (!d.q && far) emit(w, 'coop', x, y, 3, 0, 0, 0, d.s === c.side ? '你' : nameOf(w, Number(d.s))); } break;
       case 'tp': { const p = w.player; emit(w, 'warp', p.x, p.y, x, y); p.x = p.px = x; p.y = p.py = y; p.pushX = p.pushY = 0; w.field.portT = 1.2; break; }
       case 'gate': if (lead) { const l = d.l as number[], m = mateOf(w, i); if (m) { m.x = m.px = m.tx = l[2]; m.y = m.py = m.ty = l[3]; } spendGates(w, { x: l[0], y: l[1] }, { x: l[2], y: l[3] }); } break;
       case 'pop': birdPop(w); break;
@@ -180,7 +180,7 @@ export class CoopGame {
     const c = w.coop!, T = this.tm, N = this.net, on = w.mates.filter((m) => !m.bot).map((m) => m.side), far = on.filter((i) => !N.linked(i)), tick = (k: keyof typeof T, ms: number): boolean => { if ((T[k] -= dt) > 0) return false; T[k] = Math.max(-ms, T[k]) + ms; if (T[k] <= 0) T[k] = ms; return true; };
     const R = rtOf(w); for (const m of R.out.splice(0)) { this.post(m.d, m.to); if (c.lead && m.to < 0 && m.d.k !== 'boss' && ALL.has(m.d.k) && m.d._f == null) botEvent(w, -1, m.d, -1); }
     if (tick('pose', COOP.sendState)) { const b = c.lead && tick('bots', COOP.sendBots) ? this.botPoses(w) : null, s = JSON.stringify({ p: this.poseOf(w, false), ...(b?.length ? { b } : {}) }); for (const i of on) if (N.linked(i)) N.state(i, s); }
-    if (tick('gear', 1000)) { const g = fullCode(w); if (g !== this.gear) { this.gear = g; this.post({ k: 'gear', c: g, t: w.team!.by[c.side] }); } if (c.lead) for (const s of botSides(w)) { const q = fullCode(botWorld(w, s)!), m = mateOf(w, s); if (m) m.load = q; if (this.botGear.get(s) !== q || this.botGear.get(-1) !== this.gear) { this.botGear.set(s, q); this.post({ k: 'gear', c: q, s, t: w.team!.by[s] }); } } this.botGear.set(-1, this.gear); }
+    if (tick('gear', 1000)) { const g = fullCode(w), own = g + JSON.stringify(w.team!.by[c.side] ?? {}); if (own !== this.gear) { this.gear = own; this.post({ k: 'gear', c: g, t: w.team!.by[c.side] }); } if (c.lead) for (const s of botSides(w)) { const q = fullCode(botWorld(w, s)!), m = mateOf(w, s); if (m) m.load = q; if (this.botGear.get(s) !== q || this.botGear.get(-1) !== this.gear) { this.botGear.set(s, q); this.post({ k: 'gear', c: q, s, t: w.team!.by[s] }); } } this.botGear.set(-1, this.gear); }
     if (!this.nvn && tick('sum', COOP.sendSum)) this.report(w);
     if (c.lead) {
       if (tick('fx', COOP.sendFx)) for (const [i, d] of flushFx(w, this.known)) if (d.n || d.f || d.e || d.x || d.d) this.post({ ...d, at: now }, i);

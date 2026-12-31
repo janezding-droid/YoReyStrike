@@ -10,7 +10,7 @@ import { heal, hurtPlayer, refillParry } from './combat';
 import { EState, type Hazard, type Telegraph } from './contracts';
 import { mateOf, reviveGain, reviveR, reviveSec, say, type CoopEvent } from './coop';
 import { lifeEnd, lifeStart, newLog, readSum, type RunLog } from './runLog';
-import { foeMul, inTelegraph } from './enemyAttacks';
+import { breathe, foeMul, inTelegraph } from './enemyAttacks';
 import type { Mate } from './mates';
 import { xpToNextLevel } from './math';
 import { resolveMap, sep, updatePlayer } from './movement';
@@ -91,7 +91,7 @@ const inPool = (h: Hazard, x: number, y: number): boolean => (h.x - x) ** 2 + (h
 /** 預警讀條結束的那一刻 */
 export function botsTelegraph(w: World, t: Telegraph): void { for (const r of all(w).values()) { const p = r.g.player; if (mateOf(w, r.side)?.down || p.blinkT > 0 || (t.blue && !p.moving) || !inTelegraph(t, p.x, p.y, PLAYER.radius)) continue; hurtPlayer(r.g, t.dmg, t.x, t.y, false, '', t.blue); } }
 /** 傳奇身邊的持續失血：人機也一樣 */
-function auras(w: World, g: World, dt: number): void { if (w.pvp?.on || w.wave.legendsAlive + w.wave.bossesAlive <= 0) return; for (const e of w.enemies.live) if (e.alive && e.bossRt?.lg && !e.phantom) legendNear(g, w, e, dt); }
+function auras(w: World, g: World, dt: number): void { if (w.pvp?.on || w.wave.legendsAlive + w.wave.bossesAlive <= 0) return; for (const e of w.enemies.live) if (e.alive && e.bossRt?.lg && !e.phantom) legendNear(g, w, e, dt); breathe(g, w, dt); }
 /** 選牌與開箱立即處理完 */
 function settle(w: World, g: World, brain: Bot): void {
   for (let k = 0; k < 40 && (g.chestQueue > 0 || g.pendingLevels > 0); k++) {

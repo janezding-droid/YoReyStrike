@@ -5,7 +5,8 @@ import { LEGEND, LEGEND_FX, LEGENDS } from '../src/config/legends';
 import { hurtEnemy, hurtPlayer } from '../src/sim/combat';
 import type { Enemy } from '../src/sim/contracts';
 import { createWorld, step } from '../src/sim/engine';
-import { chooseLegend, platePos, plate } from '../src/sim/legends';
+import { moveSpeed } from '../src/sim/movement';
+import { chooseLegend, platePos, plate, rootR } from '../src/sim/legends';
 import { legendNear, sealGear } from '../src/sim/legendAI';
 import { WorldMap } from '../src/sim/mapGen';
 import { grantWeapon, refreshStats } from '../src/sim/progression';
@@ -74,9 +75,10 @@ describe('紅藍技能', () => {
   }, 60000);
 });
 describe('專屬機制', () => {
-  it('枯藤老樹：不移動；離開兩個畫面就重新封印，下次解封是滿血的新個體', () => {
-    const { w, e } = wake('tree'), x = e.x; e.hp *= 0.7; const hp = e.hp; run(w, 3); expect(Math.abs(e.x - x)).toBeLessThan(1); w.player.x = w.player.px = e.x + w.view.hw * 4 + 60; run(w, 0.1); expect(w.wave.legendsAlive).toBe(0); expect(w.enemies.live.some((q) => q.alive && q.bossRt?.lg)).toBe(false); const s = w.map.sites.find((q) => q.i === 0)!; expect([s.state, s.mask, s.i]).toEqual([0, 0, 0]); expect(w.stats.fights!.tree[1]).toBe(1);
-    s.state = 3; s.t = 0.01; w.player.x = w.player.px = s.x + 300; run(w, 0.1); const n = w.enemies.live.find((q) => q.alive && q.bossRt?.lg)!; expect(n.hp).toBe(n.maxHp); expect(n.maxHp).toBeGreaterThan(hp); expect(w.wave.legendsAlive).toBe(1); expect(w.stats.called![0]).toBe(1);
+  it('枯藤老樹：不移動；離再遠也不會重新封印，只是停手；領域每秒擴大一成、最多三倍', () => {
+    const { w, e } = wake('tree'), x = e.x, R = LEGEND_FX.root.r; e.hp *= 0.7; const hp = e.hp; expect(rootR(w, e)).toBeCloseTo(R, 0); run(w, 5); expect(Math.abs(e.x - x)).toBeLessThan(1); expect(rootR(w, e) / R).toBeCloseTo(1.5, 1);
+    w.player.x = w.player.px = e.x + w.view.hw * 4 + 900; run(w, 0.1); const n = e.bossRt!.lg!.seq; run(w, 6); expect(e.bossRt!.lg!.seq).toBe(n); run(w, 14); expect([e.alive, e.hp, w.wave.legendsAlive, w.map.sites.find((q) => q.i === 0)!.state]).toEqual([true, hp, 1, 1]); expect(rootR(w, e) / R).toBe(3);
+    w.cheats.god = false; w.player.hp = w.player.stats.maxHp; w.player.x = w.player.px = e.x + R * 2.8; w.player.y = w.player.py = e.y; const v = moveSpeed(w); for (const t of w.telegraphs.live) t.alive = false; e.bossRt!.gapT = 1e9; run(w, 0.5); expect(w.player.hp / w.player.stats.maxHp).toBeCloseTo(0.95, 2); expect(moveSpeed(w) / v).toBeCloseTo(0.7);
   });
   it('瘟疫：每秒 2%、不致死', () => { const w = quiet(); w.cheats.god = false; w.player.plagueT = 10; run(w, 5); expect(w.player.hp / w.player.stats.maxHp).toBeCloseTo(0.9, 1); w.player.hp = 1.5; run(w, 4); expect(w.player.hp).toBeGreaterThan(0.9); run(w, 2); expect(w.player.plagueT).toBe(0); });
   it('錯位棱鏡：半血分裂三個虛影，會被索敵但打不死', () => {

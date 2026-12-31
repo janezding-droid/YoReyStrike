@@ -5,7 +5,7 @@ import type { DifficultyId } from '../config/difficulty';
 import { LEGACY_PASSIVES, PASSIVES } from '../config/passives';
 import { BOSSES } from '../config/bosses';
 import { LEGENDS } from '../config/legends';
-import { addPlay, fetchMine, type StatTab } from './tally';
+import { addPlay, dayFrom, fetchMine, type StatTab } from './tally';
 import { damageRows } from '../sim/progression';
 import { honored, type World } from '../sim/world';
 import { expired, releases } from './version';
@@ -57,7 +57,7 @@ export type LegendTally = Record<string, { b: number; o: number }>;
 /** 本局各傳奇的生成次數（玩家走近、身分確定）與解除封印次數；都是 0 的不列 */
 export function legendCount(w: World): Record<string, [number, number]> { const t: Record<string, [number, number]> = {}; LEGENDS.forEach((L, i) => { const o = Math.max(w.stats.called?.[i] ?? 0, w.map.sites.filter((s) => s.i === i && s.state !== 0).length), b = Math.max(o, w.born[i] ?? 0); if (b) t[L.id] = [b, o]; }); return t; }
 export function addLegends(cur: LegendTally | null, l: Record<string, [number, number]>): LegendTally { const t: LegendTally = { ...(cur ?? {}) }; for (const [id, [b, o]] of Object.entries(l)) t[id] = { b: (t[id]?.b ?? 0) + b, o: (t[id]?.o ?? 0) + o }; return t; }
-/** 本局與各傳奇的交戰：擊敗、脫戰，加上結束當下仍在打的 */
+/** 本局與各傳奇的交戰：擊敗，加上結束當下仍在打的 */
 export function legendFights(w: World): Record<string, [number, number]> {
   const t: Record<string, [number, number]> = {}; for (const [id, [s, n]] of Object.entries(w.stats.fights ?? {})) t[id] = [Math.round(s), n];
   for (const e of w.enemies.live) { const L = e.alive && !e.phantom ? e.bossRt?.lg : null; if (L?.fight) { const id = LEGENDS[L.i].id, c = t[id] ?? [0, 0]; t[id] = [c[0] + Math.round(w.time - L.born), c[1] + 1]; } }
@@ -76,7 +76,11 @@ export async function submitCoopRun(w: World): Promise<void> {
   const l = r.lg ?? {}; if (Object.keys(l).length) await transact<LegendTally>('stats/legends', (cur) => addLegends(cur, l)); await sendFights(r.lf);
 }
 /** 每一局 AI 模式都計入數據總覽的 AI 分頁；榮譽榜另有門檻 */
-export async function submitAiRun(w: World): Promise<void> { if (!w.stats.ai) return; const r = runUpload(w, true); if (!r) return; await fetchMine(); await transact<DiffStats>('stats/aiAll', (cur) => mergeStats(cur, r)); await addPlay('aiAll', honored(w) ? r : { ...r, lg: {}, lf: {} }); }
+export async function submitAiRun(w: World): Promise<void> { if (!w.stats.ai) return; const r = runUpload(w, true); if (!r) return; await fetchMine(); await transact<DiffStats>('stats/aiAll', (cur) => mergeStats(cur, r)); await addPlay('aiAll', honored(w) ? r : { ...r, lg: {}, lf: {} }); await post(`stats/aiRuns/${dayFrom(Date.now())}`, { ...rowOf(r), ts: SERVER_TIME }); }
+/** 昨日（早上 7 點換日）每一局 AI 模式，不論有沒有上榮譽榜；依結束時間由新到舊 */
+export async function fetchAiRuns(now = Date.now()): Promise<BoardRow[]> { const d = await get<Record<string, BoardRow>>(`stats/aiRuns/${dayFrom(now) - 24}`); return Object.values(d ?? {}).filter((r) => r && r.time >= MIN_RUN && r.name !== ADMIN).sort((a, b) => b.ts - a.ts); }
+/** 封神榜上有沒有撐過 sec 秒的紀錄；連不上回傳 null */
+export async function boardOver(sec: number): Promise<boolean | null> { const pid = profile().pid, l = await Promise.all((['normal', 'hell', 'ultra'] as const).map((d) => get<number>(`board/${d}/${pid}/time`))); return l.some((t) => (t ?? 0) >= sec); }
 /** 對戰與合作局平常標記為不上榜，這裡只借用整理資料的流程 */
 function modeRun(w: World): RunUpload | null { const was = w.stats.tainted; w.stats.tainted = false; const r = runUpload(w); w.stats.tainted = was; return r; }
 const blank = (): ItemStat => ({ offer: 0, pick: 0, own: 0, dmg: 0, evo: 0 });

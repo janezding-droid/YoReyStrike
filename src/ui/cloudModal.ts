@@ -6,7 +6,7 @@ import { WEAPON_MAP, type WeaponId } from '../config/weapons';
 import { bySchool, SCHOOL_MAP, schoolOf, schoolRank } from '../config/schools';
 import { LEGENDS } from '../config/legends';
 import { short } from '../render/fxRenderer';
-import { renameBoard, fetchBoard, fetchKills, fetchOwnKills, fetchStats, flushOutbox, pendingUploads, type BoardId, type BoardRow, type ItemStat } from '../net/board';
+import { renameBoard, fetchAiRuns, fetchBoard, fetchKills, fetchOwnKills, fetchStats, flushOutbox, pendingUploads, type BoardId, type BoardRow, type ItemStat } from '../net/board';
 import { PASSIVE_MAX } from '../config/passives';
 import { WEAPON_MAX } from '../config/weapons';
 import { fetchMine, fetchRecent, lastHours, sinceDay, type StatTab, WEEK } from '../net/tally';
@@ -66,20 +66,28 @@ export class CloudModal extends Modal {
   private async board(): Promise<void> {
     const g = this.loading(), diff = this.view as BoardId, rows = await fetchBoard(diff); if (g !== this.gen) return;
     if (!rows) return this.fail();
-    const me = profile().pid, t = el('div', 'board'), n = pendingUploads();
+    const t = el('div', 'board'), n = pendingUploads();
     if (n) this.body.replaceChildren(el('p', 'note', `尚有 ${n} 局成績等待上傳，連線後會自動補傳。`)); else this.body.replaceChildren();
     if (!rows.length) { this.body.append(el('p', 'note', diff === 'honor' ? `還沒有 AI 擊敗 ${HONOR.need}。在標題按「AI」開局，打倒牠就能上榜。` : `${DIFFICULTY_MAP[diff].name}還沒有人上榜，第一名等你來拿。`)); return; }
-    const head = el('div', 'brow head'); for (const s of ['#', '暱稱', '存活', '等級', '擊殺', '首領', '死於']) head.append(el('span', '', s)); t.append(head);
-    rows.forEach((r, i) => {
-      const q = el('div', 'brow' + (r.pid === me ? ' me' : '')); q.tabIndex = 0; q.setAttribute('role', 'button'); q.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); q.click(); } });
-      q.append(el('span', '', String(i + 1)), el('b', '', r.name || '無名騎士'), el('span', '', clock(r.time)), el('span', '', String(r.level)), el('span', '', r.kills.toLocaleString()), el('span', '', String(r.bosses)), el('span', 'kb', r.kb === '小怪' ? '雜兵' : r.kb || '—'));
-      if (r.pid === me && !nameLocked()) editable(q.children[1] as HTMLElement, (n) => { setName(n); void this.renamed(); });
-      let open: HTMLElement | null = null;
-      q.addEventListener('click', () => { q.blur(); if (open) { open.remove(); open = null; q.classList.remove('open'); return; } open = loadout(r); q.after(open); q.classList.add('open'); });
-      t.append(q);
-    });
+    t.append(...this.rows(rows, true));
     if (this.msg) { this.body.append(el('p', 'note', this.msg)); this.msg = ''; }
     this.body.append(t, el('p', 'hint', (diff === 'honor' ? `AI 模式專用：固定超地獄，擊敗 ${HONOR.need} 才列入，依存活時間排名。` : '') + '點自己的暱稱可以改名；點一列可查看該玩家最佳紀錄的武器組合與 DPS。「死於」是給最後一擊的敵人，自行結束的顯示提早結算；更新前的紀錄沒有這項。'));
+  }
+  /** 紀錄列：點一列看武器組合與 DPS；edit＝可以點自己的暱稱改名 */
+  private rows(rows: readonly BoardRow[], edit: boolean): HTMLElement[] {
+    const me = profile().pid, head = el('div', 'brow head'); for (const s of ['#', '暱稱', '存活', '等級', '擊殺', '首領', '死於']) head.append(el('span', '', s));
+    return [head, ...rows.map((r, i) => {
+      const q = el('div', 'brow' + (r.pid === me ? ' me' : '')); q.tabIndex = 0; q.setAttribute('role', 'button'); q.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); q.click(); } });
+      q.append(el('span', '', String(i + 1)), el('b', '', r.name || '無名騎士'), el('span', '', clock(r.time)), el('span', '', String(r.level)), el('span', '', r.kills.toLocaleString()), el('span', '', String(r.bosses)), el('span', 'kb', r.kb === '小怪' ? '雜兵' : r.kb || '—'));
+      if (edit && r.pid === me && !nameLocked()) editable(q.children[1] as HTMLElement, (n) => { setName(n); void this.renamed(); });
+      let open: HTMLElement | null = null;
+      q.addEventListener('click', () => { q.blur(); if (open) { open.remove(); open = null; q.classList.remove('open'); return; } open = loadout(r); q.after(open); q.classList.add('open'); }); return q;
+    })];
+  }
+  /** AI 分頁：昨日每一局 */
+  private yesterday(): HTMLElement {
+    const box = el('div'), h = el('h3', '', '昨日的每一局'), t = el('div', 'board'), note = el('p', 'hint', '讀取中…'); box.append(h, t, note);
+    void fetchAiRuns().then((l) => { if (l.length) { h.textContent = `昨日的每一局（${l.length} 局）`; t.append(...this.rows(l, false)); } note.textContent = l.length ? '沒上榮譽榜的也列在這裡，新的在前；點一列看武器組合與 DPS。昨日＝前一天早上 7 點到今天早上 7 點。' : '昨日沒有 AI 模式的紀錄。昨日＝前一天早上 7 點到今天早上 7 點。'; }); return box;
   }
   /** 改名後同步到榜上 */
   private async renamed(): Promise<void> { const n = profile().name; if (!n || isAdmin()) return; const r = await renameBoard(n); if (!this.open) return; if (r.bad) this.msg = `有 ${r.bad} 筆舊版紀錄無法改名，下次刷新最佳成績時會更新。`; this.render(); }
@@ -117,7 +125,7 @@ export class CloudModal extends Modal {
       }
       box.append(el('h3', '', title), t); return box;
     };
-    const more: HTMLElement[] = []; if (tab === 'coopAll') { const r = el('div'), v = el('dd', '', '…'); r.append(el('dt', '', '通關次數'), v); dl.prepend(r); void fetchWins().then((n) => (v.textContent = n.toLocaleString())); let on: HTMLElement | null = null; const b = btn('詳情：撐過 30 分鐘的隊伍', 'btn small', () => { if (on) { on.remove(); on = null; } else b.after((on = teamPanel())); }); more.push(b); }
+    const more: HTMLElement[] = []; if (tab === 'coopAll') { const r = el('div'), v = el('dd', '', '…'); r.append(el('dt', '', '通關次數'), v); dl.prepend(r); void fetchWins().then((n) => (v.textContent = n.toLocaleString())); let on: HTMLElement | null = null; const b = btn('詳情：撐過 30 分鐘的隊伍', 'btn small', () => { if (on) { on.remove(); on = null; } else b.after((on = teamPanel())); }); more.push(b); } if (tab === 'aiAll') more.push(this.yesterday());
     this.body.replaceChildren(dl, ...more, el('p', 'hint', `括號內是你自己的數字。本日從早上 7 點起算。${tab === 'aiAll' ? 'AI 模式每一局都計入這裡，不算進難度分頁。' : ''}${admin ? '點有底線的項目可看每位玩家的數字。' : ''}`), table('武器（選取率＝升級時出現新武器而被選走的比例）', s.w ?? {}, true), table('被動', s.p ?? {}, false));
   }
   /** 對戰模式積分與勝敗場數 */

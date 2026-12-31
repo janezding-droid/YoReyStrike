@@ -126,6 +126,8 @@ export function drain(w: World, pct: number, dt: number): void {
   const p = w.player; if (w.cheats.god || w.phase !== 'playing' || (w.coop && idle(w))) return;
   const v = Math.min(p.hp - 1, p.stats.maxHp * pct * dt); if (v > 0) { p.hp -= v; w.stats.damageTaken += v; }
 }
+/** 站在傳奇的領域或毒霧裡：持續失血並變慢 */
+export function mire(w: World, pct: number, dt: number): void { drain(w, pct, dt); w.player.mireT = 0.12; }
 /** 死前鎖血結束：直接倒下（廚餘飛鳥先撲擊自爆）。回傳是否已經倒下 */
 export function lockOver(w: World, e: Enemy): boolean {
   if (w.cheats.bossLock) return false;

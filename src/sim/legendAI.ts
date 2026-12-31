@@ -10,11 +10,11 @@ import type { BossRuntime, Enemy, Hazard, LegendRt, PassiveInst, WeaponInst } fr
 import { EState } from './contracts';
 import { cancelTelegraphs } from './enemyAttacks';
 import { isGuest } from './coop';
-import { drain } from './combat';
+import { mire } from './combat';
 import { birdAct, dying, walkerAct } from './legendAI2';
 import { portals } from './voidGates';
 import { arenaSpots } from './pvpLegends';
-import { clearPhantoms, dropAttacks, EATEN, eaten, reseal } from './legends';
+import { clearPhantoms, dropAttacks, EATEN, eaten, rootR } from './legends';
 import { pickSpawnPos, spawnPos } from './waveDirector';
 import { TAU } from './math';
 import { spawnHazard, spawnPhantom, spawnShot, spawnTelegraph } from './spawn';
@@ -58,12 +58,12 @@ export function updateLegend(w: World, e: Enemy, rt: BossRuntime, nx: number, ny
   const red: readonly SkillSpec[] = rage ? rt.def.p2 : rt.def.p1;
   rt.skill = red[rt.skillIdx++ % red.length]; rt.step = 0; rt.stepT = 0; rt.skillT = 0; rt.ang = e.face; e.state = EState.Cast; e.vx = e.vy = 0;
 }
-/** 不會移動的傳奇：玩家離開兩個畫面就脫戰並重新封印；隨時間登場的輪替首領則移到玩家附近繼續打 */
+/** 不會移動的傳奇：玩家離開兩個畫面就停手等他回來；隨時間登場的輪替首領則移到玩家附近繼續打 */
 function engaged(w: World, e: Enemy, rt: BossRuntime, L: LegendRt): boolean {
-  if (w.pvp?.on) return true; // 決鬥場上不會因為離太遠而重新封印
+  if (w.pvp?.on) return true; // 決鬥場上永遠都在打
   const v = w.view, k = 2 * LEGEND.leave;
   if (Math.abs(w.player.x - e.x) <= v.hw * k && Math.abs(w.player.y - e.y) <= v.hh * k) return true;
-  if (L.site >= 0) { reseal(w, e); return false; }
+  if (L.site >= 0) return false; // 離太遠就先停手，生命與狀態都保留
   pickSpawnPos(w, e.r); if (!spawnPos.ok) return true;
   const x0 = e.x, y0 = e.y; L.hx = e.x = e.px = w.player.x + (spawnPos.x - w.player.x) * 0.55; L.hy = e.y = e.py = w.player.y + (spawnPos.y - w.player.y) * 0.55; w.grid.update(e.idx, e.x, e.y, e.r);
   rt.skill = null; L.blueT = 0; rt.gapT = 1; cancelTelegraphs(w, e.uid); dropAttacks(w, e); emit(w, 'warp', x0, y0, e.x, e.y); return true;
@@ -82,11 +82,11 @@ const dashes = (s: SkillSpec): boolean => s.type === 'charge';
 function blueStart(w: World, e: Enemy): void {
   if (!w.field.told) { w.field.told = true; emit(w, 'blueHint', e.x, e.y); }
 }
-/** 錯位棱鏡分裂期間的藍技能：本體是旋轉十字，虛影是向兩邊延伸的旋轉直線 */
+/** 錯位棱鏡分裂期間的藍技能：本體是旋轉十字，虛影也是 */
 function prismBlue(w: World, e: Enemy, rt: BossRuntime): number {
   const B = LEGEND_FX.prism.beam, dmg = slamOf(w, rt), life = LEGEND.blueArm + B.dur; blueStart(w, e);
   const cast = (q: Enemy, n: number): void => { const a = w.rng.angle(), s = w.rng.next() < 0.5 ? -B.spin : B.spin; for (let i = 0; i < n; i++) { const h = spawnHazard(w, 'beam', q.x, q.y, B.w / 2, life, dmg, q); if (h) { h.blue = true; h.arm = LEGEND.blueArm; h.len = B.len; h.ang = a + (i / n) * TAU; h.spin = s; } } };
-  cast(e, 4); for (const q of w.enemies.live) if (q.alive && q.phantom && q.boss === e.boss) cast(q, 2);
+  cast(e, 4); for (const q of w.enemies.live) if (q.alive && q.phantom && q.boss === e.boss) cast(q, 4);
   emit(w, 'sig', e.x, e.y, rt.order, 1, 0x4aa8ff, 0, ''); return life + 0.15;
 }
 /** 場上每一位還站著的玩家（含人機）的位置 */
@@ -97,10 +97,10 @@ export function everyone(w: World): { x: number; y: number }[] {
 /** 去掉站在一起的人 */
 const spread = (l: readonly { x: number; y: number }[]): { x: number; y: number }[] => { const o: { x: number; y: number }[] = []; for (const q of l) if (!o.some((k) => (k.x - q.x) ** 2 + (k.y - q.y) ** 2 < LEGEND.barNear ** 2)) o.push(q); return o; };
 /** 靠近傳奇就失血：錯位棱鏡分裂時本體與虛影都有，不會洩漏哪個是真的 */
-export const nearHurts = (e: Enemy): boolean => { const id = e.bossRt?.def.id; return id !== 'walker' && id !== 'tree' && !e.tide && e.bossRt?.lg?.fight !== false; };
+export const nearHurts = (e: Enemy): boolean => { const id = e.bossRt?.def.id; return id !== 'walker' && id !== 'tree' && id !== 'archer' && !e.tide && e.bossRt?.lg?.fight !== false; };
 export function legendNear(w: World, src: World, e: Enemy, dt: number): void {
   if (!nearHurts(e) || dying(e)) return; const p = w.player, N = LEGEND.near, hit = (q: Enemy): boolean => (p.x - q.x) ** 2 + (p.y - q.y) ** 2 < N.r * N.r; if (p.blinkT > 0) return;
-  let on = hit(e); if (!on && (e.bossRt?.lg?.split ?? 0) > 0) for (const q of src.enemies.live) if (q.alive && q.phantom && q.boss === e.boss && hit(q)) { on = true; break; } if (on) drain(w, N.pct, dt);
+  let on = hit(e); if (!on && (e.bossRt?.lg?.split ?? 0) > 0) for (const q of src.enemies.live) if (q.alive && q.phantom && q.boss === e.boss && hit(q)) { on = true; break; } if (on) mire(w, N.pct, dt);
 }
 /** 施放藍技能，回傳持續秒數；期間不會施放紅技能 */
 function castBlue(w: World, e: Enemy, rt: BossRuntime, s: BlueSpec): number {
@@ -114,7 +114,7 @@ function castBlue(w: World, e: Enemy, rt: BossRuntime, s: BlueSpec): number {
     if (h) { h.ang = a + Math.PI / 2; h.len = LEGEND.barLen; h.vx = Math.cos(a) * s.speed; h.vy = Math.sin(a) * s.speed; }
   } else if (s.kind === 'wave') for (let i = 0; i < s.n; i++) { const h = haz('wave', e.x, e.y, s.w / 2, arm + i * s.gap + 900 / s.speed, i * s.gap); if (h) { h.dur = arm + i * s.gap + LEGEND.waveFar / s.speed; h.len = e.r; h.spin = s.speed; } }
   else if (s.kind === 'spin') for (let i = 0; i < s.n; i++) { const h = haz('beam', e.x, e.y, s.w / 2, arm + s.gap); if (h) { h.len = LEGEND.beamLen; h.ang = a0 + (i / s.n) * TAU; h.spin = s.speed; } }
-  else for (let i = 0; i < s.n; i++) { const t = spawnTelegraph(w, 'circle', p.x, p.y, 0, s.w, 0, Math.max(0.8, 1.15 * react(w)) + i * s.gap, dmg, e); if (t) { t.blue = true; dur = Math.max(dur, t.dur); } }
+  else for (let i = 0; i < s.n; i++) { const t = spawnTelegraph(w, 'circle', p.x, p.y, 0, s.w, 0, LEGEND.fill, dmg, e); if (t) { t.blue = true; t.t = -i * s.gap; dur = Math.max(dur, t.dur + i * s.gap); } } // 由小圓往外灌滿，滿的那一刻才判定有沒有在移動
   emit(w, 'sig', e.x, e.y, rt.order, 1, 0x4aa8ff, 0, '');
   return dur + 0.15;
 }
@@ -178,13 +178,12 @@ const SPECIAL: Partial<Record<LegendId, (w: World, e: Enemy, rt: BossRuntime, L:
     sealGear(w, best);
   },
   tree(w, e, _rt, _L, dt) {
-    const R = LEGEND_FX.root, p = w.player; if ((p.x - e.x) ** 2 + (p.y - e.y) ** 2 > R.r * R.r) return;
-    w.field.root = w.time + 0.12; if (p.blinkT <= 0) drain(w, R.pct, dt);
+    const p = w.player; if (p.blinkT <= 0 && (p.x - e.x) ** 2 + (p.y - e.y) ** 2 < rootR(w, e) ** 2) mire(w, LEGEND_FX.root.pct, dt);
   },
   archer(w, e, _rt, _L, dt) {
     // 面積＝畫面的一成，戰鬥期間不散去：裡面的敵人只會被沒有瞄準的攻擊碰巧打到
-    const r = Math.sqrt((LEGEND_FX.night.area * 4 * w.view.hw * w.view.hh) / Math.PI), p = w.player; w.field.dark = { x: e.x, y: e.y, r };
-    if (p.blinkT <= 0 && (p.x - e.x) ** 2 + (p.y - e.y) ** 2 < r * r) drain(w, LEGEND_FX.night.pct, dt);
+    const r = Math.max(LEGEND.near.r, Math.sqrt((LEGEND_FX.night.area * 4 * w.view.hw * w.view.hh) / Math.PI)), p = w.player; w.field.dark = { x: e.x, y: e.y, r };
+    if (p.blinkT <= 0 && (p.x - e.x) ** 2 + (p.y - e.y) ** 2 < r * r) mire(w, LEGEND_FX.night.pct, dt);
   },
   /** 倍速照正弦平滑變化（週期以現實秒計，以目前倍速換算）；存在期間離手的投擲物一律釘在原地（見 projectileSystem） */
   hourglass(w, e, _rt, L, dt) {

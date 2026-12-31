@@ -18,7 +18,7 @@ class FakeLink implements CoopLink {
   now(): number { return this.hub.t; } tick(): void { /* 已連上 */ } linked(i: number): boolean { return this.hub.p2p && !this.hub.links[i].closed; }
   private later(ms: number, f: () => void): void { this.hub.q.push([this.hub.t + ms, f]); }
   state(to: number, d: ArrayBuffer | string): void { if (!this.linked(to)) return; this.bytes += typeof d === 'string' ? d.length : d.byteLength; const l = this.hub.links[to]; this.later(this.hub.lag, () => l.hooks?.state(this.side, d)); }
-  relay(d: string): boolean { if (this.hub.t < this.rt) return false; this.rt = this.hub.t + 260; this.bytes += d.length; for (const l of this.hub.links) if (l !== this && !l.closed) this.later(220, () => l.hooks?.state(this.side, d)); return true; }
+  relay(d: string): boolean { if (this.hub.t < this.rt) return false; this.rt = this.hub.t + 260; this.bytes += d.length; for (const l of this.hub.links) if (l && l !== this && !l.closed) this.later(220, () => l.hooks?.state(this.side, d)); return true; }
   event(d: unknown, to: number): void { const s = JSON.stringify(d), l = this.hub.links[to]; this.bytes += s.length; this.later(this.hub.p2p ? this.hub.lag : 220, () => l.hooks?.event(this.side, JSON.parse(s))); }
   async talk(): Promise<string> { return ''; }
   send(s: Omit<CoopSnap, 'at'>): void { this.data.s![this.side] = { ...(JSON.parse(JSON.stringify(s)) as CoopSnap), at: this.hub.t }; }

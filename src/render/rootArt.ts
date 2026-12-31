@@ -14,10 +14,10 @@ function root(c: Ctx, a: number, len: number, w: number, k: number): void {
     x = nx; y = ny;
   }
 }
-export function ROOTS(c: Ctx, sp: SpriteCache, x: number, y: number, t: number): void {
+export function ROOTS(c: Ctx, sp: SpriteCache, x: number, y: number, t: number, k = 1): void {
   const s = sp.get('roots', R * 2 + 24, R * 2 + 24, 0.5, 0.5, (g) => {
     circ(g, 0, 0, R, 'rgba(38,22,10,0.5)', null); g.lineCap = 'round'; for (let k = 0; k < 11; k++) root(g, (k / 11) * TAU + 0.2, R * (k & 1 ? 0.92 : 0.78), k & 1 ? 13 : 17, k);
     g.setLineDash([16, 9]); arcLine(g, 0, 0, R - 2, 0, TAU, '#c08a4a', 4); g.setLineDash([]);
   }, 1);
-  c.globalAlpha = 0.85; blit(c, s, x, y); c.globalAlpha = 0.25 + 0.2 * Math.sin(t * 5); arcLine(c, x, y, R - 2, 0, TAU, '#ffb45a', 5); c.globalAlpha = 1;
+  c.globalAlpha = 0.85; blit(c, s, x, y, k); c.globalAlpha = 0.25 + 0.2 * Math.sin(t * 5); arcLine(c, x, y, R * k - 2, 0, TAU, '#ffb45a', 5); c.globalAlpha = 1;
 }

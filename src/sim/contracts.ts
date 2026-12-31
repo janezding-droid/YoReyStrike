@@ -43,7 +43,7 @@ export interface Player {
   stunT: number; ccImmuneT: number;
   /** 首領飛行物的獨立命中間隔 */
   shotT: number;
-  /** 正在毒霧裡（畫面提示用） */ gasT: number;
+  /** 正在毒霧裡（畫面提示用） */ gasT: number; /** 正在傳奇的領域或毒霧裡：移動變慢 */ mireT: number;
   /** 藍色攻擊的獨立命中間隔；閃現剩餘次數、充能秒數、無敵剩餘秒數 */
   blueT: number; blinkN: number; blinkCd: number; blinkT: number; /** 閃現後的加速剩餘秒數 */ fastT: number;
   stats: PlayerStats;
@@ -208,7 +208,7 @@ export interface Telegraph extends Poolable {
 }
 export interface EnemyShot extends Poolable {
   vis: 'bolt' | 'orb' | 'fire' | 'stone' | 'crow' | 'bomb';
-  /** 飛到最接近玩家的位置就引爆（廚餘飛鳥） */ fuse: boolean; /** 剛穿過傳送門，age 到這之前不再傳送 */ port: number;
+  /** 飛到最接近玩家的位置就引爆（廚餘飛鳥） */ fuse: boolean; /** 毒彈：飛到壽命結束才引爆 */ timed: boolean; /** 毒彈沿路留下的毒霧 */ lane: Hazard | null; /** 剛穿過傳送門，age 到這之前不再傳送 */ port: number;
   x: number; y: number; px: number; py: number; vx: number; vy: number;
   /** 被空間禁制彈過幾次 */ hop: number;
   r: number; dmg: number; life: number; age: number;

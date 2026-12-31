@@ -3,14 +3,14 @@ import { BLINK } from '../src/config/balance';
 import { BOSSES } from '../src/config/bosses';
 import { LEGEND, LEGEND_FX, LEGENDS } from '../src/config/legends';
 import { hurtEnemy, hurtPlayer } from '../src/sim/combat';
-import type { Enemy } from '../src/sim/contracts';
+import { EState, type Enemy } from '../src/sim/contracts';
 import { createWorld, step } from '../src/sim/engine';
 import { foeMul } from '../src/sim/enemyAttacks';
 import { addLegends, legendCount } from '../src/net/board';
 import { dying } from '../src/sim/legendAI2';
 import { platePos, plate } from '../src/sim/legends';
 import { dropGem, dropPickup } from '../src/sim/loot';
-import { blink } from '../src/sim/movement';
+import { blink, moveSpeed } from '../src/sim/movement';
 import { grantWeapon } from '../src/sim/progression';
 import { loadWorld, saveWorld } from '../src/sim/saveState';
 import { spawnBoss, spawnEnemy, spawnHazard, spawnLegend, spawnShot, spawnTelegraph } from '../src/sim/spawn';
@@ -25,12 +25,21 @@ const wake = (id: string): { w: World; e: Enemy } => { const w = quiet(), i = LE
 const mine = (w: World): World => { w.cheats.god = false; w.player.iframe = w.player.blueT = w.player.shotT = 0; return w; };
 
 describe('廚餘飛鳥', () => {
-  it('每 5 秒三顆炸彈，掠過最近點引爆並留下毒霧；毒霧每秒扣 10%、20 秒消失；狂暴後只衝刺', () => {
-    const { w, e } = wake('bird'); let shots = 0, gas = 0; const seen = new Set<number>(); run(w, 15.2, still, () => { for (const s of w.shots.live) if (s.fuse && !seen.has(s.vx * 1e3 + s.vy)) { seen.add(s.vx * 1e3 + s.vy); shots++; } gas = Math.max(gas, w.hazards.live.filter((h) => h.kind === 'gas').length); expect(e.bossRt!.skill).toBeNull(); });
-    expect(shots).toBeGreaterThanOrEqual(6); expect(shots).toBeLessThanOrEqual(12); expect(gas).toBeGreaterThan(10);
-    const q = quiet(); const b = spawnEnemy(q, 'serf', 900, 0)!; b.speed = 0; const s = spawnShot(q, 'bomb', -200, 80, 0, 330, 5, b)!; s.fuse = true; run(q, 1.2); const g = q.hazards.live.find((h) => h.kind === 'gas')!; expect(Math.abs(g.x)).toBeLessThan(12);
-    g.x = q.player.x; g.y = q.player.y; mine(q); const hp = q.player.hp; run(q, 1); expect((hp - q.player.hp) / q.player.stats.maxHp).toBeCloseTo(0.1, 2); q.player.x = 600; run(q, 20); expect(q.hazards.live.some((h) => h.alive && h.kind === 'gas')).toBe(false);
-    e.hp = e.maxHp * 0.4; let dash = 0; shots = 0; run(w, 14, still, () => { if (e.bossRt!.skill?.type === 'charge') dash++; }); expect(e.bossRt!.phase).toBe(2); expect(dash).toBeGreaterThan(100); expect(w.shots.live.some((x) => x.alive && x.fuse)).toBe(false);
+  const bombs = (w: World): number => w.shots.live.filter((s) => s.alive && s.fuse).length;
+  it('未狂暴：丟三顆毒彈後接三次衝刺，每次衝刺再丟三顆；爆炸與飛行路徑都有毒霧', () => {
+    const { w, e } = wake('bird'); let shots = 0, dash = 0, was = 0, lane = 0, cloud = 0, bar = 0; const seen = new Set<unknown>();
+    run(w, 14, still, () => { for (const s of w.shots.live) { const k = s.vx * 1e3 + s.vy; if (s.fuse && !seen.has(k)) { seen.add(k); shots++; } } if (e.state === EState.Dash && was !== EState.Dash) dash++; was = e.state; for (const h of w.hazards.live) if (h.alive && h.kind === 'gas') { lane = Math.max(lane, h.len); if (h.r === LEGEND_FX.bird.cloudR) cloud++; } bar += w.hazards.live.filter((h) => h.alive && h.kind === 'bar').length; });
+    expect(e.bossRt!.phase).toBe(1); expect(dash).toBeGreaterThanOrEqual(6); expect(shots).toBeGreaterThanOrEqual(dash * 3); expect(lane).toBeGreaterThan(80); expect(cloud).toBeGreaterThan(0); expect(bar).toBe(0);
+  });
+  it('狂暴：衝刺帶著垂直的藍色長條，另有一圈十顆飛到衝刺距離兩倍才爆', () => {
+    const { w, e } = wake('bird'); e.hp = e.maxHp * 0.4; let ring = 0, far = 0; const F = LEGEND_FX.bird; const from = new Map<unknown, [number, number]>();
+    run(w, 9, still, () => { e.hp = Math.max(e.hp, e.maxHp * 0.4); ring = Math.max(ring, w.shots.live.filter((s) => s.alive && s.timed).length); for (const s of w.shots.live) if (s.timed && s.alive) { const k = s.vx * 1e3 + s.vy, o = from.get(k) ?? [s.x, s.y]; from.set(k, o as [number, number]); far = Math.max(far, Math.hypot(s.x - o[0], s.y - o[1])); }
+      const h = w.hazards.live.find((q) => q.alive && q.kind === 'bar'); if (h && e.state === EState.Dash) { expect(Math.hypot(h.x - e.x, h.y - e.y)).toBeLessThan(20); expect(Math.abs(Math.cos(h.ang) * e.dashX + Math.sin(h.ang) * e.dashY)).toBeLessThan(0.01); expect(h.blue).toBe(true); far = Math.max(far, 1); } });
+    expect(ring).toBeGreaterThanOrEqual(F.ring - 2); expect(far).toBeGreaterThan(900); expect(far).toBeLessThanOrEqual(640 * F.reach + 10);
+  });
+  it('毒霧：每秒 15%、速度 -30%、長帶也算；毒彈掠過最近點引爆', () => {
+    const q = quiet(), b = spawnEnemy(q, 'serf', 900, 0)!; b.speed = 0; const s = spawnShot(q, 'bomb', -200, 80, 0, 330, 5, b)!; s.fuse = true; run(q, 1.2); const g = q.hazards.live.find((h) => h.kind === 'gas' && h.r === LEGEND_FX.bird.cloudR)!, l = q.hazards.live.find((h) => h.kind === 'gas' && h.len > 0)!; expect(Math.abs(g.x)).toBeLessThan(12); expect(l.len).toBeGreaterThan(190); expect(bombs(q)).toBe(0);
+    q.player.x = q.player.px = -100; q.player.y = q.player.py = 80; mine(q); g.alive = false; q.player.mireT = 0; const hp = q.player.hp, v = moveSpeed(q); run(q, 1); expect((hp - q.player.hp) / q.player.stats.maxHp).toBeCloseTo(0.15, 2); expect(moveSpeed(q) / v).toBeCloseTo(0.7); q.player.x = 600; run(q, 21); expect(q.hazards.live.some((h) => h.alive && h.kind === 'gas')).toBe(false); expect(moveSpeed(q)).toBeCloseTo(v);
   });
   it('倒下後撲到頭上、2 秒自爆固定 1 滴；期間打不到；留下三個寶箱且毒霧散去', () => {
     const { w, e } = wake('bird'); run(w, 6); e.x = w.player.x + 500; fell(w, e); expect(e.alive).toBe(true); expect(dying(e)).toBe(true); expect(fell(w, e)).toBe(false);

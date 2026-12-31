@@ -72,15 +72,18 @@ export function profile(): Profile {
 }
 /** 名字輸入成這個時，暫停選單會出現除錯面板；同時名字鎖定到本局結束。以字碼組成，不出現在遊戲檔案的文字裡 */
 export const ADMIN = [31649, 29702, 21729].map((c) => String.fromCharCode(c)).join('');
+/** 種子碼輸入這個：可以查看在線玩家與觀看，但不能發送戰報；當成名字沒有作用 */
+export const PLANNER = [31574, 21123].map((c) => String.fromCharCode(c)).join('');
 /** 給其他玩家看的名字 */
 export const shownName = (n: string): string => (!n || n === ADMIN ? '無名騎士' : n);
 export const isAdmin = (): boolean => profile().name === ADMIN;
 let running = (): boolean => false;
-/** 由主程式告知是否有尚未結束的一局（含已存檔、暫時離開的） */
+/** 由主程式告知是否有尚未結束的一局（含已存檔、暫時離開的；合作不算） */
 export const setRunning = (f: () => boolean): void => { running = f; };
 export const nameLocked = (): boolean => isAdmin() && running();
-export function setName(name: string): Profile {
-  if (nameLocked()) return profile();
+/** free：合作大廳的暱稱不受鎖定影響 */
+export function setName(name: string, free = false): Profile {
+  if (!free && nameLocked()) return profile();
   const old = profile(), p = { ...old, name: cleanName(name) }; if (old.pvp === undefined && old.name) p.pvp = old.name; // 之前用過的名字留給對戰
   try { localStorage.setItem(PROFILE, JSON.stringify(p)); } catch { /* 無 */ }
   return p;

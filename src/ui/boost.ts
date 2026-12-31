@@ -59,7 +59,7 @@ export class BountyModal extends Modal {
   private form(): HTMLElement {
     const f = el('div', 'fxform'), num = (label: string, v: number, unit: string): HTMLInputElement => { const r = el('label'), i = el('input', 'namein'); i.type = 'number'; i.value = String(v); i.addEventListener('keydown', (e) => e.stopPropagation()); r.append(el('span', '', label), i, el('span', '', unit)); f.append(r); return i; };
     f.append(el('h3', '', '新增懸賞')); const r = el('label'), y = el('select', 'pracn'); for (const n of [...BOSSES.map((b) => b.name), ...LEGENDS.map((l) => l.name)]) y.append(el('option', '', n)); r.append(el('span', '', '首領'), y); f.append(r);
-    const x = num('擊殺數', 3, '個'), z = num('獎勵', 10, '杯'), w = num('份數', 1, '份'), h = num('多久後開始', 0, '小時'), m = num('', 0, '分');
+    const x = num('擊殺數', 1, '個'), z = num('獎勵', 10, '杯'), w = num('份數', 1, '份'), h = num('多久後開始', 0, '小時'), m = num('', 0, '分');
     f.append(btn('發布懸賞', 'btn primary', () => { const b = { x: Number(x.value), y: y.value, z: Number(z.value), w: Number(w.value) }, d = Number(h.value) * 60 + Number(m.value), bad = bountyBad(b, d); if (bad) { this.draw(bad); return; } void postBounty(b, d).then((e) => this.present(e || '已發布。')); })); return f;
   }
 }

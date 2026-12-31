@@ -15,12 +15,12 @@ import { party } from './coopHarness';
 
 const up = (f: () => void, n: number): void => { for (let i = 0; i < n; i++) f(); };
 describe('合作：全隊共用', () => {
-  it('守護類武器每升 4 級分給隊友 1 級、進化各自來；守護被動與指定被動完全共用；其他不共用', () => {
+  it('守護類武器每升 4 級分給隊友 1 級（向上取整）、進化各自來；守護被動與指定被動完全共用；其他不共用', () => {
     const { ps: [a, b], run } = party(2); run(1); const lv = (p: typeof a): number => findWeapon(p.w, 'holy_shield')?.level ?? 0; up(() => grantWeapon(a.w, 'holy_shield'), 3); grantPassive(a.w, 'vital_chalice'); grantPassive(a.w, 'undying_oath'); grantPassive(a.w, 'might_crest'); grantWeapon(a.w, 'war_axe'); run(1.5);
-    expect([a, b].map(lv)).toEqual([3, 0]); expect(findPassive(b.w, 'vital_chalice')!.level).toBe(1); for (const id of ['undying_oath', 'might_crest']) expect(findPassive(b.w, id)).toBeUndefined(); expect(findWeapon(b.w, 'war_axe')).toBeUndefined();
-    grantWeapon(a.w, 'holy_shield'); run(1.5); expect([a, b].map(lv)).toEqual([4, 1]); up(() => grantWeapon(b.w, 'holy_shield'), 4); run(1.5); expect([a, b].map(lv)).toEqual([5, 5]);
+    expect([a, b].map(lv)).toEqual([3, 1]); expect(findPassive(b.w, 'vital_chalice')!.level).toBe(1); for (const id of ['undying_oath', 'might_crest']) expect(findPassive(b.w, id)).toBeUndefined(); expect(findWeapon(b.w, 'war_axe')).toBeUndefined();
+    grantWeapon(a.w, 'holy_shield'); run(1.5); expect([a, b].map(lv)).toEqual([4, 1]); up(() => grantWeapon(b.w, 'holy_shield'), 4); run(1.5); expect([a, b].map(lv)).toEqual([5, 5]); grantWeapon(b.w, 'holy_shield'); run(1.5); expect([a, b].map(lv)).toEqual([6, 6]);
     const i = findWeapon(a.w, 'holy_shield')!; grantPassive(a.w, i.def.evo.passive!); expect(evolve(a.w, i)).toBe(true); run(1.5); expect(findWeapon(a.w, 'holy_shield')!.evolved).toBe(true); expect(findWeapon(b.w, 'holy_shield')!.evolved).toBe(false);
-    const r = loadWorld(saveWorld(b.w)); expect(findWeapon(r, 'holy_shield')!.level).toBe(5); expect(r.team!.by[0].holy_shield).toBe(4);
+    const r = loadWorld(saveWorld(b.w)); expect(findWeapon(r, 'holy_shield')!.level).toBe(6); expect(r.team!.by[0].holy_shield).toBe(4);
   });
   it('流派件數合併計算；新武器不出現隊友已有的，共用裝備與被動不限', () => {
     const { ps: [a, b], run } = party(2); run(1); grantWeapon(a.w, 'war_axe'); grantWeapon(b.w, 'throwing_dagger'); grantWeapon(b.w, 'moon_glaive'); grantPassive(b.w, 'might_crest'); run(1.5);

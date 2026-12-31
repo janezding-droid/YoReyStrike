@@ -1,10 +1,11 @@
 /** 第二批地方傳奇：廚餘飛鳥（毒霧、綠色炸彈、死亡自爆）與空間行者（結界、紅藍互換斬擊、傳送門）。 */
 import { LEGEND_FX } from '../config/legends';
-import { EState, type BossRuntime, type Enemy, type LegendRt } from './contracts';
+import { BOSS } from '../config/bosses';
+import { EState, type EnemyShot, type BossRuntime, type Enemy, type LegendRt } from './contracts';
 import { killEnemy } from './combat';
 import { COOP } from '../config/coop';
-import { idle, moveSelf, say } from './coop';
-import { actAs, placeMates, unact } from './coopHost';
+import { idle, mateOf, moveSelf, say } from './coop';
+import { actAs, eligible, placeMates, unact } from './coopHost';
 import { moveBot } from './bots';
 import { PLAYER } from '../config/balance';
 import { cancelTelegraphs } from './enemyAttacks';
@@ -39,14 +40,28 @@ export function birdAct(w: World, e: Enemy, rt: BossRuntime, L: LegendRt, nx: nu
     if (w.coop?.me) say(w, { k: 'pop' }, w.coop.cur); else birdPop(w); killEnemy(w, e, null); return true;
   }
   if (Math.hypot(e.x - L.hx, e.y - L.hy) >= F.gasGap) { spawnHazard(w, 'gas', e.x, e.y, F.gasR, F.gasDur, 0, e); L.hx = e.x; L.hy = e.y; }
-  if (rt.phase === 2) return false;
-  // 未狂暴：繞著玩家飛，每 5 秒連丟三顆
+  if (rt.phase === 2) {
+    // 狂暴：接連衝刺，每 5 秒再往四周丟一圈，飛到衝刺距離的兩倍才爆炸
+    if ((L.cd -= dt) <= 0) { L.cd = F.every; const far = (rt.def.p2[0].len ?? 640) * F.reach; for (let i = 0; i < F.ring; i++) { const s = toss(w, e, e.face + (i / F.ring) * TAU, dmg); if (s) { s.timed = true; s.life = far / Math.max(1, Math.hypot(s.vx, s.vy)); } } }
+    return false;
+  }
+  // 未狂暴：繞著玩家飛，每 5 秒連丟三顆，丟完接一輪衝刺
+  if (rt.skill) { L.cd -= dt; return false; } if (L.gate === 1 && (rt.gapT -= dt) <= 0) { L.gate = 0; rt.skill = rt.def.p1[0]; rt.step = 0; rt.stepT = rt.skillT = 0; e.vx = e.vy = 0; return false; }
   e.state = EState.Chase; e.face = Math.atan2(ny, nx);
   const k = d > F.keep + 40 ? 1 : d < F.keep - 40 ? -0.7 : 0, side = 0.75, far = Math.abs(e.x - p.x) > w.view.hw - 40 || Math.abs(e.y - p.y) > w.view.hh - 40, sp = far ? Math.max(e.speed, p.stats.moveSpeed * 1.1) : e.speed; want.x = (nx * k - ny * side) * sp; want.y = (ny * k + nx * side) * sp;
   if (L.b > 0) {
-    if ((L.cd -= dt) <= 0) { L.b--; L.cd = L.b > 0 ? F.gap : F.every - F.gap * (F.shots - 1); const s = spawnShot(w, 'bomb', e.x, e.y, Math.atan2(p.y - e.y, p.x - e.x), F.speed, dmg, e, 11, 4); if (s) s.fuse = true; emit(w, 'shot', e.x, e.y, 1, 0, 0, 0, 'bomb'); }
+    if ((L.cd -= dt) <= 0) { L.b--; L.cd = L.b > 0 ? F.gap : F.every - F.gap * (F.shots - 1); toss(w, e, Math.atan2(p.y - e.y, p.x - e.x), dmg); if (L.b === 0) { L.gate = 1; rt.gapT = F.dashGap; } }
   } else if ((L.cd -= dt) <= 0) { L.b = F.shots; L.cd = 0; }
   return true;
+}
+/** 丟出一顆毒彈 */
+function toss(w: World, e: Enemy, a: number, dmg: number): EnemyShot | null { const s = spawnShot(w, 'bomb', e.x, e.y, a, LEGEND_FX.bird.speed, dmg, e, 11, 4); if (s) s.fuse = true; emit(w, 'shot', e.x, e.y, 1, 0, 0, 0, 'bomb'); return s; }
+/** 每次衝刺出去的瞬間朝玩家丟三顆 */
+export function birdDash(w: World, e: Enemy, rt: BossRuntime): void { const F = LEGEND_FX.bird, p = w.player, a = Math.atan2(p.y - e.y, p.x - e.x); for (let i = 0; i < F.dashShots; i++) toss(w, e, a + (i - (F.dashShots - 1) / 2) * F.dashFan, BOSS.shotDmg * rt.foe * 1.6); }
+/** 狂暴衝刺：與前進方向垂直的藍色長條，跟著牠出現與消失；蓄勢時先半透明預告 */
+export function birdBar(w: World, e: Enemy, rt: BossRuntime, tele: number, run: number, dmg: number): void {
+  if (rt.phase !== 2) return; const F = LEGEND_FX.bird, h = spawnHazard(w, 'bar', e.x, e.y, F.barW / 2, tele + run, dmg, e); if (!h) return;
+  h.blue = true; h.arm = tele; h.ang = rt.ang + Math.PI / 2; h.len = F.barLen; h.vx = Math.cos(rt.ang); h.vy = Math.sin(rt.ang); h.spin = 1; if (!w.field.told) { w.field.told = true; emit(w, 'blueHint', e.x, e.y); }
 }
 const inside = (w: World, o: Vec, m: number): void => { const K = w.field.lock!; o.x = Math.max(K.x - K.hw + m, Math.min(K.x + K.hw - m, o.x)); o.y = Math.max(K.y - K.hh + m, Math.min(K.y + K.hh - m, o.y)); };
 /** 結界張開：場內的小怪與精英直接消失（不給經驗），場外的停下並收回還沒打完的招式 */
@@ -56,6 +71,8 @@ function expel(w: World): void {
   for (const s of w.shots.live) if (!s.heavy) s.alive = false;
 }
 function openRealm(w: World, e: Enemy, L: LegendRt): void {
+  // 結界以真人為中心，不會把大家拉到人機身邊
+  if (w.coop && mateOf(w, w.coop.cur)?.bot) { const s = eligible(w).find((k) => !mateOf(w, k)?.bot); if (s !== undefined) actAs(w, s); }
   const f = w.field, p = w.player, v = { ...w.view };
   // 合作：全隊一起被關進來，畫面以最小的螢幕為準
   if (w.coop) { for (const m of w.mates) { v.hw = Math.min(v.hw, m.vw); v.hh = Math.min(v.hh, m.vh); } const s = w.coop.cur, c = w.coop.side; say(w, { k: 'gather', x: Math.round(p.x), y: Math.round(p.y), s, q: 1 }); unact(w); if (s !== c) moveSelf(w, p.x, p.y, COOP.gatherR, (c / COOP.max) * TAU); placeMates(w, p.x, p.y, s); actAs(w, s); }
@@ -94,7 +111,7 @@ function pullAll(w: World, x: number, y: number): void {
 /** gate：1＝等待、4＝舉刀（先藍後紅）、2＝藍斬讀條、3＝紅斬讀條；L.a 倒數；L.seq 決定輪到哪一招 */
 export function walkerAct(w: World, e: Enemy, rt: BossRuntime, L: LegendRt, nx: number, ny: number, d: number, dt: number, want: Vec, dmg: number): void {
   const F = LEGEND_FX.walker, p = w.player, f = w.field;
-  if (!f.lock) openRealm(w, e, L);
+  if (!f.lock) { openRealm(w, e, L); return; }
   const K = f.lock!; if (!w.coop && (K.hw !== w.view.hw || K.hh !== w.view.hh)) { K.hw = w.view.hw; K.hh = w.view.hh; w.map.clearBox({ ...K }); } // 轉向或縮放視窗
   if (w.coop) { const s = w.coop.cur; unact(w); if (!idle(w)) portals(w, dt); settleGates(w); actAs(w, s); } else { portals(w, dt); settleGates(w); }
   inside(w, e, e.r * 0.6); L.a -= dt;

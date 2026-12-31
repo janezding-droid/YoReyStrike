@@ -48,19 +48,21 @@ export function pickTarget(w: World, e: Enemy, dt: number): number {
 }
 /** 產怪以輪流一位隊員為中心，走散了每個人身邊也都有敵人 */
 export function hostWaves(w: World, dt: number, run: (w: World, dt: number) => void): void { const l = eligible(w); if (l.length) actAs(w, l[w.tick % l.length]); run(w, dt); unact(w); }
-/** 首領登場：把全隊傳送到一起。優先去螢幕裡有符文石與地方傳奇的人身邊 */
+/** 首領登場：把全隊傳送到一位真人身邊（不會是人機）。優先去螢幕裡有符文石與地方傳奇的人身邊；已經夠近的人留在原地 */
 export function gather(w: World): void {
   const c = w.coop!; unact(w); if (w.field.lock || !w.mates.length) return; const C = MAP.chunk; let best: number[] = [], top = -1;
   for (const s of [...eligible(w)]) {
-    actAs(w, s); const p = w.player, v = w.view; let n = 0; for (let cy = Math.floor((p.y - v.hh) / C); cy <= Math.floor((p.y + v.hh) / C); cy++) for (let cx = Math.floor((p.x - v.hw) / C); cx <= Math.floor((p.x + v.hw) / C); cx++) for (const k of w.map.chunk(cx, cy).crates) if (k.kind === 'shrine' && !k.broken && Math.abs(k.x - p.x) < v.hw && Math.abs(k.y - p.y) < v.hh) n += COOP.gatherRune;
+    if (mateOf(w, s)?.bot) continue; actAs(w, s); const p = w.player, v = w.view; let n = 0; for (let cy = Math.floor((p.y - v.hh) / C); cy <= Math.floor((p.y + v.hh) / C); cy++) for (let cx = Math.floor((p.x - v.hw) / C); cx <= Math.floor((p.x + v.hw) / C); cx++) for (const k of w.map.chunk(cx, cy).crates) if (k.kind === 'shrine' && !k.broken && Math.abs(k.x - p.x) < v.hw && Math.abs(k.y - p.y) < v.hh) n += COOP.gatherRune;
     for (const q of w.map.sites) if (q.state !== 2 && Math.abs(q.x - p.x) < v.hw && Math.abs(q.y - p.y) < v.hh) n += COOP.gatherLegend;
     if (n > top) { top = n; best = [s]; } else if (n === top) best.push(s);
   }
   if (!best.length) { unact(w); return; } const s = best[w.rng.int(best.length)]; actAs(w, s); const x = w.player.x, y = w.player.y; unact(w);
-  say(w, { k: 'gather', x: Math.round(x), y: Math.round(y), s }); if (s !== c.side) moveSelf(w, x, y, COOP.gatherR, (c.side / COOP.max) * TAU); placeMates(w, x, y, s); emit(w, 'coop', x, y, 3, 0, 0, 0, s === c.side ? '你' : nameOf(w, s)); actAs(w, s);
+  say(w, { k: 'gather', x: Math.round(x), y: Math.round(y), s }); const far = s === c.side || tooFar(w.player, x, y); if (s !== c.side && far) moveSelf(w, x, y, COOP.gatherR, (c.side / COOP.max) * TAU); placeMates(w, x, y, s, true); if (far) emit(w, 'coop', x, y, 3, 0, 0, 0, s === c.side ? '你' : nameOf(w, s)); actAs(w, s);
 }
-/** 先把隊友的分身放到集合點，之後以本人回報為準 */
-export function placeMates(w: World, x: number, y: number, skip = -1): void { for (const m of w.mates) if (m.side !== skip) { const a = (m.side / COOP.max) * TAU; m.x = m.px = m.tx = x + Math.cos(a) * COOP.gatherR; m.y = m.py = m.ty = y + Math.sin(a) * COOP.gatherR; m.vx = m.vy = 0; if (m.bot) { moveBot(w, m.side, m.x, m.y); } if (m.body) { m.body.x = m.x; m.body.y = m.y; } } }
+/** 離集合點夠遠才需要傳送 */
+export const tooFar = (p: { x: number; y: number }, x: number, y: number): boolean => (p.x - x) ** 2 + (p.y - y) ** 2 >= COOP.gatherNear ** 2;
+/** 先把隊友的分身放到集合點，之後以本人回報為準；lazy：夠近的人不動 */
+export function placeMates(w: World, x: number, y: number, skip = -1, lazy = false): void { for (const m of w.mates) if (m.side !== skip && (!lazy || tooFar(m, x, y))) { const a = (m.side / COOP.max) * TAU; m.x = m.px = m.tx = x + Math.cos(a) * COOP.gatherR; m.y = m.py = m.ty = y + Math.sin(a) * COOP.gatherR; m.vx = m.vy = 0; if (m.bot) { moveBot(w, m.side, m.x, m.y); } if (m.body) { m.body.x = m.x; m.body.y = m.y; } } }
 /** 人機不會去踩壓力板 */
 export function hostLegends(w: World, dt: number): void {
   w.map.scan(w.player.x, w.player.y, w.mates); for (const s of [...eligible(w)]) if (!mateOf(w, s)?.bot) { actAs(w, s); revealSites(w, true); } unact(w); localPlates(w); wakeSites(w, dt);
@@ -88,7 +90,7 @@ export function onGuestHits(w: World, side: number, d: CoopEvent): void {
   if (l) for (let i = 0; i + 1 < l.length; i += 2) { const e = by.get(l[i]); if (e) hit(w, e, l[i + 1], side); }
   if (c) for (const u of c) { const e = by.get(u); if (e?.alive && e.role !== 'boss') fall(w, e, side); }
   if (s) for (let i = 0; i + 4 < s.length; i += 5) { const e = by.get(s[i]); if (!e?.alive) continue; if (s[i + 1] > e.stunT) { e.stunT = s[i + 1]; if (s[i + 2]) e.frozen = true; } if (s[i + 4] > 0) { e.slowMul = e.slowT > 0 ? Math.min(e.slowMul, s[i + 3]) : s[i + 3]; e.slowT = Math.max(e.slowT, s[i + 4]); } }
-  if (b) for (let i = 0; i + 2 < b.length; i += 3) { const e = by.get(b[i]); if (e?.alive && e.role !== 'boss') { e.kbx += b[i + 1]; e.kby += b[i + 2]; } }
+  if (b) for (let i = 0; i + 2 < b.length; i += 3) { const e = by.get(b[i]); if (e?.alive && !e.phantom) { e.kbx += b[i + 1]; e.kby += b[i + 2]; } }
 }
 export function onGuestBounty(w: World, d: CoopEvent): void { bounty(w, { x: Number(d.x), y: Number(d.y) }); }
 
@@ -97,7 +99,7 @@ const r1 = (v: number): number => Math.round(v * 10) / 10, r2 = (v: number): num
 export type Stat = (number | string)[];
 export const statOf = (w: World, e: Enemy): Stat => { const rt = e.bossRt, L = rt?.lg, s = L ? w.map.sites[L.site] : null; return [e.uid, e.def.id, e.role, e.boss, r1(e.maxHp), r1(e.r), r2(e.dmg), r1(e.armor), r1(e.speed), r2(e.xp), r2(e.density), r2(e.kbResist), r1(e.mass), r2(e.ten), e.bounty, e.group, (e.phantom ? 1 : 0) | (e.tide ? 2 : 0), rt ? rt.order : -1, rt ? rt.cycle : 0, rt ? r2(rt.foe) : 0, s ? s.cx : 0, s ? s.cy : 0, L ? r1(L.hx) : 0, L ? r1(L.hy) : 0, r1(e.dieAt)]; };
 const teleOf = (t: Telegraph): (number | string)[] => [0, t.shape, r1(t.x), r1(t.y), r2(t.ang), r1(t.r), r1(t.w), r2(t.dur), r2(t.dmg), t.ownerUid, r1(t.pull), r2(t.stun), r2(t.slow), r2(t.slowT), (t.arrow ? 1 : 0) | (t.blue ? 2 : 0) | (t.inv ? 4 : 0) | (t.volley ? 8 : 0), r2(t.t)];
-const shotOf = (s: EnemyShot): (number | string)[] => [1, s.vis, r1(s.x), r1(s.y), r1(s.vx), r1(s.vy), r1(s.r), r2(s.dmg), r2(s.life), r2(s.age), r2(s.turn), r2(s.homing), s.ownerUid, r1(s.orbitR), r2(s.orbitA), r2(s.slow), (s.heavy ? 1 : 0) | (s.fuse ? 2 : 0), s.by, s.tgt];
+const shotOf = (s: EnemyShot): (number | string)[] => [1, s.vis, r1(s.x), r1(s.y), r1(s.vx), r1(s.vy), r1(s.r), r2(s.dmg), r2(s.life), r2(s.age), r2(s.turn), r2(s.homing), s.ownerUid, r1(s.orbitR), r2(s.orbitA), r2(s.slow), (s.heavy ? 1 : 0) | (s.fuse ? 2 : 0) | (s.timed ? 4 : 0), s.by, s.tgt];
 const hazOf = (h: Hazard): (number | string)[] => [2, h.kind, r1(h.x), r1(h.y), r1(h.r), r2(h.ang), r2(h.spin), r1(h.len), r2(h.dmg), r2(h.dur), h.ownerUid, r2(h.slow), (h.blue ? 1 : 0), r2(h.arm), r1(h.vx), r1(h.vy), r2(h.t)];
 /** 全隊都要看到的演出 */
 const SHOW = new Set<SimEventType>(['bossSpawn', 'bossRage', 'exBoss', 'sig', 'prismSplit', 'tideRise', 'tideEnd', 'greyBlood', 'greyEnd', 'twinFall', 'twinRise', 'rift', 'deathLock', 'legendWake', 'vacuum', 'dash', 'blueHint']);

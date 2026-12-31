@@ -39,14 +39,19 @@
 - 會瞄準的程式（含保留目標）一律先過 `targeting.ts` 的 `hidden()`。
 - 地標生成規則一改就要調高 `WorldMap.gen` 並在 `migrate` 對應更新。
 - 符文石與封印地的位置只看種子（`mapGen.ts` 的 `landmark`／`linksOf`，有快取）；同一位置的上一顆顏色記在 `runeUsed`，合作以 `runeLog`／`syncRunes` 對齊。決鬥場位置用 `m.marked`，不可看目前的區塊內容（清場後會變）。
-- 全隊共用裝備在 `sim/team.ts`：`w.team.by[座位]` 記各人投入的等級；被動直接相加，守護類武器自己的全算、隊友每 `COOP.shareEvery` 級才算 1 級，進化不共享；升級一律走 `grantWeapon`／`grantPassive`／`evolve`，不要直接改 `level`。
+- 全隊共用裝備在 `sim/team.ts`：`w.team.by[座位]` 記各人投入的等級；被動直接相加，守護類武器自己的全算、隊友每 `COOP.shareEvery` 級算 1 級（向上取整），進化不共享；升級一律走 `grantWeapon`／`grantPassive`／`evolve`，不要直接改 `level`。
 - 合作人機在 `sim/bots.ts`：帶隊端的小世界（`ghost === 3`，`host` 指回主世界），共用敵人與格網；會改動敵人或掉落的程式要寫 `w.host ?? w`。交接資料是 `BotRec`。
 - 合作的事件若人機也要處理，加進 `coopGame.ts` 的 `ALL` 與 `bots.ts` 的 `botEvent`；`_b`／`_f` 是給人機、由人機發出的座位標記，欄位名稱不可與事件內容重複。
 - NvN 發育沿用合作（`ui/teamLink.ts` 把對戰房包成合作房）；決鬥期間 `w.coop` 收在 `pvp.coop`，離場時接回。對戰的人機由 `net/pvpBots.ts` 的 `BotDriver` 推算，真人至少兩位時不計分。
 - 傳奇壓力板：單機在 `legends.ts` 的 `revealSites`；合作與 NvN 在 `sim/plates.ts`，每台裝置自己判斷，踩滿就請帶隊者 `openSite`。人機一律不觸發任何壓力板。
 - 五大法則壓力板：數值 `config/laws.ts`、流程 `sim/laws.ts`（位置只看種子；`field.lawEnd` 非空＝異常中；召來的敵人用 `e.dieAt` 到期消失，不給獎勵）。
 - 傳奇的藍色長條對場上每個人各放一組（`legendAI.ts` 的 `everyone`），亂數次數不可隨人數改變，否則決鬥場各端會不同步。
-- 靠近傳奇失血在 `legendNear`；人機由 `bots.ts` 的 `auras` 呼叫。
+- 任何傳奇的領域與毒霧一律經 `combat.ts` 的 `mire`（失血＋減速，減速重疊只算一次）；靠近失血在 `legendNear`、毒霧在 `enemyAttacks.ts` 的 `breathe`，人機由 `bots.ts` 的 `auras` 呼叫。不可寫進 `w.field`（人機共用同一份）。
+- 廚餘飛鳥毒彈的路徑毒霧是 `gas` 危險區加 `len`（長帶），由每台裝置跟著自己的飛彈生成（`sent = true`，不傳送）。`bar` 的 `spin = 1` 代表黏在主人身上。
+- 旋轉光束的臂數只能是 4～6；藍色圓形一律 `LEGEND.fill` 秒灌滿，接續的圈用負的 `t.t` 延後。
+- 首領登場的集合只會以真人為中心，離 `COOP.gatherNear` 以內的人不動；新的強制傳送要比照 `tooFar`。
+- 觀看入口有三種（`ui/onlineModal.ts` 的 `OnlineMode`）：只有 `all` 能發送戰報。任何人都能觀戰 AI 與對戰，標記與首頁說明不可移除。
+- 等待室也列在 `stats/crooms`（`w: 1`），申請通知用 `party.ts` 的 `newAsks`。每一局 AI 模式的明細在 `stats/aiRuns/<日序>`。
 - 合作玩家離線或退出：帶隊者的 `standIn` 把座位改成 `人機xx`（`was`＝原玩家、`wn`＝原名），進度放進 `coop.bots`；要先放進度再寫雲端。回來走 `enterCoop`。
 - 找人一起玩：`net/party.ts`（在線合作清單 `stats/crooms`、邀請 `stats/inv`），申請寫在房間的 `a`。可點的戰報用 `ui/poke.ts`。
 - 多人增益：項目在 `config/multiFx.ts`、存 `stats/fx`，開打時抄進房間的 `fx`，模擬端只讀 `w.fx`（倍率用 `fxMul`）。懸賞在 `net/boost.ts`（`stats/bounty`）。

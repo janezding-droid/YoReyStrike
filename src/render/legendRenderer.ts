@@ -7,7 +7,7 @@ import { nearHurts } from '../sim/legendAI';
 import { lawsIn } from '../sim/laws';
 import { dying } from '../sim/legendAI2';
 import { inArena } from '../sim/pvpLegends';
-import { platePos, plate, platesDone } from '../sim/legends';
+import { platePos, plate, platesDone, rootR } from '../sim/legends';
 import type { World } from '../sim/world';
 import type { Camera } from './camera';
 import { arcLine, circ, INK, line, oval, poly, rgba, shade, TAU, type Ctx } from './draw';
@@ -59,7 +59,7 @@ function drawLinks(c: Ctx, w: World, cam: Camera): void {
 /** 封印陣（單位腳下） */
 export function drawSites(c: Ctx, w: World, cam: Camera, sp: SpriteCache, t: number): void {
   drawLinks(c, w, cam); drawLaws(c, w, cam, sp, t); drawRealm(c, w, sp, t);
-  for (const e of w.enemies.live) if (e.alive && !e.tide && e.bossRt?.def.id === 'tree' && cam.visible(e.x, e.y, LEGEND_FX.root.r)) ROOTS(c, sp, e.x, e.y, t);
+  for (const e of w.enemies.live) if (e.alive && !e.tide && e.bossRt?.def.id === 'tree' && cam.visible(e.x, e.y, rootR(w, e))) ROOTS(c, sp, e.x, e.y, t, rootR(w, e) / LEGEND_FX.root.r);
   // 靠近就失血的範圍；錯位棱鏡的虛影也畫，才看不出本體
   const N = LEGEND.near.r; for (const e of w.enemies.live) if (e.alive && !e.tide && !dying(e) && (e.phantom || (e.bossRt?.lg && nearHurts(e) && (!w.pvp?.on || inArena(w, e)))) && cam.visible(e.x, e.y, N)) { c.globalAlpha = 0.16 + 0.05 * Math.sin(t * 5); circ(c, e.x, e.y, N, '#c01828', null); c.globalAlpha = 0.6; c.setLineDash([14, 9]); c.lineDashOffset = -t * 26; arcLine(c, e.x, e.y, N, 0, TAU, '#ff5a4a', 2.5); c.setLineDash([]); c.globalAlpha = 1; }
   for (const s of w.map.sites) {

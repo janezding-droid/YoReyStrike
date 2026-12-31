@@ -69,7 +69,7 @@ export class Renderer {
   draw(w: World, alpha: number, dt: number): void {
     const t0 = performance.now(), c = this.c, cam = this.cam, p = w.player;
     this.time += dt; this.fx.update(dt); this.fx.totem(w.player.x, w.player.y, dt);
-    const L = w.field.lock; if (L) cam.follow(L.x, L.y, dt); else cam.follow(p.px + (p.x - p.px) * alpha, p.py + (p.y - p.py) * alpha, dt);
+    const L = w.field.lock; if (L) cam.follow(L.x, L.y); else cam.follow(p.px + (p.x - p.px) * alpha, p.py + (p.y - p.py) * alpha);
     if (this.checkLost()) { this.renderMs = 0; return; }
     c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; c.setLineDash([]);
     cam.apply(c);

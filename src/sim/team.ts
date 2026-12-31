@@ -14,8 +14,8 @@ type Own = Record<string, number>;
 export interface Team { me: number; /** 各座位投入的等級；鍵後加 * 代表他自己進化了（進化不共享） */ by: Record<number, Own>; /** 對戰的整隊發育：只共用守護類 */ lite: boolean; /** 全隊的武器（計件用）、不能再選的新武器 */ pool: GearLine[]; taken: Set<string> }
 export const newTeam = (me: number, lite = false): Team => ({ me, by: { [me]: {} }, lite, pool: [], taken: new Set() });
 export const sharedIn = (T: Team | null, id: string): boolean => T !== null && id !== 'undying_oath' && (schoolOf(id) === 'guard' || (!T.lite && SHARE.has(id)));
-/** 全隊給我的等級：被動直接相加；武器是自己的全算、隊友每 shareEvery 級才分到 1 級 */
-export const teamLevel = (T: Team, id: string): number => { const part = id in WEAPON_MAP; let n = 0; for (const k in T.by) { const v = T.by[k][id] ?? 0; n += part && Number(k) !== T.me ? Math.floor(v / COOP.shareEvery) : v; } return n; };
+/** 全隊給我的等級：被動直接相加；武器是自己的全算、隊友每 shareEvery 級分到 1 級，向上取整 */
+export const teamLevel = (T: Team, id: string): number => { const part = id in WEAPON_MAP; let n = 0; for (const k in T.by) { const v = T.by[k][id] ?? 0; n += part && Number(k) !== T.me ? Math.ceil(v / COOP.shareEvery) : v; } return n; };
 const mine = (T: Team): Own => (T.by[T.me] ??= {});
 /** 開局時把手上的共用裝備記到自己名下 */
 export function claimGear(w: World): void { const T = w.team!, o = mine(T); for (const i of w.weapons) if (!i.temp && sharedIn(T, i.id)) { o[i.id] = i.level; if (i.evolved) o[i.id + '*'] = 1; } for (const p of w.passives) if (!p.temp && sharedIn(T, p.id)) o[p.id] = p.level; }

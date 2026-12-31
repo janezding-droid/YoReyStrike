@@ -6,6 +6,7 @@ import type { BossRuntime, Enemy } from './contracts';
 import { EState } from './contracts';
 import { capOf } from './coop';
 import { updateLegend } from './legendAI';
+import { birdBar, birdDash } from './legendAI2';
 import { TAU } from './math';
 import { BOSS_SIGS } from '../config/bossSigs';
 import { runSig } from './bossSigs';
@@ -132,12 +133,13 @@ function runSkill(w: World, e: Enemy, rt: BossRuntime, s: SkillSpec, nx: number,
         const zig = s.zig ? (i % 2 ? -s.zig : s.zig) : 0;
         rt.ang = (zig ? ang : aimAhead(w, e, tele * BOSS_PRESS.lead * bossRamp(w))) + zig;
         // 廚餘飛鳥：第三次衝刺往背離前兩次轉折點的一側偏，讓三道毒霧把玩家圍在三角形裡
-        if (rt.def.id === 'bird') { if (i % 3 === 1) { rt.memX = e.x; rt.memY = e.y; } else if (i % 3 === 2) rt.ang = ang + LEGEND_FX.bird.trap * (Math.cos(ang) * (rt.memY - e.y) - Math.sin(ang) * (rt.memX - e.x) > 0 ? -1 : 1); } e.face = rt.ang; e.state = EState.Windup;
+        if (rt.def.id === 'bird') { if (i % 3 === 1) { rt.memX = e.x; rt.memY = e.y; } else if (i % 3 === 2) rt.ang = ang + LEGEND_FX.bird.trap * (Math.cos(ang) * (rt.memY - e.y) - Math.sin(ang) * (rt.memX - e.x) > 0 ? -1 : 1); } if (rt.def.id === 'bird') birdBar(w, e, rt, tele, len / speed, slamD);
+        e.face = rt.ang; e.state = EState.Windup;
         const t = tgC(w, 'line', e.x, e.y, rt.ang, len + e.r, s.w ?? e.r * 1.7, tele, 0, e);
         if (t) t.arrow = true;
         fire(enter + 1);
       } else if (sub === 1) {
-        if (rt.stepT >= tele) { e.state = EState.Dash; e.dashX = Math.cos(rt.ang); e.dashY = Math.sin(rt.ang); e.dashSpd = speed; emit(w, 'dash', e.x, e.y, rt.ang); fire(enter + 1); }
+        if (rt.stepT >= tele) { e.state = EState.Dash; e.dashX = Math.cos(rt.ang); e.dashY = Math.sin(rt.ang); e.dashSpd = speed; if (rt.def.id === 'bird') birdDash(w, e, rt); emit(w, 'dash', e.x, e.y, rt.ang); fire(enter + 1); }
       } else if (rt.stepT >= len / speed) { e.state = EState.Recover; e.vx = e.vy = 0; fire(enter + 1); }
       return false;
     }

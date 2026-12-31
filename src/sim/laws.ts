@@ -9,8 +9,7 @@ import type { WorldMap } from './mapGen';
 import { TAU } from './math';
 import { openChest, rollChestTier } from './progression';
 import { spawnEnemy } from './spawn';
-import { rollKind } from './waveDirector';
-import { emit, minutes, type World } from './world';
+import { emit, type World } from './world';
 
 export interface LawPlate { k: number; x: number; y: number }
 const memo = new WeakMap<WorldMap, Map<number, LawPlate>>();
@@ -30,15 +29,16 @@ export function lawBegin(w: World, k: number, side: number): void {
   afflict(w); emit(w, 'law', w.player.x, w.player.y, LAW.dur, 0, 0, 0, LAW.name); if (isGuest(w)) return;
   for (const s of botSides(w)) afflict(botWorld(w, s)!); swarm(w);
 }
+/** 閃避次數只在觸發當下清空，之後照常累積 */
 function afflict(w: World): void { const p = w.player; p.plagueT = Math.max(p.plagueT, LAW.dur); p.blinkN = 0; lawSeal(w, LAW.per, LAW.dur); }
 /** 帶隊者：確認這塊還沒用過就通知全隊 */
 export function lawStep(w: World, k: number, side: number): void { if (w.field.laws.includes(k)) return; say(w, { k: 'law', c: k, s: side }); lawBegin(w, k, side); }
-/** 每位玩家身邊補滿敵人；同場上限不夠時平均分配 */
+/** 每位玩家身邊召來黑潮；同場上限不夠時平均分配 */
 function swarm(w: World): void {
-  const l = everyone(w), n = Math.max(1, l.length), free = w.enemies.items.length - w.enemies.live.length - LAW.spare, tide = Math.min(LAW.tide, Math.floor(free / n)), mobs = Math.max(0, Math.min(LAW.mobs, Math.floor(free / n) - tide)), m = minutes(w), end = w.time + LAW.dur;
-  for (const q of l) for (let i = 0; i < mobs + tide; i++) {
+  const l = everyone(w), n = Math.max(1, l.length), free = w.enemies.items.length - w.enemies.live.length - LAW.spare, tide = Math.min(LAW.tide, Math.floor(free / n)), end = w.time + LAW.dur;
+  for (const q of l) for (let i = 0; i < tide; i++) {
     let x = 0, y = 0; for (let t = 0; t < 5; t++) { const a = w.rng.angle(), r = LAW.near + (LAW.far - LAW.near) * Math.sqrt(w.rng.next()); x = q.x + Math.cos(a) * r; y = q.y + Math.sin(a) * r; if (!w.map.hitsObstacle(x, y, 14)) break; }
-    const dark = i < tide, e = spawnEnemy(w, dark ? 'serf' : rollKind(w, m), x, y, 'normal'); if (!e) return; e.dieAt = end; if (dark) { e.tide = true; e.dmg *= LEGEND_FX.tide.dmg; e.xp = 0; }
+    const e = spawnEnemy(w, 'serf', x, y, 'normal'); if (!e) return; e.dieAt = end; e.tide = true; e.dmg *= LEGEND_FX.tide.dmg; e.xp = 0;
   }
 }
 export function updateLaws(w: World, dt: number): void {
@@ -46,7 +46,7 @@ export function updateLaws(w: World, dt: number): void {
   // 踩住
   const near = idle(w) ? [] : lawsIn(w.map, p.x - LAW.r, p.y - LAW.r, p.x + LAW.r, p.y + LAW.r).filter((q) => !f.laws.includes(q.k) && (q.x - p.x) ** 2 + (q.y - p.y) ** 2 < LAW.r ** 2), q = near[0];
   if (q) { if (f.lawK !== q.k) { f.lawK = q.k; f.lawP = 0; } f.lawP += dt; if (f.lawP >= LAW.hold) { f.lawP = 0; if (lead) lawStep(w, q.k, c.side); else say(w, { k: 'lawq', c: q.k }, c.leadSide); } } else f.lawP = Math.max(0, f.lawP - dt * LAW.back);
-  if (!f.lawEnd.length) return; p.blinkN = 0; for (const s of botSides(w)) botWorld(w, s)!.player.blinkN = 0;
+  if (!f.lawEnd.length) return;
   const sand = f.stop >= EATEN; // 枯竭沙漏在場時倍速由牠決定
   if (lead && !sand) { const F = LEGEND_FX.sand; f.lawPh = (f.lawPh + dt / (f.speed || 1)) % F.period; f.speed = (F.min + F.max) / 2 + ((F.max - F.min) / 2) * Math.sin((f.lawPh / F.period) * TAU); }
   let n = 0; while (f.lawEnd.length && f.lawEnd[0] <= w.time) { f.lawEnd.shift(); n++; } if (!n) return;

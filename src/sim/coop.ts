@@ -36,8 +36,10 @@ export function say(w: World, d: CoopEvent, to = -1): void { if (w.coop) rtOf(w)
 export const packWalls = (w: World): number[][] => w.map.seals.map((o) => [Math.round(o.x * 10) / 10, Math.round(o.y * 10) / 10, o.hw, o.hh, o.v]);
 export const isGuest = (w: World): boolean => w.coop !== null && !w.coop.lead;
 export const bossScale = (w: World): number => (w.pvp || w.host?.pvp ? ((w.host ?? w).pvp?.mode !== 'team' ? PVP.bossHp : crowd(w)) : w.coop ? crowd(w) : 1);
-/** 合作與 NvN：雜兵以外的敵人生命＝1＋每人 hpPer；人數含人機，NvN 只算自己這一隊 */
-const crowd = (w: World): number => 1 + COOP.hpPer * (w.mates.length + 1);
+/** 合作與 NvN：首領與傳奇的生命＝人數倍；人數含人機，NvN 只算自己這一隊 */
+const crowd = (w: World): number => w.mates.length + 1;
+/** 精英的生命＝1＋每人 hpPer */
+export const eliteScale = (w: World): number => 1 + COOP.hpPer * (w.mates.length + 1);
 export const spawnScale = (w: World): number => (w.coop ? 1 + COOP.spawn * (w.coop.pow - 1) : 1);
 export const mobHpScale = (w: World): number => { const n = w.coop ? w.coop.pow - 1 : 0; return 1 + (COOP.mobHp * n + COOP.mobHp2 * n * n) * ramp(w); };
 export const foeDmgScale = (w: World): number => (w.coop ? 1 + COOP.foeDmg * (w.coop.pow - 1) * ramp(w) : 1);

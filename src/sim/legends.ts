@@ -59,7 +59,7 @@ export function wakeSites(w: World, dt: number): void {
     } else s.t = 0.5;
   }
 }
-/** 記下解除封印的次數（重新封印後再解封也算） */
+/** 記下解除封印的次數 */
 function called(w: World, i: number): void { const l = (w.stats.called ??= LEGENDS.map(() => 0)); l[i] = (l[i] ?? 0) + 1; }
 export function updateLegends(w: World, dt: number): void { w.map.scan(w.player.x, w.player.y); revealSites(w); wakeSites(w, dt); coolPlague(w, dt); }
 export function coolPlague(w: World, dt: number): void { const p = w.player; if (p.plagueT > 0) p.plagueT = Math.max(0, p.plagueT - dt); }
@@ -80,10 +80,12 @@ export const EATEN = 1e9;
 /** 進決鬥場時收起的借用裝備：比吞噬更久，傳奇的機制不會動到 */
 export const SHELVED = 2e9;
 export const eaten = (i: { offUntil?: number }): boolean => (i.offUntil ?? 0) >= EATEN;
+/** 枯藤老樹的領域目前多大：出場後逐漸擴大 */
+export const rootR = (w: World, e: Enemy): number => { const R = LEGEND_FX.root; return R.r * Math.min(R.max, 1 + R.grow * Math.max(0, w.time - (e.bossRt?.lg?.born ?? w.time))); };
 /** 清掉虛影 */
 export function clearPhantoms(w: World, order: number): void { for (const q of w.enemies.live) if (q.phantom && q.alive && q.boss === order) q.alive = false; }
 /** 解除一位傳奇對場地與裝備的影響；其他還在場的傳奇不受影響 */
-export function legendClear(w: World, e: Enemy, away = false): void {
+export function legendClear(w: World, e: Enemy): void {
   const f = w.field, id = e.bossRt!.def.id; clearPhantoms(w, e.boss);
   if (id === 'archer') f.dark = null;
   else if (id === 'hourglass') { f.speed = f.stop = 0; for (const p of w.projectiles.live) if (p.pin > 0) p.alive = false; }
@@ -91,7 +93,7 @@ export function legendClear(w: World, e: Enemy, away = false): void {
   else if (id === 'walker') { w.map.seals = []; f.lock = null; f.portals = []; f.spent = []; f.portT = 0; }
   else if (id === 'lighthouse') {
     f.tide = false; for (const i of w.weapons) if (i.offUntil === EATEN) i.offUntil = 0;
-    f.ebb = w.time + (away ? 0 : LEGEND_FX.tide.linger); // 黑潮再留一會兒才退去
+    f.ebb = w.time + LEGEND_FX.tide.linger; // 黑潮再留一會兒才退去
   }
 }
 /** 燈塔倒下一段時間後，所有黑潮一起消失 */
@@ -105,14 +107,8 @@ export function dropAttacks(w: World, e: Enemy): void {
   for (const s of w.shots.live) if (s.ownerUid === e.uid) s.alive = false;
   if (w.coop) rtOf(w).wipe.push([e.uid, 2]);
 }
-/** 記下與一位傳奇的交戰秒數（擊敗、脫戰、玩家倒下都算） */
+/** 記下與一位傳奇的交戰秒數（擊敗、玩家倒下都算） */
 export function noteFight(w: World, e: Enemy): void { const f = (w.stats.fights ??= {}), id = e.bossRt!.def.id, c = f[id] ?? [0, 0]; f[id] = [c[0] + Math.max(0, w.time - e.bossRt!.lg!.born), c[1] + 1]; }
-/** 脫戰：傳奇消失，封印地恢復原狀；下次解封以當下的強度滿血重生 */
-export function reseal(w: World, e: Enemy): void {
-  const s = w.map.sites[e.bossRt!.lg!.site], name = e.bossRt!.def.name; w.wave.legendsAlive--; noteFight(w, e);
-  legendClear(w, e, true); cancelTelegraphs(w, e.uid); dropAttacks(w, e); e.alive = false; s.state = 0; s.mask = 0; s.t = 0; s.half = false;
-  emit(w, 'toast', e.x, e.y, 0, 0, 0, 0, `${name}重新被封印`);
-}
 /** 記下擊敗的封印傳奇：之後隨時間登場的傳奇會因此變弱 */
 export function noteFelled(w: World, i: number, half: boolean): void { const f = (w.stats.felled ??= {}), c = (f[i] ??= [0, 0]); c[half ? 1 : 0]++; }
 export function legendDown(w: World, e: Enemy, value: number): void {

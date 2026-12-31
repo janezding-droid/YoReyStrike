@@ -1,5 +1,6 @@
 /** 單位層：障礙、木箱、掉落物、敵人、玩家、召喚物依 y 排序繪製；我方投射物另層。 */
 import { SealRenderer } from './sealRenderer';
+import { COOP } from '../config/coop';
 import { PINNED } from '../config/legends';
 import { PVP, SIDE_COLORS } from '../config/pvp';
 import { isLegend } from '../config/legends';
@@ -50,9 +51,9 @@ export class EntityRenderer {
     if (p.kind === 'chest') { c.globalAlpha = 0.6; blitRot(c, this.sp.runeRing(PAL.gold), p.x, p.y + 4, 0.5, t * 0.6); c.globalAlpha = 1; }
     blit(c, this.sp.glyph(p.kind, '#fff'), p.x, p.y + Math.sin(t * 3.5 + p.idx) * 3 - 3, p.kind === 'chest' ? 0.72 : 0.55);
   }
-  private world: World | null = null;
+  private world: World | null = null; private calm = false;
   drawUnits(c: Ctx, w: World, cam: Camera, a: number, t: number): void {
-    this.world = w;
+    this.world = w; this.calm = !!w.coop && (w.level >= COOP.calmLv || w.mates.some((m) => m.lv >= COOP.calmLv));
     this.n = 0; const A = w.pvp?.on ? w.pvp : null; // 決鬥場外全黑：外面的樹石不畫
     const C = MAP.chunk, x0 = Math.floor((cam.x - cam.hw - 90) / C), x1 = Math.floor((cam.x + cam.hw + 90) / C), y0 = Math.floor((cam.y - cam.hh - 60) / C), y1 = Math.floor((cam.y + cam.hh + 100) / C);
     for (let cy = y0; cy <= y1; cy++) for (let cx = x0; cx <= x1; cx++) {
@@ -80,6 +81,8 @@ export class EntityRenderer {
   }
   private enemy(c: Ctx, e: Enemy, a: number, t: number): void {
     const x = e.px + (e.x - e.px) * a, y = e.py + (e.y - e.py) * a, mirror = Math.cos(e.face) < 0, ex = e.role === 'exElite' || e.role === 'exGrunt', boss = e.role === 'boss';
+    // 多人後期：遠處的農民與哥布林固定同一張圖，不轉身也不踏步
+    if (this.calm && e.role === 'normal' && !e.tide && (e.def.id === 'serf' || e.def.id === 'goblin')) { const p = this.world!.player; if ((x - p.x) ** 2 + (y - p.y) ** 2 > COOP.calmFar ** 2) { const s = this.sp.enemy(e.def.id, 1, false); blit(c, e.flash > 0 ? this.sp.white(`enemy:${e.def.id}:1`, s) : s, x, y + e.r * 0.75, (e.r / e.def.r) * 0.74); return; } }
     const moving = e.stunT <= 0 && e.state !== EState.Cast, f = moving ? Math.floor(t * FRAME_RATE * (0.7 + e.speed / 160) + e.idx) & 3 : 1;
     if (e.rival >= 0) { this.rival(c, e, x, y, t); return; }
     if (isLegend(e.boss)) { drawLegend(c, this.sp, e, x, y, t); return; }

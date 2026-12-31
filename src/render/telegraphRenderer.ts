@@ -10,8 +10,15 @@ import { blit, blitRot, type SpriteCache } from './spriteCache';
 
 /** 毒霧：綠色火焰狀 */
 function gas(c: Ctx, h: Hazard, sp: SpriteCache): void {
-  const a = Math.min(1, h.t * 4, h.dur - h.t); c.globalAlpha = 0.62 * a; blit(c, sp.disc('gas', '#5ac83a', 0.75, 0.25), h.x, h.y, (h.r * 2.3) / 128);
+  const a = Math.max(0, Math.min(1, h.t * 4, h.dur - h.t)); if (h.len > 0) { lane(c, h, a); return; } c.globalAlpha = 0.62 * a; blit(c, sp.disc('gas', '#5ac83a', 0.75, 0.25), h.x, h.y, (h.r * 2.3) / 128);
   for (let i = 0; i < 3; i++) { const q = (h.t * 0.8 + i / 3 + h.x * 0.013) % 1, x = h.x + Math.sin(i * 2.1 + h.y) * h.r * 0.55; c.globalAlpha = 0.75 * a * (1 - q); poly(c, [x - 7, h.y + 8 - q * 26, x, h.y - 14 - q * 34, x + 7, h.y + 8 - q * 26, x, h.y + 14 - q * 22], i & 1 ? '#c8ff7a' : '#7ae04a', null); }
+  c.globalAlpha = 1;
+}
+/** 毒彈飛過的路徑：一條長帶與零星的火舌 */
+function lane(c: Ctx, h: Hazard, a: number): void {
+  const x = Math.cos(h.ang), y = Math.sin(h.ang), ex = h.x + x * h.len, ey = h.y + y * h.len; c.lineCap = 'round';
+  for (const [col, w, k] of [['#2f7a24', 2, 0.26], ['#5ac83a', 1.5, 0.22], ['#a4f06a', 0.5, 0.2]] as const) { c.globalAlpha = a * k; c.strokeStyle = col; c.lineWidth = h.r * w; c.beginPath(); c.moveTo(h.x, h.y); c.lineTo(ex, ey); c.stroke(); }
+  for (let d = 30, i = 0; d < h.len; d += 75, i++) { const q = (h.t * 0.8 + i * 0.37) % 1, o = Math.sin(i * 2.1) * h.r * 0.5, px = h.x + x * d - y * o, py = h.y + y * d + x * o; c.globalAlpha = 0.7 * a * (1 - q); poly(c, [px - 6, py + 7 - q * 22, px, py - 12 - q * 28, px + 6, py + 7 - q * 22, px, py + 12 - q * 18], i & 1 ? '#c8ff7a' : '#7ae04a', null); }
   c.globalAlpha = 1;
 }
 let lock: World['field']['lock'] = null;
@@ -36,7 +43,7 @@ export class TelegraphRenderer {
   /** 底層填色（在單位之下） */
   drawFill(c: Ctx, w: World, cam: Camera, sprites: SpriteCache): void {
     lock = w.field.lock;
-    for (const h of w.hazards.live) if (h.kind === 'pool') this.pool(c, h); else if (h.kind === 'gas' && cam.visible(h.x, h.y, h.r + 30)) gas(c, h, sprites);
+    for (const h of w.hazards.live) if (h.kind === 'pool') this.pool(c, h); else if (h.kind === 'gas' && cam.visible(h.x + (Math.cos(h.ang) * h.len) / 2, h.y + (Math.sin(h.ang) * h.len) / 2, h.r + 30 + h.len / 2)) gas(c, h, sprites);
     for (const t of w.telegraphs.live) {
       if (!seen(cam, t)) continue;
       const k = Math.min(1, t.t / t.dur), hot = t.dmg > 0 || t.arrow;
