@@ -6,10 +6,11 @@ import { LEGACY_PASSIVES, PASSIVES } from '../config/passives';
 import { BOSSES } from '../config/bosses';
 import { LEGENDS } from '../config/legends';
 import { addPlay, dayFrom, fetchMine, type StatTab } from './tally';
+import { liveNames, withNames } from './names';
 import { damageRows } from '../sim/progression';
 import { honored, type World } from '../sim/world';
 import { expired, releases } from './version';
-import { ADMIN, get, post, profile, put, SERVER_TIME, transact, isAdmin } from './cloud';
+import { ADMIN, get, post, profile, put, SERVER_TIME, transact, shownName } from './cloud';
 
 /** 封神榜上的武器組合（舊紀錄沒有這些欄位） */
 export interface LoadoutItem { id: string; lv: number; evo: boolean; dmg: number; dps: number; bdps: number }
@@ -35,7 +36,7 @@ const PASSIVE_IDS = new Set<string>([...PASSIVES.map((p) => p.id), ...Object.key
 export { MIN_RUN };
 /** 由結束的世界整理出上傳資料；用過除錯功能的局回傳 null */
 export function runUpload(w: World, any = false): RunUpload | null {
-  if (w.stats.tainted || w.time < MIN_RUN || (!any && w.stats.ai && !honored(w)) || isAdmin()) return null;
+  if (w.stats.tainted || w.time < MIN_RUN || (!any && w.stats.ai && !honored(w)) || w.stats.adm) return null;
   const me = profile(), dmg: Record<string, number> = {}, evo: string[] = [];
   const rows = damageRows(w), ld: LoadoutItem[] = [];
   let tot = 0, btot = 0;
@@ -46,7 +47,7 @@ export function runUpload(w: World, any = false): RunUpload | null {
   }
   const r1 = (v: number): number => Math.round(v * 10) / 10;
   return {
-    pid: me.pid, name: me.name || '無名騎士', diff: w.diff.id, time: Math.round(w.time * 10) / 10, level: w.level, kills: w.stats.kills, bosses: w.stats.bossKills,
+    pid: me.pid, name: shownName(me.name), diff: w.diff.id, time: Math.round(w.time * 10) / 10, level: w.level, kills: w.stats.kills, bosses: w.stats.bossKills,
     ...(w.stats.ai ? { ai: true } : {}), early: w.stats.endedEarly, seed: w.seed, build: __BUILD__, kb: w.stats.endedEarly ? '提早結算' : w.stats.killer, at: Date.now(), dmg, evo, pas: w.passives.filter((p) => !p.temp).map((p) => p.id),
     offers: { ...w.stats.offers }, picks: { ...w.stats.picks },
     lg: legendCount(w), lf: legendFights(w), ld, pl: w.passives.filter((p) => !p.temp).map((p) => ({ id: p.id, lv: p.level })), dps: r1(tot / Math.max(1, w.time)), bdps: r1(btot / Math.max(1, w.stats.bossTime)),
@@ -78,7 +79,7 @@ export async function submitCoopRun(w: World): Promise<void> {
 /** 每一局 AI 模式都計入數據總覽的 AI 分頁；榮譽榜另有門檻 */
 export async function submitAiRun(w: World): Promise<void> { if (!w.stats.ai) return; const r = runUpload(w, true); if (!r) return; await fetchMine(); await transact<DiffStats>('stats/aiAll', (cur) => mergeStats(cur, r)); await addPlay('aiAll', honored(w) ? r : { ...r, lg: {}, lf: {} }); await post(`stats/aiRuns/${dayFrom(Date.now())}`, { ...rowOf(r), ts: SERVER_TIME }); }
 /** 昨日（早上 7 點換日）每一局 AI 模式，不論有沒有上榮譽榜；依結束時間由新到舊 */
-export async function fetchAiRuns(now = Date.now()): Promise<BoardRow[]> { const d = await get<Record<string, BoardRow>>(`stats/aiRuns/${dayFrom(now) - 24}`); return Object.values(d ?? {}).filter((r) => r && r.time >= MIN_RUN && r.name !== ADMIN).sort((a, b) => b.ts - a.ts); }
+export async function fetchAiRuns(now = Date.now()): Promise<BoardRow[]> { const [d, names] = await Promise.all([get<Record<string, BoardRow>>(`stats/aiRuns/${dayFrom(now) - 24}`), liveNames()]); return withNames(Object.values(d ?? {}).filter((r) => r && r.time >= MIN_RUN && r.name !== ADMIN), names).sort((a, b) => b.ts - a.ts); }
 /** 封神榜上有沒有撐過 sec 秒的紀錄；連不上回傳 null */
 export async function boardOver(sec: number): Promise<boolean | null> { const pid = profile().pid, l = await Promise.all((['normal', 'hell', 'ultra'] as const).map((d) => get<number>(`board/${d}/${pid}/time`))); return l.some((t) => (t ?? 0) >= sec); }
 /** 對戰與合作局平常標記為不上榜，這裡只借用整理資料的流程 */
@@ -180,14 +181,9 @@ export async function flushOutbox(): Promise<boolean> {
 }
 export const pendingUploads = (): number => readBox().length;
 
-/** 在榜上改名：三個難度的紀錄一起改，只動名字。回傳成功與失敗的筆數（太舊版本的紀錄雲端不允許修改） */
-export async function renameBoard(name: string): Promise<{ ok: number; bad: number }> {
-  const pid = profile().pid, r = await Promise.all((['normal', 'hell', 'ultra', 'honor'] as BoardId[]).map(async (d) => { const was = await get<string>(`board/${d}/${pid}/name`); return was === null || was === name ? null : put(`board/${d}/${pid}/name`, name); }));
-  return { ok: r.filter((x) => x === true).length, bad: r.filter((x) => x === false).length };
-}
 /** 去掉過期舊版寫入的列；更新前就存在的紀錄不受影響 */
 export async function fetchBoard(diff: BoardId, n = 50): Promise<BoardRow[] | null> {
-  const rows = await fetchRows(diff, n + 30); if (!rows) return null;
+  const [raw, names] = await Promise.all([fetchRows(diff, n + 30), liveNames()]); if (!raw) return null; const rows = withNames(raw, names);
   const list = await releases(); return rows.filter((r) => r.name !== ADMIN && r.time >= MIN_RUN && !expired(r.build ?? '', r.ts, list)).slice(0, n);
 }
 async function fetchRows(diff: BoardId, n: number): Promise<BoardRow[] | null> {

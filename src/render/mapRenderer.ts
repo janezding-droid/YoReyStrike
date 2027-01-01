@@ -9,7 +9,7 @@ import type { World } from '../sim/world';
 import type { Camera } from './camera';
 import { circ, INK, line, makeCanvas, oval, poly, rgba, rrect, shade, type Ctx } from './draw';
 
-const RES = 1.4, LRU = 22;
+const RES = 1.4, LRU = 22, PLAIN_PAVE = 0.74;
 const H = (x: number, y: number, s: number): number => hash2(x, y, s) / 4294967296;
 /** 平滑值噪聲 */
 function noise(x: number, y: number, s: number): number {
@@ -21,6 +21,8 @@ export class MapRenderer {
   private tiles = new Map<string, { cv: HTMLCanvasElement; at: number }>();
   private clock = 0; private obs = new Map<string, HTMLCanvasElement>();
   built = 0;
+  /** 多人模式：各地形用同一個鋪石率，石板邊緣不做淡出 */
+  plain = false;
   reset(): void { this.tiles.clear(); }
   /** 連同障礙物精靈一起丟棄（顯示卡重置後使用） */
   purge(): void { this.tiles.clear(); this.obs.clear(); }
@@ -60,11 +62,11 @@ export class MapRenderer {
     const TW = 58, TH = 42;
     for (let ry = Math.floor(Y / TH) - 1; ry <= (Y + C) / TH + 1; ry++) for (let rx = Math.floor(X / TW) - 2; rx <= (X + C) / TW + 1; rx++) {
       const x = rx * TW + (ry & 1 ? TW / 2 : 0), y = ry * TH, bio = this.biomeAt(x, y, s), p = noise(rx / 7, ry / 8, s ^ 5), h = H(rx, ry, s ^ 6);
-      if (p + h * 0.3 < bio.pave) continue;
+      if (p + h * 0.3 < (this.plain ? PLAIN_PAVE : bio.pave)) continue;
       const j = (k: number): number => (H(rx * 3 + k, ry * 5 - k, s ^ 7) - 0.5) * 7;
       const col = bio.stone[hash2(rx, ry, s ^ 8) % 4];
       const q = [x + 3 + j(1), y + 3 + j(2), x + TW - 3 + j(3), y + 3 + j(4), x + TW - 3 + j(5), y + TH - 3 + j(6), x + 3 + j(7), y + TH - 3 + j(8)];
-      c.globalAlpha = Math.min(1, (p + h * 0.3 - bio.pave + 0.02) * 5);
+      c.globalAlpha = this.plain ? 1 : Math.min(1, (p + h * 0.3 - bio.pave + 0.02) * 5);
       poly(c, q, shade(col, 0.03 + h * 0.045), bio.seam, 2.5);
       line(c, [q[0] + 3, q[1] + 2.5, q[2] - 3, q[3] + 2.5], 'rgba(200,205,225,0.07)', 1.5);
       if (h > 0.86) { const cr = [x + 14, y + 4, x + 24 + j(9), y + 18, x + 20, y + 28, x + 34 + j(3), y + TH - 5]; line(c, cr, bio.seam, 1.8); if (bio.id === 'scorch') line(c, cr, rgba(bio.accent, 0.55), 1.4); }

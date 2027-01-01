@@ -4,7 +4,6 @@ import { LEGENDS } from '../config/legends';
 import { FX_ITEMS, FX_LIMIT, fxOk, fxText, FX_TITLE, type FxKind, type FxSet } from '../config/multiFx';
 import { bountyBad, dropBounty, fetchBounties, fetchFx, leftOf, postBounty, running, saveFx, type BountyRow } from '../net/boost';
 import { isAdmin, profile } from '../net/cloud';
-import { serverNow } from '../net/party';
 import { btn, el, Modal } from './dom';
 
 /** 某一類效果的清單；沒有設定時寫明沒有加成 */
@@ -35,19 +34,20 @@ export class FxModal extends Modal {
 }
 export class BountyModal extends Modal {
   private timer = 0; private off = 0; private rows: BountyRow[] = [];
-  constructor(host: HTMLElement) { super(host, 'cloud boost'); }
+  constructor(host: HTMLElement, /** 看過了：記下目前這一批 */ private seen: (ids: string[]) => void) { super(host, 'cloud boost'); }
   key(code: string): boolean { if (!this.open) return false; if (code === 'Escape') this.hide(); return true; }
   override hide(): void { super.hide(); clearInterval(this.timer); }
   present(msg = ''): void {
     if (!this.open) this.root.replaceChildren(el('div', 'panel narrow', '讀取中…')); this.show(); clearInterval(this.timer);
-    void fetchBounties().then(({ rows, now }) => { if (!this.open) return; this.rows = rows; this.off = now - Date.now(); this.draw(msg); this.timer = window.setInterval(() => this.tick(), 1000); });
+    void fetchBounties().then(({ rows, now }) => { if (!this.open) return; this.rows = rows; this.seen(live(rows)); this.off = now - Date.now(); this.draw(msg); this.timer = window.setInterval(() => this.tick(), 1000); });
   }
   private now(): number { return Date.now() + this.off; }
   private tick(): void { for (const q of this.root.querySelectorAll<HTMLElement>('[data-at]')) { const ms = Number(q.dataset.at) - this.now(); if (ms <= 0) { this.present(); return; } q.textContent = `${until(ms)}後開始`; } }
   private draw(msg: string): void {
     const p = el('div', 'panel narrow'), body = el('div', 'body'), now = this.now(), me = profile().pid, admin = isAdmin(); p.append(el('h2', '', '懸賞'));
     if (!this.rows.length) body.append(el('p', 'note', '目前沒有懸賞。'));
-    for (const b of this.rows) {
+    let sec = ''; const near = this.rows.some((b) => b.at > now); for (const b of this.rows) {
+      const k = b.at > now ? '即將出現' : '進行中'; if (near && k !== sec) { sec = k; body.append(el('h3', '', k)); }
       const c = el('div', 'bounty' + (running(b, now) ? ' on' : '')), left = leftOf(b), st = el('span', 'bst', left ? `剩 ${left}／${b.w} 份` : '已領完'); c.append(el('b', '', `擊殺 ${b.x} 個${b.y}，獎勵 ${b.z} 杯`), st);
       if (b.at > now) { const t = el('span', 'bst', `${until(b.at - now)}後開始`); t.dataset.at = String(b.at); c.append(t); }
       const got = Object.values(b.got ?? {}); if (got.length) c.append(el('p', 'hint', `已完成：${got.map((g) => g.n).join('、')}`));
@@ -63,5 +63,7 @@ export class BountyModal extends Modal {
     f.append(btn('發布懸賞', 'btn primary', () => { const b = { x: Number(x.value), y: y.value, z: Number(z.value), w: Number(w.value) }, d = Number(h.value) * 60 + Number(m.value), bad = bountyBad(b, d); if (bad) { this.draw(bad); return; } void postBounty(b, d).then((e) => this.present(e || '已發布。')); })); return f;
   }
 }
-/** 標題用：目前有沒有進行中的懸賞 */
-export async function anyBounty(): Promise<boolean> { const { rows } = await fetchBounties(), now = await serverNow(); return rows.some((b) => running(b, now)); }
+/** 還能領或即將出現的懸賞編號 */
+const live = (l: readonly BountyRow[]): string[] => l.filter((b) => leftOf(b) > 0).map((b) => b.id);
+/** 標題用：目前的懸賞（含即將出現的） */
+export async function bountyIds(): Promise<string[]> { return live((await fetchBounties()).rows); }

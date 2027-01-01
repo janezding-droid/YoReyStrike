@@ -14,7 +14,7 @@ import { kbDecay, resolveMap, sep } from './movement';
 import { foeName, shotRing, spawnShot, spawnTelegraph } from './spawn';
 import { pickSpawnPos, spawnPos } from './waveDirector';
 import { aggro, react } from './threat';
-import { dying } from './legendAI2';
+import { aloft, dying } from './legendAI2';
 import { curseSpeed } from './pvp';
 import { arenaAim, arenaBack } from './pvpLegends';
 import { actAs, pickTarget, unact } from './coopHost';
@@ -37,7 +37,7 @@ export function updateEnemies(w: World, dt: number, only: ((e: Enemy) => boolean
     // 死前鎖血：倒數不受暈眩與距離影響，時間一到就真正倒下
     { const L = e.bossRt?.lg; if (L && !e.tide) legendAura(w, e, L, dt); if (L?.lockT && (L.lockT = Math.max(0, L.lockT - dt)) === 0 && lockOver(w, e)) continue; }
     if (e.dieAt > 0 && w.time >= e.dieAt) { e.alive = false; cancelTelegraphs(w, e.uid); emit(w, 'warp', e.x, e.y, e.x, e.y - 6); continue; }
-    if (dying(e)) { e.stunT = 0; e.frozen = false; }
+    if (dying(e) || aloft(e)) { e.stunT = 0; e.frozen = false; }
     tickStatus(w, e, dt);
     if (!e.alive) continue;
     if (e.def.ai === 'archer') w.wave.archers++; else if (e.def.ai === 'cavalry') w.wave.cavalry++;
@@ -51,7 +51,7 @@ export function updateEnemies(w: World, dt: number, only: ((e: Enemy) => boolean
       w.grid.update(e.idx, e.x, e.y, e.r);
       dx = p.x - e.x; dy = p.y - e.y; d = Math.hypot(dx, dy) || 1;
     }
-    want.x = want.y = 0; if (e.tide) e.speed = PLAYER.speed * LEGEND_FX.tide.speed; // 以玩家的基礎速度計，不隨加速改變
+    want.x = want.y = 0; if (e.tide) e.speed = PLAYER.speed * (w.coop || w.pvp ? LEGEND_FX.tide.speed : LEGEND_FX.tide.solo); // 以玩家的基礎速度計，不隨加速改變
     if (e.stunT > 0) {
       if (e.state === EState.Windup || e.state === EState.Cast) { e.state = EState.Chase; e.atkCd = 1; cancelTelegraphs(w, e.uid); }
       else if (e.state === EState.Dash && e.role !== 'boss') e.state = EState.Recover;
@@ -95,7 +95,7 @@ export function updateEnemies(w: World, dt: number, only: ((e: Enemy) => boolean
     if (K && e.role === 'boss' && Math.abs(e.x - K.x) < K.hw + 90 && Math.abs(e.y - K.y) < K.hh + 90) { e.x = clamp(e.x, K.x - K.hw + e.r, K.x + K.hw - e.r); e.y = clamp(e.y, K.y - K.hh + e.r, K.y + K.hh - e.r); }
     if (!Number.isFinite(e.x) || !Number.isFinite(e.y)) { e.x = p.x + 500; e.y = p.y; e.vx = e.vy = e.kbx = e.kby = 0; }
     w.grid.update(e.idx, e.x, e.y, e.r);
-    if (e.touchCd <= 0 && !dying(e) && e.stunT <= 0 && e.shoveT <= 0) {
+    if (e.touchCd <= 0 && !dying(e) && !aloft(e) && e.stunT <= 0 && e.shoveT <= 0) {
       const rr = e.r + PLAYER.radius - 3;
       if ((me.x - e.x) ** 2 + (me.y - e.y) ** 2 < rr * rr) {
         e.touchCd = ENEMY.hitIframeTouch;

@@ -25,7 +25,7 @@ export function applyGm(w: World, c: GmCmd, setSpeed: (v: number) => void): void
   for (let i = n0; i < w.evN; i++) if (['bossSpawn', 'plague', 'toast', 'legendWake'].includes(w.events[i].type)) w.events[i].type = 'dash';
 }
 let sel = '';
-/** 線上玩家清單：主選單只列狀態；局內可看裝備與數值，也能觀看畫面。開放互動的「定逾」另有操作按鈕。only：只列正在打 AI 模式或對戰的人 */
+/** 線上玩家清單：主選單列狀態，也能觀看他開著的選單；局內可看裝備與數值，也能觀看畫面。開放互動的「定逾」另有操作按鈕。only：只列正在打 AI 模式或對戰的人 */
 export const canSpectate = (r: OnlineRow): boolean => !r.menu && (r.mode === 'AI' || r.mode === '對戰');
 export function onlinePanel(watch: (pid: string, name: string) => void, only = false): HTMLElement {
   const box = el('div', 'gm'), list = el('div', 'gmlist'), note = el('p', 'hint', '讀取中…'); let timer = 0;
@@ -33,7 +33,8 @@ export function onlinePanel(watch: (pid: string, name: string) => void, only = f
     if (!all) { note.textContent = '暫時連不上雲端。'; return; } const rows = only ? all.filter(canSpectate) : all; note.textContent = only ? (rows.length ? `${rows.length} 人正在打 AI 模式或對戰。` : '目前沒有可以觀戰的對局。') : rows.length ? `${rows.length} 人在線。` : '目前沒有其他人在線。';
     list.replaceChildren(...rows.map((r) => {
       const c = el('div', 'gmrow' + (r.gm ? ' can' : '')), h = el('div', 'gmhead'); h.append(el('b', '', r.name)); c.append(h);
-      if (r.menu) { h.append(el('span', '', (r.mode || '主選單') + (r.idle ? '（離線）' : ''))); return c; } if (r.pz) h.append(el('span', '', r.idle ? '暫停（離線）' : '暫停'));
+      if (r.menu) { h.append(el('span', '', (r.mode || '主選單') + (r.idle ? '（離線）' : '')));
+        if (r.v === __BUILD__) h.append(btn('觀看', 'btn small', () => watch(r.pid, r.name))); return c; } if (r.pz) h.append(el('span', '', r.idle ? '暫停（離線）' : '暫停'));
       const inter = isAdmin() && !!r.gm && gmTarget(r.name), open = inter && sel === r.pid, g = loadParse(r.g), off = new Set((r.off ?? '').split(','));
       const same = r.v === __BUILD__, v = btn(same ? '觀看' : '版本不同，無法觀看', 'btn small' + (same ? ' primary' : ''), () => watch(r.pid, r.name)); v.disabled = !same; h.append(v); if (inter) h.append(btn(open ? '收起' : '互動', 'btn small', () => { sel = open ? '' : r.pid; draw(rows); }));
       c.append(el('p', 'gmline', `${r.mode}・${r.diff}　${clock(r.t)}　Lv.${r.lv}　生命 ${r.hp}／${r.mhp}　擊殺 ${r.k}`));

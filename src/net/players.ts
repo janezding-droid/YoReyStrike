@@ -1,6 +1,7 @@
 /** 測試身分用：各玩家的個人累計（遊玩、傳奇、被誰擊殺）。只讀取，不寫入。 */
 import { killerKey, addKill, type KillTally, type RunUpload } from './board';
 import { ADMIN, get } from './cloud';
+import { liveNames, withNames } from './names';
 import { addMine, type Mine } from './tally';
 import { expired, releases } from './version';
 import { MIN_RUN } from '../config/balance';
@@ -11,8 +12,8 @@ let memo: { at: number; p: Promise<PlayerSum[] | null> } | null = null;
 /** 一分鐘內重複打開不再重讀 */
 export function fetchPlayers(): Promise<PlayerSum[] | null> { const now = Date.now(); if (!memo || now - memo.at > 60_000) { const p = load(now); memo = { at: now, p }; void p.then((r) => { if (!r) memo = null; }); } return memo.p; }
 async function load(now: number): Promise<PlayerSum[] | null> {
-  const [mine, runs, own, pvp, list] = await Promise.all([get<Record<string, Mine>>('stats/mine'), get<Record<string, Run>>('runs'), get<Record<string, { t?: KillTally }>>('stats/ownKills'), get<Record<string, { name?: string }>>('stats/pvp'), releases()]);
-  return mine || runs ? mergePlayers(mine ?? {}, Object.values(runs ?? {}), own ?? {}, pvp ?? {}, now, (r) => expired(r.build, r.ts ?? 0, list)) : null;
+  const [mine, runs, own, pvp, list, names] = await Promise.all([get<Record<string, Mine>>('stats/mine'), get<Record<string, Run>>('runs'), get<Record<string, { t?: KillTally }>>('stats/ownKills'), get<Record<string, { name?: string }>>('stats/pvp'), releases(), liveNames()]);
+  return mine || runs ? withNames(mergePlayers(mine ?? {}, Object.values(runs ?? {}), own ?? {}, pvp ?? {}, now, (r) => expired(r.build, r.ts ?? 0, list)), names) : null;
 }
 /** 還沒有個人累計的玩家由逐局明細補算（純函式） */
 export function mergePlayers(mine: Record<string, Mine>, runs: readonly Run[], own: Record<string, { t?: KillTally }>, pvp: Record<string, { name?: string }>, now: number, old: (r: Run) => boolean): PlayerSum[] {

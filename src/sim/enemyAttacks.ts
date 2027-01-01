@@ -56,6 +56,8 @@ export function inTelegraph(t: Telegraph, x: number, y: number, pad: number): bo
     }
   }
 }
+/** 沒被命中的人：不論多遠都被震開 */
+export function shove(w: World, t: Telegraph): void { const p = w.player, dx = p.x - t.x, dy = p.y - t.y, d = Math.hypot(dx, dy) || 1; if (w.coop?.down) return; p.pushX += (dx / d) * t.blast; p.pushY += (dy / d) * t.blast; }
 export function updateTelegraphs(w: World, dt: number): void {
   const p = w.player, n = w.telegraphs.live.length;
   for (let i = 0; i < n; i++) {
@@ -72,11 +74,13 @@ export function updateTelegraphs(w: World, dt: number): void {
     }
     if (t.dmg <= 0) continue;
     emit(w, 'slam', t.x, t.y, t.r, t.shape === 'circle' ? 0 : t.shape === 'line' ? 1 : t.shape === 'sector' ? 2 : 3, t.ang, t.w);
+    let got = false;
     // 藍技能：命中的這一瞬間站著不動就不受傷；閃避被動無效
-    if (!(t.blue && !p.moving && p.blinkT <= 0) && inTelegraph(t, p.x, p.y, HURT_R) && hurtPlayer(w, t.dmg * weak(w, t), t.x, t.y, false, own ? foeName(own) : '', t.blue, own)) {
+    if (!(t.blue && !p.moving && p.blinkT <= 0) && inTelegraph(t, p.x, p.y, HURT_R) && (got = hurtPlayer(w, t.dmg * weak(w, t), t.x, t.y, t.blast > 0 /* 秒殺不會被剛碰撞的無敵時間擋掉 */, own ? foeName(own) : '', t.blue, own))) {
       if (t.pull !== 0) { const dx = t.x - p.x, dy = t.y - p.y, d = Math.hypot(dx, dy) || 1; p.pushX += (dx / d) * t.pull; p.pushY += (dy / d) * t.pull; }
       if (t.stun > 0 || t.slow > 0) ccPlayer(w, t.stun, t.slow, t.slowT);
     }
+    if (t.blast > 0 && !got) shove(w, t);
     if (w.coop?.lead) botsTelegraph(w, t);
     if (t.burstN > 0) shotRing(w, 'fire', t.x, t.y, t.burstN, t.burstSpd, t.dmg * 0.5, own, 0, t.slow);
     if (t.hazard > 0) { const h = spawnHazard(w, 'pool', t.x, t.y, t.r * 0.9, t.hazard, BOSS.hazardDmg * foeDmg(w) * bossTune(own?.bossRt?.def.id), own); if (h) h.slow = t.slow; }
@@ -110,8 +114,8 @@ export function updateShots(w: World, dt: number): void {
       if (!wall) s.inWall = false;
     }
     const dx = p.x - s.x, dy = p.y - s.y, d2 = dx * dx + dy * dy;
-    // 綠色炸彈：碰到玩家，或飛行方向與相對位置垂直（最接近的一刻）就引爆
-    if (s.fuse) { const q = w.coop ? seatPos(w, s.tgt) : p; if (d2 < (s.r + HURT_R) ** 2 || (!s.timed && (q.x - s.x) * s.vx + (q.y - s.y) * s.vy <= 0)) { burst(w, s); s.alive = false; } else w.shotGrid.update(s.idx, s.x, s.y, s.r); continue; }
+    // 毒彈：穿過玩家，只留下毒霧
+    if (s.fuse) { w.shotGrid.update(s.idx, s.x, s.y, s.r); continue; }
     if (d2 > 1500 * 1500) { if (w.coop && w.mates.some((m) => (m.x - s.x) ** 2 + (m.y - s.y) ** 2 < 1500 * 1500)) { w.shotGrid.update(s.idx, s.x, s.y, s.r); continue; } s.alive = false; continue; }
     if (d2 < (s.r + HURT_R) ** 2) {
       const hit = hurtPlayer(w, s.dmg * weak(w, s), s.x, s.y, s.heavy, s.by);
@@ -124,17 +128,22 @@ export function updateShots(w: World, dt: number): void {
   }
 }
 /** 綠色炸彈爆炸：波及半徑內受傷，並留下毒霧 */
-function burst(w: World, s: EnemyShot): void {
+export function burst(w: World, s: EnemyShot): void {
   const F = LEGEND_FX.bird, p = w.player, o = ownerAlive(w, s.owner, s.ownerUid);
   emit(w, 'slam', s.x, s.y, F.blastR, 0, 0, 0);
   if (d2p(s, p) < (F.blastR + HURT_R) ** 2) hurtPlayer(w, s.dmg * weak(w, s), s.x, s.y, true, s.by);
-  if (o && !isGuest(w)) spawnHazard(w, 'gas', s.x, s.y, F.cloudR, F.gasDur, 0, o);
+  if (o && !isGuest(w)) puff(w, s.x, s.y, F.cloudR, F.gasDur, o);
 }
 /** 毒彈沿路留下的毒霧：一條隨飛行伸長的長帶，各自的裝置自己畫，不必傳送 */
 function lane(w: World, s: EnemyShot): void {
   const o = ownerAlive(w, s.owner, s.ownerUid), F = LEGEND_FX.bird, a = Math.atan2(s.vy, s.vx); if (!o) return; let h = s.lane;
   if (!h || !h.alive || h.ownerUid !== s.ownerUid || Math.abs(h.ang - a) > 0.02) { h = s.lane = spawnHazard(w, 'gas', s.px, s.py, F.laneR, s.life - s.age + F.laneDur, 0, o); if (!h) return; h.sent = true; h.ang = a; }
   h.len = Math.hypot(s.x - h.x, s.y - h.y);
+}
+/** 放一團毒霧。同一個位置已經有就只延長它，不會疊加 */
+export function puff(w: World, x: number, y: number, r: number, dur: number, o: Enemy | null): void {
+  for (const h of w.hazards.live) if (h.alive && h.kind === 'gas' && h.len <= 0) { const d = Math.hypot(h.x - x, h.y - y); if (d + r > h.r + 10 && !(h.r >= r && d < r * 0.5)) continue; if (h.dur - h.t < dur - 0.5) { h.dur = h.t + dur; h.sent = false; } return; }
+  spawnHazard(w, 'gas', x, y, r, dur, 0, o);
 }
 /** 是否站在毒霧裡 */
 const inGas = (h: Hazard, x: number, y: number): boolean => { let dx = x - h.x, dy = y - h.y; if (h.len > 0) { const c = Math.cos(h.ang), s = Math.sin(h.ang), k = Math.max(0, Math.min(h.len, dx * c + dy * s)); dx -= c * k; dy -= s * k; } return dx * dx + dy * dy < (h.r + 4) ** 2; };
@@ -165,7 +174,7 @@ export function updateHazards(w: World, dt: number): void {
     if (h.kind === 'gas') continue;
     const on = h.t >= h.arm;
     if (h.kind === 'bar') {
-      if (h.spin === 1 && o) { h.x = o.x; h.y = o.y; } else if (on) { h.x += h.vx * dt; h.y += h.vy * dt; } // spin＝1：黏在主人身上（廚餘飛鳥的衝刺）
+      if (on) { h.x += h.vx * dt; h.y += h.vy * dt; }
       const dx = p.x - h.x, dy = p.y - h.y, c = Math.cos(h.ang), s = Math.sin(h.ang);
       sweepHit(w, h, o, on && Math.abs(dx * c + dy * s) < h.len / 2 && Math.abs(-dx * s + dy * c) < h.r + HURT_R * 0.6);
     } else if (h.kind === 'wave') {

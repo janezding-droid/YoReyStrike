@@ -10,7 +10,7 @@ import { heal, hurtPlayer, refillParry } from './combat';
 import { EState, type Hazard, type Telegraph } from './contracts';
 import { mateOf, reviveGain, reviveR, reviveSec, say, type CoopEvent } from './coop';
 import { lifeEnd, lifeStart, newLog, readSum, type RunLog } from './runLog';
-import { breathe, foeMul, inTelegraph } from './enemyAttacks';
+import { breathe, foeMul, inTelegraph, shove } from './enemyAttacks';
 import type { Mate } from './mates';
 import { xpToNextLevel } from './math';
 import { resolveMap, sep, updatePlayer } from './movement';
@@ -89,7 +89,7 @@ function bodyHits(w: World, g: World): void {
 }
 const inPool = (h: Hazard, x: number, y: number): boolean => (h.x - x) ** 2 + (h.y - y) ** 2 < (h.r + PLAYER.radius) ** 2;
 /** 預警讀條結束的那一刻 */
-export function botsTelegraph(w: World, t: Telegraph): void { for (const r of all(w).values()) { const p = r.g.player; if (mateOf(w, r.side)?.down || p.blinkT > 0 || (t.blue && !p.moving) || !inTelegraph(t, p.x, p.y, PLAYER.radius)) continue; hurtPlayer(r.g, t.dmg, t.x, t.y, false, '', t.blue); } }
+export function botsTelegraph(w: World, t: Telegraph): void { for (const r of all(w).values()) { const p = r.g.player; if (mateOf(w, r.side)?.down || p.blinkT > 0 || (t.blue && !p.moving) || !inTelegraph(t, p.x, p.y, PLAYER.radius)) continue; hurtPlayer(r.g, t.dmg, t.x, t.y, t.blast > 0, '', t.blue); } if (t.blast > 0) for (const r of all(w).values()) if (!mateOf(w, r.side)?.down && !inTelegraph(t, r.g.player.x, r.g.player.y, PLAYER.radius)) shove(r.g, t); }
 /** 傳奇身邊的持續失血：人機也一樣 */
 function auras(w: World, g: World, dt: number): void { if (w.pvp?.on || w.wave.legendsAlive + w.wave.bossesAlive <= 0) return; for (const e of w.enemies.live) if (e.alive && e.bossRt?.lg && !e.phantom) legendNear(g, w, e, dt); breathe(g, w, dt); }
 /** 選牌與開箱立即處理完 */

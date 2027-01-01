@@ -35,9 +35,9 @@ describe('其他武器調整', () => {
     expect(schoolOf('silver_chain')).toBe('guard'); expect(schoolOf('flail_chain')).toBe('amp');
     for (const id of ['clock_spider', 'twin_scythes']) { expect(PINNED.has(id)).toBe(true); expect(gearPinned(id, true)).toBe(true); }
   });
-  it('廚餘飛鳥的毒彈攔得下來，只耗一次首領飛行物的額度', () => {
+  it('廚餘飛鳥的毒彈攔得下來並就地爆開，只耗一次首領飛行物的額度', () => {
     const w = quiet(), e = spawnLegend(w, 7, -1, 500, 0)!, i = grantWeapon(w, 'sanctum_pillar'); i.cdT = 1e9; spawnZone(w, 'pillar', 120, -300, 1, 1e9, 0, i); spawnZone(w, 'pillar', 120, 300, 1, 1e9, 0, i); const s = spawnShot(w, 'bomb', 200, 0, Math.PI, 200, 1, e, 11, 4)!; s.fuse = true; e.stunT = 99;
-    const uid = s.idx; run(w, 0.5); expect(w.shots.items[uid].alive).toBe(false); expect(w.stats.parried).toBe(1); expect(w.hazards.live.some((h) => h.alive && h.kind === 'gas' && Math.hypot(h.x - 120, h.y) < 80)).toBe(false);
+    const uid = s.idx; run(w, 0.5); expect(w.shots.items[uid].alive).toBe(false); expect(w.stats.parried).toBe(1); expect(w.hazards.live.some((h) => h.alive && h.kind === 'gas' && h.len <= 0 && Math.hypot(h.x - 120, h.y) < 110)).toBe(true); // 被攔下就在原地爆開
   });
   it('AI 模式的敵方飛行物快 25%', () => {
     const sp = (ai: boolean): number => { const w = quiet(); w.stats.ai = ai; const s = spawnShot(w, 'orb', 0, 0, 0, 200, 1, spawnEnemy(w, 'archer', 9, 9))!; return Math.hypot(s.vx, s.vy); }; expect(sp(true) / sp(false)).toBeCloseTo(1.25, 5);

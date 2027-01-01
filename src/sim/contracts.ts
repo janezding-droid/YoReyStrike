@@ -199,6 +199,7 @@ export interface Telegraph extends Poolable {
   stun: number; slow: number; slowT: number;
   /** 讀條完成時朝 ang 方向射出的瞄準彈數（首領壓制射擊） */
   volley: number;
+  /** 沒被命中的人被震開的初速（愛上雷神的跳劈） */ blast: number;
   /** 藍技能：站著不動就不受傷 */
   blue: boolean;
   /** −1＝一般；其他＝決鬥場中央的瘟疫醫生（綠色） */
@@ -208,7 +209,7 @@ export interface Telegraph extends Poolable {
 }
 export interface EnemyShot extends Poolable {
   vis: 'bolt' | 'orb' | 'fire' | 'stone' | 'crow' | 'bomb';
-  /** 飛到最接近玩家的位置就引爆（廚餘飛鳥） */ fuse: boolean; /** 毒彈：飛到壽命結束才引爆 */ timed: boolean; /** 毒彈沿路留下的毒霧 */ lane: Hazard | null; /** 剛穿過傳送門，age 到這之前不再傳送 */ port: number;
+  /** 毒彈（廚餘飛鳥）：穿過玩家，飛到壽命結束、撞到障礙或被攔截才引爆 */ fuse: boolean; /** 毒彈沿路留下的毒霧 */ lane: Hazard | null; /** 剛穿過傳送門，age 到這之前不再傳送 */ port: number;
   x: number; y: number; px: number; py: number; vx: number; vy: number;
   /** 被空間禁制彈過幾次 */ hop: number;
   r: number; dmg: number; life: number; age: number;
@@ -333,7 +334,7 @@ export interface RunStats {
   /** 與各傳奇的交戰：[總秒數, 次數] */ fights?: Record<string, [number, number]>;
   exEliteSpawned: number; exGruntSpawned: number; evolutions: number;
   /** 玩家主動提早結算 */
-  endedEarly: boolean;
+  endedEarly: boolean; /** 開局時是測試身分：整局有權限，也永遠不計入封神榜 */ adm?: boolean; /** 已擊倒過本局第一個精英（必掉寶箱） */ elite1?: boolean;
   /** 給玩家最後一擊的敵人 */
   killer: string;
 }

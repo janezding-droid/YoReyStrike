@@ -2,7 +2,7 @@
 import { fxMul, type FxSet } from '../config/multiFx';
 import { ELO, PVP, TIERS, type PvpMode } from '../config/pvp';
 
-export interface PvpUser { pid: string; name: string; elo: number; g: number; starter: string; /** 不列入段位 */ x?: number; /** 人機 */ bot?: 1; /** NvN 的隊伍 */ t?: number }
+export interface PvpUser { pid: string; name: string; elo: number; g: number; starter: string; /** 不列入段位 */ x?: number; /** 人機 */ bot?: 1; /** 今天的計杯場次已用完：照常下注顯示，杯數不變 */ cap?: 1; /** NvN 的隊伍 */ t?: number }
 export interface PvpSnap {
   x: number; y: number; vx: number; vy: number; hp: number; lv: number; k: number; pw: number; sc: string; bl: number; inv: boolean; dead: number;
   /** 所在輪次；對各座位的累計傷害（換輪歸零）、累計派兵與詛咒次數 */
@@ -91,7 +91,7 @@ export function eloDeltas(d: PvpRoom, order: readonly number[]): number[] {
   const st = stakesOf(d), pot = st.reduce((a, b) => a + b, 0), out = st.map((x) => -x), S = scorers(d), n = S.length; order = order.filter((i) => S.includes(i));
   if (d.mode === 'ffa') { let left = pot; for (let r = n - 2; r >= 0; r--) { const v = r ? Math.round((pot * 2 * (n - 1 - r)) / (n * (n - 1))) : left; out[order[r]] += v; left -= v; } }
   else { const win = S.filter((i) => teamOf(d, i) === teamOf(d, order[0])); let left = pot; win.forEach((i, k) => { const v = Math.round(left / (win.length - k)); out[i] += v; left -= v; }); }
-  return out.map((v, i) => (S.includes(i) ? Math.max(ELO.floor - d.u[i].elo, v) : 0));
+  return out.map((v, i) => (S.includes(i) && !d.u[i].cap ? Math.max(ELO.floor - d.u[i].elo, v) : 0));
 }
 // ── 裝備摘要：武器 id:等級:進化，被動 id:等級 ──
 export interface GearLine { id: string; lv: number; evo: boolean }

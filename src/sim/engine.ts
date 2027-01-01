@@ -45,6 +45,7 @@ export function step(w: World, input: SimInput): void {
   if (w.phase === 'gameover' || (w.phase !== 'playing' && !w.coop)) return;
   const dt = FIXED_DT, C = w.coop, n0 = w.evN;
   // 合作：沒有任何人能行動時整個戰場凍結
+  if (w.pvp) w.hitStop = 0; // 多人模式沒有頓幀
   if (C) { if (C.lead) C.frozen = !eligible(w).length || allHold(w); w.hitStop = 0; if (C.frozen) { w.dt = dt; updateCoop(w, dt); input.blink = false; return; } }
   w.dt = dt; w.tick++; w.time = w.time + dt; w.depth = 0;
   w.input.mx = input.mx; w.input.my = input.my; w.input.aim = input.aim; w.input.ax = input.ax; w.input.ay = input.ay;

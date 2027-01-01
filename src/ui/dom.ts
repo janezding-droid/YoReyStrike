@@ -18,21 +18,11 @@ export function icon(id: string, evolved = false): string {
   c.scale(1.9, 1.9); (id === 'war_axe' && evolved ? SHOT_GLYPHS.bone_hammer : GLYPHS[id] ?? GLYPHS.chest)(c, col);
   u = cv.toDataURL(); cache.set(k, u); return u;
 }
-export function iconEl(id: string, evolved = false, cls = 'ico'): HTMLImageElement { const i = el('img', cls + (evolved ? ' evo' : '')); i.src = icon(id, evolved); i.alt = ''; i.draggable = false; return i; }
+export function iconEl(id: string, evolved = false, cls = 'ico'): HTMLImageElement { const i = el('img', cls + (evolved ? ' evo' : '')); i.src = icon(id, evolved); i.dataset.ico = id + (evolved ? '*' : ''); i.alt = ''; i.draggable = false; return i; }
 export const clock = (s: number): string => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 export class Modal {
   readonly root: HTMLElement;
   constructor(host: HTMLElement, cls: string) { this.root = el('div', `modal ${cls}`); this.root.hidden = true; host.append(this.root); }
   get open(): boolean { return !this.root.hidden; }
   show(): void { this.root.hidden = false; } hide(): void { this.root.hidden = true; }
-}
-/** 點一下就能改的文字：Enter 或離開輸入框時送出，Esc 取消 */
-export function editable(at: HTMLElement, done: (v: string) => void): void {
-  at.classList.add('editable'); at.title = '點一下改名'; at.setAttribute('role', 'button');
-  at.addEventListener('click', (e) => {
-    e.stopPropagation(); e.preventDefault(); if (at.querySelector('input')) return;
-    const was = at.textContent ?? '', i = el('input', 'namein'); i.maxLength = 16; i.value = was; i.setAttribute('aria-label', '修改暱稱'); at.replaceChildren(i); i.focus(); i.select(); let over = false;
-    const end = (save: boolean): void => { if (over) return; over = true; const v = i.value.trim(); at.textContent = save && v ? v : was; if (save && v && v !== was) done(v); };
-    i.addEventListener('keydown', (k) => { k.stopPropagation(); if (k.key === 'Enter') end(true); else if (k.key === 'Escape') end(false); }); i.addEventListener('keyup', (k) => k.stopPropagation()); i.addEventListener('blur', () => end(true)); i.addEventListener('click', (k) => k.stopPropagation());
-  });
 }

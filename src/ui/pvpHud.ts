@@ -2,6 +2,7 @@
 import { PVP, SHOP, SIDE_COLORS, type ShopId } from '../config/pvp';
 import { PASSIVE_MAP, PASSIVE_MAX, type PassiveId } from '../config/passives';
 import { WEAPON_MAP, WEAPON_MAX, type WeaponId } from '../config/weapons';
+import { ELO } from '../config/pvp';
 import { eloDeltas, loadParse, scorers, sidesOf, stakesOf, teamOf, tierOf, tierText, type GearLine, type PvpRoom } from '../sim/pvpRules';
 import type { World } from '../sim/world';
 import { btn, el, iconEl, Modal } from './dom';
@@ -81,10 +82,10 @@ export class PvpResult extends Modal {
     p.append(el('h2', '', d.mode === 'ffa' ? (won ? '第一名！' : `第 ${order.indexOf(g.side) + 1} 名`) : won ? '勝利！' : '落敗'));
     (duel ? order.slice(0, 1) : order).forEach((i, k) => {
       const u = us[i], e = u.elo + ds[i], r = el('div', 'pvprow' + (i === g.side ? ' me' : '')); r.style.setProperty('--pc', SIDE_COLORS[i]);
-      const el2 = el('span', 'elo', prac ? '練習' : u.bot ? '人機' : `${e}杯（${sign(ds[i])}）`), t = el('span', 'tier', prac || u.bot ? '' : tierText(e)); t.style.color = tierOf(e).color;
+      const el2 = el('span', 'elo', prac ? '練習' : u.bot ? '人機' : u.cap ? `${u.elo}杯（不計）` : `${e}杯（${sign(ds[i])}）`), t = el('span', 'tier', prac || u.bot ? '' : tierText(e)); t.style.color = tierOf(e).color;
       r.append(el('b', 'no', d.mode === 'ffa' ? (S.has(i) ? String(k + 1) : '—') : teamOf(d, i) === T ? '勝' : '敗'), el('span', 'nm', i === g.side ? `${u.name}（你）` : u.name), el('span', '', d.q?.[i] ? '離線' : S.has(i) ? `${pts[i]} 分` : '不計分'), el('span', '', `擊殺 ${(d.s?.[i]?.k ?? 0).toLocaleString()}`), t, el2); list.append(r);
     });
     const bar = el('div', 'bar'); bar.append(btn('再來一場', 'btn primary', () => this.again()), btn('回到標題', 'btn', () => this.home()));
-    p.append(list, el('p', 'hint', prac ? '練習場不影響杯數與勝敗。' : `獎池 ${pot} 杯，你下注 ${st[g.side]} 杯${d.rb ? `（含賽點加注）` : ''}，結果 ${sign(ds[g.side])}。${d.mode === 'ffa' ? '獎池依名次分配，最後一名拿不到。' : '勝方拿走整個獎池。'}`), bar); this.root.replaceChildren(p); this.show();
+    p.append(list, el('p', 'hint', prac ? '練習場不影響杯數與勝敗。' : `獎池 ${pot} 杯，你下注 ${st[g.side]} 杯${d.rb ? `（含賽點加注）` : ''}，結果 ${d.u[g.side].cap ? `不計（今天已滿 ${ELO.perDay} 場）` : sign(ds[g.side])}。${d.mode === 'ffa' ? '獎池依名次分配，最後一名拿不到。' : '勝方拿走整個獎池。'}`), bar); this.root.replaceChildren(p); this.show();
   }
 }

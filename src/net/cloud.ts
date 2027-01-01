@@ -60,41 +60,39 @@ export async function serverOffset(path: string): Promise<number> {
 
 // ── 玩家身分（暱稱、隨機 id，無需登入） ─────────────────────
 const PROFILE = 'yourui-tegong-profile';
-export interface Profile { pid: string; name: string; /** 對戰模式的暱稱，與單機分開；沒設定過就先沿用單機暱稱 */ pvp?: string }
+export interface Profile { pid: string; name: string; /** 上次同步到雲端的名字 */ sy?: string }
 export function randomId(n: number, abc = 'abcdefghijkmnpqrstuvwxyz23456789'): string {
   const a = new Uint32Array(n); crypto.getRandomValues(a);
   let s = ''; for (const x of a) s += abc[x % abc.length]; return s;
 }
+const keep = (p: Profile): void => { try { localStorage.setItem(PROFILE, JSON.stringify(p)); } catch { /* 無 */ } };
+/** 所有模式共用同一個暱稱；舊版分開存的對戰暱稱只在單機沒有名字時沿用 */
 export function profile(): Profile {
-  try { const p = JSON.parse(localStorage.getItem(PROFILE) ?? 'null') as Profile | null; if (p && p.pid) return p; } catch { /* 無 */ }
-  const p = { pid: randomId(12), name: '' }; try { localStorage.setItem(PROFILE, JSON.stringify(p)); } catch { /* 無 */ }
-  return p;
+  try { const p = JSON.parse(localStorage.getItem(PROFILE) ?? 'null') as (Profile & { pvp?: string }) | null; if (p && p.pid) { if (p.pvp !== undefined) { if (!p.name) p.name = p.pvp; delete p.pvp; keep(p); } return p; } } catch { /* 無 */ }
+  const p = { pid: randomId(12), name: '' }; keep(p); return p;
 }
-/** 名字輸入成這個時，暫停選單會出現除錯面板；同時名字鎖定到本局結束。以字碼組成，不出現在遊戲檔案的文字裡 */
+/** 種子碼輸入這個：開局時取得全部測試權限。以字碼組成，不出現在遊戲檔案的文字裡。當成名字沒有任何作用 */
 export const ADMIN = [31649, 29702, 21729].map((c) => String.fromCharCode(c)).join('');
-/** 種子碼輸入這個：可以查看在線玩家與觀看，但不能發送戰報；當成名字沒有作用 */
+/** 種子碼輸入這個：可以查看在線玩家與觀看，但不能發送戰報 */
 export const PLANNER = [31574, 21123].map((c) => String.fromCharCode(c)).join('');
 /** 給其他玩家看的名字 */
-export const shownName = (n: string): string => (!n || n === ADMIN ? '無名騎士' : n);
-export const isAdmin = (): boolean => profile().name === ADMIN;
-let running = (): boolean => false;
-/** 由主程式告知是否有尚未結束的一局（含已存檔、暫時離開的；合作不算） */
-export const setRunning = (f: () => boolean): void => { running = f; };
-export const nameLocked = (): boolean => isAdmin() && running();
-/** free：合作大廳的暱稱不受鎖定影響 */
-export function setName(name: string, free = false): Profile {
-  if (!free && nameLocked()) return profile();
-  const old = profile(), p = { ...old, name: cleanName(name) }; if (old.pvp === undefined && old.name) p.pvp = old.name; // 之前用過的名字留給對戰
-  try { localStorage.setItem(PROFILE, JSON.stringify(p)); } catch { /* 無 */ }
-  return p;
-}
-/** 對戰暱稱：獨立儲存；改名時同步段位排行上的名字 */
-export const pvpName = (): string => { const p = profile(); return p.pvp ?? p.name; };
-export function setPvpName(name: string): string {
-  const was = pvpName(), n = cleanName(name), p = { ...profile(), pvp: n }; try { localStorage.setItem(PROFILE, JSON.stringify(p)); } catch { /* 無 */ }
-  if (n && n !== was) void get<{ name: string }>(`stats/pvp/${p.pid}`).then((r) => { if (r && pvpName() === n) void put(`stats/pvp/${p.pid}/name`, n); });
-  return n;
-}
+export const shownName = (n = profile().name): string => (!n || n === ADMIN ? '無名騎士' : n);
+// ── 種子碼欄位：通行字樣開戰後不清掉，重新整理也還在 ──
+const CODE = 'yourui-tegong-code'; let code = ((): string => { try { return sessionStorage.getItem(CODE) ?? ''; } catch { return ''; } })();
+export const seedCode = (): string => code;
+export const isPass = (s = code): boolean => s.trim() === ADMIN || s.trim() === PLANNER;
+export function setSeedCode(s: string): void { code = s; try { if (isPass()) sessionStorage.setItem(CODE, s); else sessionStorage.removeItem(CODE); } catch { /* 無 */ } }
+/** 現在開新的一局會不會有測試權限 */
+export const typedAdmin = (): boolean => code.trim() === ADMIN;
+let run = (): boolean | null => null;
+/** 由主程式告知目前這一局開局時的身分；null＝不在局內 */
+export const setRun = (f: () => boolean | null): void => { run = f; };
+/** 局內以開局當時為準，中途改種子碼不會得到也不會失去權限 */
+export const isAdmin = (): boolean => run() ?? typedAdmin();
+let renamed = (): void => undefined;
+export const onRename = (f: () => void): void => { renamed = f; };
+export function setName(name: string): Profile { const p = { ...profile(), name: cleanName(name) }; keep(p); renamed(); return p; }
+export const synced = (n: string): void => keep({ ...profile(), sy: n });
 export const cleanName = (s: string): string => s.replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 16);
 
 export type { DifficultyId };

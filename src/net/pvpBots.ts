@@ -8,7 +8,7 @@ import { resolveMap, sep } from '../sim/movement';
 import { arenaAt, clearArena, standAt } from '../sim/pvp';
 import { loadCode, pvpState, sidesOf, teamOf, type PvpRoom, type PvpSnap, type PvpState } from '../sim/pvpRules';
 import type { World } from '../sim/world';
-import { profile, pvpName } from './cloud';
+import { profile, shownName } from './cloud';
 import { botUser, type PvpLink, type SeatSnap } from './pvp';
 
 /** 各流派喜歡站的距離 */
@@ -67,7 +67,7 @@ export class PvpBots implements PvpLink {
   readonly code = 'LOCAL'; readonly side = 0; readonly practice = true; readonly wire = null; error = ''; data: PvpRoom; readonly startAt: number; private froze = 0; private held = 0;
   constructor(mode: PvpMode, n: number, starter: string, private clock: () => number = Date.now, readonly rnd: () => number = Math.random, seed = (Math.random() * 0xffffffff) >>> 0) {
     const t = clock(), p = profile(), T = mode === 'team'; this.startAt = t + 3000;
-    this.data = { kind: 'pvp', state: 'ready', mode, n, created: t, readyAt: t, seed, build: '', u: { 0: { pid: p.pid, name: pvpName() || '無名騎士', elo: ELO.start, g: 0, starter, ...(T ? { t: 0 } : {}) } }, s: {}, l: {}, r: {}, ch: {}, q: {}, dd: {} };
+    this.data = { kind: 'pvp', state: 'ready', mode, n, created: t, readyAt: t, seed, build: '', u: { 0: { pid: p.pid, name: shownName(), elo: ELO.start, g: 0, starter, ...(T ? { t: 0 } : {}) } }, s: {}, l: {}, r: {}, ch: {}, q: {}, dd: {} };
     for (let i = 1; i < n; i++) this.data.u[i] = botUser(i, Object.values(this.data.u), ALL_STARTS[Math.floor(rnd() * ALL_STARTS.length)], T ? i % 2 : undefined);
   }
   now(): number { return (this.froze || this.clock()) - this.held; }

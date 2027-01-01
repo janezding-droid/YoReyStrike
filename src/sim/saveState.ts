@@ -134,12 +134,12 @@ export function loadWorld(text: string): World {
   // 舊存檔沒有首領傷害欄位：補上預設值
   w.stats.bossTime ??= 0; w.stats.shotHits ??= 0; w.stats.parried ??= 0; w.player.shotT ??= 0;
   for (const e of w.enemies.live) { e.stunCd ??= 0; e.kbFat ??= 0; e.bounty ??= 0; e.group ??= 0; e.phantom ??= false; e.tide ??= false; e.dieAt ??= 0; e.rival ??= -1; e.tgt ??= -1; e.tgtT ??= 0; e.net ??= null; if (e.bossRt) { e.bossRt.volT ??= 2; e.bossRt.grey ??= 0; e.bossRt.gf ??= 0; e.bossRt.foe ??= 0; e.bossRt.lg ??= null; e.bossRt.by ??= {}; } }
-  for (const t of w.telegraphs.live) { t.blue ??= false; t.inv ??= false; t.side ??= -1; t.sent ??= true; }
+  for (const t of w.telegraphs.live) { t.blue ??= false; t.inv ??= false; t.side ??= -1; t.sent ??= true; t.blast ??= 0; }
   for (const h of w.hazards.live) { h.blue ??= false; h.cut = Infinity; h.arm ??= 0; h.vx ??= 0; h.vy ??= 0; h.touch ??= false; h.sent ??= true; }
   for (const p of w.projectiles.live) { p.inWall ??= true; p.pin ??= 0; }
   for (const p of w.pickups.live) { p.nid ??= 0; }
   { const p = w.player; p.blueT ??= 0; p.gasT ??= 0; p.mireT ??= 0; p.blinkN ??= BLINK.max; p.blinkCd ??= 0; p.blinkT ??= 0; p.fastT ??= 0; w.input.blink = false; }
-  for (const s of w.shots.live) { s.by ??= ''; s.inWall ??= false; s.fuse ??= false; s.timed ??= false; s.lane ??= null; s.port ??= 0; s.hop ??= 0; s.side ??= -1; s.sent ??= true; s.tgt ??= -1; }
+  for (const s of w.shots.live) { s.by ??= ''; s.inWall ??= false; s.fuse ??= false; s.lane ??= null; s.port ??= 0; s.hop ??= 0; s.side ??= -1; s.sent ??= true; s.tgt ??= -1; }
   w.stats.killer ??= ''; w.player.plagueT ??= 0; w.wave.legendsAlive ??= 0; w.field ??= newField(); w.loan ??= null; w.wideT ??= 0; w.offT ??= 0; w.lastTop ??= ''; w.born ??= LEGENDS.map(() => 0); while (w.born.length < LEGENDS.length) w.born.push(0); w.field = { ...newField(), ...w.field }; w.field.lock ??= null; w.field.portals ??= []; w.field.spent ??= []; w.field.portT ??= 0; w.field.splats ??= []; w.map.voids ??= []; w.field.met ??= 0; w.field.runes ??= 0; w.field.mercy ??= 0; w.field.guideT ??= 0; migrateRoster(w);
   const st = w.player.stats as unknown as Record<string, number>, def = baseStats() as unknown as Record<string, number>, raw = w.raw as unknown as Record<string, number>, raw0 = emptyRaw() as unknown as Record<string, number>;
   for (const k in def) st[k] ??= def[k];

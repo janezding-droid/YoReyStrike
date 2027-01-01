@@ -5,7 +5,7 @@ import { LEGEND, LEGEND_FX, LEGENDS } from '../src/config/legends';
 import { hurtEnemy, hurtPlayer } from '../src/sim/combat';
 import { EState, type Enemy } from '../src/sim/contracts';
 import { createWorld, step } from '../src/sim/engine';
-import { foeMul } from '../src/sim/enemyAttacks';
+import { foeMul, puff } from '../src/sim/enemyAttacks';
 import { addLegends, legendCount } from '../src/net/board';
 import { dying } from '../src/sim/legendAI2';
 import { platePos, plate } from '../src/sim/legends';
@@ -26,20 +26,18 @@ const mine = (w: World): World => { w.cheats.god = false; w.player.iframe = w.pl
 
 describe('廚餘飛鳥', () => {
   const bombs = (w: World): number => w.shots.live.filter((s) => s.alive && s.fuse).length;
-  it('未狂暴：丟三顆毒彈後接三次衝刺，每次衝刺再丟三顆；爆炸與飛行路徑都有毒霧', () => {
-    const { w, e } = wake('bird'); let shots = 0, dash = 0, was = 0, lane = 0, cloud = 0, bar = 0; const seen = new Set<unknown>();
-    run(w, 14, still, () => { for (const s of w.shots.live) { const k = s.vx * 1e3 + s.vy; if (s.fuse && !seen.has(k)) { seen.add(k); shots++; } } if (e.state === EState.Dash && was !== EState.Dash) dash++; was = e.state; for (const h of w.hazards.live) if (h.alive && h.kind === 'gas') { lane = Math.max(lane, h.len); if (h.r === LEGEND_FX.bird.cloudR) cloud++; } bar += w.hazards.live.filter((h) => h.alive && h.kind === 'bar').length; });
-    expect(e.bossRt!.phase).toBe(1); expect(dash).toBeGreaterThanOrEqual(6); expect(shots).toBeGreaterThanOrEqual(dash * 3); expect(lane).toBeGreaterThan(80); expect(cloud).toBeGreaterThan(0); expect(bar).toBe(0);
+  it('衝刺時朝玩家丟兩顆，不再有藍色長條；狂暴另有一圈十顆；毒彈穿過玩家、飛到衝刺距離兩倍才爆', () => {
+    for (const rage of [false, true]) {
+      const { w, e } = wake('bird'), F = LEGEND_FX.bird; if (rage) e.hp = e.maxHp * 0.4; let dash = 0, was = 0, at = 0, bar = 0, cloud = 0, ring = 0, far = 0; const from = new Map<object, { x: number; y: number; a: number }>();
+      run(w, 14, still, () => { e.hp = Math.max(e.hp, e.maxHp * 0.4); const fresh = w.shots.live.filter((s) => s.alive && s.fuse && s.age <= 1 / 60 + 1e-6).length; ring = Math.max(ring, fresh); if (e.state === EState.Dash && was !== EState.Dash) { dash++; at = Math.max(at, fresh); } was = e.state; bar += w.hazards.live.filter((h) => h.alive && h.kind === 'bar').length; for (const h of w.hazards.live) if (h.alive && h.kind === 'gas' && h.r === F.cloudR) cloud++;
+        for (const s of w.shots.live) if (s.alive && s.fuse) { const o = from.get(s); if (!o || s.age < o.a) from.set(s, { x: s.x, y: s.y, a: s.age }); else { o.a = s.age; far = Math.max(far, Math.hypot(s.x - o.x, s.y - o.y)); } } });
+      const len = (rage ? e.bossRt!.def.p2 : e.bossRt!.def.p1)[0].len!; expect(dash).toBeGreaterThanOrEqual(3); expect(at).toBe(2); expect(bar).toBe(0); expect(cloud).toBeGreaterThan(0); if (rage) expect(ring).toBe(F.ring); expect(far).toBeGreaterThan(len); expect(far).toBeLessThanOrEqual(len * F.reach + 10);
+    }
   });
-  it('狂暴：衝刺帶著垂直的藍色長條，另有一圈十顆飛到衝刺距離兩倍才爆', () => {
-    const { w, e } = wake('bird'); e.hp = e.maxHp * 0.4; let ring = 0, far = 0; const F = LEGEND_FX.bird; const from = new Map<unknown, [number, number]>();
-    run(w, 9, still, () => { e.hp = Math.max(e.hp, e.maxHp * 0.4); ring = Math.max(ring, w.shots.live.filter((s) => s.alive && s.timed).length); for (const s of w.shots.live) if (s.timed && s.alive) { const k = s.vx * 1e3 + s.vy, o = from.get(k) ?? [s.x, s.y]; from.set(k, o as [number, number]); far = Math.max(far, Math.hypot(s.x - o[0], s.y - o[1])); }
-      const h = w.hazards.live.find((q) => q.alive && q.kind === 'bar'); if (h && e.state === EState.Dash) { expect(Math.hypot(h.x - e.x, h.y - e.y)).toBeLessThan(20); expect(Math.abs(Math.cos(h.ang) * e.dashX + Math.sin(h.ang) * e.dashY)).toBeLessThan(0.01); expect(h.blue).toBe(true); far = Math.max(far, 1); } });
-    expect(ring).toBeGreaterThanOrEqual(F.ring - 2); expect(far).toBeGreaterThan(900); expect(far).toBeLessThanOrEqual(640 * F.reach + 10);
-  });
-  it('毒霧：每秒 15%、速度 -30%、長帶也算；毒彈掠過最近點引爆', () => {
-    const q = quiet(), b = spawnEnemy(q, 'serf', 900, 0)!; b.speed = 0; const s = spawnShot(q, 'bomb', -200, 80, 0, 330, 5, b)!; s.fuse = true; run(q, 1.2); const g = q.hazards.live.find((h) => h.kind === 'gas' && h.r === LEGEND_FX.bird.cloudR)!, l = q.hazards.live.find((h) => h.kind === 'gas' && h.len > 0)!; expect(Math.abs(g.x)).toBeLessThan(12); expect(l.len).toBeGreaterThan(190); expect(bombs(q)).toBe(0);
-    q.player.x = q.player.px = -100; q.player.y = q.player.py = 80; mine(q); g.alive = false; q.player.mireT = 0; const hp = q.player.hp, v = moveSpeed(q); run(q, 1); expect((hp - q.player.hp) / q.player.stats.maxHp).toBeCloseTo(0.15, 2); expect(moveSpeed(q) / v).toBeCloseTo(0.7); q.player.x = 600; run(q, 21); expect(q.hazards.live.some((h) => h.alive && h.kind === 'gas')).toBe(false); expect(moveSpeed(q)).toBeCloseTo(v);
+  it('毒霧：每秒 10%、速度 -30%、長帶也算；同一處不疊加', () => {
+    const q = quiet(), b = spawnEnemy(q, 'serf', 900, 0)!; b.speed = 0; const s = spawnShot(q, 'bomb', -200, 0, 0, 330, 5, b)!; s.fuse = true; s.life = 1.2; run(q, 0.7); expect(s.alive).toBe(true); expect(s.x).toBeGreaterThan(20); run(q, 0.6); expect(bombs(q)).toBe(0);
+    const g = q.hazards.live.find((h) => h.alive && h.kind === 'gas' && h.len <= 0)!; expect(Math.abs(g.x - 193)).toBeLessThan(8); const n = (): number => q.hazards.live.filter((h) => h.alive && h.kind === 'gas' && h.len <= 0).length, was = n(); puff(q, g.x + 20, g.y, LEGEND_FX.bird.cloudR, 20, b); expect(n()).toBe(was); puff(q, g.x + 400, g.y, LEGEND_FX.bird.cloudR, 20, b); expect(n()).toBe(was + 1);
+    q.player.x = q.player.px = -100; q.player.y = q.player.py = 0; mine(q); q.player.mireT = 0; const hp = q.player.hp, v = moveSpeed(q); run(q, 1); expect((hp - q.player.hp) / q.player.stats.maxHp).toBeCloseTo(0.1, 2); expect(moveSpeed(q) / v).toBeCloseTo(0.7); q.player.x = -600; run(q, 21); expect(q.hazards.live.some((h) => h.alive && h.kind === 'gas')).toBe(false);
   });
   it('倒下後撲到頭上、2 秒自爆固定 1 滴；期間打不到；留下三個寶箱且毒霧散去', () => {
     const { w, e } = wake('bird'); run(w, 6); e.x = w.player.x + 500; fell(w, e); expect(e.alive).toBe(true); expect(dying(e)).toBe(true); expect(fell(w, e)).toBe(false);

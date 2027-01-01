@@ -60,6 +60,7 @@ export function spawnEnemy(w: World, id: EnemyId, x: number, y: number, role: En
     e.mass = X.mass; e.kbResist = X.kbResist; e.armor = X.armor; e.xp = X.xp; e.speed = X.speed * SP;
     e.atkCd = 1.5 + w.rng.next() * 3;
   }
+  if (role === 'exGrunt' || (role === 'normal' && d.ai !== 'heavy')) e.speed *= ENEMY.mobSpeed;
   if (w.pvp) e.speed *= PVP.mobSpeed; else if (w.coop) e.speed *= COOP.mobSpeed;
   if (w.coop) e.hp *= role === 'normal' || role === 'exGrunt' ? mobHpScale(w) : eliteScale(w);
   e.maxHp = e.hp;
@@ -71,7 +72,7 @@ export const newBossRt = (w: World, B: BossDef, cycle: number, order: number): B
 /** 輪替傳奇目前的生命倍率 */
 export function tailHp(w: World): number {
   let m = TAIL_HP.base; for (const [f, h] of Object.values(w.stats.felled ?? {})) { const a = Math.min(TAIL_HP.cap, f); m -= a * TAIL_HP.full + Math.min(TAIL_HP.cap - a, h) * TAIL_HP.half; }
-  return m;
+  return Math.max(1, m);
 }
 export function spawnBoss(w: World, order: number, x: number, y: number): Enemy | null {
   const e = w.enemies.acquire();
@@ -143,7 +144,7 @@ export function spawnTelegraph(w: World, shape: TeleShape, x: number, y: number,
   const t = w.telegraphs.acquire();
   if (!t) return null;
   t.shape = shape; t.x = x; t.y = y; t.ang = ang; t.r = r; t.w = width; t.t = 0; t.dur = Math.max(0.1, dur); t.dmg = dmg;
-  t.owner = owner ? owner.idx : -1; t.ownerUid = owner ? owner.uid : 0; t.arrow = false; t.burstN = 0; t.burstSpd = 0; t.hazard = 0; t.pull = 0; t.stun = 0; t.slow = 0; t.slowT = 0; t.volley = 0; t.blue = t.inv = false; t.side = -1; t.sent = false;
+  t.owner = owner ? owner.idx : -1; t.ownerUid = owner ? owner.uid : 0; t.arrow = false; t.burstN = 0; t.burstSpd = 0; t.hazard = 0; t.pull = 0; t.stun = 0; t.slow = 0; t.slowT = 0; t.volley = 0; t.blast = 0; t.blue = t.inv = false; t.side = -1; t.sent = false;
   // 從攻擊者身上射出的直線會被石頭與樹擋下
   if (shape === 'line' && dmg > 0 && owner && (x - owner.x) ** 2 + (y - owner.y) ** 2 < (owner.r + 24) ** 2) t.r = w.map.rayLen(x, y, ang, r, owner.r * 0.6);
   return t;
@@ -155,9 +156,10 @@ export function spawnShot(w: World, vis: EnemyShot['vis'], x: number, y: number,
   if (!s) return null;
   const heavy = owner?.role === 'boss';
   if (w.stats.ai) speed *= HONOR.shotSpeed; // AI 模式：所有敵方飛行物更快
+  if (w.field.dark) speed *= LEGEND_FX.night.shot; // 黑夜射手在場
   if (heavy) { speed *= bossShotSpeed(w); dmg *= BOSS_SHOT.dmg * eased(w, BOSS_PRESS.easeDmg); r *= BOSS_SHOT.size; }
   s.vis = vis; s.x = s.px = x; s.y = s.py = y; s.vx = Math.cos(ang) * speed; s.vy = Math.sin(ang) * speed; s.r = r; s.dmg = dmg; s.life = life; s.age = 0;
-  s.turn = 0; s.homing = 0; s.owner = owner ? owner.idx : -1; s.ownerUid = owner ? owner.uid : 0; s.orbitR = 0; s.orbitA = 0; s.slow = 0; s.side = -1; s.sent = false; s.tgt = w.coop ? w.coop.cur : -1; s.fuse = s.timed = false; s.lane = null; s.port = 0; s.hop = 0; s.heavy = heavy; s.by = owner ? foeName(owner) : ''; s.inWall = w.map.hitsObstacle(x, y, r * 0.5) !== null;
+  s.turn = 0; s.homing = 0; s.owner = owner ? owner.idx : -1; s.ownerUid = owner ? owner.uid : 0; s.orbitR = 0; s.orbitA = 0; s.slow = 0; s.side = -1; s.sent = false; s.tgt = w.coop ? w.coop.cur : -1; s.fuse = false; s.lane = null; s.port = 0; s.hop = 0; s.heavy = heavy; s.by = owner ? foeName(owner) : ''; s.inWall = w.map.hitsObstacle(x, y, r * 0.5) !== null;
   w.shotGrid.insert(s.idx, x, y, r);
   return s;
 }

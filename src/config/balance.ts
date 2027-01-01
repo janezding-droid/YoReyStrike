@@ -146,6 +146,7 @@ export const CAPS = {
 };
 
 export const ENEMY = {
+  /** 雜兵（含降格為雜兵的舊王）的移動速度倍率，所有模式 */ mobSpeed: 1.2,
   separation: 260, separationRadiusMul: 1.05, steer: 7,
   recycleDist: 1.35, spawnPad: 70, spawnRetries: 8,
   hitIframeTouch: 0.5, obstacleIgnoreR: 30,
@@ -194,4 +195,5 @@ export const VIEW = {
   landscapeArea: 1180 * 664, portraitArea: 560 * 1080, maxDpr: 2,
 };
 
-export const LOD = { window: 30, up: 22, down: 18.5, holdFrames: 90, particleRates: [1, 0.5, 0.25, 0.25], maxLevel: 3 };
+/** 單位是每幀毫秒，不是 FPS：平均超過 up（約 50 FPS 以下）降一階，低於 down（約 57 FPS 以上）才升回；升回後很快又掉下來，下次升階的等待加倍，不會來回抖動 */
+export const LOD = { window: 30, up: 20, down: 17.4, holdFrames: 60, /** 升階前要先穩定幾幀；每次抖動加倍，最多幾倍 */ calm: 180, backoff: 16, /** 升階後這麼多幀內又降階算抖動 */ flap: 600, particleRates: [1, 0.5, 0.25, 0.25], maxLevel: 3 };

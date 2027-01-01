@@ -13,7 +13,6 @@ import { baseStats } from '../sim/world';
 import { passiveLv, poolPanel, wishPanel } from './wishPanel';
 import { debugPanel, type DebugHooks } from './debugPanel';
 import { PLAYER } from '../config/balance';
-import { isAdmin } from '../net/cloud';
 import { gmTarget } from '../net/online';
 import { mitigate } from '../sim/math';
 import { moveSpeed } from '../sim/movement';
@@ -41,7 +40,7 @@ type CodexTab = 'recipe' | 'weapons' | 'passives';
 /** 分頁標籤列 */
 export function subTabs<T extends string>(cur: T, opts: readonly (readonly [T, string])[], set: (v: T) => void): HTMLElement { const n = el('nav', 'subtabs'); for (const [v, t] of opts) n.append(btn(t, 'stab' + (v === cur ? ' on' : ''), () => set(v))); return n; }
 /** 特殊權限只在單機有效 */
-const power = (w: World): boolean => isAdmin() && !w.pvp && !w.coop;
+const power = (w: World): boolean => !!w.stats.adm && !w.pvp && !w.coop;
 export class PauseModal extends Modal {
   private tab: Tab = 'dmg'; private dtab: DmgTab = 'all'; private ctab: CodexTab = 'recipe'; private wtab: WishTab = 'plan'; private w: World | null = null;
   constructor(host: HTMLElement, private h: PauseHooks) { super(host, 'pause'); }

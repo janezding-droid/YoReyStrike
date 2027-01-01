@@ -3,9 +3,12 @@ import { ELO, modeName, PVP, type PvpMode } from '../config/pvp';
 import { eloDeltas, realsOf, scorers, sidesOf, teamOf, type PvpRoom, type PvpSnap, type PvpUser } from '../sim/pvpRules';
 import { roomFx } from './boost';
 import { Mesh, type MeshHooks, type RtcNode } from './rtc';
-import { ADMIN, patch, get, isAdmin, profile, put, pvpName, serverOffset, SERVER_TIME, shownName, streamUrl, transact } from './cloud';
+import { dayFrom } from './tally';
+import { serverNow } from './party';
+import { liveNames, withNames } from './names';
+import { ADMIN, patch, get, isAdmin, profile, put, serverOffset, SERVER_TIME, shownName, streamUrl, transact } from './cloud';
 
-export interface PvpRecord { name: string; elo: number; g: number; w: number; m?: Record<string, { g: number; w: number }>; last?: string[]; at?: number }
+export interface PvpRecord { name: string; elo: number; g: number; w: number; m?: Record<string, { g: number; w: number }>; last?: string[]; at?: number; /** 今天（早上 7 點起算）已改變杯數的場次 */ day?: { k: number; n: number } }
 /** 戰績分類鍵：1v1 沿用舊鍵 2，大亂鬥為人數，隊伍模式為 t＋人數 */
 export const modeKey = (mode: PvpMode | undefined, n: number): string => (mode === 'team' ? `t${n}` : String(n));
 export const keyName = (k: string): string => (k === '2' ? modeName('duel', 2) : k[0] === 't' ? modeName('team', Number(k.slice(1))) : `${k} 人${modeName('ffa', 0)}`);
@@ -88,10 +91,11 @@ export class PvpNet implements PvpLink {
   }
   private async credit(_i: number, u: PvpUser, d: number, win: boolean): Promise<void> {
     if (u.name === ADMIN || u.x || u.bot) return; // 不上榜
-    await transact<PvpRecord>(`stats/pvp/${u.pid}`, (cur) => {
+    const k = dayFrom(await serverNow()); await transact<PvpRecord>(`stats/pvp/${u.pid}`, (cur) => {
       const c = cur ?? { name: u.name, elo: ELO.start, g: 0, w: 0 }; if (c.last?.includes(this.key)) return null;
       const n = modeKey(this.data.mode, this.data.mode === 'ffa' ? scorers(this.data).length : this.data.n), m = { ...(c.m ?? {}) }, q = m[n] ?? { g: 0, w: 0 }; m[n] = { g: q.g + 1, w: q.w + (win ? 1 : 0) };
-      return { ...c, name: u.name, elo: Math.max(ELO.floor, c.elo + d), g: c.g + 1, w: c.w + (win ? 1 : 0), m, last: [...(c.last ?? []), this.key].slice(-8), at: SERVER_TIME as unknown as number };
+      const today = c.day?.k === k ? c.day.n : 0, count = d !== 0 && today < ELO.perDay;
+      return { ...c, name: u.name, elo: count ? Math.max(ELO.floor, c.elo + d) : c.elo, day: { k, n: today + (count ? 1 : 0) }, g: c.g + 1, w: c.w + (win ? 1 : 0), m, last: [...(c.last ?? []), this.key].slice(-8), at: SERVER_TIME as unknown as number };
     });
   }
   /** 等人時的調整：加人機、換隊、房主開打 */
@@ -118,12 +122,14 @@ export function notReady(d: PvpRoom): string {
 }
 const BOTS = ['練習木人・銅', '練習木人・銀', '練習木人・金', '練習木人・玉', '練習木人・鐵', '練習木人・石', '練習木人・火', '練習木人・霜', '練習木人・雷'];
 export const botUser = (i: number, on: readonly PvpUser[], starter: string, t?: number): PvpUser => ({ pid: `bot${i}`, name: BOTS.find((n) => !on.some((u) => u?.name === n)) ?? `練習木人・${i}`, elo: ELO.start, g: 0, starter, bot: 1, ...(t === undefined ? {} : { t }) });
-export async function myRecord(): Promise<PvpRecord> { const p = profile(); return (await get<PvpRecord>(`stats/pvp/${p.pid}`)) ?? { name: pvpName(), elo: ELO.start, g: 0, w: 0 }; }
+export async function myRecord(): Promise<PvpRecord> { const p = profile(); return (await get<PvpRecord>(`stats/pvp/${p.pid}`)) ?? { name: shownName(), elo: ELO.start, g: 0, w: 0 }; }
 export async function fetchLadder(): Promise<LadderRow[] | null> {
-  const d = await get<Record<string, PvpRecord>>('stats/pvp'); if (d === null) return null;
-  return Object.entries(d).map(([pid, r]) => ({ ...r, pid })).filter((r) => (r.g > 0 || r.elo !== ELO.start) && r.name !== ADMIN).sort((a, b) => b.elo - a.elo || b.w - a.w);
+  const [d, names] = await Promise.all([get<Record<string, PvpRecord>>('stats/pvp'), liveNames()]); if (d === null) return null;
+  return withNames(Object.entries(d).map(([pid, r]) => ({ ...r, pid })), names).filter((r) => (r.g > 0 || r.elo !== ELO.start) && r.name !== ADMIN).sort((a, b) => b.elo - a.elo || b.w - a.w);
 }
-async function meUser(starter: string): Promise<PvpUser> { const p = profile(), r = await myRecord(); return { pid: p.pid, name: shownName(pvpName()), elo: r.elo, g: r.g, starter, ...(isAdmin() || pvpName() === ADMIN ? { x: 1 } : {}) }; }
+/** 今天還能改變杯數的場次 */
+export const cupsLeft = async (r: PvpRecord): Promise<number> => Math.max(0, ELO.perDay - (r.day?.k === dayFrom(await serverNow()) ? r.day.n : 0));
+async function meUser(starter: string): Promise<PvpUser> { const p = profile(), r = await myRecord(), cap = (await cupsLeft(r)) <= 0; return { ...(cap ? { cap: 1 as const } : {}), pid: p.pid, name: shownName(p.name), elo: r.elo, g: r.g, starter, ...(isAdmin() ? { x: 1 } : {}) }; }
 /** 找一個沒人在用的三位數房號：已關閉、已結算或開超過一小時的舊房間可以重複使用 */
 export async function freeCode(): Promise<string | null> {
   for (let i = 0; i < 14; i++) { const code = String(100 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900)), d = await get<{ state?: string; res?: unknown; created?: number }>(`duels/${code}`); if (!d || d.state === 'gone' || d.res || Date.now() - (d.created ?? 0) > 3_600_000) return code; }

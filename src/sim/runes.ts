@@ -18,7 +18,7 @@ export function bounty(w: World, c: { x: number; y: number }): void {
     const e = spawnEnemy(w, lead ? 'heavy' : i % 2 ? 'goblin' : 'shield', c.x + Math.cos(a) * R, c.y + Math.sin(a) * R, lead ? 'elite' : 'normal');
     if (!e) continue;
     e.bounty = lead ? 2 : 1; e.group = g;
-    if (lead) { e.speed = PLAYER.speed * BOUNTY.leadSpeed; e.dmg *= BOUNTY.leadDmg; e.hp = e.maxHp = e.maxHp * BOUNTY.leadHp; } else e.xp *= BOUNTY.minionXp;
+    if (lead) { e.speed = PLAYER.speed * (w.coop || w.pvp ? BOUNTY.leadSpeed : BOUNTY.leadSolo); e.dmg *= BOUNTY.leadDmg; e.hp = e.maxHp = e.maxHp * BOUNTY.leadHp; } else e.xp *= BOUNTY.minionXp;
   }
 }
 export function breakRune(w: World, c: Crate): void {

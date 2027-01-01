@@ -19,7 +19,7 @@ import { baseStats, emit, type World } from './world';
 
 /** site：封印地索引；by：誰解封（-1＝還沒）；req：網路通知某座位已解封；mine／oth：自己與各座位打掉的生命比例；tx/ty：校正位置 */
 export interface ArenaLegend { site: number; i: number; by: number; req: number; uid: number; mine: number; oth: number[]; dead: boolean; tx: number; ty: number; seen: boolean }
-const A = PVP.arena, BAN = new Set<LegendId>(['walker', 'doctor']);
+const A = PVP.arena, BAN = new Set<LegendId>(['walker', 'doctor', 'thor']);
 /** 決鬥中屬於決鬥場的敵人；獵場的敵人全部凍結在遠處 */
 export const inArena = (w: World, e: Enemy): boolean => { const P = w.pvp!; return e.rival < 0 && Math.abs(e.x - P.cx) < A.far && Math.abs(e.y - P.cy) < A.far; };
 /** 進場：只有最後一局才有封印陣；挑哪兩位、擺在哪裡只看種子與輪次 */

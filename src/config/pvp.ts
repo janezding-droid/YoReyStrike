@@ -53,7 +53,7 @@ export const DOC_SIDE = 90, DOC_COLOR = '#9ad05a';
 export const SIDE_COLORS = ['#8fd8ff', '#ffa03c', '#8fe08a', '#d99aff', '#ffe45a', '#4ff0d0', '#ff8fb8', '#b8c4ff', '#c8e86a', '#e8c8a0'] as const;
 
 /** 積分制：每人下注＝K × 預期勝率（標準 Elo），贏家拿走整個獎池。前 fresh 場用 kNew，杯數達 high 後用 kHigh */
-export const ELO = { start: 1000, floor: 100, k: 32, kNew: 48, kHigh: 24, fresh: 10, high: 1500 };
+export const ELO = { /** 每人每天幾場會改變杯數 */ perDay: 5, start: 1000, floor: 100, k: 32, kNew: 48, kHigh: 24, fresh: 10, high: 1500 };
 export type PvpMode = 'duel' | 'team' | 'ffa';
 const MODE_NAME: Record<PvpMode, string> = { duel: '1v1', team: 'NvN', ffa: '大亂鬥' };
 /** 模式名稱：n 給 0 是分頁名稱，否則隊伍模式依人數為 2v2、3v3 */

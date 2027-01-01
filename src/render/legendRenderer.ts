@@ -5,7 +5,7 @@ import type { Enemy } from '../sim/contracts';
 import { LAW } from '../config/laws';
 import { nearHurts } from '../sim/legendAI';
 import { lawsIn } from '../sim/laws';
-import { dying } from '../sim/legendAI2';
+import { aloft, dying } from '../sim/legendAI2';
 import { inArena } from '../sim/pvpLegends';
 import { platePos, plate, platesDone, rootR } from '../sim/legends';
 import type { World } from '../sim/world';
@@ -26,9 +26,9 @@ function label(c: Ctx, txt: string, x: number, y: number, px: number, col: strin
   c.font = `900 ${px}px ${SERIF}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round'; c.strokeStyle = '#0a080c'; c.lineWidth = px * 0.26; c.strokeText(txt, x, y); c.fillStyle = col; c.fillText(txt, x, y);
 }
 /** alt＝淺藍色那一組：石面也是藍的，並刻菱形，和偏藍的傳奇原色仍分得出來 */
-const plateSprite = (sp: SpriteCache, col: string, on: boolean, alt: boolean): Sprite => sp.get(`plate:${col}:${on ? 1 : 0}:${alt ? 1 : 0}`, 84, 72, 0.5, 0.5, (c) => {
+const plateSprite = (sp: SpriteCache, col: string, on: boolean, alt: boolean, dye = false): Sprite => sp.get(`plate:${col}:${on ? 1 : 0}:${alt ? 1 : 0}:${dye ? 1 : 0}`, 84, 72, 0.5, 0.5, (c) => {
   const y = on ? 4 : -3; oval(c, 0, 7, 33, 21, 'rgba(0,0,0,0.5)', null); if (!on) oval(c, 0, 4, 30, 19, '#2e2c36');
-  oval(c, 0, y, 30, 19, on ? shade(col, -0.35) : alt ? '#7fb4dc' : '#6c6878'); oval(c, 0, y, 21, 12, on ? col : alt ? '#3d6f99' : '#4c4958', on ? '#ffffff' : INK, 2);
+  oval(c, 0, y, 30, 19, on ? shade(col, -0.35) : dye ? shade(col, -0.2) : alt ? '#7fb4dc' : '#6c6878'); oval(c, 0, y, 21, 12, on ? col : dye ? shade(col, -0.5) : alt ? '#3d6f99' : '#4c4958', on ? '#ffffff' : INK, 2);
   line(c, on ? [-7, y, -1, y + 5, 9, y - 6] : [-7, y, 7, y], on ? '#ffffff' : alt ? 'rgba(0,0,0,0)' : '#a8a4b8', 3); if (!on && !alt) line(c, [0, y - 5, 0, y + 5], '#a8a4b8', 3); if (!on && alt) poly(c, [0, y - 8, 10, y, 0, y + 8, -10, y], '#d6f0ff', INK, 1.5);
 });
 /**
@@ -61,7 +61,7 @@ export function drawSites(c: Ctx, w: World, cam: Camera, sp: SpriteCache, t: num
   drawLinks(c, w, cam); drawLaws(c, w, cam, sp, t); drawRealm(c, w, sp, t);
   for (const e of w.enemies.live) if (e.alive && !e.tide && e.bossRt?.def.id === 'tree' && cam.visible(e.x, e.y, rootR(w, e))) ROOTS(c, sp, e.x, e.y, t, rootR(w, e) / LEGEND_FX.root.r);
   // 靠近就失血的範圍；錯位棱鏡的虛影也畫，才看不出本體
-  const N = LEGEND.near.r; for (const e of w.enemies.live) if (e.alive && !e.tide && !dying(e) && (e.phantom || (e.bossRt?.lg && nearHurts(e) && (!w.pvp?.on || inArena(w, e)))) && cam.visible(e.x, e.y, N)) { c.globalAlpha = 0.16 + 0.05 * Math.sin(t * 5); circ(c, e.x, e.y, N, '#c01828', null); c.globalAlpha = 0.6; c.setLineDash([14, 9]); c.lineDashOffset = -t * 26; arcLine(c, e.x, e.y, N, 0, TAU, '#ff5a4a', 2.5); c.setLineDash([]); c.globalAlpha = 1; }
+  const N = LEGEND.near.r; for (const e of w.enemies.live) if (e.alive && !e.tide && !dying(e) && !aloft(e) && (e.phantom || (e.bossRt?.lg && nearHurts(e) && (!w.pvp?.on || inArena(w, e)))) && cam.visible(e.x, e.y, N)) { c.globalAlpha = 0.16 + 0.05 * Math.sin(t * 5); circ(c, e.x, e.y, N, '#c01828', null); c.globalAlpha = 0.6; c.setLineDash([14, 9]); c.lineDashOffset = -t * 26; arcLine(c, e.x, e.y, N, 0, TAU, '#ff5a4a', 2.5); c.setLineDash([]); c.globalAlpha = 1; }
   for (const s of w.map.sites) {
     if (!cam.visible(s.x, s.y, LEGEND.plateR + 120)) continue;
     if (s.i < 0 || s.state === 2) continue; // 尚未決定身分；或已化為符文石陣
@@ -70,11 +70,11 @@ export function drawSites(c: Ctx, w: World, cam: Camera, sp: SpriteCache, t: num
     c.globalAlpha = 0.5; blit(c, sp.disc('seal' + s.i, D.color, 0.42, 0), s.x, s.y, (R * 2.7) / 128);
     c.globalAlpha = 0.85; blitRot(c, sp.runeRing(D.color), s.x, s.y, (R * 2.35) / 128, t * 0.08); blitRot(c, sp.runeRing(D.color), s.x, s.y, (R * 1.15) / 128, -t * (0.12 + n * 0.12)); c.globalAlpha = 1;
     for (let k = 0; k < LEGEND.plates; k++) {
-      platePos(s, k); const on = (s.mask & (1 << k)) !== 0, x = plate.x, y = plate.y, alt = k % 2 === 1, col = alt ? LEGEND.half.color : D.color;
+      platePos(s, k); const on = (s.mask & (1 << k)) !== 0, x = plate.x, y = plate.y, alt = k % 2 === 1, col = alt ? D.alt ?? LEGEND.half.color : D.color;
       // 踩過的板子把光灌進中央
       c.globalAlpha = on ? 0.75 : 0.22; line(c, [x, y, s.x + (x - s.x) * 0.3, s.y + (y - s.y) * 0.3], on ? col : '#8a8698', on ? 4 : 2); c.globalAlpha = 1;
       if (!on) { c.globalAlpha = 0.45 + 0.35 * Math.sin(t * 4 + k); arcLine(c, x, y, 38 * LEGEND.plateScale, 0, TAU, col, 3); c.globalAlpha = 1; }
-      blit(c, plateSprite(sp, col, on, alt), x, y, LEGEND.plateScale);
+      blit(c, plateSprite(sp, col, on, alt, !!D.alt), x, y, LEGEND.plateScale);
     }
   }
 }
@@ -98,16 +98,18 @@ export function drawSealed(c: Ctx, w: World, cam: Camera, sp: SpriteCache, t: nu
     g.addColorStop(0, rgba(D.color, 0)); g.addColorStop(1, rgba(D.color, wake ? 0.6 : 0.26)); c.fillStyle = g; c.fillRect(s.x - 26, s.y - cam.hh * 1.2, 52, cam.hh * 1.2);
     blit(c, legendSprite(sp, s.i, false, !wake), s.x + j, s.y + 22, 1.15);
     // 鎖鏈隨踩過的板子一條條斷開
-    for (let k = 0; k < 4; k++) if (n < ((k + 1) * LEGEND.plates) / 4) { const a = -0.55 + k * 0.36, y = s.y - 18 - k * 24, u = Math.cos(a) * 46, v = Math.sin(a) * 14; for (let i = 0; i <= 8; i++) { const q = i / 8 - 0.5; circ(c, s.x + u * 2 * q, y + v * 2 * q + Math.cos(q * 3) * 8, 5, i & 1 ? '#9a96a8' : '#6a6678', INK, 2.5); } }
+    for (let k = 0; k < 4; k++) if (n < ((k + 1) * LEGEND.plates) / 4) { const a = -0.55 + k * 0.36, y = s.y - 18 - k * 24, u = Math.cos(a) * 46, v = Math.sin(a) * 14; for (let i = 0; i <= 8; i++) { const q = i / 8 - 0.5; circ(c, s.x + u * 2 * q, y + v * 2 * q + Math.cos(q * 3) * 8, 5, D.alt ? (i & 1 ? D.alt : D.color) : i & 1 ? '#9a96a8' : '#6a6678', INK, 2.5); } }
     label(c, D.name, s.x, s.y + 58, 30, D.color);
   }
 }
 /** 傳奇本體（含虛影，外觀完全相同） */
 export function drawLegend(c: Ctx, sp: SpriteCache, e: Enemy, x: number, y: number, t: number): void {
-  const i = e.boss - LEGEND_BASE, D = LEGENDS[i], mirror = Math.cos(e.face) < 0 && !D.still, s = legendSprite(sp, i, mirror, false, true), feet = y + e.r * 0.75, k = (e.r / 32) * (D.still ? 0.95 : 0.88), rage = e.phantom || e.bossRt?.phase === 2, blue = (e.bossRt?.lg?.blueT ?? 0) > 0;
+  const i = e.boss - LEGEND_BASE, D = LEGENDS[i], mirror = Math.cos(e.face) < 0 && !D.still, s = legendSprite(sp, i, mirror, false, true), feet = y + e.r * 0.75, k = (e.r / 32) * (D.still ? 0.95 : 0.88), rage = e.phantom || e.bossRt?.phase === 2, blue = !aloft(e) && (e.bossRt?.lg?.blueT ?? 0) > 0;
   c.globalAlpha = 0.7; blitRot(c, sp.runeRing(blue ? '#4aa8ff' : D.color), x, feet - 4, (e.r * (rage ? 4 : 3.4)) / 128, t * (rage ? 1.4 : 0.5));
   c.globalAlpha = rage ? 0.5 : 0.32; blit(c, sp.disc('aura' + D.color, D.color, 0.75, 0), x, y - e.r * 0.6, (e.r * (rage ? 5.4 : 4.2)) / 128); c.globalAlpha = 1;
   if (dying(e)) { const q = Math.max(0, e.bossRt!.lg!.a) / LEGEND_FX.bird.fuse, kk = k * (1 + q * 1.1 + Math.sin(t * (12 + q * 40)) * 0.05); blit(c, q > 0.6 && Math.sin(t * 40) > 0 ? sp.white(`legend:${i}:${mirror ? 'm' : ''}`, s) : s, x, feet - 20 * q, kk); return; }
+  // 跳在空中：影子留在地上，本體沿拋物線升降
+  if (aloft(e)) { const q = Math.max(0, Math.min(1, 1 - e.bossRt!.lg!.a / LEGEND_FX.thor.air)), h = Math.sin(q * Math.PI) * LEGEND_FX.thor.high; c.globalAlpha = 0.5; oval(c, x, feet, e.r * (1.3 - q * 0.3), e.r * 0.45, '#0a0610', null); c.globalAlpha = 0.5; line(c, [x, feet - h - e.r * 1.2, x - Math.cos(e.face) * 46, feet - h - e.r * 1.2 + (q < 0.5 ? 60 : -60)], D.alt ?? D.color, 14); c.globalAlpha = 1; blit(c, s, x, feet - h, k * (1 + h / 900)); return; }
   const bob = D.still ? 0 : Math.sin(t * 2.6) * 3;
   blit(c, e.flash > 0 ? sp.white(`legend:${i}:${mirror ? 'm' : ''}`, s) : s, x, feet + bob, k);
   // 空間行者：出招時整把劍亮起藍光或紅光

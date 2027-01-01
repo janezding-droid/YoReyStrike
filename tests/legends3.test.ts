@@ -83,7 +83,7 @@ describe('鷹橡之後的傳奇輪替', () => {
   }, 60000);
   it('每擊敗封印傳奇就變弱：完整 -0.2、提前 -0.1，同一位最多兩次且先算完整的', () => {
     const m = (f: Record<number, [number, number]>): number => { const w = quiet(); w.stats.felled = f; return tailHp(w); };
-    expect(m({})).toBe(5); expect(m({ 0: [2, 1] })).toBeCloseTo(4.6, 6); expect(m({ 0: [1, 5] })).toBeCloseTo(4.7, 6); expect(m({ 0: [0, 10] })).toBeCloseTo(4.8, 6); expect(m(Object.fromEntries(LEGENDS.map((_, i) => [i, [3, 3]])))).toBeCloseTo(1.4, 6);
+    expect(m({})).toBe(5); expect(m({ 0: [2, 1] })).toBeCloseTo(4.6, 6); expect(m({ 0: [1, 5] })).toBeCloseTo(4.7, 6); expect(m({ 0: [0, 10] })).toBeCloseTo(4.8, 6); expect(m(Object.fromEntries(LEGENDS.map((_, i) => [i, [3, 3]])))).toBeCloseTo(1, 6);
     const { w, e } = wake('doctor'); kill(w, e); run(w, LEGEND.deathLock + 1); expect(w.stats.felled).toEqual({ [LEGENDS.findIndex((l) => l.id === 'doctor')]: [1, 0] }); expect(loadWorld(saveWorld(w))!.stats.felled).toEqual(w.stats.felled);
   });
   it('雙生：對方死前鎖血期間倒數暫停，兩位都倒下才結算', () => {

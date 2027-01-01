@@ -2,7 +2,7 @@
 import { COOP } from '../config/coop';
 import { SIDE_COLORS } from '../config/pvp';
 import { ALL_STARTS, WEAPON_MAP, type WeaponId } from '../config/weapons';
-import { cleanName, profile, setName } from '../net/cloud';
+import { shownName } from '../net/cloud';
 import { botRoom, createCoop, joinCoop, seats, type CoopNet } from '../net/coop';
 import { newAsks, PARTY } from '../net/party';
 import { invitePanel } from './invite';
@@ -48,14 +48,13 @@ export class CoopLobby extends Modal {
   key(code: string): boolean { if (!this.open) return false; if (code === 'Escape') this.close(); return true; }
   private drop(): void { clearInterval(this.timer); const r = this.room; this.room = null; if (r) void r.leaveLobby(); }
   private render(): void {
-    this.gen++; const p = el('div', 'panel wide'), who = el('div', 'who'), name = el('input', 'namein'); name.maxLength = 16; name.placeholder = '輸入暱稱（隊友看得到）'; name.value = profile().name; name.setAttribute('aria-label', '暱稱'); // 合作的暱稱隨時能改（在等待室裡也行），不受單機那一局的鎖定影響
-    name.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') name.blur(); }); name.addEventListener('change', () => { if (!cleanName(name.value)) { name.value = profile().name; return; } name.value = setName(name.value, true).name; void this.room?.rename(); }); who.append(el('span', '', '暱稱'), name, btn('關閉', 'btn small', () => this.close()));
+    this.gen++; const p = el('div', 'panel wide'), who = el('div', 'who'); who.append(el('span', 'me', `暱稱　${shownName()}`), btn('關閉', 'btn small', () => this.close()));
     this.body = el('div', 'body'); p.append(el('h2', '', '合作模式'), who, this.body); this.root.replaceChildren(p); this.sig = ''; if (this.room) this.waiting(); else this.menu();
   }
   private menu(): void {
     const b = this.body, m = runMeta('coop'), note = el('p', 'note warn', this.msg), lock = (): void => { for (const x of b.querySelectorAll('button')) (x as HTMLButtonElement).disabled = true; };
     const run = (this.enter = (t: string, f: () => Promise<CoopNet | string>): void => {
-      if (!cleanName(profile().name)) { note.textContent = '請先在上方輸入暱稱。'; return; } note.textContent = t; lock(); const gen = this.gen;
+      note.textContent = t; lock(); const gen = this.gen;
       void f().then((x) => { if (gen !== this.gen || !this.open) { if (typeof x !== 'string') void x.leaveLobby(); return; } if (typeof x === 'string') { this.msg = x; this.render(); return; } this.seat(x); });
     });
     const warn = m ? '開新的合作局會覆蓋目前的合作存檔。' : '';

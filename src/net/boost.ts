@@ -1,7 +1,7 @@
 /** 多人增益（stats/fx）與懸賞（stats/bounty）。只有測試身分的介面能寫入設定；玩家只寫自己的進度與領取。 */
 import { ELO } from '../config/pvp';
 import { BOUNTY, cleanFx, FX_ITEMS, fxOk, type FxKind, type FxSet } from '../config/multiFx';
-import { ADMIN, get, isAdmin, patch, profile, put, pvpName, randomId, SERVER_TIME, shownName, transact } from './cloud';
+import { get, isAdmin, patch, profile, put, randomId, SERVER_TIME, shownName, transact } from './cloud';
 import { serverNow } from './party';
 import type { PvpRecord } from './pvp';
 
@@ -20,19 +20,19 @@ export const leftOf = (b: Bounty): number => Math.max(0, b.w - Object.keys(b.got
 export const running = (b: Bounty, now: number): boolean => !b.off && b.at <= now && leftOf(b) > 0;
 export async function fetchBounties(): Promise<{ rows: BountyRow[]; now: number }> {
   const [d, now] = await Promise.all([get<Record<string, Bounty>>('stats/bounty'), serverNow()]);
-  const rows = Object.entries(d ?? {}).filter(([, b]) => b && typeof b.at === 'number' && !b.off && !bountyBad(b, 0) && (leftOf(b) > 0 || now - Math.max(...Object.values(b.got ?? {}).map((g) => g.at)) < BOUNTY.keep)).map(([id, b]) => ({ ...b, id })).sort((a, b) => Number(leftOf(b) > 0) - Number(leftOf(a) > 0) || a.at - b.at); return { rows, now };
+  const rows = Object.entries(d ?? {}).filter(([, b]) => b && typeof b.at === 'number' && !b.off && !bountyBad(b, 0) && (leftOf(b) > 0 || now - Math.max(...Object.values(b.got ?? {}).map((g) => g.at)) < BOUNTY.keep)).map(([id, b]) => ({ ...b, id })).sort((a, b) => Number(leftOf(b) > 0) - Number(leftOf(a) > 0) || Number(a.at > now) - Number(b.at > now) || a.at - b.at); return { rows, now };
 }
 export async function postBounty(b: Pick<Bounty, 'x' | 'y' | 'z' | 'w'>, delayMin: number): Promise<string> { const why = bountyBad(b, delayMin); if (why) return why; if (!isAdmin()) return '沒有權限'; return (await put(`stats/bounty/${randomId(8)}`, { ...b, at: Math.round((await serverNow()) + delayMin * 60_000) })) ? '' : '暫時連不上雲端'; }
 export const dropBounty = (id: string): Promise<boolean> => (isAdmin() ? put(`stats/bounty/${id}/off`, true) : Promise.resolve(false));
 /** 擊殺了某位首領：推進所有相關的懸賞。回傳要顯示的戰報 */
 export async function bountyKill(name: string): Promise<string[]> {
-  const { rows, now } = await fetchBounties(), pid = profile().pid, out: string[] = [], me = shownName(profile().name);
+  const { rows, now } = await fetchBounties(), pid = profile().pid, out: string[] = [], me = shownName();
   for (const b of rows) {
     if (b.y !== name || !running(b, now) || b.got?.[pid]) continue; const r = await transact<{ n: string; c: number }>(`stats/bounty/${b.id}/p/${pid}`, (c) => ({ n: me, c: Math.min(b.x, (c?.c ?? 0) + 1) })); if (!r) continue; if (r.c < b.x) { out.push(`懸賞進度：${b.y} ${r.c}／${b.x}`); continue; }
     // 先搶名額，搶到才加杯
     let mine = false; const g = await transact<Record<string, { n: string; at: number }>>(`stats/bounty/${b.id}/got`, (c) => { mine = false; const cur = c ?? {}; if (cur[pid] || Object.keys(cur).length >= b.w) return null; mine = true; return { ...cur, [pid]: { n: me, at: now } }; }); if (!g || !mine) { out.push('懸賞已被領完'); continue; }
-    await transact<PvpRecord>(`stats/pvp/${pid}`, (c) => ({ ...(c ?? { name: shownName(pvpName()), elo: ELO.start, g: 0, w: 0 }), elo: (c?.elo ?? ELO.start) + b.z })); out.push(`完成懸賞！擊殺 ${b.x} 個${b.y}，獲得 ${b.z} 杯`);
+    await transact<PvpRecord>(`stats/pvp/${pid}`, (c) => ({ ...(c ?? { name: me, elo: ELO.start, g: 0, w: 0 }), elo: (c?.elo ?? ELO.start) + b.z })); out.push(`完成懸賞！擊殺 ${b.x} 個${b.y}，獲得 ${b.z} 杯`);
   }
   return out;
 }
-export const canHunt = (): boolean => profile().name !== ADMIN;
+export const canHunt = (): boolean => !isAdmin();

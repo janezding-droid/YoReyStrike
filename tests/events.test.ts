@@ -94,8 +94,8 @@ describe('三色符文石', () => {
     expect(w.player.stats.areaMult).toBeCloseTo(a * 1.5, 6); expect(w.weapons[0].s.radius).toBeCloseTo(r * 1.5, 4); expect(w.player.stats.dmgMult).toBeCloseTo(d, 6);
     run(w, 30.2); expect(w.player.stats.areaMult).toBeCloseTo(a, 6);
   });
-  it('紫：只要擊敗首腦就掉寶箱與經驗，小怪不必清；首腦速度是玩家基礎的 1.2 倍', () => {
-    const w = quiet(); crateBroken(w, stone(idx('bounty'))); const l = w.enemies.live.filter((e) => e.bounty), lead = l.find((e) => e.bounty === 2)!; expect(l.length).toBe(11); expect(lead.speed).toBeCloseTo(PLAYER.speed * 1.2, 5); const chest = (): number => w.pickups.live.filter((p) => p.kind === 'chest').length;
+  it('紫：只要擊敗首腦就掉寶箱與經驗，小怪不必清；單機首腦速度是玩家基礎的 1.1 倍', () => {
+    const w = quiet(); crateBroken(w, stone(idx('bounty'))); const l = w.enemies.live.filter((e) => e.bounty), lead = l.find((e) => e.bounty === 2)!; expect(l.length).toBe(11); expect(lead.speed).toBeCloseTo(PLAYER.speed * 1.1, 5); const chest = (): number => w.pickups.live.filter((p) => p.kind === 'chest').length;
     for (const e of l.slice(0, 3)) hurtEnemy(w, e, 1e12, null, 0, 0, 0, 4); expect(chest()).toBe(0); hurtEnemy(w, lead, 1e12, null, 0, 0, 0, 4); expect(chest()).toBe(1); expect(w.gems.live.reduce((a, g) => a + g.value, 0)).toBeGreaterThan(w.xpNext * 0.8); for (const e of l) if (e.alive) hurtEnemy(w, e, 1e12, null, 0, 0, 0, 4); expect(chest()).toBe(1);
   });
   it('借來的武器與被動不進傷害帳本，歸還後也不留紀錄', () => {

@@ -29,7 +29,7 @@
 - 有上限的被動：`max: CAP_LEVEL`，並在 `balance.ts` 設 `[最大值, 每級量×20, 指數]`。
 - 新雙生組：`config/bosses.ts` 的 `TWIN_PAIRS`，兩位在 BOSSES 內必須相鄰。靈魂系武器加 `p.soulHold`。
 - 首領序號一律經 `bossDefAt`／`tailOf`／`cycleOf`，不可寫 `% BOSSES.length`；改動 `BOSSES` 或 `TAIL` 的順序要把 `ROSTER_VER` 加 1，並在 `sim/migrate.ts` 補對照。
-- 會影響模擬但不是操作的變動（選牌、改設定、改裝備）要呼叫 `watched.dirty()`，觀看端才會同步；`sim` 裡不可有任何不確定的來源。被觀看時的標記（右上角的眼睛圖示＋設定裡的說明）不可移除。
+- 會影響模擬但不是操作的變動（選牌、改設定、改裝備）要呼叫 `watched.dirty()`，觀看端才會同步；`sim` 裡不可有任何不確定的來源。被觀看時的標記（標題「歷史紀錄」旁的眼睛＋暫停設定裡的說明＋首頁說明）不可移除。
 - 休息時段在 `config/rest.ts`；開局、讀檔、對戰、合作的新入口都要先過 `main.ts` 的 `closed()`。
 - 新地方傳奇：`config/legends.ts` 加資料、`render/legendFigures.ts` 加造型，專屬機制寫在 `sim/legendAI.ts` 的 `SPECIAL`。首領序號 ≥1000，取資料用 `bossDefAt`。
 - 灰血首領名單：`config/bosses.ts` 的 `GREY.ids`；流程在 `sim/grey.ts`（`grey`：-1 紅血、>0 灰血階段；`gf`：灰血佔整條的比例）。灰血階段的長度不可顯示在介面上。
@@ -47,7 +47,7 @@
 - 五大法則壓力板：數值 `config/laws.ts`、流程 `sim/laws.ts`（位置只看種子；`field.lawEnd` 非空＝異常中；召來的敵人用 `e.dieAt` 到期消失，不給獎勵）。
 - 傳奇的藍色長條對場上每個人各放一組（`legendAI.ts` 的 `everyone`），亂數次數不可隨人數改變，否則決鬥場各端會不同步。
 - 任何傳奇的領域與毒霧一律經 `combat.ts` 的 `mire`（失血＋減速，減速重疊只算一次）；靠近失血在 `legendNear`、毒霧在 `enemyAttacks.ts` 的 `breathe`，人機由 `bots.ts` 的 `auras` 呼叫。不可寫進 `w.field`（人機共用同一份）。
-- 廚餘飛鳥毒彈的路徑毒霧是 `gas` 危險區加 `len`（長帶），由每台裝置跟著自己的飛彈生成（`sent = true`，不傳送）。`bar` 的 `spin = 1` 代表黏在主人身上。
+- 廚餘飛鳥毒彈的路徑毒霧是 `gas` 危險區加 `len`（長帶），由每台裝置跟著自己的飛彈生成（`sent = true`，不傳送）。圓形毒霧一律經 `enemyAttacks.ts` 的 `puff`，同一處只延長、不疊加。
 - 旋轉光束的臂數只能是 4～6；藍色圓形一律 `LEGEND.fill` 秒灌滿，接續的圈用負的 `t.t` 延後。
 - 首領登場的集合只會以真人為中心，離 `COOP.gatherNear` 以內的人不動；新的強制傳送要比照 `tooFar`。
 - 觀看入口有三種（`ui/onlineModal.ts` 的 `OnlineMode`）：只有 `all` 能發送戰報。任何人都能觀戰 AI 與對戰，標記與首頁說明不可移除。
@@ -65,6 +65,12 @@
 - `sim` 內互相引用的檔案不可在模組頂層使用對方的常數（循環引用，執行時會是未初始化）。
 - 直連 `net/rtc.ts`，參數 `config/net.ts`；失敗時自動走雲端，新功能兩條路都要能用。
 - 首領招式傷害倍率集中在 `enemyAttacks.ts` 的 `foeMul`。`stats/gm` 互動必須由對方本人開啟才生效，不可移除這個條件。
-- 除錯面板只在暱稱為「管理員」時出現於暫停選單（`ui/debugPanel.ts`）。
+- 測試權限只看標題的種子碼欄位（`net/cloud.ts` 的 `typedAdmin`），開新局時寫進 `stats.adm` 後就不再改變；`isAdmin()` 局內看 `stats.adm`、局外看欄位。暱稱沒有任何權限。帶 `adm` 的局永遠不計入封神榜。
+- 暱稱只有一個（`profile().name`）：改名一律走 `setName`，由 `net/names.ts` 同步各榜；新的排行榜讀取後要套 `withNames`。
+- 每日計杯場次 `ELO.perDay`：寫入時以 `stats/pvp/<pid>/day` 為準，房間裡的 `cap` 只供顯示與試算。
+- 公告 `net/notice.ts`（`stats/notice`）、看過的懸賞與公告記在 `ui/store.ts`；兩者都不可標紅。
+- 不在局內的觀看：`ui/menuShot.ts` 把開著的選單拆成資料，`develop` 只重建白名單的標籤與屬性，不可改用 innerHTML。只有帶 `m: 1` 的請求（在線玩家清單）會收到。
+- 多人模式的繪圖簡化由 `renderer.ts` 統一切換（`lod.plain`、`map.plain`）；`LOD` 的門檻單位是每幀毫秒，不是 FPS。
+- 愛上雷神（`legendAI2.ts` 的 `thorAct`）：`gate === 1` 為滯空，判斷用 `aloft()`；落地預警的 `blast` 會震開沒被命中的人。
 - 閃現存量上限用 `blinkMax(w)`；AI 模式的難度用 `store.play`，榮譽榜門檻是 `honored(w)`；借來的裝備（`temp`）不可出現在任何紀錄或 DPS 顯示。
 - `style.css` 是全域的：新增類別名稱前先搜尋是否已被使用。對戰開局一律經 `openPvp`，模式名稱用 `modeName`。

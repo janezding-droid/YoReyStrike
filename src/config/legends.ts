@@ -1,13 +1,13 @@
-/** 地方傳奇：地圖上被封印的特殊首領，共九種。紅技能同一般首領；藍技能＝站著不動就不受傷。 */
+/** 地方傳奇：地圖上被封印的特殊首領，共十種。紅技能同一般首領；藍技能＝站著不動就不受傷。 */
 import type { BossDef, BossLook, SkillSpec } from './bosses';
 
 /** Enemy.boss 與事件序號：LEGEND_BASE + 索引，與輪替首領區隔 */
 export const LEGEND_BASE = 1000;
 export const isLegend = (order: number): boolean => order >= LEGEND_BASE;
-export type LegendId = 'tree' | 'doctor' | 'prism' | 'editor' | 'archer' | 'hourglass' | 'lighthouse' | 'bird' | 'walker';
+export type LegendId = 'tree' | 'doctor' | 'prism' | 'editor' | 'archer' | 'hourglass' | 'lighthouse' | 'bird' | 'walker' | 'thor';
 /** bars：整排長條掃過；wave：由傳奇向外擴散的環；field：玩家腳下的巨大圓；spin：旋轉長臂 */
 export interface BlueSpec { kind: 'bars' | 'wave' | 'field' | 'spin'; n: number; w: number; speed: number; gap: number; cross?: boolean }
-export interface LegendDef extends BossDef { id: LegendId; color: string; /** 每局第一次解封時的機制介紹：只講機制、不寫數值 */ hint: string; still: boolean; blue: BlueSpec[] }
+export interface LegendDef extends BossDef { id: LegendId; color: string; /** 每局第一次解封時的機制介紹：只講機制、不寫數值 */ hint: string; /** 第二代表色：封印的壓力板與鎖鏈兩色交替 */ alt?: string; still: boolean; blue: BlueSpec[] }
 
 export const LEGEND = {
   /** 解封當下以最近一位一般首領為基準的生命倍率（各難度相同）；傷害與一般首領相同 */
@@ -42,20 +42,22 @@ export const LEGEND_FX = {
   /** 對王輸出最高的一把必封，另外封 1／per 的武器與被動（分開算、向上取整） */
   editor: { every: 10, dur: 10, per: 5 },
   /** area：黑暗佔畫面面積比例，開戰到倒下都不會散去 */
-  night: { area: 0.1, /** 玩家待在黑暗裡的攻擊速度倍率、每秒失血比例；seek：靠向其他首領時的速度倍率 */ haste: 0.8, pct: 0.1, seek: 1.4 },
+  night: { area: 0.1, /** 玩家待在黑暗裡的攻擊速度倍率、每秒失血比例；seek：靠向其他首領時的速度倍率 */ haste: 0.8, pct: 0.1, seek: 1.4, /** 存在時所有敵方飛行物的速度倍率 */ shot: 1.25 },
   /** 倍速以現實時間 period 秒為週期，在 min～max 之間照正弦平滑變化；flight：投射物離手多久後釘住；hold：釘住幾秒後消失；maxPins：同時釘住的數量上限 */
   sand: { min: 0.5, max: 3, period: 2, flight: 0.09, hold: 10, maxPins: 420 },
   /** 枯藤老樹的樹根領域：起始半徑、每秒失血比例、每秒擴大起始半徑的幾成、最多幾倍 */
-  root: { r: 240, pct: 0.1, grow: 0.1, max: 3 },
+  root: { r: 240, pct: 0.1, grow: 0.1, max: 2 },
   /** dmg：黑潮型態的傷害倍率；max／mobs：首領與其他敵人同時存在上限；mob：雜兵化為黑潮的機率（菁英必定）；eat：每隔幾秒吞噬一種召喚武器 */
-  tide: { dmg: 0.5, max: 8, mobs: 60, mob: 0.1, eat: 1.2, first: 2, /** 移動速度＝玩家基礎速度的幾倍（不隨玩家的加速改變）；燈塔倒下後幾秒消失 */ speed: 1.2, linger: 10 },
+  tide: { dmg: 0.5, max: 8, mobs: 60, mob: 0.1, eat: 1.2, first: 2, /** 移動速度＝玩家基礎速度的幾倍（不隨玩家的加速改變）：多人、單機；燈塔倒下後幾秒消失 */ speed: 1.2, solo: 1.1, linger: 10 },
   /**
    * 廚餘飛鳥。gas：毒霧的間距、半徑、持續秒數與每秒扣最大生命比例；bomb：每輪間隔、顆數、顆間間隔、速度、爆炸半徑；
    * dying：倒下後的俯衝速度、自爆前秒數、固定傷害
    */
-  bird: { gasGap: 44, gasR: 40, gasDur: 20, gasPct: 0.15, /** 毒彈爆炸後留下的毒霧半徑；飛行路徑的毒霧：半徑、飛完後再留幾秒 */ cloudR: 96, laneR: 32, laneDur: 5, /** 未狂暴時丟完毒彈後多久開始衝刺 */ dashGap: 1.1, /** 每次衝刺同時丟出的毒彈顆數與張角 */ dashShots: 3, dashFan: 0.42, /** 狂暴：圓周毒彈顆數、爆炸距離是衝刺距離的幾倍 */ ring: 10, reach: 2, /** 狂暴衝刺時與前進方向垂直的藍色長條 */ barLen: 1500, barW: 64, /** 狂暴時第三次衝刺的偏轉角 */ trap: 0.175, every: 5, shots: 3, gap: 0.5, speed: 330, blastR: 64, keep: 270, dive: 1700, fuse: 2, pop: 1 },
+  bird: { gasGap: 44, gasR: 40, gasDur: 20, gasPct: 0.1, /** 毒彈爆炸後留下的毒霧半徑；飛行路徑的毒霧：半徑、飛完後再留幾秒 */ cloudR: 96, laneR: 32, laneDur: 5, /** 未狂暴時丟完毒彈後多久開始衝刺 */ dashGap: 1.1, /** 每次衝刺同時丟出的毒彈顆數與張角 */ dashShots: 2, dashFan: 0.42, /** 狂暴時的圓周毒彈顆數 */ ring: 10, /** 毒彈最遠飛到衝刺距離的幾倍才爆炸 */ reach: 2, /** 狂暴時第三次衝刺的偏轉角 */ trap: 0.175, every: 5, shots: 3, gap: 0.5, speed: 330, blastR: 64, keep: 270, dive: 1700, fuse: 2, pop: 1 },
   /** 空間行者。every：兩次斬擊的間隔；blue／red：兩段讀條；r／arc：斬擊扇形；front：傳送後彼此的距離；push：推開經驗與寶箱的半徑與速度 */
   walker: { every: 10, first: 3, /** 斬擊前舉刀的秒數：前半刀身全藍、後半全紅 */ raise: 0.5, blue: 0.5, red: 1, r: 154.8, /** 生命高於這個值時，藍色攻擊不會直接致死 */ mercy: 10, /** 空間禁制：出場時至少幾塊、同時最多幾塊（滿了先消失最舊的）、嘗試次數、邊長一半的範圍、彼此沒相貼時至少留多寬、離玩家多遠、飛彈最多彈幾次、彈射後至少再飛幾秒、撞擊面與玩家方向的最小餘弦 */ wall: { least: 15, most: 30, tries: 240, min: 16, max: 20, gap: 46, clear: 125, hops: 2, life: 4, angle: 0.12 }, arc: 2, front: 95, keep: 150, pushR: 170, push: 260, portalR: 30, portalCd: 1.2, /** 傳送門：同時幾座、嘗試次數、離玩家與彼此多遠 */ gates: 3, gateTries: 200, gateAway: 170, gateGap: 210, pad: 26, /** 兩次斬擊之間的一般招式：第一招延遲、間隔（狂暴後）、斬擊前幾秒停手 */ skillFirst: 1.1, skillEvery: 2.2, skillRage: 1.6, quiet: 1.7, fanLen: 620, fanW: 40, orbs: 14, orbSpd: 190, rifts: 5, riftR: 78 },
+  /** 愛上雷神。air：起跳到落地的秒數；r：落地秒殺的半徑（一般傳奇領域的兩倍）；kill：傷害；blast：沒被命中的人被推開的初速；high：跳躍的視覺高度；gap：衝刺完多久再起跳 */
+  thor: { air: 3, r: 240, kill: 1e6, blast: 1500, high: 250, gap: 0.8 },
 };
 /**
  * 枯竭沙漏會釘住的投射物（依外觀代號）：離手後不會回來的才算。
@@ -72,6 +74,8 @@ export const gearPinned = (id: string, evolved: boolean): boolean => PINNED_GEAR
 const LOOK: BossLook = { body: '#444444', trim: '#888888', cape: '#222222', weapon: 'staff', helm: 'hood', bulk: 1 };
 const L = (id: LegendId, name: string, title: string, color: string, r: number, speed: number, dmg: number, still: boolean, hint: string, blue: BlueSpec[], p1: SkillSpec[], p2: SkillSpec[]): LegendDef =>
   ({ id, name, title, color, look: LOOK, hpMul: 1, speed, r, dmg, still, hint, blue, p1, p2, mini: 'slam' });
+/** 逆編輯者與空間行者的傷害倍率 */
+const SOFT = 0.7;
 export const LEGENDS: readonly LegendDef[] = [
   L('tree', '枯藤老樹', '不肯倒下的守墓者', '#c08a4a', 46, 0, 1, true, '',
     [{ kind: 'spin', n: 5, w: 58, speed: 0.6, gap: 5 }, { kind: 'wave', n: 2, w: 74, speed: 300, gap: 0.9 }],
@@ -85,7 +89,7 @@ export const LEGENDS: readonly LegendDef[] = [
     [{ kind: 'bars', n: 2, w: 96, speed: 350, gap: 270, cross: true }, { kind: 'spin', n: 4, w: 44, speed: 0.6, gap: 4.4 }],
     [{ type: 'cross', n: 6, len: 700, w: 40, tele: 0.95 }, { type: 'snipe', n: 4, tele: 0.8, w: 30, len: 900, gap: 0.32 }, { type: 'ring', n: 16, speed: 190, waves: 2, tele: 0.6 }],
     [{ type: 'array', n: 5, gap: 112, len: 900, w: 34, tele: 0.9, zig: 1 }, { type: 'ring', n: 22, speed: 200, waves: 3, tele: 0.6, spin: 0.14 }, { type: 'snipe', n: 6, tele: 0.75, w: 30, len: 900, gap: 0.26 }]),
-  L('editor', '逆編輯者', '刪改世界的手', '#ff6ab0', 30, 86, 1, false, '理之法則異常',
+  L('editor', '逆編輯者', '刪改世界的手', '#ff6ab0', 30, 86, SOFT, false, '理之法則異常',
     [{ kind: 'bars', n: 4, w: 70, speed: 370, gap: 210 }, { kind: 'field', n: 1, w: 470, speed: 0, gap: 1 }],
     [{ type: 'array', n: 4, gap: 120, len: 860, w: 40, tele: 0.95 }, { type: 'gapwall', n: 18, gap: 3, speed: 190, waves: 2, tele: 0.75 }, { type: 'slam', n: 3, at: 'player', tele: 0.9, r: 92, gap: 0.35 }],
     [{ type: 'array', n: 5, gap: 116, len: 900, w: 40, tele: 0.9, zig: 1 }, { type: 'mortar', n: 14, r: 54, tele: 0.95, spread: 290 }, { type: 'gapwall', n: 20, gap: 3, speed: 205, waves: 3, tele: 0.7 }]),
@@ -103,5 +107,7 @@ export const LEGENDS: readonly LegendDef[] = [
     [{ type: 'ring', n: 24, speed: 195, waves: 3, tele: 0.6, spin: 0.13 }, { type: 'slam', n: 5, at: 'player', tele: 0.85, r: 88, gap: 0.26 }, { type: 'mortar', n: 16, r: 60, tele: 0.95, spread: 300 }]),
   L('bird', '廚餘飛鳥', '剩飯堆裡的王', '#8ad04a', 32, 118, 1, false, '', [],
     [{ type: 'charge', n: 3, tele: 0.8, speed: 700, len: 560 }], [{ type: 'charge', n: 3, tele: 0.7, speed: 760, len: 640 }]),
-  L('walker', '空間行者', '折疊距離之人', '#b07aff', 32, 88, 1, false, '空間法則異常', [], [], []),
+  L('walker', '空間行者', '折疊距離之人', '#b07aff', 32, 88, SOFT, false, '空間法則異常', [], [], []),
+  { ...L('thor', '愛上雷神', '抱著巨刃跳下來的人', '#ffd02e', 34, 112, 1, false, '卑鄙我去吧', [],
+    [{ type: 'charge', n: 2, tele: 0.75, speed: 720, len: 560 }], [{ type: 'charge', n: 2, tele: 0.6, speed: 800, len: 640 }]), alt: '#9a4bff' },
 ];

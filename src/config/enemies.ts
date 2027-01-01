@@ -14,7 +14,7 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
   cavalry: { id: 'cavalry', name: '衝鋒騎兵', ai: 'cavalry', hp: 30, speed: 92, dmg: 15, r: 17, mass: 2.4, kbResist: 0.2, armor: 10, xp: 4, cost: 3,
     p: { trigger: 290, windup: 0.75, dashSpeed: 560, dashLen: 400, recover: 0.8, cd: 3.2, width: 34 } },
   archer: { id: 'archer', name: '弓弩手', ai: 'archer', hp: 17, speed: 66, dmg: 9, r: 12, mass: 0.9, kbResist: 0, armor: 0, xp: 3, cost: 2.4,
-    p: { range: 330, aim: 0.6, cd: 3.4, shotSpeed: 250, shotR: 6, near: 210 } },
+    p: { range: 330, aim: 0.6, cd: 2.38, shotSpeed: 250, shotR: 6, near: 210 } },
   heavy: { id: 'heavy', name: '菁英重甲兵', ai: 'heavy', hp: 210, speed: 58, dmg: 20, r: 22, mass: 5, kbResist: 0.7, armor: 60, xp: 30, cost: 12,
     p: { trigger: 120, windup: 0.85, slamR: 82, cd: 4, slamMul: 1.3 } },
 };

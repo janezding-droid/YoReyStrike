@@ -346,7 +346,6 @@ body[data-layout=portrait] .cchatlog{bottom:calc(var(--sb,0px) + 190px);max-widt
 /* 暫停：整個畫面，不留外框與四周 */
 .pause{padding:0;background:var(--iron)}.pause .panel{width:100%;height:100%;max-height:none;border:0;box-shadow:none;padding:calc(var(--st) + 14px) calc(var(--sr) + 16px) calc(var(--sb) + 14px) calc(var(--sl) + 16px)}
 @media (max-width:640px){.bar.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.bar.three .btn{padding:4px 2px;font-size:14.5px;min-width:0;white-space:nowrap}}
-.editable{cursor:text;text-decoration:underline dotted;text-underline-offset:3px}.editable .namein{width:100%;min-width:0;padding:2px 4px;font-size:inherit}
 /* 手機直向：寶箱通知讓開右下的閃現鈕 */
 body[data-layout=portrait] .lootwrap{left:12px;transform:none;width:calc(100vw - 136px)}
 /* 首領倒數：場上有王時移到血條下方最右側 */
@@ -360,7 +359,7 @@ body[data-layout=portrait] .lootwrap{left:12px;transform:none;width:calc(100vw -
 .notice{z-index:9}.msg.big{font-size:19px;font-weight:700;line-height:1.5;color:#f0e8dc}
 .banner.pin{border-color:#ffcf6a;color:#ffe6a8}
 /* 觀戰中標記、測試身分的倍速列 */
-.eye{width:20px;height:20px;align-self:center;opacity:.6;background:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23cfc6ff' stroke-width='2'%3E%3Cpath d='M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z'/%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3C/svg%3E")}.eye[hidden],.rates[hidden]{display:none}
+.eye{width:20px;height:20px;align-self:center;opacity:.75;background:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23cfc6ff' stroke-width='2'%3E%3Cpath d='M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z'/%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3C/svg%3E")}.eye[hidden],.rates[hidden]{display:none}
 .rates{position:absolute;right:calc(var(--sr) + 12px);bottom:calc(var(--sb) + 14px);display:flex;gap:4px;pointer-events:auto}.rates button{min-width:44px;min-height:38px;padding:0 7px;background:rgba(14,12,17,.86);border:1px solid var(--line);font-weight:800;font-variant-numeric:tabular-nums}.rates button.on{border-color:var(--gold);color:var(--gold)}
 /* 觀看別人的對局 */
 .watchview{position:fixed;inset:0;pointer-events:none;z-index:2}.watchview button,.watchview input,.watchview .panel{pointer-events:auto}
@@ -405,10 +404,14 @@ body[data-layout=portrait] .foelist{top:33%;gap:3px}body[data-layout=portrait] .
 /* 可點的戰報、多人增益、懸賞、在線合作 */
 .pokes{position:fixed;left:50%;top:calc(var(--st,0px) + 84px);transform:translateX(-50%);z-index:12;display:grid;gap:8px;width:min(340px,86vw);pointer-events:none}
 .poke{position:relative;overflow:hidden;pointer-events:auto;display:grid;gap:2px;padding:11px 16px 13px;background:rgba(18,14,26,.96);border:1px solid var(--gold);color:#ffe6a8;text-align:center}.poke b{font-size:16px;overflow-wrap:anywhere}.poke small{color:#cfc6b4}.poke i{position:absolute;left:0;bottom:0;height:3px;width:100%;background:var(--gold);transform-origin:left;animation:pokebar linear forwards}@keyframes pokebar{to{transform:scaleX(0)}}
-.bountybtn.hot{border-color:#ff6a4a;color:#ffb09a}.roombtn{border-color:#5ac88a;color:#a8f0c4}.roombtn[hidden]{display:none}
+.roombtn{border-color:#5ac88a;color:#a8f0c4}.roombtn[hidden]{display:none}
 .boost{z-index:8}.rooms{z-index:8}.fxlist{display:grid;gap:4px;margin:6px 0 14px}.fxlist>div{display:flex;justify-content:space-between;gap:12px;padding:6px 10px;background:rgba(255,255,255,.04)}.fxlist dt,.fxlist dd{margin:0}.fxlist dd{font-weight:800;color:#ffe08a;font-variant-numeric:tabular-nums}.fxlist dd.zero{color:var(--ash);font-weight:500}
 .fxnow{width:100%;margin-top:6px}.fxnow h4,.team h4{margin:8px 0 2px;color:var(--ash);font-size:13.5px}.fxhead{margin-top:6px}
 .fxform{display:grid;gap:8px;margin:6px 0 14px}.fxform label{display:grid;grid-template-columns:1fr 92px auto auto;gap:8px;align-items:center}.fxform .namein{min-width:0;width:100%;text-align:right}.fxform .bad{color:#ff8a7a;font-style:normal;font-size:13px}.fxform select{grid-column:2/-1}
 .bounty{display:grid;gap:5px;padding:10px 12px;margin-bottom:9px;background:rgba(255,255,255,.04);border-left:3px solid var(--line)}.bounty.on{border-left-color:var(--gold)}.bounty p{margin:0;overflow-wrap:anywhere}.bst{color:#ffd98a;font-size:14px}.bprog{display:flex;flex-wrap:wrap;gap:3px 12px;font-size:14px;color:#cfc6b4}.bprog .me{color:var(--gold);font-weight:700}
 .invite{width:100%}.invlist{display:grid;gap:5px;margin-top:6px}.team{margin:8px 0}.team summary{overflow-wrap:anywhere}.tm{padding:8px 0;border-top:1px solid var(--line)}.tm small{display:block;color:var(--ash);margin:2px 0 5px}
 .invlist .pvprow{grid-template-columns:minmax(0,1fr) auto auto}.invlist .nm{overflow:hidden;text-overflow:ellipsis}
+.histrow{display:flex;gap:10px;align-items:center;justify-content:center}.histrow .eye{flex:none}.who .me{flex:1;color:var(--bone,#e9e0cd);font-weight:700}
+.bulletin{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.7;margin:0}.fxform textarea.namein{width:100%;min-height:120px;resize:vertical;line-height:1.5}
+.mirror.live{pointer-events:auto;background:#121015}
+.watchview.lobby .wquit{position:absolute;left:auto;top:auto;right:10px;bottom:8px;transform:none;min-height:40px}

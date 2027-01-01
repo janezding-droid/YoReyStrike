@@ -5,9 +5,9 @@ import { type Key, newSid, type Pack, type Say, Shaker, unsqueeze, WATCH, watchP
 export interface WatcherHooks { pack(p: Pack): void; key(k: Omit<Key, 'd'>, text: string): void }
 export class WatcherNet {
   private id = newSid(); private link: Shaker; private path: string; private askT = 0; private pollT = 0; private busy = false; private lastI = 0; private kid = 0; private kBusy = false; private parts = new Map<number, { q: Omit<Key, 'd'> | null; d: string[]; got: number }>(); private need = 0; private say: Say | null = null; private sayN = 0; private dead = false;
-  constructor(pid: string, private h: WatcherHooks) { this.path = watchPath(pid); this.link = new Shaker(`${this.path}/m`, 1, (m) => this.take(m)); }
+  constructor(pid: string, private h: WatcherHooks, /** 也要看選單 */ private menu = false) { this.path = watchPath(pid); this.link = new Shaker(`${this.path}/m`, 1, (m) => this.take(m)); }
   get linked(): boolean { return this.link.linked; }
-  private ask(now: number): void { this.askT = now + WATCH.ask; void put(`${this.path}/r`, { id: this.id, at: SERVER_TIME, need: this.need, ...(this.say ? { say: this.say } : {}) }); }
+  private ask(now: number): void { this.askT = now + WATCH.ask; void put(`${this.path}/r`, { id: this.id, at: SERVER_TIME, need: this.need, ...(this.menu ? { m: 1 } : {}), ...(this.say ? { say: this.say } : {}) }); }
   tick(): void {
     if (this.dead) return; const now = Date.now(); if (now >= this.askT) this.ask(now); this.link.tick(now);
     if (this.busy || now < this.pollT) return; this.busy = true; this.pollT = now + (this.linked ? 4000 : WATCH.relay);

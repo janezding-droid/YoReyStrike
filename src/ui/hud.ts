@@ -28,7 +28,7 @@ export class Hud {
   private xp = el('i'); private lv = el('b', 'lv'); private time = el('div', 'time'); private diff = el('div', 'diff'); private kills = el('div', 'kills'); private next = el('div', 'nextboss'); private duelt = el('div', 'duelt');
   private hp = el('i'); private hpT = el('span'); private ws = el('div', 'slots'); private ps = el('div', 'slots p'); private sch = el('div', 'schbar'); private tiers: Record<string, number> = {}; private bosses = el('div', 'bosses'); private banners = el('div', 'banners');
   private nextB = el('div', 'nextb'); private hl!: HTMLElement; private hr!: HTMLElement; private fitT = 0;
-  private bars: BossBar[] = []; private memo: Record<string, string> = {}; private sig = ''; private busy = 0; private hold = 0; private pin = 0; private eye = el('div', 'eye'); private rates = el('div', 'rates'); private setRate: (v: number) => void = () => undefined;
+  private bars: BossBar[] = []; private memo: Record<string, string> = {}; private sig = ''; private busy = 0; private hold = 0; private pin = 0; private rates = el('div', 'rates'); private setRate: (v: number) => void = () => undefined;
   private lootEl = el('div', 'lootwrap'); private lootT = 0; private autoEl = el('div', 'autowrap'); private autoN: { t: number; e: HTMLElement }[] = [];
   private speed = el('button', 'speedbtn', '1×'); private map = new Minimap();
   constructor(host: HTMLElement, onPause: () => void, onSpeed: () => void, private onFx: (id: SchoolId) => void) {
@@ -38,7 +38,7 @@ export class Hud {
     const hp = el('div', 'hpbar'); hp.append(this.hp, this.hpT);
     const left = el('div', 'hud-l'); const row = el('div', 'hud-row'); row.append(this.lv, hp); left.append(row, this.ws, this.ps, this.sch, this.map.root);
     const right = el('div', 'hud-r'); const tr = el('div', 'hud-btns'); tr.append(this.speed, btn('暫停', 'pausebtn', onPause)); const dk = el('div', 'dk'); dk.append(this.diff, this.kills); right.append(tr, this.time, dk, this.next, this.duelt);
-    this.hl = left; this.hr = right; this.bosses.append(this.nextB); this.root.append(xp, left, right, this.bosses, this.banners, this.lootEl, this.autoEl, this.rates); this.eye.title = '觀戰中'; this.eye.setAttribute('role', 'img'); this.eye.setAttribute('aria-label', '觀戰中'); this.eye.hidden = this.rates.hidden = true; tr.prepend(this.eye); host.append(this.root);
+    this.hl = left; this.hr = right; this.bosses.append(this.nextB); this.root.append(xp, left, right, this.bosses, this.banners, this.lootEl, this.autoEl, this.rates); this.rates.hidden = true; host.append(this.root);
   }
   /** 測試身分的倍速列：直接在戰鬥畫面點選；null＝不顯示 */
   speeds(cur: number | null, set: (v: number) => void = () => undefined): void {
@@ -145,7 +145,6 @@ export class Hud {
   /** 固定戰報顯示中。用實際時間計算：暫停時動畫照樣會播完，不能只算遊戲時間 */
   get pinned(): boolean { return performance.now() < this.pin; }
   /** 有人在觀看這一局 */
-  watched(on: boolean): void { this.eye.hidden = !on; }
   consume(w: World): void {
     for (let i = 0; i < w.evN; i++) {
       const e = w.events[i];

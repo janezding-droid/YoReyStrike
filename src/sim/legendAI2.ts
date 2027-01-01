@@ -8,12 +8,12 @@ import { idle, mateOf, moveSelf, say } from './coop';
 import { actAs, eligible, placeMates, unact } from './coopHost';
 import { moveBot } from './bots';
 import { PLAYER } from '../config/balance';
-import { cancelTelegraphs } from './enemyAttacks';
+import { cancelTelegraphs, puff } from './enemyAttacks';
 import { addSeal, raiseWalls } from './voidWalls';
 import { fillGates, portals, settleGates, tellSeals } from './voidGates';
 import { TAU } from './math';
 import { confine } from './movement';
-import { shotRing, spawnHazard, spawnShot, spawnTelegraph } from './spawn';
+import { shotRing, spawnShot, spawnTelegraph } from './spawn';
 import { emit, type World } from './world';
 
 interface Vec { x: number; y: number }
@@ -39,10 +39,10 @@ export function birdAct(w: World, e: Enemy, rt: BossRuntime, L: LegendRt, nx: nu
     if (L.a < F.fuse) return true;
     if (w.coop?.me) say(w, { k: 'pop' }, w.coop.cur); else birdPop(w); killEnemy(w, e, null); return true;
   }
-  if (Math.hypot(e.x - L.hx, e.y - L.hy) >= F.gasGap) { spawnHazard(w, 'gas', e.x, e.y, F.gasR, F.gasDur, 0, e); L.hx = e.x; L.hy = e.y; }
+  if (Math.hypot(e.x - L.hx, e.y - L.hy) >= F.gasGap) { puff(w, e.x, e.y, F.gasR, F.gasDur, e); L.hx = e.x; L.hy = e.y; }
   if (rt.phase === 2) {
-    // 狂暴：接連衝刺，每 5 秒再往四周丟一圈，飛到衝刺距離的兩倍才爆炸
-    if ((L.cd -= dt) <= 0) { L.cd = F.every; const far = (rt.def.p2[0].len ?? 640) * F.reach; for (let i = 0; i < F.ring; i++) { const s = toss(w, e, e.face + (i / F.ring) * TAU, dmg); if (s) { s.timed = true; s.life = far / Math.max(1, Math.hypot(s.vx, s.vy)); } } }
+    // 狂暴：接連衝刺，每 5 秒再往四周丟一圈
+    if ((L.cd -= dt) <= 0) { L.cd = F.every; for (let i = 0; i < F.ring; i++) toss(w, e, e.face + (i / F.ring) * TAU, dmg); }
     return false;
   }
   // 未狂暴：繞著玩家飛，每 5 秒連丟三顆，丟完接一輪衝刺
@@ -54,15 +54,10 @@ export function birdAct(w: World, e: Enemy, rt: BossRuntime, L: LegendRt, nx: nu
   } else if ((L.cd -= dt) <= 0) { L.b = F.shots; L.cd = 0; }
   return true;
 }
-/** 丟出一顆毒彈 */
-function toss(w: World, e: Enemy, a: number, dmg: number): EnemyShot | null { const s = spawnShot(w, 'bomb', e.x, e.y, a, LEGEND_FX.bird.speed, dmg, e, 11, 4); if (s) s.fuse = true; emit(w, 'shot', e.x, e.y, 1, 0, 0, 0, 'bomb'); return s; }
-/** 每次衝刺出去的瞬間朝玩家丟三顆 */
+/** 丟出一顆毒彈：飛到衝刺距離的 reach 倍才爆炸 */
+function toss(w: World, e: Enemy, a: number, dmg: number): EnemyShot | null { const s = spawnShot(w, 'bomb', e.x, e.y, a, LEGEND_FX.bird.speed, dmg, e, 11, 4); if (s) { s.fuse = true; const rt = e.bossRt!; s.life = ((rt.phase === 2 ? rt.def.p2 : rt.def.p1)[0].len! * LEGEND_FX.bird.reach) / Math.max(1, Math.hypot(s.vx, s.vy)); } emit(w, 'shot', e.x, e.y, 1, 0, 0, 0, 'bomb'); return s; }
+/** 每次衝刺出去的瞬間朝玩家丟兩顆 */
 export function birdDash(w: World, e: Enemy, rt: BossRuntime): void { const F = LEGEND_FX.bird, p = w.player, a = Math.atan2(p.y - e.y, p.x - e.x); for (let i = 0; i < F.dashShots; i++) toss(w, e, a + (i - (F.dashShots - 1) / 2) * F.dashFan, BOSS.shotDmg * rt.foe * 1.6); }
-/** 狂暴衝刺：與前進方向垂直的藍色長條，跟著牠出現與消失；蓄勢時先半透明預告 */
-export function birdBar(w: World, e: Enemy, rt: BossRuntime, tele: number, run: number, dmg: number): void {
-  if (rt.phase !== 2) return; const F = LEGEND_FX.bird, h = spawnHazard(w, 'bar', e.x, e.y, F.barW / 2, tele + run, dmg, e); if (!h) return;
-  h.blue = true; h.arm = tele; h.ang = rt.ang + Math.PI / 2; h.len = F.barLen; h.vx = Math.cos(rt.ang); h.vy = Math.sin(rt.ang); h.spin = 1; if (!w.field.told) { w.field.told = true; emit(w, 'blueHint', e.x, e.y); }
-}
 const inside = (w: World, o: Vec, m: number): void => { const K = w.field.lock!; o.x = Math.max(K.x - K.hw + m, Math.min(K.x + K.hw - m, o.x)); o.y = Math.max(K.y - K.hh + m, Math.min(K.y + K.hh - m, o.y)); };
 /** 結界張開：場內的小怪與精英直接消失（不給經驗），場外的停下並收回還沒打完的招式 */
 function expel(w: World): void {
@@ -140,4 +135,22 @@ function slash(w: World, e: Enemy, ang: number, dur: number, dmg: number, blueIn
   const F = LEGEND_FX.walker;
   for (const inv of [false, true]) { const t = spawnTelegraph(w, 'sector', e.x, e.y, ang, F.r, F.arc, dur, dmg, e); if (t) { t.inv = inv; t.blue = inv !== blueIn; } }
   emit(w, 'sig', e.x, e.y, 0, 1, blueIn ? 0x4aa8ff : 0xff4a3a, 0, '');
+}
+// ── 愛上雷神 ──
+/** 跳在空中：不會被暈住、碰不到人、身邊沒有失血領域 */
+export const aloft = (e: Enemy): boolean => e.bossRt?.def.id === 'thor' && e.bossRt.lg?.gate === 1;
+/** 起跳瞄準目標當下的位置，落地秒殺範圍內的人並震開其他人 → 衝刺兩次 → 再起跳。回傳 true＝這個 tick 已處理完 */
+export function thorAct(w: World, e: Enemy, rt: BossRuntime, L: LegendRt, nx: number, ny: number, d: number, dt: number, want: Vec): boolean {
+  const F = LEGEND_FX.thor, p = w.player;
+  if (L.gate === 1) {
+    L.a -= dt; L.blueT = Math.max(0.01, L.a); const k = Math.min(1, 1 - L.a / F.air); e.x = L.hx + (rt.memX - L.hx) * k; e.y = L.hy + (rt.memY - L.hy) * k; e.vx = e.vy = e.kbx = e.kby = 0; e.state = EState.Cast; if (Math.abs(rt.memX - L.hx) > 1) e.face = Math.atan2(rt.memY - L.hy, rt.memX - L.hx);
+    if (L.a > 0) return true;
+    L.gate = 0; L.blueT = 0; const s = rt.phase === 2 ? rt.def.p2 : rt.def.p1; rt.skill = s[0]; rt.step = 0; rt.stepT = rt.skillT = 0; rt.ang = e.face; L.b = 1; return true;
+  }
+  if (rt.skill) return false;
+  if (L.b === 1) { L.b = 0; rt.gapT = F.gap; }
+  e.state = EState.Chase; e.face = Math.atan2(ny, nx); const go = d > 150 ? 1 : 0; want.x = nx * e.speed * go; want.y = ny * e.speed * go;
+  if ((rt.gapT -= dt) > 0) return true;
+  L.gate = 1; L.a = F.air; L.hx = e.x; L.hy = e.y; rt.memX = p.x; rt.memY = p.y; e.state = EState.Cast; want.x = want.y = 0;
+  const t = spawnTelegraph(w, 'circle', p.x, p.y, 0, F.r, 0, F.air, F.kill, e); if (t) t.blast = F.blast; emit(w, 'dash', e.x, e.y, e.face); return true;
 }

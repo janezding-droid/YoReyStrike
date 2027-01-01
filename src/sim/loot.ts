@@ -113,7 +113,8 @@ export function onEnemyKilled(w: World, e: Enemy, src: WeaponInst | null): void 
     if (e.bounty === 2) bountyDown(w, e);
     if (e.role === 'exElite' || e.role === 'exGrunt') st.topEx = Math.max(st.topEx, e.boss);
     const chestP = e.role === 'elite' ? P.eliteChest : e.role === 'exElite' ? P.exEliteChest : e.def.ai === 'heavy' ? P.heavyChest : 0;
-    if (e.bounty !== 2 && chestP > 0 && chestReady(w) && w.rng.chance(chestP + luck * 0.004)) { killChest(w, e.x, e.y); w.wave.nextChest = w.time + P.chestGap; }
+    const first = chestP > 0 && !w.stats.elite1; if (first) w.stats.elite1 = true; // 每局第一個精英必掉寶箱
+    if (e.bounty !== 2 && chestP > 0 && (first || (chestReady(w) && w.rng.chance(chestP + luck * 0.004)))) { killChest(w, e.x, e.y); w.wave.nextChest = w.time + P.chestGap; }
     else {
       const r = w.rng.next(), d = P.enemyDrop, lk = 1 + luck * 0.02, meat = d.meat * meatMul(w), bomb = w.level >= P.late.lv ? 0 : d.bomb;
       if (r < meat * lk) dropPickup(w, 'meat', e.x, e.y);

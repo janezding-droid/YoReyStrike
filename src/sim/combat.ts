@@ -7,6 +7,7 @@ import { claimKill } from './coopGuest';
 import { greyFill, greyStart, inGrey } from './grey';
 import { actAs, unact } from './coopHost';
 import { dying, startDive } from './legendAI2';
+import { burst } from './enemyAttacks';
 import { pvpDown, pvpDrain, pvpHurt } from './pvp';
 import { noteLegendHit } from './pvpLegends';
 import { COOP } from '../config/coop';
@@ -346,7 +347,7 @@ function sweepShots(w: World, src: WeaponInst, x: number, y: number, r: number, 
     const s = w.shots.items[buf[i]];
     const cost = s.heavy ? PARRY.boss : 1;
     if (!s.alive || src.parry! < cost || (test && !test(s.x, s.y, s.r))) continue;
-    s.alive = false; c++; src.parry! -= cost; spend(w, src, cost); w.stats.parried++;
+    s.alive = false; c++; src.parry! -= cost; spend(w, src, cost); w.stats.parried++; if (s.fuse) burst(w, s);
     fn?.(s.x, s.y, s.vx, s.vy, s.dmg);
     emit(w, 'block', s.x, s.y, 1);
   }
@@ -378,13 +379,12 @@ export function hurtPlayer(w: World, raw: number, fromX: number, fromY: number, 
   if ((blue ? p.blueT : heavy ? p.shotT : p.iframe) > 0 || (p.blinkT > 0 && !blue) || w.cheats.god || w.phase !== 'playing' || !(raw > 0)) return false;
   // 閃現時碰上藍色攻擊：無敵無效，所有閃現次數一起進入冷卻
   if (blue && p.blinkT > 0) { p.blinkN = 0; p.blinkCd = 0; emit(w, 'blinkLost', p.x, p.y); }
-  if (!blue && p.stats.dodge > 0 && w.rng.next() < p.stats.dodge) { if (heavy) p.shotT = TRAITS.dodgeIframe; else p.iframe = TRAITS.dodgeIframe; emit(w, 'dodge', p.x, p.y); return false; }
+  if (!blue && raw < LEGEND_FX.thor.kill && p.stats.dodge > 0 && w.rng.next() < p.stats.dodge) { if (heavy) p.shotT = TRAITS.dodgeIframe; else p.iframe = TRAITS.dodgeIframe; emit(w, 'dodge', p.x, p.y); return false; }
   if (w.fx?.boss && (heavy || blue || own?.role === 'boss' || (by && !MOBS.has(by)))) raw *= fxMul(w.fx, 'boss'); // 多人增益：首領與傳奇的傷害
   let d = absorb(w, mitigate(raw, p.stats.armor) * (1 - p.stats.cut));
   // 空間行者的藍色攻擊：同一位只會手下留情一次，留下 1 滴
   if (blue && own?.bossRt?.def.id === 'walker' && d >= p.hp && p.hp > LEGEND_FX.walker.mercy && w.field.mercy !== own.uid) { w.field.mercy = own.uid; d = p.hp - 1; }
-  p.hp -= d; if (heavy) p.shotT = BOSS_SHOT.icd; else p.iframe = p.stats.iframe; if (blue) p.blueT = p.stats.iframe; p.hurtFlash = 0.25;
-  w.stats.damageTaken += d;
+  w.stats.damageTaken += Math.min(d, Math.max(0, p.hp)); p.hp -= d; if (heavy) p.shotT = BOSS_SHOT.icd; else p.iframe = p.stats.iframe; if (blue) p.blueT = p.stats.iframe; p.hurtFlash = 0.25;
   if (d > 0) emit(w, 'playerHurt', p.x, p.y, d, fromX, fromY); else emit(w, 'block', p.x, p.y, 1);
   if (p.hp <= 1 && w.cheats.last) p.hp = 1;
   const duo = w.coop !== null || w.host !== null, oath = p.hp <= 0 ? w.passives.find((x) => x.id === 'undying_oath' && x.level >= (duo ? COOP.oathMin : OATH_FULL)) : undefined;

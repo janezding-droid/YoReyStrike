@@ -11,7 +11,7 @@ import { EState } from './contracts';
 import { cancelTelegraphs } from './enemyAttacks';
 import { isGuest } from './coop';
 import { mire } from './combat';
-import { birdAct, dying, walkerAct } from './legendAI2';
+import { aloft, birdAct, dying, thorAct, walkerAct } from './legendAI2';
 import { portals } from './voidGates';
 import { arenaSpots } from './pvpLegends';
 import { clearPhantoms, dropAttacks, EATEN, eaten, rootR } from './legends';
@@ -34,6 +34,7 @@ export function updateLegend(w: World, e: Enemy, rt: BossRuntime, nx: number, ny
   e.face = Math.atan2(ny, nx);
   if (D.id === 'walker') { walkerAct(w, e, rt, L, nx, ny, d, dt, want, slamOf(w, rt)); return; }
   if (D.id === 'bird' && birdAct(w, e, rt, L, nx, ny, d, dt, want, BOSS.shotDmg * rt.foe * 1.6)) return;
+  if (D.id === 'thor' && thorAct(w, e, rt, L, nx, ny, d, dt, want)) return;
   if (!PERSONAL.has(D.id)) SPECIAL[D.id]?.(w, e, rt, L, dt);
   if (L.blueT > 0) { L.blueT -= dt; e.state = EState.Cast; if (L.blueT <= 0) { e.state = EState.Chase; rt.gapT = LEGEND.gapRage; } return; }
   if (rt.skill) {
@@ -99,7 +100,7 @@ const spread = (l: readonly { x: number; y: number }[]): { x: number; y: number 
 /** 靠近傳奇就失血：錯位棱鏡分裂時本體與虛影都有，不會洩漏哪個是真的 */
 export const nearHurts = (e: Enemy): boolean => { const id = e.bossRt?.def.id; return id !== 'walker' && id !== 'tree' && id !== 'archer' && !e.tide && e.bossRt?.lg?.fight !== false; };
 export function legendNear(w: World, src: World, e: Enemy, dt: number): void {
-  if (!nearHurts(e) || dying(e)) return; const p = w.player, N = LEGEND.near, hit = (q: Enemy): boolean => (p.x - q.x) ** 2 + (p.y - q.y) ** 2 < N.r * N.r; if (p.blinkT > 0) return;
+  if (!nearHurts(e) || dying(e) || aloft(e)) return; const p = w.player, N = LEGEND.near, hit = (q: Enemy): boolean => (p.x - q.x) ** 2 + (p.y - q.y) ** 2 < N.r * N.r; if (p.blinkT > 0) return;
   let on = hit(e); if (!on && (e.bossRt?.lg?.split ?? 0) > 0) for (const q of src.enemies.live) if (q.alive && q.phantom && q.boss === e.boss && hit(q)) { on = true; break; } if (on) mire(w, N.pct, dt);
 }
 /** 施放藍技能，回傳持續秒數；期間不會施放紅技能 */
@@ -208,7 +209,7 @@ const SPECIAL: Partial<Record<LegendId, (w: World, e: Enemy, rt: BossRuntime, L:
 export function legendAura(w: World, e: Enemy, L: LegendRt, dt: number): void { const id = LEGENDS[L.i].id; if (!L.fight) return; legendNear(w, w, e, dt); if (PERSONAL.has(id)) SPECIAL[id]?.(w, e, e.bossRt!, L, dt); }
 /** 合作跟隨端：會影響自己裝備與畫面的專屬機制由自己的裝置處理 */
 const PERSONAL = new Set<LegendId>(['tree', 'editor', 'archer', 'hourglass', 'lighthouse']);
-export function legendPersonal(w: World, e: Enemy, rt: BossRuntime, L: LegendRt, dt: number): void { const id = LEGENDS[L.i].id; if (id === 'walker') { L.a -= dt; portals(w, dt); return; } if (L.fight) legendNear(w, w, e, dt); if (L.fight && PERSONAL.has(id)) SPECIAL[id]?.(w, e, rt, L, dt); }
+export function legendPersonal(w: World, e: Enemy, rt: BossRuntime, L: LegendRt, dt: number): void { const id = LEGENDS[L.i].id; if (id === 'walker') { L.a -= dt; portals(w, dt); return; } if (aloft(e)) L.a -= dt; if (L.fight) legendNear(w, w, e, dt); if (L.fight && PERSONAL.has(id)) SPECIAL[id]?.(w, e, rt, L, dt); }
 /** 瘟疫：每秒流失最大生命的比例，但不會直接致死 */
 export function tickPlague(w: World, dt: number): void {
   const p = w.player; if (p.plagueT <= 0 || w.cheats.god) return;

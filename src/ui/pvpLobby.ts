@@ -2,17 +2,17 @@
 import { COOP } from '../config/coop';
 import { ELO, modeName, PVP, SHOP, SIDE_COLORS, TEAM_NAMES, TIERS, type PvpMode } from '../config/pvp';
 import { ALL_STARTS, WEAPON_MAP, type WeaponId } from '../config/weapons';
-import { cleanName, profile, pvpName, setPvpName } from '../net/cloud';
-import { createPvp, fetchLadder, joinPvp, keyName, myRecord, notReady, type PvpLink, type LadderRow, type PvpNet, type PvpRecord } from '../net/pvp';
+import { profile, shownName } from '../net/cloud';
+import { createPvp, cupsLeft, fetchLadder, joinPvp, keyName, myRecord, notReady, type PvpLink, type LadderRow, type PvpNet, type PvpRecord } from '../net/pvp';
 import { PvpBots } from '../net/pvpBots';
 import { sidesOf, teamOf, tierOf, tierText } from '../sim/pvpRules';
-import { btn, editable, el, Modal } from './dom';
+import { btn, el, Modal } from './dom';
 import { fxNow } from './boost';
 import { invitePanel } from './invite';
 
 /** 對戰段位表：名字 段位 杯數 勝敗（大廳與封神榜共用） */
 export function ladderList(rows: LadderRow[]): HTMLElement {
-  const l = el('div', 'pvprank'), me = profile().pid; rows.slice(0, 100).forEach((r, i) => { const q = el('div', 'pvprow ladder' + (r.pid === me ? ' me' : '')), t = el('span', 'tier', tierText(r.elo)), nm = el('span', 'nm', r.name); if (r.pid === me) editable(nm, (n) => { nm.textContent = setPvpName(n) || r.name; }); t.style.color = tierOf(r.elo).color; q.append(el('b', 'no', String(i + 1)), nm, t, el('span', 'elo', `${r.elo}杯`), el('span', '', `${r.w}勝${r.g - r.w}敗`)); l.append(q); });
+  const l = el('div', 'pvprank'), me = profile().pid; rows.slice(0, 100).forEach((r, i) => { const q = el('div', 'pvprow ladder' + (r.pid === me ? ' me' : '')), t = el('span', 'tier', tierText(r.elo)), nm = el('span', 'nm', r.name); t.style.color = tierOf(r.elo).color; q.append(el('b', 'no', String(i + 1)), nm, t, el('span', 'elo', `${r.elo}杯`), el('span', '', `${r.w}勝${r.g - r.w}敗`)); l.append(q); });
   return l;
 }
 type Tab = 'play' | 'pool' | 'ladder' | 'rule';
@@ -37,9 +37,7 @@ export class PvpLobby extends Modal {
   private render(): void {
     this.gen++; const p = el('div', 'panel wide'), tabs = el('nav', 'tabs');
     for (const [k, n] of [['play', '對戰'], ['pool', '剔除池'], ['ladder', '段位排行'], ['rule', '規則']] as const) tabs.append(btn(n, 'tab' + (k === this.tab ? ' on' : ''), () => { if (!this.room) { this.tab = k; this.render(); } }));
-    const who = el('div', 'who'), name = el('input', 'namein'); name.maxLength = 16; name.placeholder = '輸入對戰暱稱（與單機分開）'; name.value = pvpName(); name.setAttribute('aria-label', '對戰暱稱'); name.disabled = !!this.room;
-    name.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') name.blur(); }); name.addEventListener('change', () => { name.value = setPvpName(name.value); });
-    who.append(el('span', '', '對戰暱稱'), name, btn('關閉', 'btn small', () => this.close())); this.body = el('div', 'body'); p.append(tabs, who, this.body); this.root.replaceChildren(p);
+    const who = el('div', 'who'); who.append(el('span', 'me', `暱稱　${shownName()}`), btn('關閉', 'btn small', () => this.close())); this.body = el('div', 'body'); p.append(tabs, who, this.body); this.root.replaceChildren(p);
     if (this.room) this.waiting(); else if (this.tab === 'play') this.play(); else if (this.tab === 'pool') this.body.append(this.pool()); else if (this.tab === 'ladder') void this.ladder(); else this.rules();
   }
   private play(): void {
@@ -47,12 +45,12 @@ export class PvpLobby extends Modal {
     if (r) { const t = el('b', 'tier', tierText(r.elo)); t.style.color = tierOf(r.elo).color; card.append(t, el('span', '', `${r.elo} 杯`), el('span', '', `${r.g} 場 ${r.w} 勝`), el('span', '', `勝率 ${rate(r.g, r.w)}`)); for (const [n, q] of Object.entries(r.m ?? {})) { if (q) card.append(el('small', '', `${keyName(n)} ${q.g} 場 勝率 ${rate(q.g, q.w)}`)); } } else card.append(el('span', '', '讀取戰績中…'));
     const g = el('div', 'seg big'); for (const m of ['duel', 'team', 'ffa'] as const) g.append(btn(modeName(m, 0), m === mode ? 'on' : '', () => { mode = m; this.render(); }));
     if (!sizes().includes(pracN)) pracN = sizes()[0]; const g2 = el('select', 'pracn'); g2.setAttribute('aria-label', '練習場人數'); for (const n of sizes()) { const o = el('option', '', mode === 'team' ? modeName('team', n) : `${n} 人`); o.value = String(n); o.selected = n === pracN; g2.append(o); } g2.addEventListener('change', () => (pracN = Number(g2.value))); g2.hidden = mode === 'duel';
-    const note = el('p', 'note warn', this.msg), need = (): boolean => { if (cleanName(pvpName())) return true; note.textContent = '請先在上方輸入對戰暱稱。'; return false; };
-    const run = (this.enter = (t: string, f: () => Promise<PvpNet | string>): void => { if (!need()) return; note.textContent = t; for (const x of b.querySelectorAll('button')) (x as HTMLButtonElement).disabled = true; const gen = this.gen; this.busy = true; void f().then((x) => { this.busy = false; if (gen !== this.gen || !this.open) { if (typeof x !== 'string') void x.leaveLobby(); return; } if (typeof x === 'string') { this.msg = x; this.render(); return; } this.msg = ''; this.room = x; this.inv = invitePanel('pvp', x.code, () => Object.values(x.data.u).map((u) => u.pid)); this.render(); this.timer = window.setInterval(() => this.tick(), 300); }); });
+    const note = el('p', 'note warn', this.msg), daily = el('p', 'note', `每天前 ${ELO.perDay} 場會改變杯數，之後照常能玩但杯數不變（早上 7 點重算）。`); if (r) void cupsLeft(r).then((n) => (daily.textContent = n ? `今天還有 ${n} 場會改變杯數（每天 ${ELO.perDay} 場，早上 7 點重算）。` : `今天的 ${ELO.perDay} 場已用完：照常能玩，但杯數不變（早上 7 點重算）。`));
+    const run = (this.enter = (t: string, f: () => Promise<PvpNet | string>): void => { note.textContent = t; for (const x of b.querySelectorAll('button')) (x as HTMLButtonElement).disabled = true; const gen = this.gen; this.busy = true; void f().then((x) => { this.busy = false; if (gen !== this.gen || !this.open) { if (typeof x !== 'string') void x.leaveLobby(); return; } if (typeof x === 'string') { this.msg = x; this.render(); return; } this.msg = ''; this.room = x; this.inv = invitePanel('pvp', x.code, () => Object.values(x.data.u).map((u) => u.pid)); this.render(); this.timer = window.setInterval(() => this.tick(), 300); }); });
     const code = el('input', 'namein'); code.placeholder = '三位數房號'; code.maxLength = 3; code.inputMode = 'numeric'; code.setAttribute('aria-label', '房號'); code.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') join.click(); });
     const join = btn('加入', 'btn', () => run('加入中…', () => joinPvp(code.value, this.starter()))), r1 = el('div', 'bar'), r2 = el('div', 'bar');
     r1.append(btn('建立房間', 'btn primary', () => run('建立中…', () => createPvp(mode, size(), this.starter()))), btn('練習場（對電腦）', 'btn', () => { this.hide(); this.go(new PvpBots(mode, mode === 'duel' ? 2 : pracN, this.starter())); }), g2); r2.append(code, join);
-    b.replaceChildren(card, g, el('p', 'note', HINT[mode]), el('p', 'note', `超地獄難度。起始武器：${WEAPON_MAP[this.starter()].name}（在標題畫面更換）。最多五輪「清怪 → 決鬥」，約 6～9 分鐘。`), r1, r2, note);
+    b.replaceChildren(card, daily, g, el('p', 'note', HINT[mode]), el('p', 'note', `超地獄難度。起始武器：${WEAPON_MAP[this.starter()].name}（在標題畫面更換）。最多五輪「清怪 → 決鬥」，約 6～9 分鐘。`), r1, r2, note);
   }
   private tick(): void {
     const r = this.room; if (!r) return;
@@ -87,7 +85,7 @@ export class PvpLobby extends Modal {
       ['人機', `大亂鬥與 NvN 人不夠時可以加入，最多 ${PVP.max} 人；房間滿了有真人要進來會自動讓位。人機不計分、不下注。場上只剩你一位真人時，暫停或選牌會讓整場停住。`],
       ['決鬥', '你的武器會自動攻擊對手，真的打中才算；「對首領傷害」有效，符文石的效果不能帶進場。你看到的劍氣、箭矢、法陣都是對手真正的武器打出來的，碰到才會受傷，走位或閃現可以躲；腳下的色環是他的座位顏色。自動索敵只會鎖定螢幕範圍內的對手。進場時一律滿血。'],
       ['瘟疫醫生', '站在場地正中央，不會動也打不倒，會對所有人施放相同的攻擊（綠色）。藍色擴散環站著不動就沒事。'],
-      ['獎池', `開打前各自下注杯數：雙方越接近下得越平均，勝算高的一方下得多。前 ${ELO.fresh} 場升降較快，${ELO.high} 杯以上較慢。勝方全拿；大亂鬥依名次分配。`],
+      ['獎池', `開打前各自下注杯數：雙方越接近下得越平均，勝算高的一方下得多。前 ${ELO.fresh} 場升降較快，${ELO.high} 杯以上較慢。每人每天只有前 ${ELO.perDay} 場會改變杯數。勝方全拿；大亂鬥依名次分配。`],
       ['賽點', `2 比 2 時可以加注：先按的一方追加 ${PVP.raise[0]}% 或 ${PVP.raise[1]}%，另一方只需跟一半。期間倍速每秒在 ${PVP.rateMin}～${PVP.rateMax} 之間跳動，所有人相同。`],
       ['看裝備', `每輪決鬥開始前與結束後各有 ${s(PVP.glance)}顯示比分與「看對手裝備」；平時可在暫停選單的「戰況」查看。`],
       ['回復', `每秒自然回復 ${PVP.regen} 點生命，決鬥中也有效。`],

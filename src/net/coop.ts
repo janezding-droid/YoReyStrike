@@ -56,7 +56,6 @@ export class CoopNet implements CoopLink {
   }
   async dropBot(i: number): Promise<void> { const r = await transact<CoopRoom>(this.path, (d) => { if (!d || d.state !== 'coopwait' || !d.u?.[i]?.bot) return null; const u = { ...d.u }; delete u[i]; return { ...d, u }; }); if (r) this.data = r; }
   /** 在等待室改名 */
-  async rename(): Promise<void> { await transact<CoopRoom>(this.path, (d) => (!d?.u?.[this.side] || d.u[this.side].pid !== profile().pid ? null : { ...d, u: { ...d.u, [this.side]: { ...d.u[this.side], name: shownName(profile().name) } } })); }
   async over(): Promise<void> { await put(`${this.path}/state`, 'over'); }
   /** 退出（保留進度，之後可以繼續） */
   bye(b: Omit<CoopBye, 'at'>): void { void put(`${this.path}/q/${this.side}`, { ...b, at: SERVER_TIME }); this.close(); }

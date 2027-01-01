@@ -119,8 +119,8 @@ export function sweepPath(w: World, x0: number, y0: number, x1: number, y1: numb
   for (const g of w.gems.live) if (g.alive && g.state === 0 && near(g)) attract(w, g);
   for (const it of w.pickups.live) if (it.alive && near(it)) { it.alive = false; if (it.nid) say(w, { k: 'p-', i: it.nid }); collect(w, it.kind, it.value); }
 }
-/** 首領登場前：全場經驗直接入帳，不必等它飛過來 */
-export function attractAll(w: World): void { let v = 0; for (const g of w.gems.live) if (g.alive) { v += g.value; g.alive = false; w.gemGrid.remove(g.idx); } if (v > 0) { emit(w, 'gem', w.player.x, w.player.y, gemTier(v), v); addXp(w, v * w.player.stats.xpMult); } }
+/** 首領登場前：單機是全場經驗飛過來；多人直接入帳，不必等它飛 */
+export function attractAll(w: World): void { if (!w.coop && !w.pvp) { for (const g of w.gems.live) if (g.alive && g.state === 0) attract(w, g); return; } let v = 0; for (const g of w.gems.live) if (g.alive) { v += g.value; g.alive = false; w.gemGrid.remove(g.idx); } if (v > 0) { emit(w, 'gem', w.player.x, w.player.y, gemTier(v), v); addXp(w, v * w.player.stats.xpMult); } }
 /** 首領登場當下：全圖寶箱直接到手 */
 export function attractChests(w: World): void { for (const p of w.pickups.live) if (p.alive && p.kind === 'chest') { p.alive = false; if (p.nid) say(w, { k: 'p-', i: p.nid }); collect(w, 'chest', p.value); } }
 export function attract(w: World, g: Gem): void {
